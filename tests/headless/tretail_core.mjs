@@ -35,6 +35,9 @@ const here = harnessFor('.', { Sim, SCENARIOS, fmtTime, modeLabel, sandboxName }
 const reload = async (sim) => { const g = here(sim); const p = await g.prepareLoad(await g.saveCode()); assert.equal(p.ok, true, p.reason); return p.company.props[p.company.active].sim; };
 
 // A graduated Maple (career) with a third of the units vacant and ready, so prospects sign at the counter.
+// A4: the supplier backorder hash was fixed (it lost its line and period terms for large seeds). These tests pin exact
+// lines and cents, so seeded backorders are off except in the part that tests them (search BO).
+const BO = R.RETAIL.backorder.chance; R.RETAIL.backorder.chance = 0;
 function career(seed = 4242) {
   const sim = makeMaple(seed), s = sim.s;
   Object.assign(s.tut, { on: false, done: true }); s.open = true;
@@ -123,7 +126,7 @@ await test('receiving capacity (safeguard): open orders reserve shared display a
   for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: true, rp: 5, rq: 3 }; sh.auto.on = true; sh.auto.budget = 100000; sh.auto.reserve = 0;
   // only the lock case still fits (its empty peg space); everything else is skipped for space, and the plan still holds
   const run = R.autoOrderRun(sim); assert.deepEqual(sh.orders.find((o) => o.id === run.order).lines, { lock: 1 });
-  assert.deepEqual(run.skips.map((k) => k.id).sort(), ['absorb', 'boxS', 'boxL', 'cover', 'wrap'].sort()); assert.ok(run.skips.every((k) => k.why === 'Not ordered: no receiving space'), JSON.stringify(run.skips));
+  assert.deepEqual(run.skips.map((k) => k.id).sort(), ['absorb', 'boxS', 'boxL', 'cover', 'wrap'].sort()); assert.ok(run.skips.every((k) => k.why === (R.backordered(sim, k.id) ? 'Backordered at supplier' : 'Not ordered: no receiving space')), JSON.stringify(run.skips)); // a seeded supplier backorder takes precedence
   assert.ok(R.capacityPlan(sh).ok); assert.equal(R.autoOrderRun(sim).order, null, 'the next run sees the open lock order: nothing more');
   // cancelling releases the reservation, nothing is charged
   const c0 = s.cash; assert.equal(sim.dispatch({ type: 'shop', op: 'cancel', id: sh.orders[0].id }).ok, true); assert.equal(s.cash, c0);
@@ -184,6 +187,7 @@ await test('automatic purchasing: budget and reserve include commitments and fee
   // reasons appear in the Shop log once when they start
   assert.ok(sh.notes.some((x) => x.msg === 'Disc lock: Not ordered: budget reached'));
   // a long run with sales: auto spend in any 30 days never exceeds the budget; cash never goes below the reserve because of an auto order
+  R.RETAIL.backorder.chance = BO; // seeded supplier backorders on for the long run and the backorder checks
   const sim2 = career(11), sh2 = shop(sim2); sim2.dispatch({ type: 'shop', op: 'addFixture', kind: 'floor', line: 'boxS' }); sh2.auto.lines.boxS.on = true;
   sh2.auto.budget = 250; sh2.auto.reserve = 0;
   for (let d = 0; d < 45; d++) {
@@ -198,6 +202,12 @@ await test('automatic purchasing: budget and reserve include commitments and fee
   const sim4 = career(11), sh4 = shop(sim4); sim4.s.cash = 10000; sh4.auto.reserve = 0; sim4.s.t = (day - 1) * MIN_PER_DAY + 600;
   assert.ok(R.orderCheck(sim4, { tape: 1 }).issues.some((i) => i.why === 'backorder' && /backordered at supplier until Day \d+/.test(i.msg)));
   const run5 = R.autoOrderRun(sim4); assert.ok(run5.skips.some((k) => k.id === 'tape' && k.why === 'Backordered at supplier')); assert.ok(!sh4.orders[0] || !sh4.orders[0].lines.tape);
+  // A4 fix: across 2,000 large 32-bit seeds, no line is backordered for (nearly) the whole game and the share stays near 4%
+  { let x = 2463534242, dead = 0, share = 0, n = 0;
+    for (let i = 0; i < 2000; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; const fake = { s: { seed: x >>> 0 }, day: 0 };
+      for (const id of R.LINE_IDS) { let b = 0; for (let d = 0; d < 120; d += 3) if (R.backordered(fake, id, d)) b++; n++; share += b / 40; if (b >= 30) dead++; } }
+    assert.equal(dead, 0, 'no line backordered in 30+ of 40 periods'); assert.ok(share / n > 0.03 && share / n < 0.05, String(share / n)); }
+  R.RETAIL.backorder.chance = 0;
 });
 
 await test('boxes are sold only from floor stacks (safeguard): never from shelves, pegs or the backroom', async () => {

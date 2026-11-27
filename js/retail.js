@@ -75,6 +75,10 @@ function rng(shop) { // mulberry32 on shop.rs; separate from the main game strea
 }
 export const retailRand = (sim) => rng(sim.s.shop);
 function hash01(a, b, c) { let h = (a * 374761393 + b * 668265263 + c * 2147483647) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+// Supplier backorders (A4 fix): 32-bit integer mixing only. hash01's float sum exceeds 2^53 for large seeds and loses the
+// line and period terms, so with some seeds a line was backordered in nearly every period of the game (about 2% of lines,
+// so about one game in six had a product that could never be ordered). hash01 still drives the price phase, unchanged.
+function hashMix(a, b, c) { let h = Math.imul(a >>> 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
 
 function startingLayout() {
   return [
@@ -217,7 +221,7 @@ function fitLines(sh, linesUnits, opts) {
 // ------------------------------------------------------------ purchasing
 export function backordered(sim, id, day = sim.day) {
   const B = RETAIL.backorder, blk = Math.floor(day / B.block);
-  return hash01((sim.s.seed || 1) >>> 0, LINE_IDS.indexOf(id) + 11, blk) < B.chance ? (blk + 1) * B.block : 0; // returns expected day
+  return hashMix((sim.s.seed || 1) >>> 0, LINE_IDS.indexOf(id) + 11, blk) < B.chance ? (blk + 1) * B.block : 0; // returns expected day
 }
 export function goodsC(sim, id, cases) {
   const off = cases >= RETAIL.caseTier.min ? RETAIL.caseTier.off : 0;
