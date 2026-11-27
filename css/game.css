@@ -1462,6 +1462,23 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 /* Office Retail A1: Shop and Order screens */
 #modal .shop-modal .item small { display:block; margin-top:2px; }
 #modal .shop-modal .item .row { margin-top:6px; gap:6px; }
-#modal .shop-modal .shop-tabs { gap:6px; margin:10px 0; }
+#modal .shop-modal .shop-tabs { gap:6px; margin:10px 0; flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding-bottom:2px; }
+#modal .shop-modal .shop-tabs button { flex:0 0 auto; min-height:40px; white-space:nowrap; }
+/* Office Retail A3: compact shop header and sales-floor plan */
+#modal .shop-modal .shop-head { margin:4px 0 0; }
+#modal .shop-modal .shop-more > summary { cursor:pointer; padding:6px 0; color:var(--muted, inherit); }
+#modal .shop-modal .shop-plan-wrap { overflow-x:auto; max-width:100%; margin:4px 0; }
+#modal .shop-modal .shop-plan { display:grid; gap:2px; min-width:0; }
+#modal .shop-modal .shop-plan-edge { text-align:center; font-size:12px; font-weight:700; padding:3px 0; background:var(--line); border-radius:6px; margin:2px 0; }
+#modal .shop-modal .shop-plan .pc { min-width:0; min-height:32px; padding:0; border:1px solid var(--line); border-radius:4px; background:transparent; font:700 13px system-ui, sans-serif; color:inherit; }
+#modal .shop-modal .shop-plan .pc.aisle { background:rgba(63,159,216,.14); }
+#modal .shop-modal .shop-plan .pc.door, #modal .shop-modal .shop-plan .pc.staff { background:repeating-linear-gradient(45deg, rgba(200,146,90,.25) 0 4px, transparent 4px 8px); }
+#modal .shop-modal .shop-plan .pc.bench { background:rgba(58,111,196,.35); }
+#modal .shop-modal .shop-plan .pc.fx { background:#c8925a; color:#fff; border-color:#a8743f; }
+#modal .shop-modal .shop-plan .pc.fx.k-rack, #modal .shop-modal .shop-plan .pc.fx.k-peg { background:#5f6b73; border-color:#4a545a; }
+#modal .shop-modal .shop-plan .pc.fx.k-endcap { background:#8a6b4a; }
+#modal .shop-modal .shop-plan .pc.fx.k-window { background:#1f5e66; }
+#modal .shop-modal .shop-plan .pc.fx.on { outline:3px solid #f5c542; outline-offset:-1px; }
+#modal .shop-modal .item.sel { outline:2px solid #f5c542; border-radius:8px; }
 #modal .shop-modal .shop-note { padding:4px 0; border-bottom:1px solid var(--line); }
 #modal .shop-modal .shop-note.bad { color:var(--red); }

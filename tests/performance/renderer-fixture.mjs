@@ -16,6 +16,11 @@ code = code.replace("'./unitupgrades.js'", JSON.stringify(pathToFileURL(process.
 code = code.replace("'three'", JSON.stringify(pathToFileURL(process.cwd()+'/vendor/three.module.min.js').href)).replace("'./data.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/data.js').href)).replace("'./comeback.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/comeback.js').href)).replace("'./status.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/status.js').href)).replace('new THREE.WebGLRenderer(', 'new globalThis.MockWebGLRenderer(');
 // The visual module has browser import-map dependencies too. Resolve them in
 // the CPU harness; this does not stub its scene-construction implementation.
+// A3 shop presentation: same treatment; its relative imports resolve to the real files.
+if(code.includes("'./shopview.js'")) {
+ const shop=readFileSync('js/shopview.js','utf8').replace("'three'",JSON.stringify(pathToFileURL(process.cwd()+'/vendor/three.module.min.js').href)).replace(/'\.\/([a-z0-9]+\.js)'/g,(m,f)=>JSON.stringify(pathToFileURL(process.cwd()+'/js/'+f).href));
+ code=code.replace("'./shopview.js'",JSON.stringify('data:text/javascript;base64,'+Buffer.from(shop).toString('base64')));
+}
 if(code.includes("'./openhouse.js'")) {
  const visual=readFileSync('js/openhouse.js','utf8').replace("'three'",JSON.stringify(pathToFileURL(process.cwd()+'/vendor/three.module.min.js').href)).replace("'./data.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/data.js').href));
  code=code.replace("'./openhouse.js'",JSON.stringify('data:text/javascript;base64,'+Buffer.from(visual).toString('base64')));

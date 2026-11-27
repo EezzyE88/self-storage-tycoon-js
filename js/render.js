@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { unitStatus, UNIT_STATUS, loadingStatus } from './status.js';
 import { G, FLOOR_H, TOOLS } from './data.js';
 import { OpenHousePresentation } from './openhouse.js';
+import { ShopPresentation } from './shopview.js';
 
 const CELL = 32; // px per cell on ground textures
 const WALL_H = 1.25; // drive-up unit height
@@ -716,7 +717,7 @@ export class Renderer {
     });
   }
   clearGroup(g) { while (g.children.length) { const c = g.children[0]; g.remove(c); this.disposeTree(c); } }
-  clearStatic() { this.clearGroup(this.staticG); this.clearGroup(this.contextG); this.openHouse = null; this.anim = []; this.badges = []; this.statusSlots = []; this.statusBatches = new Map(); }
+  clearStatic() { this.clearGroup(this.staticG); this.clearGroup(this.contextG); this.openHouse = null; this.shopView = null; this.anim = []; this.badges = []; this.statusSlots = []; this.statusBatches = new Map(); }
   add(mesh, f = 0, tag = {}) { mesh.userData = { f, ...tag }; mesh.castShadow = mesh.castShadow ?? true;
     // Tiny box props retain appearance/selection, but phones skip their shadow-map draw.
     if (this.mobile && mesh.geometry === this.geo.box && Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z) <= 0.85) mesh.castShadow = false; this.staticG.add(mesh); return mesh; }
@@ -750,7 +751,9 @@ export class Renderer {
     for(const ord of s.orders.filter(o=>o.st==='construction'&&o.vertical)){const v=ord.vertical,sh=s.objects[v.shell];if(sh&&v.phase<2){const edge=new THREE.LineSegments(this.geo.edges,this.mat.scaffold);edge.scale.set(sh.w,FLOOR_H,sh.h);edge.position.set(sh.x+sh.w/2,v.f*FLOOR_H+FLOOR_H/2,sh.y+sh.h/2);this.add(edge,v.f,{obj:sh.id,pendingFloor:true});}}
     this.buildStatusMarks();
     this.buildArchitectureDetail();
+    this.shopView = new ShopPresentation(this); // A3: the visible shop
     this.openHouse = new OpenHousePresentation(this);
+    this.shopView.syncFitout();
     this.buildFence();
     this.buildLineZone();
     this.buildBuildingContext();
@@ -1295,17 +1298,19 @@ export class Renderer {
       if (Math.abs(dx) + Math.abs(dz) > 0.002) this.face(m, dx, dz, dt); else if (m.userData.fresh) m.rotation.y = Math.atan2(-(v.hy || 0), v.hx || 1);
       m.visible = this.view !== 1 || true;
     }, dt);
-    const people = s.agents.filter((a) => !a.hidden);
+    const inside = this.shopView ? this.shopView.figures() : null; // A3: people at the shop counter, in office waypoints
+    const people = s.agents.filter((a) => !a.hidden || inside?.pos.has(a.id));
     this.syncPool(this.pool.ppl, people, (a) => this.personMesh(a), (m, a) => {
       let y = (a.f || 0) * FLOOR_H;
       if (a.inElev && a.elev) { const el = s.objects[a.elev]; if (el) y = el.pos * FLOOR_H; }
       const px = m.position.x, pz = m.position.z;
-      const ox = a.kind === 'staff' ? 0.12 : -0.08;
+      const ox = a.kind === 'staff' ? 0.12 : -0.08, ip = inside?.pos.get(a.id);
+      if (ip) this.smooth(m, ip.x, y, ip.z, dt, 10, 8); else
       this.smooth(m, a.x + ox * 0.5, y, a.y + ox * 0.3, dt, 16, snap);
       const dx = m.position.x - px, dz = m.position.z - pz; const mv = Math.hypot(dx, dz);
       if (mv > 0.001) this.face(m, dx, dz, dt);
       m.userData.legs.scale.y = 0.32 * (1 + (mv > 0.003 ? Math.sin(this.time * 18 + a.id) * 0.08 : 0));
-      m.userData.box.visible = !!a.carry && !a.cart;
+      m.userData.box.visible = (!!a.carry && !a.cart) || !!a.bought; // A3: a shopper carries their purchase out
       this.posePerson(m,a,mv,this.lifeTime);
       m.visible = this.floorVisible(Math.round(y / FLOOR_H)) && !(this.view === 'ext' && sim.D.shellAt[Math.floor(a.y) * s.W + Math.floor(a.x)]);
       if (this.view === 0 && y > 0.5) m.visible = false;
@@ -1336,7 +1341,9 @@ export class Renderer {
   updateAnim(dt, night) {
     const sim = this.sim, s = sim.s;
     this.updateStatusMarks();
+    if(this.shopView)this.shopView.update();
     if(this.openHouse)this.openHouse.update();
+    if(this.shopView)this.shopView.syncFitout();
     for (const A of this.anim) {
       const o = A.o;
       switch (A.k) {

@@ -2250,6 +2250,8 @@ export class UI {
     const box = this.$('modal'), keep = box.querySelector('.shop-modal')?.scrollTop || 0;
     box.innerHTML = shopModalHtml(this, this.sim, I.x);
     const m = box.querySelector('.shop-modal'); if (m) m.scrollTop = keep;
+    const t = typeof m?.querySelector === 'function' ? m.querySelector('.shop-tabs [aria-pressed="true"]') : null, nav = t?.parentElement; // keep the open tab in view on a phone
+    if (t && nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, t.offsetLeft - nav.offsetLeft - (nav.clientWidth - t.offsetWidth) / 2);
   }
   showRequests(settings = false) {
     this.renderFeed(true);
@@ -2328,6 +2330,7 @@ export class UI {
       case 'project_first_lease': this.toast(`${e.label}: first lease at ${money(e.rent,true)}/mo. Customer use, not proven payback.`, 'good'); break;
       case 'project_stopped': this.toast(`${e.label}: targets changed; tracking stopped. Existing refund rules apply.`, 'warn'); break;
       case 'thought': this.addBubble(e); break;
+      case 'sale': this.sfx('kaching'); break; // A3: shop checkout
       case 'complete': {
         if(this.sim.autoOpenEnabled()&&e.units){
           const waiting=this.sim.objs('unit').filter(u=>u.order===e.order&&u.cstate==='built');

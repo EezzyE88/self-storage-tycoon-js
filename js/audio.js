@@ -104,12 +104,13 @@ export class Audio {
     // Real-time limits, independent of 1x/2x/4x. Routine property activity remains a background layer.
     const cooldown = {click:90, tab:140, confirm:400, refuse:650, place:100, complete:1200, rent:1800,
       lease:1100, gate:1800, keypad:1600, rollup:1500, cart:1600, chime:1400, fault:2800,
-      repair:900, work:1800, attention:2200, milestone:2200, flourish:2200, shutter:600};
+      repair:900, work:1800, kaching:700, attention:2200, milestone:2200, flourish:2200, shutter:600};
     if (!(k in cooldown) || !this.throttle(k, cooldown[k])) return;
     if (['gate','keypad','rollup','cart','chime','work'].includes(k) && !this.throttle('property', 350)) return;
     if (['rent','lease','complete','repair','milestone','flourish'].includes(k) && !this.throttle('success', 300)) return;
     switch (k) {
       case 'click': this.tone(420, 0.10, { gain: 0.045 }); break;
+      case 'kaching': this.tone(1319, 0.09, { gain: 0.03 }); this.tone(1760, 0.22, { gain: 0.026, delay: 0.07, rev: 0.25 }); this.noise(0.08, { gain: 0.012, freq: 3200, q: 0.6 }); break; // A3 shop till
       case 'tab': this.tone(392, 0.14, { gain: 0.04 }); this.tone(523, 0.16, { gain: 0.025, delay: 0.065 }); break;
       case 'confirm': [392,494,587].forEach((f,i)=>this.tone(f,0.24,{gain:0.045,delay:i*0.075,rev:0.18})); break;
       case 'refuse': this.tone(294, 0.23, { gain: 0.045 }); this.tone(262, 0.28, { gain: 0.032, delay: 0.14 }); break;

@@ -77,11 +77,14 @@ export class OpenHousePresentation {
     // Door-relative frame: u = depth inward from the door wall, v = lateral.
     const cx=o.x+o.w/2,cz=o.y+o.h/2,f=o.door.dir,sd=[-f[1],f[0]];
     const D=f[0]?o.w:o.h,L=f[0]?o.h:o.w,hl=L/2,i=.1;
-    const box=(kind,u0,u1,v0,v1,y0,h)=>{
+    // A3: `merch` parts are the starting merchandise fit-out, hidden once a shop exists (its real fixtures are
+    // drawn by shopview.js); `backroom` crates show the shop's backroom fill. Without a shop nothing changes.
+    const box=(kind,u0,u1,v0,v1,y0,h,extra)=>{
       const u=(u0+u1)/2,v=(v0+v1)/2,du=u1-u0,dv=v1-v0;
       this.part(o,kind,cx+f[0]*(D/2-u)+sd[0]*v,y0+h/2,cz+f[1]*(D/2-u)+sd[1]*v,
-        Math.abs(f[0])*du+Math.abs(sd[0])*dv,h,Math.abs(f[1])*du+Math.abs(sd[1])*dv);
+        Math.abs(f[0])*du+Math.abs(sd[0])*dv,h,Math.abs(f[1])*du+Math.abs(sd[1])*dv,extra);
     };
+    const M={merch:true};
     const vd=(o.door.x+.5-cx)*sd[0]+(o.door.y+.5-cz)*sd[1],da=vd-.5,db=vd+.5;
     const ws=hl-db>=da+hl?1:-1,shop=-ws,other=ws>0?da+hl:hl-db;
     const lat=(side,a,b)=>side>0?[hl-b,hl-a]:[-hl+a,-hl+b]; // a..b measured in from that side wall
@@ -89,7 +92,7 @@ export class OpenHousePresentation {
     const cf=D-1.5,cb=D-1.05; // counter front/back depth
     // Back of house along the rear wall: stock rack, staff desk, key cabinet.
     box('stair',D-i-.05,D-i,...lat(shop,i,1.2),B,1.3);
-    for(const y of [B+.03,B+.48,B+.93]){box('darkMetal',D-.5,D-i-.05,...lat(shop,i,1.2),y-.03,.03);box('ohCrate',D-.46,D-.2,...lat(shop,.18,1.12),y,.32);}
+    for(const [k,y] of [B+.03,B+.48,B+.93].entries()){box('darkMetal',D-.5,D-i-.05,...lat(shop,i,1.2),y-.03,.03);box('ohCrate',D-.46,D-.2,...lat(shop,.18,1.12),y,.32,{backroom:k});}
     box('ohCounter',D-.62,D-.18,...[-.55,.55].map(x=>x+(-shop)*.15),B,.42);
     box('ohScreen',D-.4,D-.33,...[-.2,.2].map(x=>x+(-shop)*.15),B+.42,.22);
     box('ohCounter',D-.48,D-i,...lat(ws,i,.8),B,1.0);
@@ -101,7 +104,7 @@ export class OpenHousePresentation {
     box('ohCounter',cf,cb,c0,c1,B,.62); box('officeTrim',cf-.03,cb+.03,c0-.03,c1+.03,B+.62,.06);
     const sv=Math.min(c1-.35,Math.max(c0+.35,vd));
     box('ohScreen',cf+.15,cf+.22,sv-.2,sv+.2,B+.68,.24);
-    box('ohTape',cf-.05,cf,...lat(ws,.25,.6),B+.25,.3); // lock peg bar on the customer face
+    box('ohTape',cf-.05,cf,...lat(ws,.25,.6),B+.25,.3,M); // lock peg bar on the customer face
     // Supply wall: rack with three shelves of cartons on the shop-side wall.
     const s0=1.05;
     let s1=cf-.15;
@@ -110,16 +113,16 @@ export class OpenHousePresentation {
       s1 = Math.min(s1, rearDepth - .55);
     }
     if(s1-s0>=.5){
-      box('stair',s0,s1,...lat(shop,i,i+.05),B,1.35);
+      box('stair',s0,s1,...lat(shop,i,i+.05),B,1.35,M);
       const n=Math.max(1,Math.floor((s1-s0)/.45));
       for(const [k,y] of [B+.03,B+.48,B+.93].entries()){
-        box('darkMetal',s0,s1,...lat(shop,i+.05,.52),y-.03,.03);
-        for(let j=0;j<n;j++){const a=s0+.04+j*(s1-s0)/n,b=a+(s1-s0)/n-.08;box((j+k)%2?'ohTape':'ohCrate',a,b,...lat(shop,.17,.5),y,.32);}
+        box('darkMetal',s0,s1,...lat(shop,i+.05,.52),y-.03,.03,M);
+        for(let j=0;j<n;j++){const a=s0+.04+j*(s1-s0)/n,b=a+(s1-s0)/n-.08;box((j+k)%2?'ohTape':'ohCrate',a,b,...lat(shop,.17,.5),y,.32,M);}
       }
     }
     // Pack-and-protect endcap on the opposite wall, behind the waiting bench.
     const e0=1.75,e1=cf-.15;
-    if(e1-e0>=.5){box('stair',e0,e1,...lat(ws,i,.5),B,.5);for(let j=0;j<2;j++){const a=e0+.05+j*(e1-e0)/2;box('ohCrate',a,a+(e1-e0)/2-.1,...lat(ws,.15,.45),B+.5,.24);}}
+    if(e1-e0>=.5){box('stair',e0,e1,...lat(ws,i,.5),B,.5,M);for(let j=0;j<2;j++){const a=e0+.05+j*(e1-e0)/2;box('ohCrate',a,a+(e1-e0)/2-.1,...lat(ws,.15,.45),B+.5,.24,M);}}
     // Waiting: two-seat bench against the side wall, with a leaflet stand.
     box('ohSofa',.2,1.6,...lat(ws,i,.42),B,.25); box('ohSofa',.2,1.6,...lat(ws,i,.2),B+.25,.3);
     box('ohTape',1.1,1.3,...lat(ws,.55,.72),B,.45);
@@ -127,7 +130,7 @@ export class OpenHousePresentation {
     const pv=other>=.9?lat(-ws,i,.85):[ws>0?db+.1:da-.85,ws>0?db+.85:da-.1];
     const pc=(pv[0]+pv[1])/2;
     for(const [k,r,y,h] of [[0,.37,B,.32],[1,.27,B+.32,.26],[2,.16,B+.58,.22]])
-      box(k===2?'ohTape':'ohCrate',.475-r,.475+r,pc-r,pc+r,y,h);
+      box(k===2?'ohTape':'ohCrate',.475-r,.475+r,pc-r,pc+r,y,h,M);
   }
   staffDoorWall(o, H, material, nx, nz, x, z, w, d) {
     const center = nx ? z : x;

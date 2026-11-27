@@ -175,7 +175,7 @@ export function commitCheckout(sim, ag) {
     sim.thought(ag, r.changed.some((c) => c.why === 'price') ? `The price changed at the till, so I skipped the ${what}.` : `The ${what} sold out while I waited.`, 'bad');
     retailNote(sim, `Checkout #T${p.tx}: ${r.changed.length} item${r.changed.length === 1 ? '' : 's'} changed at the till (${what}); not charged.`);
   }
-  if (r.revC > 0) sim.thought(ag, `Bought ${fmtC(r.revC)} of supplies.`, 'good');
+  if (r.revC > 0) { sim.thought(ag, `Bought ${fmtC(r.revC)} of supplies.`, 'good'); ag.bought = true; sim.emit('sale', { revC: r.revC }); } // A3: carries a box out; till sound
   return r;
 }
 export function shopperLeaveWithNothing(sim, ag, p) {

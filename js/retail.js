@@ -7,6 +7,7 @@
 // Every number in RETAIL is a provisional placeholder (Rev 1.3 §5), not a target.
 import { MARKETS, MIN_PER_DAY, OFFICE_HOURS } from './data.js';
 import { retailVisitDay } from './retailvisits.js';
+import { officeFrame, checkLayout, autoPlace } from './shopfloor.js';
 
 export const RETAIL = Object.freeze({
   v: 1,
@@ -35,9 +36,8 @@ export const RETAIL = Object.freeze({
     endcap: { name: 'Endcap', floor: 1, wall: 0, space: 6 },
     peg: { name: 'Peg wall', floor: 0, wall: 1, hooks: 24 },
   }),
-  // Provisional A1 stand-in for the office sales floor (A3 replaces it with half-cell placement
-  // checked against the Cat 1 aisle and staff route and the Cat 5 footprint).
-  salesFloor: 6, walls: 3,
+  // A3: no fixed number of display slots. Fixtures are placed on the office sales floor (js/shopfloor.js),
+  // limited only by the Cat 1 aisle and staff route and the Cat 5 footprint.
   work: { receiveBase: 20, receivePerCase: 5, restockFixture: 5, restockUnit: 1, restockBoxCase: 3, restockBelow: 0.5 },
   signer: { needChance: 0.7, premium: 1.05, roundUp: 0.4, substitute: 0.5 },
   checkout: { base: 3, perLine: 1, perBackLine: 2 }, // OCS Rev 1 provisional durations (minutes)
@@ -119,8 +119,22 @@ export function normalizeShop(state) {
   if (!Number.isFinite(sh.n)) sh.n = Math.max(0, ...sh.fx.map((f) => f.id || 0), ...sh.orders.map((o) => o.id || 0), ...sh.kits.map((k) => k.id || 0));
   if (!Number.isFinite(sh.rs)) sh.rs = 0x5EED5;
   if (sh.leasingFirst == null) sh.leasingFirst = true;
+  syncFloor(state);
   return sh;
 }
+// A3: give every fixture a place on the sales floor of the operating office. Positions are door-relative, so they
+// survive saves; if the office was rebuilt with a different shape or door, the layout is placed again in id order.
+// A fixture that cannot fit keeps at:null (not on the floor) and is shown so in the Shop screen.
+export function shopOffice(state) { return Object.values(state.objects || {}).find((x) => x.type === 'office' && x.cstate === 'operating' && x.door) || null; }
+export function syncFloor(state) {
+  const sh = state.shop, o = sh && shopOffice(state); if (!o) return false;
+  const F = officeFrame(o);
+  if (sh.floorKey === F.key && sh.fx.every((f) => f.at !== undefined)) return false;
+  if (sh.floorKey !== F.key) for (const f of sh.fx) f.at = undefined;
+  for (const f of [...sh.fx].sort((a, b) => a.id - b.id)) if (f.at === undefined) f.at = autoPlace(F, sh.fx, f);
+  sh.floorKey = F.key; return true;
+}
+export function shopFloor(state) { const o = state.shop && shopOffice(state); return o ? officeFrame(o) : null; }
 
 // ------------------------------------------------------------ prices and market reference
 export function marketIndex(s) {
@@ -533,6 +547,7 @@ export function retailTick(sim, mod) {
   for (const o of [...sh.orders]) if (o.due <= s.t) deliver(sim, o);
   if (mod === OFFICE_HOURS[0] * 60 && sh.lastRun?.day !== sim.day) autoOrderRun(sim);
   if (mod === OFFICE_HOURS[0] * 60 - 60) retailVisitDay(sim); // A2: walk-ins and rain trips, before the office opens
+  if (mod % 60 === 0) syncFloor(s); // A3: the office was rebuilt or moved
   if (mod % 30 === 0) {
     for (const d of sh.dock) if (!s.tasks.some((t) => t.type === 'retail_receive' && t.order === d.order)) ensureReceiveTask(sim, d.order, d.lines); // a dropped job is re-posted
     ensureRestockTask(sim);
@@ -561,13 +576,12 @@ export function layoutUse(sh) {
 }
 // Apply a layout change on a copy; stock that no longer fits its fixture goes to the backroom.
 // Refused if that would overfill the backroom or leave a delivery on the counter without room.
-function tryLayout(sh, mutate) {
-  const fx = structuredClone(sh.fx), back = { ...sh.back }, err = mutate(fx); if (err) return { ok: false, msg: err };
+function tryLayout(sim, mutate) {
+  const sh = sim.s.shop, F = shopFloor(sim.s);
+  const fx = structuredClone(sh.fx), back = { ...sh.back }, err = mutate(fx, F); if (err) return { ok: false, msg: err };
   for (const f of fx) { const e = fxCheck(f); if (e) return { ok: false, msg: e }; }
-  const use = { floor: fx.reduce((a, f) => a + RETAIL.fixtures[f.kind].floor, 0), wall: fx.reduce((a, f) => a + RETAIL.fixtures[f.kind].wall, 0) };
-  if (use.floor > RETAIL.salesFloor) return { ok: false, msg: `The sales floor is full (${RETAIL.salesFloor} floor fixtures)` };
-  if (use.wall > RETAIL.walls) return { ok: false, msg: `No free wall (${RETAIL.walls} wall fixtures)` };
   if (fx.filter((f) => f.kind === 'window').length > 1) return { ok: false, msg: 'There is one window display' };
+  if (F) { const L = checkLayout(F, fx.filter((f) => !f.gone)); if (!L.ok) return { ok: false, msg: L.msg }; }
   for (const f of fx) for (const id of Object.keys(f.stock)) {
     const over = (f.stock[id] || 0) - (f.alloc[id] || 0);
     if (over > 0) { f.stock[id] -= over; back[id] = (back[id] || 0) + over; }
@@ -595,7 +609,7 @@ export function shopAction(sim, a) {
     if (retailBlocked(s)) return { ok: false, msg: 'The shop opens after the tutorial' };
     if (s.shop) { s.shop.on = true; return { ok: true }; }
     if (!sim.objs('office').some((o) => o.cstate === 'operating')) return { ok: false, msg: 'The shop needs an operating office' };
-    s.shop = newShop(sim); note(sim, 'Shop set up in the office. The moving-supplies basket is replaced by the shop.', 'good');
+    s.shop = newShop(sim); syncFloor(s); note(sim, 'Shop set up in the office. The moving-supplies basket is replaced by the shop.', 'good');
     return { ok: true, msg: 'Shop set up' };
   }
   const sh = s.shop; if (!sh) return { ok: false, msg: 'Set up the shop first' };
@@ -628,20 +642,30 @@ export function shopAction(sim, a) {
       sh.orders = sh.orders.filter((x) => x !== o); sh.hist.push({ id: o.id, day: sim.day, t: s.t, auto: o.auto, lines: o.lines, recv: {}, refused: {}, paidC: 0, goodsC: 0, feeC: 0, st: 'cancelled' });
       note(sim, `Order #${o.id} cancelled. Nothing charged.`); return { ok: true, msg: 'Order cancelled' };
     }
-    case 'alloc': return tryLayout(sh, (fx) => {
+    case 'alloc': return tryLayout(sim, (fx) => {
       const f = fx.find((x) => x.id === a.fx); if (!f || !line) return 'Unknown display';
       const v = Math.round(Number(a.v)); if (!Number.isFinite(v) || v < 0) return 'Invalid amount';
       if (v) f.alloc[line] = v; else delete f.alloc[line]; return null;
     });
     case 'addFixture': {
       const K = RETAIL.fixtures[a.kind]; if (!K || a.kind === 'window') return { ok: false, msg: 'Unknown fixture' };
-      return tryLayout(sh, (fx) => {
-        const f = { id: ++sh.n, kind: a.kind, name: K.name, alloc: {}, stock: {} };
+      let made = null;
+      const r = tryLayout(sim, (fx, F) => {
+        const f = { id: sh.n + 1, kind: a.kind, name: K.name, alloc: {}, stock: {} };
         if (a.kind === 'floor') { if (!line || !isBox(line)) return 'Choose a box size for the stack'; f.alloc[line] = K.cases * LINES[line].caseQty; f.name = `${LINES[line].name} stack`; }
-        fx.push(f); return null;
+        if (F) { f.at = autoPlace(F, fx, f); if (!f.at) return 'No room on the sales floor that keeps the aisle and staff route clear'; }
+        fx.push(f); made = f.id; return null;
       });
+      if (r.ok) { sh.n = made; r.fx = made; }
+      return r;
     }
-    case 'removeFixture': return tryLayout(sh, (fx) => {
+    case 'place': return tryLayout(sim, (fx, F) => { // A3: move or turn a fixture on the sales floor
+      const f = fx.find((x) => x.id === a.fx); if (!f || !F) return 'Unknown display';
+      const r = Math.round(Number(a.r)), c = Math.round(Number(a.c)), rot = a.rot ? 1 : 0;
+      if (!Number.isInteger(r) || !Number.isInteger(c)) return 'Invalid position';
+      f.at = { r, c, rot }; return null;
+    });
+    case 'removeFixture': return tryLayout(sim, (fx) => {
       const f = fx.find((x) => x.id === a.fx); if (!f) return 'Unknown display';
       f.alloc = {}; f.gone = true; return null; // its stock moves to the backroom in tryLayout
     });
@@ -692,5 +716,7 @@ export function audit(sim) {
   }
   for (const f of sh.fx) { const e = fxCheck(f); if (e) issues.push(`fixture ${f.id}: ${e}`); }
   if (backroomUsed(sh) > RETAIL.backroomCases) issues.push('backroom over capacity');
+  const F = shopFloor(sim.s); // A3: the sales-floor layout keeps the aisle, door landing and staff route clear
+  if (F && sh.floorKey === F.key) { const L = checkLayout(F, sh.fx); if (!L.ok) issues.push('layout: ' + L.msg); }
   return issues;
 }

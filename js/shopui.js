@@ -1,6 +1,7 @@
 // Office Retail A1: Shop and Order screens (display and player actions only; no game time).
 import { RETAIL, LINES, LINE_IDS, KIT_TEMPLATES, fmtC, unitsLabel, roomText, shopSummary, refC, wholesaleC, presetPrice, displayStock, displayFree, dockUnits, onOrderUnits,
-  saleable, displayedIn, orderCheck, backordered, kitSinglesC, kitRefC, kitCostC, kitAvailable, layoutUse, retailBlocked, tierOff, backroomUsed } from './retail.js';
+  saleable, displayedIn, orderCheck, backordered, kitSinglesC, kitRefC, kitCostC, kitAvailable, retailBlocked, tierOff, backroomUsed, shopFloor } from './retail.js';
+import { checkLayout, fixedCells, fxCells, FX_SIZE } from './shopfloor.js';
 import { MIN_PER_DAY } from './data.js';
 import { visitSummary, eventLabel, VISITS } from './retailvisits.js';
 
@@ -24,7 +25,9 @@ export function shopRowHtml(sim, sup, money) {
 
 function summaryHtml(S) {
   const left = S.budgetC - S.budgetUsedC;
-  return `<div class="kv shop-sum"><span>Sales, 30 days</span><span><b>${fmtC(S.revC)}</b></span><span>Cost of goods sold</span><span>${fmtC(-S.cogsC)}</span><span>Gross margin</span><span class="${S.marginC < 0 ? 'neg' : ''}"><b>${fmtC(S.marginC)}</b></span><span>Delivery fees</span><span>${fmtC(-S.feeC)}</span><span>Items sold · kits</span><span>${S.units} · ${S.kits}</span><span>Lost sales at your prices</span><span>${fmtC(S.lostC)}</span><span>Stock at cost</span><span>${fmtC(S.invC)}</span><span>Committed, not yet received</span><span>${fmtC(S.commitC)}</span><span>Budget used (30 days, with commitments)</span><span class="${left < 0 ? 'neg' : ''}">${fmtC(S.budgetUsedC)} of ${fmtC(S.budgetC)}</span><span>Cash after commitments</span><span class="${S.cashAfterC < S.reserveC ? 'neg' : ''}">${fmtC(S.cashAfterC)} (reserve ${fmtC(S.reserveC)})</span></div>`;
+  // A3 mobile: one short line, the full figures one tap away
+  return `<p class="shop-head"><b>${fmtC(S.revC)}</b> sales · <b class="${S.marginC < 0 ? 'neg' : ''}">${fmtC(S.marginC)}</b> margin (30 days) · stock ${fmtC(S.invC)}${S.dock ? ` · <span class="neg">${S.dock} delivery at the counter</span>` : ''}</p>
+    <details class="shop-more"><summary>All shop figures</summary><div class="kv shop-sum"><span>Sales, 30 days</span><span><b>${fmtC(S.revC)}</b></span><span>Cost of goods sold</span><span>${fmtC(-S.cogsC)}</span><span>Gross margin</span><span class="${S.marginC < 0 ? 'neg' : ''}"><b>${fmtC(S.marginC)}</b></span><span>Delivery fees</span><span>${fmtC(-S.feeC)}</span><span>Items sold · kits</span><span>${S.units} · ${S.kits}</span><span>Lost sales at your prices</span><span>${fmtC(S.lostC)}</span><span>Stock at cost</span><span>${fmtC(S.invC)}</span><span>Committed, not yet received</span><span>${fmtC(S.commitC)}</span><span>Budget used (30 days, with commitments)</span><span class="${left < 0 ? 'neg' : ''}">${fmtC(S.budgetUsedC)} of ${fmtC(S.budgetC)}</span><span>Cash after commitments</span><span class="${S.cashAfterC < S.reserveC ? 'neg' : ''}">${fmtC(S.cashAfterC)} (reserve ${fmtC(S.reserveC)})</span></div></details>`;
 }
 
 function stockTab(sim, S) {
@@ -76,8 +79,30 @@ function autoTab(sim) {
     <div class="list">${rows}</div>`;
 }
 
-function displaysTab(sim) {
-  const sh = sim.s.shop, use = layoutUse(sh);
+// A3: the sales floor as a tappable plan, seen from the door (counter at the top). Each square is 2.5 ft.
+const KIND_MARK = { window: 'W', rack: 'R', peg: 'P', endcap: 'E', floor: 'B' };
+function floorPlan(sim, F, sel) {
+  const sh = sim.s.shop; if (!F || F.R < 1) return '<p class="note">No sales floor: the shop needs an operating office.</p>';
+  const fix = fixedCells(F), L = checkLayout(F, sh.fx), aisle = new Set(), who = new Map(), K = (r, c) => r * F.C + c;
+  if (L.ok) for (const p of L.path) { const r0 = Math.round(p.u / 0.5) - 1, c0 = Math.round((p.v + F.hl) / 0.5) - 1; for (const [dr, dc] of [[0, 0], [1, 0], [0, 1], [1, 1]]) aisle.add(K(r0 + dr, c0 + dc)); }
+  for (const f of sh.fx) for (const [r, c] of fxCells(F, f)) who.set(K(r, c), f);
+  const cells = [];
+  for (let r = F.R - 1; r >= 0; r--) for (let c = F.C - 1; c >= 0; c--) {
+    const j = K(r, c), f = who.get(j);
+    let cls = 'pc', label = '', aria;
+    if (f) { const first = fxCells(F, f)[0]; cls += ` fx k-${f.kind}${sel === f.id ? ' on' : ''}`; label = first[0] === r && first[1] === c ? KIND_MARK[f.kind] : ''; aria = `${f.name}${sel === f.id ? ', selected' : ''}`; }
+    else if (fix.furniture.has(j)) { cls += ' bench'; aria = 'Waiting bench'; }
+    else if (fix.staff.includes(j)) { cls += ' staff'; aria = 'Staff route: keep clear'; }
+    else if (fix.keep.has(j)) { cls += ' door'; aria = 'Door landing: keep clear'; }
+    else { cls += aisle.has(j) ? ' aisle' : ''; aria = sel ? 'Move here' : (aisle.has(j) ? 'Customer aisle' : 'Free floor'); }
+    cells.push(`<button class="${cls}" data-a="shopCell" data-r="${r}" data-c="${c}" aria-label="${esc(aria)}">${label}</button>`);
+  }
+  return `<div class="shop-plan-wrap"><div class="shop-plan-edge">Counter</div><div class="shop-plan" style="grid-template-columns:repeat(${F.C},minmax(0,1fr))" role="group" aria-label="Sales floor plan">${cells.join('')}</div><div class="shop-plan-edge">Door</div></div>
+    <p class="note shop-legend"><b>W</b> window · <b>R</b> wall rack · <b>P</b> peg wall · <b>E</b> endcap · <b>B</b> box stack · shaded: aisle, door landing, staff route, bench. ${sel ? 'Tap a square to move the selected fixture there.' : 'Tap a fixture to select it.'}</p>`;
+}
+
+function displaysTab(ui, sim) {
+  const sh = sim.s.shop, F = shopFloor(sim.s), sel = ui.shopSel;
   const fx = sh.fx.map((f) => {
     const K = RETAIL.fixtures[f.kind], ids = Object.keys(f.alloc).filter((id) => f.alloc[id] > 0);
     const lines = ids.map((id) => {
@@ -93,10 +118,12 @@ function displaysTab(sim) {
     });
     const add = addable.map((id) => btn(`+ ${esc(LINES[id].name)}`, { op: 'alloc', fx: f.id, line: id, v: LINES[id].kind === 'box' ? LINES[id].caseQty : 2 })).join('');
     const space = K.space && !ids.some((id) => LINES[id].kind === 'box') ? ` · ${ids.reduce((a, id) => a + f.alloc[id] * (LINES[id].space || 0.1), 0).toFixed(1)} of ${K.space} sq ft` : K.hooks ? ` · ${ids.reduce((a, id) => a + f.alloc[id], 0)} of ${K.hooks} hooks` : '';
-    return `<article class="item"><div class="grow"><b>${esc(f.name || K.name)}</b><small>${[f.name && f.name !== K.name ? esc(K.name) : '', space.replace(/^ · /, '')].filter(Boolean).join(' · ') || '&nbsp;'}</small>${lines || '<small>Empty</small>'}${add ? `<div class="row wrap">${add}</div>` : ''}</div>${f.kind === 'window' ? '' : btn('Remove', { op: 'removeFixture', fx: f.id })}</article>`;
+    const turn = f.at && FX_SIZE[f.kind][0] !== FX_SIZE[f.kind][1] ? btn('Turn', { op: 'place', fx: f.id, r: f.at.r, c: f.at.c, rot: f.at.rot ? 0 : 1 }) : '';
+    const where = f.at ? `<button class="btn sm ${sel === f.id ? 'pri' : ''}" data-a="shopSel" data-v="${f.id}" aria-pressed="${sel === f.id}">${sel === f.id ? 'Tap the plan to move' : 'Move'}</button>${turn}` : '<small class="neg">Not on the sales floor</small>';
+    return `<article class="item ${sel === f.id ? 'sel' : ''}"><div class="grow"><b>${esc(f.name || K.name)}</b><small>${[f.name && f.name !== K.name ? esc(K.name) : '', space.replace(/^ · /, '')].filter(Boolean).join(' · ') || '&nbsp;'}</small>${lines || '<small>Empty</small>'}${add ? `<div class="row wrap">${add}</div>` : ''}<div class="row wrap">${where}${f.kind === 'window' ? '' : btn('Remove', { op: 'removeFixture', fx: f.id })}</div></div></article>`;
   }).join('');
   const boxes = LINE_IDS.filter((id) => LINES[id].kind === 'box');
-  return `<p class="note">Boxes are stacked on the floor and sold only from floor stacks (one size per stack); shelves and pegs hold the other lines. Floor fixtures ${use.floor} of ${RETAIL.salesFloor} · wall fixtures ${use.wall} of ${RETAIL.walls}. Backroom: ${Object.values(sh.back).reduce((a, v) => a + v, 0)} items using ${backroomUsed(sh)} of ${RETAIL.backroomCases} case spaces.</p>
+  return `${floorPlan(sim, F, sel)}<p class="note">Boxes are stacked on the floor and sold only from floor stacks (one size per stack); shelves and pegs hold the other lines. Place fixtures anywhere on the sales floor that keeps the door landing, a one-cell aisle to the counter and the staff route clear. Backroom: ${Object.values(sh.back).reduce((a, v) => a + v, 0)} items using ${backroomUsed(sh)} of ${RETAIL.backroomCases} case spaces.</p>
     <div class="list">${fx}</div>
     <div class="row wrap">${boxes.map((id) => btn(`Add ${esc(LINES[id].name.toLowerCase())} floor stack`, { op: 'addFixture', kind: 'floor', line: id })).join('')}${btn('Add wall rack', { op: 'addFixture', kind: 'rack' })}${btn('Add endcap', { op: 'addFixture', kind: 'endcap' })}${btn('Add peg wall', { op: 'addFixture', kind: 'peg' })}</div>
     <p class="note">Removing display space moves its stock to the backroom when there is room. Orders already placed that no longer fit are partly refused by the driver at delivery, and you are not charged for what is refused.</p>`;
@@ -139,10 +166,10 @@ function logTab(sim) {
 
 export function shopModalHtml(ui, sim, closeIcon) {
   const S = shopSummary(sim), tab = ui.shopTab || 'stock';
-  const body = tab === 'order' ? orderTab(ui, sim) : tab === 'auto' ? autoTab(sim) : tab === 'displays' ? displaysTab(sim) : tab === 'deals' ? dealsTab(sim) : tab === 'customers' ? customersTab(sim) : tab === 'log' ? logTab(sim) : stockTab(sim, S);
+  const body = tab === 'order' ? orderTab(ui, sim) : tab === 'auto' ? autoTab(sim) : tab === 'displays' ? displaysTab(ui, sim) : tab === 'deals' ? dealsTab(sim) : tab === 'customers' ? customersTab(sim) : tab === 'log' ? logTab(sim) : stockTab(sim, S);
   return `<div class="modal-bg"><div class="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title"><div class="row"><h2 id="shop-title" style="flex:1">Shop · ${S.on ? 'On' : 'Off'}</h2><button class="x" data-a="modalClose" aria-label="Close">${closeIcon}</button></div>
     ${summaryHtml(S)}${S.atRisk ? `<p class="note neg">${S.atRisk} items on order no longer fit your displays and backroom; the driver will refuse them (not charged).</p>` : ''}
-    <nav class="shop-tabs row wrap" aria-label="Shop sections">${SHOP_TABS.map(([k, l]) => `<button class="btn sm ${k === tab ? 'pri' : ''}" data-a="shopTab" data-v="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
+    <nav class="shop-tabs row" aria-label="Shop sections">${SHOP_TABS.map(([k, l]) => `<button class="btn sm ${k === tab ? 'pri' : ''}" data-a="shopTab" data-v="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
     <div class="shop-body">${body}</div></div></div>`;
 }
 
@@ -156,6 +183,16 @@ export function shopClick(ui, a, el) {
     case 'shopDo': { const o = JSON.parse(el.dataset.v); ui.do({ type: 'shop', ...o }, true); if (ui.$('modal').querySelector('.shop-modal')) ui.showShop(); ui.renderSheet?.(true); return true; }
     case 'shopCart': { const id = el.dataset.line, c = ui.shopCart ||= {}; c[id] = Math.max(0, (c[id] || 0) + Number(el.dataset.v)); if (!c[id]) delete c[id]; ui.showShop(); return true; }
     case 'shopCartClear': ui.shopCart = {}; ui.showShop(); return true;
+    case 'shopSel': { const id = Number(el.dataset.v); ui.shopSel = ui.shopSel === id ? null : id; ui.showShop(); ui.sfx?.('click'); return true; }
+    case 'shopCell': { // A3: select a fixture on the plan, or move the selected one to the tapped square
+      const sh = sim.s.shop, F = shopFloor(sim.s); if (!sh || !F) return true;
+      const r = Number(el.dataset.r), c = Number(el.dataset.c), hit = sh.fx.find((f) => fxCells(F, f).some(([a, b]) => a === r && b === c));
+      if (hit && hit.id !== ui.shopSel) { ui.shopSel = hit.id; ui.showShop(); ui.sfx?.('click'); return true; }
+      const f = sh.fx.find((x) => x.id === ui.shopSel); if (!f || hit) { ui.shopSel = null; ui.showShop(); return true; }
+      const res = ui.do({ type: 'shop', op: 'place', fx: f.id, r, c, rot: f.at?.rot || 0 }, true);
+      if (res?.ok) ui.shopSel = null;
+      ui.showShop(); return true;
+    }
     case 'shopOrder': { const r = ui.do({ type: 'shop', op: 'order', lines: ui.shopCart || {} }, true); if (r.ok) ui.shopCart = {}; ui.showShop(); ui.renderSheet?.(true); return true; }
   }
   return false;
