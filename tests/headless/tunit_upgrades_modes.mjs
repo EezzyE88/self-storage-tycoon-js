@@ -2,6 +2,7 @@
 // optional equipment for new units and eligible vacant-unit retrofits, with unchanged costs, installation, coverage, power,
 // cancellation, occupied-unit refusals and saves. The guided tutorial and an active lesson still refuse it.
 // usage: node tests/headless/tunit_upgrades_modes.mjs <export of d5e7cc3, the parent without this change>
+import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -125,19 +126,25 @@ await test('occupied and reserved units get outside equipment only (no interior 
 });
 
 await test('with no equipment chosen, 10 days of every mode (and the tutorial) are byte-identical to the parent d5e7cc3', async () => {
+  const restoreOffice = legacyOfficeAccounting(Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  try {
   const all = [['Tutorial', (M) => M.makeMaple()], ...MODES];
   for (const [name, mk] of all) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
     assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
   }
+  } finally { restoreOffice(); }
 });
 
 await test('Sandbox results are unchanged from the parent for the same equipment purchase', async () => {
+  const restoreOffice = legacyOfficeAccounting(Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  try {
   for (const kind of ['business', 'free']) {
     const run = (M) => { const s = M.makeSandbox({ kind, start: 'starter', cash: 100000 }); s.ensure(); const u = s.objs('unit').find((x) => x.cstate === 'operating' && !x.lease && !s.s.agents.some((g) => g.unit === x.id));
       const args = { tool: 'unitRetrofit', unit: u.id, ...ARGS }, R = s.plan(args); assert.ok(s.dispatch({ type: 'unitRetrofit', ...args, upgradeStamp: R.upgradeStamp }).ok); days(s, 3); return s; };
     assert.equal(JSON.stringify(run(LOCAL).s), JSON.stringify(run(P).s), kind);
   }
+  } finally { restoreOffice(); }
 });
 
 console.log(`ALL PASS: ${n} unit lighting/camera mode groups; native checks only, physical Safari NOT TESTED`);

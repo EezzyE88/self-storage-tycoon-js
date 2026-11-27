@@ -2,6 +2,7 @@
 // Thefts, the Security map and the unit panel share one door rule (sim.doorCover). Occupied units may get outside
 // wall lights and cameras with no rental hold; interior lights are not offered while occupied. Gate and keypad unchanged.
 // usage: node tests/headless/tsecurity_integrity.mjs <export of fd648bf, the parent without this change>
+import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -188,6 +189,8 @@ await test('universal: in Career, Sandbox, Free Build and every scenario the ord
 });
 
 await test('10 days of every mode, with and without equipment, are byte-identical to the parent fd648bf', () => {
+  const restoreOffice = legacyOfficeAccounting(Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  try {
   for (const [name, mk] of MODES) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10); assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name + ' (no equipment)');
     if (name === 'Tutorial') continue;
@@ -196,6 +199,7 @@ await test('10 days of every mode, with and without equipment, are byte-identica
       days(s, 10); return simState(s.s); };
     assert.equal(run(LOCAL), run(P), name + ' (equipment)');
   }
+  } finally { restoreOffice(); }
 });
 
 console.log(`ALL PASS: ${n} security integrity groups; native checks only, physical Safari NOT TESTED`);

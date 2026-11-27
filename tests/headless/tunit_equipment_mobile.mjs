@@ -2,6 +2,8 @@
 // (reason or rental hold) and one cash summary beside Cancel/Confirm; each mounted fixture has its own row with state and
 // the same Remove… review. Simulation state stays byte-identical to the parent 008c40b in every mode.
 // usage: node tests/headless/tunit_equipment_mobile.mjs <export of 008c40b>
+import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
+import { Sim as CAP1Sim } from '../../js/sim.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeScenario, makeSandbox, SCENARIOS } from '../../js/scenarios.js';
@@ -70,6 +72,8 @@ await test('unit panel: fixtures listed with state; MP-1: Remove unit… and eac
 });
 
 await test('with and without equipment, 10 days of every mode are byte-identical to the parent 008c40b', async () => {
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  try {
   let bought = 0;
   for (const [name, mk] of MODES) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10); assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name + ' (no equipment)');
@@ -80,6 +84,7 @@ await test('with and without equipment, 10 days of every mode are byte-identical
     const x = run(LOCAL), y = run(P); assert.equal(x.j, y.j, name + ' (equipment)'); bought += x.k;
   }
   assert.ok(bought >= 10, 'purchases ' + bought);
+  } finally { restoreOffice(); }
 });
 
 console.log(`ALL PASS: ${n} unit equipment mobile groups; native checks only, physical Safari NOT TESTED`);

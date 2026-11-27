@@ -2,6 +2,8 @@
 // what was asked, what will be installed, why a type is left out, and what it costs. Expansions of an open property are
 // announced as new units, not a grand opening. Mechanics, prices, coverage, power, saves and Pause are unchanged from deb16a9.
 // usage: node tests/headless/tunit_lighting_display.mjs <export of deb16a9, the parent without this change>
+import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
+import { Sim as CAP1Sim } from '../../js/sim.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -150,13 +152,18 @@ await test('rendered fixtures: heads at or below the wall top on drive-up and in
 });
 
 await test('with no equipment, 10 days of every mode (and the tutorial) are byte-identical to deb16a9', async () => {
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  try {
   for (const [name, mk] of [['Tutorial', (M) => M.makeMaple()], ...MODES]) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
     assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
   }
+  } finally { restoreOffice(); }
 });
 
 await test('with equipment bought, 10 days of every mode are byte-identical to deb16a9', async () => {
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  try {
   let bought = 0;
   for (const [name, mk] of MODES) {
     const run = (M, U) => { const s = mk(M); s.ensure(); s.s.speed = 1; const spot = freeSpot(s);
@@ -167,6 +174,7 @@ await test('with equipment bought, 10 days of every mode are byte-identical to d
     assert.equal(run(LOCAL, { retrofitEligible }), run(P, PU), name);
   }
   assert.ok(bought >= 10, 'purchases ' + bought);
+  } finally { restoreOffice(); }
 });
 
 console.log(`ALL PASS: ${n} unit lighting display groups; native checks only, physical Safari NOT TESTED`);

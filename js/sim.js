@@ -1,3 +1,4 @@
+import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
 import { spendCompanyGoalCredit } from './companygoals.js';
 import { recordUnitBuild, dropUnitBuild, noteUnitRent, noteUnitsRemoved, noteBuildCredit } from './investmentresults.js';
 import { explainOfficeRefusal } from './openingguide.js';
@@ -1575,17 +1576,17 @@ export class Sim {
     if (!a.forceOwner && t.unreachable != null) return { ok: false, msg: 'Work is blocked by access. Fix the route before assigning it; the Owner was not sent.' };
     if (!ROLES.owner.can.includes(t.need)) return { ok: false, msg: 'The Owner cannot do this work - it needs a Tech or vendor' };
     const need = this.taskHours(t), left = this.workRemaining(owner);
-    if (left + 1e-9 < need) { this.emit('refuse'); return { ok: false, msg: `Owner has ${left}h available today; this needs ${need}h. Wait for tomorrow, hire staff, or use a vendor.` }; }
-    if (ag.task || (ag.queue && ag.queue.length)) {
-      if (!this.reserveTaskWork(owner, t)) { this.emit('refuse'); return { ok: false, msg: `Owner has ${this.workRemaining(owner)}h available today; this needs ${need}h.` }; }
+    if (toMin(left) < toMin(need)) { this.emit('refuse'); return { ok: false, msg: `Owner has ${fmtHours(left)} available today; this needs ${need}h. Wait for tomorrow, hire staff, or use a vendor.` }; }
+    if (ag.task || (ag.queue && ag.queue.length) || this.ownerServing(owner)) {
+      if (!this.reserveTaskWork(owner, t)) { this.emit('refuse'); return { ok: false, msg: `Owner has ${fmtHours(this.workRemaining(owner))} available today; this needs ${need}h.` }; }
       if (a.forceOwner) t.ownerOverride = true;
-      ag.queue = ag.queue || []; if (!ag.queue.includes(t.id)) ag.queue.push(t.id); t.assigned = owner.id; t.queued = true; this.emit('task_assigned'); return { ok: true, msg: `Owner queued this work (${need}h) · ${this.workRemaining(owner)}h left today` };
+      ag.queue = ag.queue || []; if (!ag.queue.includes(t.id)) ag.queue.push(t.id); t.assigned = owner.id; t.queued = true; this.emit('task_assigned'); return { ok: true, msg: `Owner queued this work (${need}h) · ${fmtHours(this.workRemaining(owner))} left today` };
     }
     t.unreachable = null;
     if (!this.startTask(ag, t)) return { ok: false, msg: 'The Owner has no walkable route to that spot' };
     this.emit('task_assigned');
     if (a.forceOwner) t.ownerOverride = true;
-    return { ok: true, msg: `Owner started this work (${need}h) · ${this.workRemaining(owner)}h left today` };
+    return { ok: true, msg: `Owner started this work (${need}h) · ${fmtHours(this.workRemaining(owner))} left today` };
   }
   repairWork(o) {
     const kind = { light: 'repair_light', camera: 'repair_camera', hvac: 'repair_hvac', elevator: 'repair_elevator', door: 'repair_door', gate: 'repair_keypad', fountain: 'repair_fountain' }[o.type] || 'repair_light';
@@ -3324,18 +3325,21 @@ export class Sim {
       if (a.role === 'clerk') return h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1];
       if (a.role !== 'owner') return false;
       const st = this.staffOf(a);
-      return this.workRemaining(st) >= 0.5;
+      return toMin(this.workRemaining(st)) >= OFFICE_SERVE_MIN; // CAP-1: enough minutes for one whole service
     }).sort((a, b) => (a.role === 'clerk' ? -1 : 1) - (b.role === 'clerk' ? -1 : 1)); // Clerk takes the desk first, freeing Owner capacity.
   }
   officeServers() { return this.officeServerAgents().length; }
-  consumeOfficeWork(st, hours = 0.5) {
+  consumeOfficeWork(st, minutes = OFFICE_SERVE_MIN) { // CAP-1: charge the actual whole minutes, no 30-minute minimum
     if (!st || st.role !== 'owner') return true;
     this.syncStaffWork(st);
-    const need = Math.max(0.5, Math.ceil(hours * 2) / 2);
-    if (this.workRemaining(st) + 1e-9 < need) return false;
-    st.workUsed = Math.round(((st.workUsed || 0) + need) * 2) / 2;
-    st.officeUsed = Math.round(((st.officeUsed || 0) + need) * 2) / 2;
+    const need = Math.max(1, Math.ceil(Number(minutes) || 0));
+    if (toMin(this.workRemaining(st)) < need) return false;
+    st.workUsed = fromMin(toMin(st.workUsed) + need);
+    st.officeUsed = fromMin(toMin(st.officeUsed) + need);
     return true;
+  }
+  ownerServing(st) { // CAP-1: the Owner is busy at the counter until the current service ends
+    return !!st && this.s.officeQ.some((id) => { const a = this.s.agents.find((x) => x.id === id); return a && a.serveT > 0 && a.serveBy === st.id; });
   }
   serveOffice() {
     const s = this.s;
@@ -3346,12 +3350,12 @@ export class Sim {
       const a = s.agents.find((x) => x.id === id);
       if (!a || a.serveT > 0) continue;
       let server = free.shift(), st = this.staffOf(server);
-      if (server.role === 'owner' && !this.consumeOfficeWork(st, 0.5)) {
+      if (server.role === 'owner' && !this.consumeOfficeWork(st, OFFICE_SERVE_MIN)) {
         server = free.find((x) => x.role === 'clerk') || null;
         if (!server) continue;
         st = this.staffOf(server);
       }
-      a.serveT = 25; a.serveBy = st && st.id || null;
+      a.serveT = OFFICE_SERVE_MIN; a.serveBy = st && st.id || null;
     }
   }
 
@@ -3442,15 +3446,15 @@ export class Sim {
   workRemaining(st) {
     const cap = this.workCapacity(st); if (!cap) return 0;
     this.syncStaffWork(st);
-    return Math.max(0, Math.round((cap - (st.workUsed || 0)) * 2) / 2);
+    return fromMin(Math.max(0, toMin(cap) - toMin(st.workUsed))); // CAP-1: exact to the minute, never rounded up
   }
   reserveTaskWork(st, t) {
     const cap = this.workCapacity(st); if (!cap) return true;
     this.syncStaffWork(st);
     if (t.workBooked === st.id && t.workBookedDay === this.day) return true;
-    const need = this.taskHours(t), left = this.workRemaining(st);
-    if (left + 1e-9 < need) return false;
-    st.workUsed = Math.round(((st.workUsed || 0) + need) * 2) / 2;
+    const need = this.taskHours(t); // task durations and booked blocks are unchanged by CAP-1
+    if (toMin(this.workRemaining(st)) < toMin(need)) return false;
+    st.workUsed = fromMin(toMin(st.workUsed) + toMin(need));
     t.workHours = need; t.workBooked = st.id; t.workBookedDay = this.day;
     return true;
   }
@@ -3458,7 +3462,7 @@ export class Sim {
     if (!st || !t || t.workBooked !== st.id) return;
     if (t.workBookedDay === this.day) {
       this.syncStaffWork(st);
-      st.workUsed = Math.max(0, Math.round(((st.workUsed || 0) - (t.workHours || this.taskHours(t))) * 2) / 2);
+      st.workUsed = fromMin(Math.max(0, toMin(st.workUsed) - toMin(t.workHours || this.taskHours(t))));
     }
     t.workBooked = null; t.workBookedDay = null;
   }
@@ -3664,7 +3668,8 @@ export class Sim {
     if (!t && (ag.task || ag.st === 'walk' || ag.st === 'work')) { ag.task = null; if (ag.st === 'walk' || ag.st === 'work') ag.st = 'idle'; if (ag.cart) this.dropCart(ag); }
     switch (ag.st) {
       case 'office': case 'idle': {
-        if (ag.queue && ag.queue.length && (ag.role === 'owner' || this.onShift())) {
+        const serving = ag.role === 'owner' && this.ownerServing(this.staffOf(ag)); // CAP-1: no field work while serving
+        if (!serving && ag.queue && ag.queue.length && (ag.role === 'owner' || this.onShift())) {
           const nt = s.tasks.find((x) => x.id === ag.queue[0]);
           if (!nt || nt.assigned !== ag.sid) ag.queue.shift();
           else if (this.reserveTaskWork(this.staffOf(ag), nt)) {
@@ -3672,7 +3677,7 @@ export class Sim {
           }
         }
         if (ag.role !== 'owner' && ag.role !== 'clerk' && s.t % 5 === 0 && this.onShift() && this.pickTask(ag)) break;
-        if (ag.role === 'owner' && s.t % 10 === 0 && this.ownerMayAutoWork() && this.pickTask(ag, true)) break;
+        if (ag.role === 'owner' && !serving && s.t % 10 === 0 && this.ownerMayAutoWork() && this.pickTask(ag, true)) break;
         if (ag.st === 'idle') {
           const landing=staffLanding(this.objs('office')[0],ag,this.frontage());
           if (landing && this.goTo(ag,0,landing.x,landing.y)) ag.st='home';

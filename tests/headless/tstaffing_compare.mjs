@@ -21,15 +21,15 @@ function queueOfficeShopper(sim, id = 990001) {
   sim.s.agents.push(a); sim.s.officeQ.push(a.id); return a;
 }
 
-// Direct capacity proof: one office shopper costs Owner 0.5h.
+// Direct capacity proof: one office shopper costs the Owner its 25 service minutes (CAP-1; before CAP-1 a 0.5h block).
 {
   const sim = prep(1001), s = sim.s, owner = s.staff.find((x) => x.role === 'owner');
   s.t = 10 * 60; sim.syncStaffWork(owner);
   const a = queueOfficeShopper(sim);
   sim.serveOffice();
   check('Owner serves office shopper when no Clerk is present', a.serveT === 25 && a.serveBy === owner.id);
-  check('Office shopper consumes 0.5h of Owner capacity', sim.workRemaining(owner) === 7.5, String(sim.workRemaining(owner)));
-  check('Office usage is visible in Owner accounting', owner.officeUsed === 0.5, String(owner.officeUsed));
+  check('Office shopper consumes 25 minutes of Owner capacity', Math.round(sim.workRemaining(owner) * 60) === 8 * 60 - 25, String(sim.workRemaining(owner)));
+  check('Office usage is visible in Owner accounting', Math.round(owner.officeUsed * 60) === 25, String(owner.officeUsed));
 }
 
 // Clerk proof: Clerk is preferred and leaves Owner capacity untouched.

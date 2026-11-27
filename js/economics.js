@@ -1,5 +1,6 @@
 // Small derived views of existing simulation state. Recommendations never mutate gameplay.
 import { ROLES, OPEX, SIZES, MIN_PER_DAY } from './data.js';
+import { toMin, fromMin, fmtHours } from './worktime.js';
 import { cents } from './finance.js';
 import { rollingShopperPeriod, periodText } from './reporting.js';
 const key = (u) => `${u.size}|${u.env || 'std'}`;
@@ -23,8 +24,8 @@ export function operations(sim) {
     contractedAffected: cents(sum(leasedBlocked, (u) => s.leases[u.lease].rent)),
     askingOffline: cents(sum(vacantOffline, (u) => sim.askFor(u) || 0)),
     makeReady: units.filter((u) => u.commercial === 'unready' && !u.lease).length,
-    exhausted: workDays.filter((d) => d.ownerUsed >= 8).length,
-    officeHours: sum(workDays, (d) => d.ownerOffice || 0),
+    exhausted: workDays.filter((d) => toMin(d.ownerUsed) >= toMin(8)).length,
+    officeHours: fromMin(sum(workDays, (d) => toMin(d.ownerOffice))),
     ownerRemaining: owner ? sim.workRemaining(owner) : 0,
     oldestUnassigned: unassigned.length ? Math.max(...unassigned.map((t) => (s.t - t.created) / MIN_PER_DAY)) : 0,
     critical: ['gate', 'elevator', 'hvac'].flatMap((type) => sim.objs(type).filter((o) => o.cstate === 'operating' && !sim.works(o))),
@@ -86,7 +87,7 @@ export function staffingEvidence(sim, role) {
   const evidence = {
     porter: `${o.makeReady} units await preparation. Cleaning, cart and unit-preparation work: ${workload} $${Math.round(o.askingOffline)}/mo of new-tenant rent waits on unprepared units; this is not promised income.`,
     tech: `Repair work: ${workload} ${o.equipmentRisk.length} access/climate assets failed or unreliable.`,
-    clerk: `${o.officeWaiting} waiting now; ${o.officeServing} being served. Owner office service: ${o.officeHours}h over ${o.workDays.length} measured days. Current waits and historical work do not prove a shortage.`,
+    clerk: `${o.officeWaiting} waiting now; ${o.officeServing} being served. Owner office service: ${fmtHours(o.officeHours)} over ${o.workDays.length} measured days. Current waits and historical work do not prove a shortage.`,
     manager: `${o.tasks.filter(t => t.type === 'repair' && !t.assigned && !t.queued).length} repairs await assignment. Automates existing pricing, vendor and cart policies; does not add task-hours or prove Owner capacity relief.`,
   }[role];
   return { evidence, hours, unassignedHours, assignedHours, monthlyWages: cents(ROLES[role].wage * 30) };

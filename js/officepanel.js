@@ -1,5 +1,6 @@
 // Read-only presentation of existing state. No scheduling, money or authority changes.
 import { OFFICE_HOURS, ROLES } from './data.js';
+import { OFFICE_SERVE_MIN, toMin, fromMin } from './worktime.js';
 
 export function officePanelState(sim) {
   const s = sim.s, day = sim.day;
@@ -9,10 +10,10 @@ export function officePanelState(sim) {
   const capacity = ROLES.owner.workHours;
   const charged = owner?.workDay === day ? owner.workUsed || 0 : 0;
   const officeCharged = owner?.workDay === day ? owner.officeUsed || 0 : 0;
-  const remaining = owner ? Math.max(0, capacity - charged) : 0;
+  const remaining = owner ? fromMin(Math.max(0, toMin(capacity) - toMin(charged))) : 0;
   // officeServerAgents eligibility, without resetting saved daily bookkeeping in a read.
   const servers = s.agents.filter(a => a.kind === 'staff' && a.st === 'office' &&
-    (a.role === 'clerk' ? officeHours : a.role === 'owner' && owner && a.sid === owner.id && remaining >= 0.5));
+    (a.role === 'clerk' ? officeHours : a.role === 'owner' && owner && a.sid === owner.id && toMin(remaining) >= OFFICE_SERVE_MIN));
   const serving = s.officeQ.filter(id => s.agents.some(a => a.id === id && a.serveT > 0)).length;
   const requests = s.convos.map(c => {
     const handler = sim.requestHandler(c);
@@ -29,7 +30,7 @@ export function officePanelState(sim) {
     officeHours, counter: !s.open ? 'Business not open' : !officeHours ? 'Outside office hours' :
       servers.length ? `Covered by ${servers.map(a => ROLES[a.role].name).join(' + ')}` : 'Counter uncovered',
     waiting: Math.max(0, s.officeQ.length - serving), serving,
-    owner, ownerAgent, capacity, officeCharged, propertyCharged: Math.max(0, charged - officeCharged), remaining,
+    owner, ownerAgent, capacity, officeCharged, propertyCharged: fromMin(Math.max(0, toMin(charged) - toMin(officeCharged))), remaining,
     ownerTask: ownerAgent && s.tasks.find(t => t.id === ownerAgent.task),
     ownerQueued: ownerAgent?.queue?.length || 0, completedJobs: completed?.jobs || 0,
     decisions, delegatedRequests, delegatedJobs,

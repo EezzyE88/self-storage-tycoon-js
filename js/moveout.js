@@ -7,6 +7,7 @@
 // - Completion runs once, through the normal finishTask path (rent-ready, milestone, work report).
 // - Cadence: at most one featured opportunity per five genuine move-out jobs, per property (state.mg01).
 // No money, rent, reputation, RNG or Pause changes here.
+import { toMin, fmtHours } from './worktime.js';
 import { WORK, ROLES } from './data.js';
 
 export const MG01_CADENCE = 5;
@@ -64,14 +65,14 @@ export function moveOutCheck(sim, t) {
   if (!owner || !ag || !ROLES.owner.can.includes(t.need)) return { ok: false, why: 'owner' };
   if (t.unreachable != null || !sim.taskCell(t)) return { ok: false, why: 'route' };
   const need = sim.taskHours(t), left = sim.workRemaining(owner);
-  if (left + 1e-9 < need) return { ok: false, why: 'hours', need, left };
+  if (toMin(left) < toMin(need)) return { ok: false, why: 'hours', need, left };
   return { ok: true, need, left, featured: t.mg01Featured === true };
 }
 
 export function startMoveOut(sim, a) {
   const s = sim.s, t = s.tasks.find((x) => x.id === a.task);
   const c = moveOutCheck(sim, t);
-  if (!c.ok) return { ok: false, msg: c.why === 'hours' ? `Owner has ${c.left}h available today; this needs ${c.need}h.` : 'This unit-preparation job is not available to do yourself right now.' };
+  if (!c.ok) return { ok: false, msg: c.why === 'hours' ? `Owner has ${fmtHours(c.left)} available today; this needs ${c.need}h.` : 'This unit-preparation job is not available to do yourself right now.' };
   const owner = ownerOf(s);
   if (!sim.reserveTaskWork(owner, t)) return { ok: false, msg: 'Owner has no work hours left for this today.' };
   const m = state(s), token = ++m.sessions;

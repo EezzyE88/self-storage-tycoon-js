@@ -28,6 +28,7 @@ import { complaintCopy, requestCopy } from './feedbackcopy.js';
 import { TOOLS, CATEGORIES, ROLES, SIZES, MARKETS, CART_COST, OFFICE_HOURS, TIERS, FLOOR_H, WORK, BILLING_CYCLE_DAYS } from './data.js';
 import { fmtTime, dayOf, productKey } from './sim.js';
 import { LEGACY_BUILD_URL } from './savegeneration.js';
+import { fmtHours, OFFICE_SERVE_MIN } from './worktime.js';
 import {unitStatus, UNIT_STATUS, loadingStatus} from './status.js';
 import { BEATS, toolUnlocked, unlockBeat, stepState, curBeat, LESSONS, lessonById, offerStands, lessonAllowed, tutBeatIndex, beatHeader, beatGroup, verticalReviewGuide, financingReview } from './tutorial.js';
 import { SCENARIOS, scenarioProgress, SB_PRESETS, sbDefaults } from './scenarios.js';
@@ -1506,7 +1507,7 @@ export class UI {
     const booked = t.workBooked === st.id && t.workBookedDay === this.sim.day;
     const left = available ?? this.sim.workRemaining(st);
     if (!booked && left < this.sim.taskHours(t)) return 'Queued; insufficient capacity today. Waiting for the daily reset.';
-    return `Queued behind this worker’s current jobs; ${left}h available today${t.ownerOverride ? ' · explicit Owner choice' : ''}.`;
+    return `Queued behind this worker’s current jobs; ${fmtHours(left)} available today${t.ownerOverride ? ' · explicit Owner choice' : ''}.`;
   }
   officeCoverageHtml() {
     const sim = this.sim, s = sim.s;
@@ -1539,13 +1540,13 @@ export class UI {
     return `${authorityAlert}<div class="office-rows">
       <section class="office-row" aria-label="Counter coverage"><b>Counter · ${esc(p.counter)}</b><small>8 AM–6 PM · ${p.waiting} waiting · ${p.serving} being served</small><button class="btn sm" data-a="staffHelp" data-v="clerk">Review coverage</button></section>
       ${shopRowHtml(sim, sup, money)}
-      <section class="office-row" aria-label="Owner capacity"><b>Owner · ${p.remaining}h of ${p.capacity}h available today</b><small>Office charged ${p.officeCharged}h · Property charged/reserved ${p.propertyCharged}h</small><small>${esc(ownerDoing)} · ${p.ownerQueued} queued · ${p.completedJobs} property jobs recorded complete today</small><div class="row wrap">${jump('Work queue', 'operate', 'Work queue')}<button class="btn sm" data-a="policy" data-v="ownerChores" aria-pressed="${!!s.policies.ownerChores}">Owner chores: ${s.policies.ownerChores ? 'On' : 'Off'}</button></div></section>
+      <section class="office-row" aria-label="Owner capacity"><b>Owner · ${fmtHours(p.remaining)} of ${p.capacity}h available today</b><small>Office charged ${fmtHours(p.officeCharged)} · Property charged/reserved ${fmtHours(p.propertyCharged)}</small><small>${esc(ownerDoing)} · ${p.ownerQueued} queued · ${p.completedJobs} property jobs recorded complete today</small><div class="row wrap">${jump('Work queue', 'operate', 'Work queue')}<button class="btn sm" data-a="policy" data-v="ownerChores" aria-pressed="${!!s.policies.ownerChores}">Owner chores: ${s.policies.ownerChores ? 'On' : 'Off'}</button></div></section>
       <section class="office-row" aria-label="Owner decisions"><b>Your decisions · ${p.decisions.length}</b><small class="office-preview">${esc(pending)}</small><button class="btn sm" data-a="requests" ${p.decisions.length ? '' : 'disabled'}>Review decisions</button></section>
       <section class="office-row" aria-label="Delegated work"><b>Delegated · ${p.delegatedRequests.length} requests · ${p.delegatedJobs.length} property jobs</b><small>Requests: ${p.delegatedRequests.length - requestWait} handling · ${requestWait} waiting for hours/staff. Jobs: ${p.delegatedJobs.length - queued - vendor - blocked} active · ${queued} queued · ${vendor} vendor booked${blocked ? ` · ${blocked} access blocked` : ''}.</small>${blocker ? `<small>${esc(blocker.label)}: ${esc(this.jobWait(blocker, workerLeft))}</small>` : ''}<div class="row wrap"><button class="btn sm" data-a="requests" data-v="settings">Requests &amp; responses</button>${jump('Work queue', 'operate', 'Work queue')}</div></section>
     </div>
     <details class="office-authority" data-yard-detail="office-authority"><summary>Staff &amp; authority · ${money(p.payroll, true)}/day payroll</summary>
       <p>Capacity is charged or reserved when work is assigned; it is not elapsed labor or completed work. The completed count records finished property jobs only; office service and travel are excluded.</p>
-      <p><b>Clerk ${money(ROLES.clerk.wage, true)}/day:</b> counter coverage 8 AM–6 PM, first before the Owner, plus eligible requests. Each customer served by the Owner charges 0.5h. <b>Porter ${money(ROLES.porter.wage, true)}/day:</b> unit preparation, cleaning and permitted cart recovery. <b>Tech ${money(ROLES.tech.wage, true)}/day:</b> repairs and enabled preventive maintenance. Owner, Porter and Tech each have 8 daily capacity hours.</p>
+      <p><b>Clerk ${money(ROLES.clerk.wage, true)}/day:</b> counter coverage 8 AM–6 PM, first before the Owner, plus eligible requests. Each customer served by the Owner charges the ${OFFICE_SERVE_MIN} minutes of service. <b>Porter ${money(ROLES.porter.wage, true)}/day:</b> unit preparation, cleaning and permitted cart recovery. <b>Tech ${money(ROLES.tech.wage, true)}/day:</b> repairs and enabled preventive maintenance. Owner, Porter and Tech each have 8 daily capacity hours.</p>
       <p><b>Manager ${money(ROLES.manager.wage, true)}/day:</b> does not serve the counter. Books qualifying delayed/urgent vendors ($250 simple / $650 complex), and buys $${CART_COST} carts for qualifying empty corrals (at most one per corral per game day). Finished eligible units open automatically for every player. Vendor/cart purchases check available cash after bills and recommended reserve; there is no separate approval or daily spending budget.</p>
       <p>Every 30 game days, the Manager adjusts eligible new-tenant rents at high/low occupancy, approximately +3% / −3% with rounding and market bounds. Existing lease rents are not raised by this automation. Retention is <b>${s.policies.retention ? 'On' : 'Off'}</b>: eligible staff may offer 10% off to price-driven move-outs; acceptance changes that tenant’s lease rent.</p>
       <p>Request mode: <b>${p.manual ? 'Owner reviews every request' : 'Staff handle eligible requests'}</b>. Critical requests and explicit Owner takeovers stay with you. Manual review controls requests only; it does not turn off Manager pricing, purchases or lien notices. Those Manager powers have no separate switches.</p>
@@ -1582,7 +1583,7 @@ export class UI {
       if (t.type === 'repair' && this.sim.pressureOn()) h += `<p class="note">Owner quick fix restores at least 72% condition. A Tech or vendor restores 100%.</p>`;
       if (!t.vendor) h += this.spendingHtml(t.need === 'repair_complex' ? 650 : 250, 0, 'after vendor');
       if (!ownerCan) h += `<p class="note">The Owner can't service this equipment. Hire a Tech or call a vendor.</p>`;
-      else if (!t.assigned && hrs > ownerLeft) h += `<p class="note">Owner has ${ownerLeft}h available today; this job needs ${hrs}h. Wait for tomorrow or delegate it.</p>`;
+      else if (!t.assigned && hrs > ownerLeft) h += `<p class="note">Owner has ${fmtHours(ownerLeft)} available today; this job needs ${hrs}h. Wait for tomorrow or delegate it.</p>`;
     } else if (o.cond != null && o.cond < 0.8 && ownerCan) {
       if (o.quickFix && this.sim.pressureOn() && o.cond >= 0.45) {
         h += `<p class="note">Temporary Owner repair · ${pct(o.cond)} condition. Another quick fix will not restore full condition. A Tech can restore it fully.</p>`;
@@ -1846,13 +1847,13 @@ export class UI {
     for (const st of s.staff) {
       const ag = s.agents.find((a) => a.sid === st.id); const t = ag && ag.task && s.tasks.find((x) => x.id === ag.task);
       const doing = !ag ? 'Needs an office' : t ? esc(t.label) : ag.st === 'office' ? 'At the office' : ag.st === 'home' ? 'Returning to office' : ag.st;
-      const cap = sim.workCapacity(st), officeTxt = st.role === 'owner' && (st.officeUsed || 0) ? ` · ${st.officeUsed}h office` : '', capTxt = cap ? ` · ${sim.workRemaining(st)}h of ${cap}h available today${officeTxt}` : '';
+      const cap = sim.workCapacity(st), officeTxt = st.role === 'owner' && (st.officeUsed || 0) ? ` · ${fmtHours(st.officeUsed)} office` : '', capTxt = cap ? ` · ${fmtHours(sim.workRemaining(st))} of ${cap}h available today${officeTxt}` : '';
       h += `<div class="item"><div class="grow"><b>${ROLES[st.role].name} · ${esc(st.name)}</b><small>${doing}${ag && ag.queue && ag.queue.length ? ` · ${ag.queue.length} queued` : ''}${capTxt} · ${st.wage ? money(st.wage, !Number.isInteger(st.wage)) + '/day' : 'unpaid'}</small></div>${st.role !== 'owner' ? `<button class="btn sm danger" data-a="cmd" data-cmd='${JSON.stringify({ type: 'fire', id: st.id })}'>Let go</button>` : ''}</div>`;
     }
     const focus = this.tutFocus();
-    const roleWhy = { porter: 'Adds another 8h/day for unit preparation, cleaning and carts.', tech: 'Adds another 8h/day for repairs, including elevators and HVAC.', clerk: 'Handles office shoppers so those 0.5h service blocks stop consuming Owner capacity.', manager: 'Automates vendor escalation, cart restocking and monthly pricing.' };
+    const roleWhy = { porter: 'Adds another 8h/day for unit preparation, cleaning and carts.', tech: 'Adds another 8h/day for repairs, including elevators and HVAC.', clerk: `Handles office shoppers so those ${OFFICE_SERVE_MIN}-minute services stop consuming Owner capacity.`, manager: 'Automates vendor escalation, cart restocking and monthly pricing.' };
     h += `</div><h3>Hire capacity</h3><div class="list">${['porter', 'tech', 'clerk', 'manager'].sort((a, b) => Number(b === this.hireRoleFocus) - Number(a === this.hireRoleFocus)).map((r) => { const E = sim.staffingEvidence(r); return `<div class="item"><div class="grow"><b>${ROLES[r].name} · ${money(ROLES[r].wage, true)}/day</b><small>${roleWhy[r]} ${esc(E.evidence)} Payroll adds ${money(E.monthlyWages)} over 30 employed days; no guaranteed return.</small>${this.spendingHtml(0, ROLES[r].wage, 'after hire')}</div><button class="btn ${r === 'porter' && focus && focus.tab === 'operate' ? 'pri pulse' : ''}" data-a="cmd" data-cmd='${JSON.stringify({ type: 'hire', role: r })}'>Hire</button></div>`; }).join('')}</div>
-      <p class="note">Owner, Porters and Techs each have 8 task-hours per game day. Each in-person office shopper costs the Owner 0.5h without a Clerk. Employed at 7:00 AM: one daily wage accrues. Hire after 7:00 AM: first wage tomorrow. Letting someone go still owes today's wage already earned. Routine bills settle weekly.</p>`;
+      <p class="note">Owner, Porters and Techs each have 8 task-hours per game day. Each in-person office shopper costs the Owner ${OFFICE_SERVE_MIN} minutes without a Clerk. Employed at 7:00 AM: one daily wage accrues. Hire after 7:00 AM: first wage tomorrow. Letting someone go still owes today's wage already earned. Routine bills settle weekly.</p>`;
     h += `<h3>Customer requests</h3><p class="note">${s.policies.manualRequests ? 'Owner reviews every request.' : 'Clerks and Managers handle eligible requests using existing policies.'} Owner decisions pause the game.</p><button class="btn" data-a="requests" data-v="settings">Requests &amp; staff responses</button>`;
     if (sim.hasManager() || s.mgrLog.length) h += `<h3>Manager log</h3><div class="kv">${s.mgrLog.length ? s.mgrLog.slice(0, 8).map((l) => `<span>Day ${dayOf(l.t)} ${fmtTime(l.t)}</span><span>${esc(l.msg)}</span>`).join('') : '<span>No decisions yet</span><span></span>'}</div>`;
     h += `<h3>Overlays</h3><div class="row wrap">${[['security', 'Security'], ['carts', 'Carts'], ['hvac', 'HVAC'], ['clean', 'Cleanliness'], ['power', 'Power']].map(([k, n]) => `<button class="btn sm ${this.rend.overlay === k ? 'pri' : ''}" data-a="overlay" data-v="${k}">${n}</button>`).join('')}</div>`;
@@ -2835,7 +2836,7 @@ export class UI {
       <details class="comeback-details" ${detailOpen?'open':''}><summary>${won && c.acknowledged ? 'Rescue history' : 'Goals and recovery choices'}</summary>
         <ul class="goals">${p.goals.map(g => `<li class="${g.met?'met':''}"><span class="ck">${g.met?'&#10003;':''}</span><span>${esc(g.label)}</span><b>${g.k==='comebackWing'?`${p.restored}/6`:g.met?'Done':'Pending'}</b></li>`).join('')}</ul>
         <p>Plan goal: complete two distinct restoration spaces through Owner work, or one target unit-preparation job through employed staff. Hiring alone does not complete it.</p>
-        <p><b>Owner-led:</b> no direct preparation fee · ${sim.taskHours({total:WORK.makeready})}h per job · ${left}h of ${ROLES.owner.workHours}h available today. Office work also uses your capacity; you leave the desk while working on units.</p>
+        <p><b>Owner-led:</b> no direct preparation fee · ${sim.taskHours({total:WORK.makeready})}h per job · ${fmtHours(left)} of ${ROLES.owner.workHours}h available today. Office work also uses your capacity; you leave the desk while working on units.</p>
         <p><b>Staff-led:</b> Porter ${money(pay,true)}/employed day · ${ROLES.porter.workHours} work hours/day · ${money(pay*30)} over 30 employed days. No upfront hiring fee. Payroll accrues by employment at 7 AM and settles weekly. ${porter?'A Porter is employed.':'Hiring preserves Owner capacity when staff handle the job.'}</p>
         ${this.spendingHtml(0, porter?0:pay, porter?'with current staff':'after one Porter hire')}
         <p>No lease or profit streak is needed to finish. Usable occupied units count; they are not vacant inventory. Goal achievements remain earned if conditions later change.</p>
@@ -2929,7 +2930,7 @@ export class UI {
       <div class="row wrap"><button class="btn" data-a="comebackWork">Review work</button><button class="btn" data-a="comebackHire">Review Porter hire</button></div>
       <details class="comeback-details" ${detailOpen ? 'open' : ''}><summary>Demand, staffing and the yard</summary>
         ${demand}
-        <p><b>Owner:</b> no wage · ${left}h of ${ROLES.owner.workHours}h left today. Field work takes you away from the counter, and shoppers who arrive then may leave.</p>
+        <p><b>Owner:</b> no wage · ${fmtHours(left)} of ${ROLES.owner.workHours}h left today. Field work takes you away from the counter, and shoppers who arrive then may leave.</p>
         <p><b>Porter</b> (cleaning and unit-preparation worker): ${money(pay)}/employed day. Wages are paid at the weekly settlement but count against cash after bills and debt as they build up. Unit preparation is picked up automatically. ${porter ? 'A Porter is employed; you can let them go once the wing is done.' : 'Hire to free your hours; let go when the work is done.'}</p>
         <p><b>Outside contractor (vendor):</b> any unit preparation can go to a vendor from Review work for $250, paid from cash when booked. It takes about 10 hours and none of your time.</p>
         <p><b>Damaged Driveway:</b> two units need a Drive Aisle on the two damaged driveway cells in front of their doors ($45 a cell, paid from cash when you confirm the order). Use Review driveway repair on the unit to see the cells. The through lane stays open for everyone else.</p>
@@ -3140,7 +3141,7 @@ export class UI {
     const s = this.sim.s, owner = s.staff.find((x) => x.role === 'owner'); if (!owner) return '';
     const ag = s.agents.find((g) => g.sid === owner.id), left = this.sim.workRemaining(owner);
     const busy = ag && (ag.task || (ag.queue && ag.queue.length));
-    return `Owner: ${busy ? 'working' : 'free'} · ${left}h available`;
+    return `Owner: ${busy ? 'working' : 'free'} · ${fmtHours(left)} available`;
   }
   coachHint() {
     const sim = this.sim, s = sim.s, D = sim.D; const objs = Object.values(s.objects);
