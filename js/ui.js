@@ -1566,7 +1566,7 @@ export class UI {
   }
   taskActions(o) {
     const s = this.sim.s; const t = s.tasks.find((x) => x.obj === o.id);
-    const ownerCan = t ? sim.roleCan('owner', t) : !(o.type === 'elevator' || o.type === 'hvac');
+    const ownerCan = t ? this.sim.roleCan('owner', t) : !(o.type === 'elevator' || o.type === 'hvac');
     const owner = s.staff.find((x) => x.role === 'owner'), hrs = t ? this.sim.taskHours(t) : 0, ownerLeft = owner ? this.sim.workRemaining(owner) : 0;
     const delegate = t && !t.assigned ? this.sim.staffForTask(t) : null;
     const delegateSt = delegate && delegate.st;
