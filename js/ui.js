@@ -2,6 +2,8 @@ import { claimCompanyGoal, toggleCompanyGoalPin } from './companygoals.js';
 import { hvacRepairOutlook, hvacRepairOutlookText } from './hvacdecision.js';
 import { officePanelState } from './officepanel.js';
 import { suppliesSummary } from './supplies.js';
+import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
+import { shopSummary, fmtC } from './retail.js';
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
 import { demandEvidenceText, paybackText, paybackEvidenceNote } from './economics.js';
 import { rescuePricing, rescueVacancies, rescueResults } from './rescueoperations.js';
@@ -313,6 +315,7 @@ export class UI {
     if(!['reserveStart','reserveResume','reserveStop','speed'].includes(a))this.reserveWait?.interrupt('You opened another control.');
     // Navigating out of the Requests dialog: close it first so the destination is never opened underneath it.
     if (this.requestPanel && ['focus', 'overlay', 'requestHelp', 'feedback'].includes(a) && el.closest('.modal')) this.leaveRequests(a === 'requestHelp' || a === 'feedback');
+    if (a.startsWith('shop') && shopClick(this, a, el)) return;
     switch (a) {
       case 'speed': this.requestSpeed(v); this.sfx('click'); break;
       case 'finances': this.showFinances(); this.sfx('click'); break;
@@ -1535,7 +1538,7 @@ export class UI {
     const authorityAlert = p.manager ? '<p class="office-authority-alert"><b>Manager authority active:</b> automatic new-tenant rent changes, vendor/cart spending and lien notices. Manual request review does not stop these.</p>' : '';
     return `${authorityAlert}<div class="office-rows">
       <section class="office-row" aria-label="Counter coverage"><b>Counter · ${esc(p.counter)}</b><small>8 AM–6 PM · ${p.waiting} waiting · ${p.serving} being served</small><button class="btn sm" data-a="staffHelp" data-v="clerk">Review coverage</button></section>
-      <section class="office-row" aria-label="Moving supplies"><b>Supplies · ${sup.blocked ? 'Starts after the tutorial' : sup.on ? 'On' : 'Off'}</b><small>${sup.terms ? `Basket ${money(sup.terms.price, sup.terms.price % 1 !== 0)} · cost ${money(sup.terms.cost, sup.terms.cost % 1 !== 0)} · every second lease signed at the counter` : 'Not sold at this market'}</small><small>${sup.sold} sold in 30 days · ${money(sup.margin, sup.margin % 1 !== 0)} margin</small><button class="toggle ${sup.on ? 'on' : ''}" data-a="policy" data-v="supplies" aria-label="Toggle moving supplies sales"></button></section>
+      ${shopRowHtml(sim, sup, money)}
       <section class="office-row" aria-label="Owner capacity"><b>Owner · ${p.remaining}h of ${p.capacity}h available today</b><small>Office charged ${p.officeCharged}h · Property charged/reserved ${p.propertyCharged}h</small><small>${esc(ownerDoing)} · ${p.ownerQueued} queued · ${p.completedJobs} property jobs recorded complete today</small><div class="row wrap">${jump('Work queue', 'operate', 'Work queue')}<button class="btn sm" data-a="policy" data-v="ownerChores" aria-pressed="${!!s.policies.ownerChores}">Owner chores: ${s.policies.ownerChores ? 'On' : 'Off'}</button></div></section>
       <section class="office-row" aria-label="Owner decisions"><b>Your decisions · ${p.decisions.length}</b><small class="office-preview">${esc(pending)}</small><button class="btn sm" data-a="requests" ${p.decisions.length ? '' : 'disabled'}>Review decisions</button></section>
       <section class="office-row" aria-label="Delegated work"><b>Delegated · ${p.delegatedRequests.length} requests · ${p.delegatedJobs.length} property jobs</b><small>Requests: ${p.delegatedRequests.length - requestWait} handling · ${requestWait} waiting for hours/staff. Jobs: ${p.delegatedJobs.length - queued - vendor - blocked} active · ${queued} queued · ${vendor} vendor booked${blocked ? ` · ${blocked} access blocked` : ''}.</small>${blocker ? `<small>${esc(blocker.label)}: ${esc(this.jobWait(blocker, workerLeft))}</small>` : ''}<div class="row wrap"><button class="btn sm" data-a="requests" data-v="settings">Requests &amp; responses</button>${jump('Work queue', 'operate', 'Work queue')}</div></section>
@@ -1875,6 +1878,10 @@ export class UI {
     const st = this.sim.stageOf(L), cls = { current: 'g', pastdue: 'a', plan: 'b', delinquent: 'r', lien: 'r', notice: 'r', auction: 'r' }[L.status] || 'a';
     return `<span class="pill ${cls}">${st}</span>`;
   }
+  shopReportHtml() { // Office Retail A1: display-only retail section beside the monthly report (live 30 days)
+    const S = this.sim.s.shop && shopSummary(this.sim); if (!S) return '';
+    return `<p class="note shop-report"><b>Shop, last 30 days:</b> ${fmtC(S.revC)} sales · ${fmtC(S.cogsC)} cost of goods · ${fmtC(S.marginC)} gross margin · ${fmtC(S.feeC)} delivery fees · ${S.units} items · ${fmtC(S.lostC)} lost at your prices · stock ${fmtC(S.invC)} at cost.</p>`;
+  }
   reportHtml() {
     const sim = this.sim, s = sim.s, R = s.mkt && s.mkt.reports[s.mkt.reports.length - 1];
     if (!R) return sim.pressureOn() || s.mode !== 'tutorial' ? `<h3>Monthly report</h3><p class="note">Your first report card arrives on Day ${Math.max(31, Math.ceil((sim.day - 1) / 30) * 30 + 1)}: a grade, what changed, and the top things to fix.</p>` : '';
@@ -1885,7 +1892,7 @@ export class UI {
     return `<h3>Monthly report · Month ${R.month}</h3><p class="note">${esc(reportDates)}</p><div class="report"><div class="grade g${R.grade}">${R.grade}</div><div class="rgrow">
       <div class="kv"><span>Occupancy</span><span>${pct(R.occ)} (${R.occN}/${R.units})</span><span>Monthly lease rent</span><span>${money(R.roll)}${chg(R.roll, R.rollPrev, money)}</span><span>Operating result (rent minus running costs)</span><span class="${R.contrib < 0 ? 'neg' : ''}">${money(R.contrib)}</span><span>Reputation</span><span>${pct(R.rep)}${chg(R.rep, R.repPrev, pct)}</span><span>Reviews</span><span>${R.rating != null ? R.rating.toFixed(1) + ' ★' : 'Not enough yet'}</span><span>Leases / move-outs</span><span>${R.leases} / ${R.moveouts}</span>${R.upkeep != null ? `<span>Upkeep</span><span class="${R.upkeep < 6 ? 'neg' : ''}">${R.upkeep}/10</span><span>Growth</span><span>${R.growPts}/15</span>` : ''}<span>Unconverted shoppers</span><span>${lostN}</span></div>${R.stale ? `<p class="note">${R.stale} job${R.stale > 1 ? 's' : ''} waiting 2+ days.</p>` : ''}${R.upkeep != null ? `<p class="note">Monthly lease rent ${R.growth >= 0 ? '+' : ''}${Math.round(R.growth * 100)}% over 3 months.</p>` : ''}${(() => { const ti = this.g.tierInfo && careerEligibility(s).eligible && this.g.tierInfo(), nx = ti && ti.next; return nx ? `<p class="note goalnote"><b>Next goal: ${esc(nx.name)}.</b> Career lease rent ${money(ti.roll)} of ${money(nx.roll)}/mo (${Math.round(Math.min(1, ti.roll / nx.roll) * 100)}%)${nx.props > 1 ? `, career properties ${ti.n} of ${nx.props}` : ''}. Unlocks ${nx.perks.map(esc).join('; ')}.</p>` : ''; })()}
       <small class="note">${esc(R.season)}${R.comps.length ? ' · Competing with ' + esc(R.comps.join(', ')) : ''}</small></div></div>
-      ${R.sug.length ? `<div class="list sug">${R.sug.map((t, i) => `<div class="item"><span class="num">${i + 1}</span><div class="grow">${esc(priceAdviceText(climateSuggestionText(t)))}</div></div>`).join('')}</div>` : '<p class="note">Nothing urgent. Keep it up.</p>'}`;
+      ${R.sug.length ? `<div class="list sug">${R.sug.map((t, i) => `<div class="item"><span class="num">${i + 1}</span><div class="grow">${esc(priceAdviceText(climateSuggestionText(t)))}</div></div>`).join('')}</div>` : '<p class="note">Nothing urgent. Keep it up.</p>'}` + this.shopReportHtml();
   }
   advertisingHtml() {
     const sim = this.sim, s = sim.s, active = sim.activeAd();
@@ -2034,17 +2041,21 @@ export class UI {
     h += this.reportHtml() + this.marketHtml();
     // GDD §63.1–63.2: operating contribution, with capital and financing shown separately
     const anc = sum('anc'), svc = sum('service'), marketing = sum('marketing');
-    const result = collected + anc - costs - svc - marketing - sum('interest');
+    const retail = sum('retail'), cogs = sum('cogs'), retailExp = sum('retailExp'), shop = !!s.shop; // Office Retail §12
+    const result = collected + anc - costs - svc - marketing - sum('interest') + retail - cogs - retailExp;
     const C = sim.cashWindow(30);
     h += `<h3>Operating performance · 30 calendar days</h3><div class="kv stmt">
-      <span>Rent and fees collected</span><span>${money(collected + anc)}</span>
+      <span>Rent and fees collected</span><span>${money(collected + anc)}</span>${shop ? `
+      <span>Retail sales</span><span>${money(retail, true)}</span>
+      <span>Cost of goods sold</span><span>${money(-cogs, true)}</span>
+      <span>Retail delivery fees</span><span>${money(-retailExp, true)}</span>` : ''}
       <span>Operating expenses incurred</span><span>${money(-sum('opex'))}</span>
       <span>Payroll incurred</span><span>${money(-sum('payroll'))}</span>
       <span>Vendors and advertising</span><span>${money(-svc - marketing)}</span>
       <span>Interest incurred</span><span>${money(-sum('interest'))}</span>
       <span class="tot">Operating result</span><span class="tot ${result < 0 ? 'neg' : ''}">${money(result)}</span></div>
       <p class="note">Collected rent and fees minus expenses incurred. Rent remains monthly and lumpy. Weekly payment does not record the same expense again. Construction, principal payments, loans and added funds are separate cash movements.</p>
-      <h3>Actual cash flow · 30 calendar days</h3><div class="kv"><span>Cash in</span><span>${money(C.incoming)}</span><span>Cash out</span><span>${money(-C.outgoing)}</span><span>Net cash change${C.complete ? '' : ' (retained history only)'}</span><span>${money(C.net)}</span></div>`;
+      <h3>Actual cash flow · 30 calendar days</h3><div class="kv"><span>Cash in</span><span>${money(C.incoming)}</span><span>Cash out</span><span>${money(-C.outgoing)}</span>${shop ? `<span>Inventory purchases (in cash out)</span><span>${money(C.categories.inventory || 0, true)}</span>` : ''}<span>Net cash change${C.complete ? '' : ' (retained history only)'}</span><span>${money(C.net)}</span></div>`;
     h += this.collectionsHtml();
     if (!sim.unlimited()) h += this.financingHtml();
     h += `
@@ -2232,6 +2243,12 @@ export class UI {
   leaveRequests(returnAfter) {
     this.syncPopupProperty(); this.popupBlocks?.delete('modal');
     this.requestPanel = false; this.$('modal').innerHTML = ''; this.returnToRequests = !!returnAfter;
+  }
+  showShop() { // Office Retail A1 Shop and Order screens
+    if (!this.sim.s.shop) return;
+    const box = this.$('modal'), keep = box.querySelector('.shop-modal')?.scrollTop || 0;
+    box.innerHTML = shopModalHtml(this, this.sim, I.x);
+    const m = box.querySelector('.shop-modal'); if (m) m.scrollTop = keep;
   }
   showRequests(settings = false) {
     this.renderFeed(true);
@@ -3334,10 +3351,11 @@ export class UI {
   }
   financialHtml() {
     const sim = this.sim, P = sim.financialPosition(), F = sim.scheduledOutlook();
+    const sh = sim.s.shop && shopSummary(sim);
     return `<h3>Bills &amp; reserve</h3><div class="kv"><span>Bills owed, not yet paid</span><span>${money(P.committed)}</span><span>Next weekly settlement</span><span>Day ${sim.nextSettlementDay()} · 7:00 AM</span><span>Recommended cash cushion (reserve)</span><span>${money(P.reserve)}</span><span>Available after bills &amp; reserve</span><span class="${P.available < 0 ? 'neg' : ''}">${money(P.available)}</span><span>Cash after unpaid bills and debt</span><span>${money(P.netLiquid)}</span></div>
       <details class="explanation"><summary>How reserve is calculated</summary><p class="note">Reserve: $500 + 14 future financial days of predictable costs and scheduled loan payments. Bills already owed are separate. Cash after unpaid bills and debt subtracts those bills and any credit-line balance; it does not subtract the reserve.</p></details>
       <h3>Scheduled next 30 days</h3><div class="kv"><span>Current-tenant bills</span><span>${money(F.inflow)}</span><span>Weekly bills &amp; loan payments</span><span>${money(-F.outflow)}</span><span>Scheduled cash in minus out</span><span class="${F.net < 0 ? 'neg' : ''}">${money(F.net)}</span><span>Cash at end</span><span>${money(F.cashAfter)}</span><span>Bills still owed at end</span><span>${money(F.committedAfter)}</span><span>Unpaid rent owed to you</span><span>${money(F.atRisk)}</span></div>
-      <details class="explanation"><summary>Forecast assumptions &amp; payment risk</summary><p class="note">${F.averageBill ? `If one average tenant misses a scheduled payment: ${money(F.downside)} scheduled cash in minus out, ${money(F.averageBill)} less cushion.` : 'No current-tenant bills scheduled; there is no payment cushion to model.'} Current leases only. New rentals, overdue collections and optional future spending excluded; existing staffing/assets held constant. Scheduled payments are not guaranteed collections.</p></details>`;
+      <details class="explanation"><summary>Forecast assumptions &amp; payment risk</summary><p class="note">${F.averageBill ? `If one average tenant misses a scheduled payment: ${money(F.downside)} scheduled cash in minus out, ${money(F.averageBill)} less cushion.` : 'No current-tenant bills scheduled; there is no payment cushion to model.'} Current leases only. New rentals, overdue collections and optional future spending excluded; existing staffing/assets held constant. Scheduled payments are not guaranteed collections.</p></details>` + (sh ? `<h3>Shop stock &amp; orders</h3><div class="kv"><span>Shop stock at cost (not counted as cash)</span><span>${fmtC(sh.invC)}</span><span>Shop orders committed, not yet received</span><span>${fmtC(sh.commitC)}</span></div><p class="note">Shop orders are paid on delivery. Commitments are not a bill and do not change cash after bills and debt.</p>` : '');
   }
   cashWindow(days) { return this.sim.cashWindow(days); }
   // MP-1: every removal for the selected object, rendered only inside the header More menu. Each button names the exact
@@ -3395,7 +3413,7 @@ export class UI {
   showFinances() {
     const sim = this.sim, s = sim.s, rcv = sim.receivables();
     const W = [1, 7, 30].map((d) => [d, this.cashWindow(d)]);
-    const cats = { rent: 'Rent collected', anc: 'Late fees & auctions', opex: 'Operating costs', payroll: 'Payroll', service: 'Vendors / service', marketing: 'Advertising', capex: 'Construction / capital', debt: 'Loan principal', interest: 'Interest', loan: 'Loan proceeds', inject: 'Added funds', subsidy: 'Sandbox funds', insurance: 'Insurance recoveries', other: 'Other', settle_opex: 'Weekly operating bills', settle_payroll: 'Weekly payroll', settle_interest: 'Weekly credit interest' };
+    const cats = { rent: 'Rent collected', anc: 'Late fees & auctions', opex: 'Operating costs', payroll: 'Payroll', service: 'Vendors / service', marketing: 'Advertising', capex: 'Construction / capital', debt: 'Loan principal', interest: 'Interest', loan: 'Loan proceeds', inject: 'Added funds', subsidy: 'Sandbox funds', insurance: 'Insurance recoveries', retail: 'Retail sales', retailExp: 'Retail delivery fees', inventory: 'Inventory purchases', other: 'Other', settle_opex: 'Weekly operating bills', settle_payroll: 'Weekly payroll', settle_interest: 'Weekly credit interest' };
     const w30 = W[2][1], grouped = w30.categories;
     const groupHtml = Object.entries(grouped).sort((a,b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k,v]) => '<span>' + esc(cats[k] || k) + '</span><span class="' + (v < 0 ? 'neg' : '') + '">' + (v >= 0 ? '+' : '') + money(v) + '</span>').join('');
     const recent = s.ledger.slice(-16).reverse().map((x) => '<div class="item"><div class="grow"><b>' + esc(x.note || cats[x.cat] || 'Cash movement') + '</b><small>Day ' + dayOf(x.t) + ' · ' + fmtTime(x.t) + ' · ' + esc(x.info ? 'Information only · no cash moved' : cats[x.cat] || x.cat || 'Other') + '</small></div><b class="' + (x.amt < 0 ? 'neg' : '') + '">' + (x.info ? '— info' : (x.amt >= 0 ? '+' : '') + money(x.amt)) + '</b></div>').join('');

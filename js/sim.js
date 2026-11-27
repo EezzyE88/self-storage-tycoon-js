@@ -33,6 +33,7 @@ import { operations, diagnostics, staffingEvidence, investment, growthReadiness,
 import { rollingShopperPeriod, lossesInPeriod } from './reporting.js';
 import { ensureCustomerAccounts, customerHistory, returningAccount } from './customeraccounts.js';
 import { normalizeSupplies, sellAtCounter } from './supplies.js';
+import { normalizeShop, retailCounterSale, retailTick, retailTaskCell, finishRetailTask, shopAction, RETAIL_TASKS } from './retail.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
 
@@ -112,6 +113,7 @@ export class Sim {
     const P = state.policies; if (P.lateFee == null) P.lateFee = 20; if (P.autoNotice == null) P.autoNotice = false; if (!P.resolution) P.resolution = 'auction'; if (P.retention == null) P.retention = true; if (P.overlock == null) P.overlock = true;
     for (const L of Object.values(state.leases || {})) { if (L.fees == null) L.fees = 0; }
     normalizeSupplies(state); // older saves: sales on from the next counter lease; nothing retroactive
+    if (state.shop !== undefined) normalizeShop(state); // Office Retail A1: only games that set up the shop carry s.shop
     // saves from before Round 11 (no market state) used the 12-part tutorial; move them to the matching part of the 8-part one
     if (!state.mkt && state.tut && state.tut.on && !state.tut.done && state.tut.beat > 4) {
       state.tut.beat = [0, 1, 2, 3, 4, 5, 5, 6, 7, 7, 7, 7][Math.min(11, state.tut.beat)] ?? 7; state.tut.entered = false; state.tut.migrated = 11;
@@ -284,6 +286,7 @@ export class Sim {
     else if (cat === 'capex') d.capex -= amt; else if (cat === 'anc') d.anc = (d.anc || 0) + amt; else if (cat === 'service') d.service = (d.service || 0) - amt; else if (cat === 'marketing') d.marketing = (d.marketing || 0) - amt;
     else if (cat === 'debt') d.debt = (d.debt || 0) - amt; else if (cat === 'interest') d.interest = (d.interest || 0) - amt; else if (cat === 'loan') d.fin = (d.fin || 0) + amt;
     else if (cat === 'inject' || cat === 'subsidy') d.inject = (d.inject || 0) + amt; // sandbox money: never income
+    else if (cat === 'retail') d.retail = (d.retail || 0) + amt; else if (cat === 'retailExp') d.retailExp = (d.retailExp || 0) - amt; else if (cat === 'inventory') d.inv = (d.inv || 0) - amt; // Office Retail §12: inventory purchases are excluded from the operating result, like capex
     else if (!cat.startsWith('settle_')) d.other += amt;
     if (amt > 0 && cat === 'rent') this.emit('rent', { amt });
     // Free Build: spending is recorded normally; when it would take cash below zero, sandbox funds cover the gap
@@ -295,7 +298,7 @@ export class Sim {
   sbLog(msg, modifies) { const B = this.s.sb; if (!B) return; (B.log ||= []).push({ day: this.day, msg }); if (B.log.length > 40) B.log.shift(); if (modifies) B.modified = true; }
   // trailing operating result: rent and fees in, operating costs, payroll, services and interest out.
   // Construction, loans, transfers and sandbox funds are excluded.
-  opResult(n = 30) { const ds = this.s.days.slice(-n); return { n: ds.length, amt: Math.round(ds.reduce((a, d) => a + (d.rent || 0) + (d.anc || 0) - (d.opex || 0) - (d.payroll || 0) - (d.service || 0) - (d.marketing || 0) - (d.interest || 0), 0)) }; }
+  opResult(n = 30) { const ds = this.s.days.slice(-n); return { n: ds.length, amt: Math.round(ds.reduce((a, d) => a + (d.rent || 0) + (d.anc || 0) - (d.opex || 0) - (d.payroll || 0) - (d.service || 0) - (d.marketing || 0) - (d.interest || 0) + (d.retail || 0) - (d.cogs || 0) - (d.retailExp || 0), 0)) }; }
   sbGoalProgress() {
     const s = this.s, B = s.sb, g = B && B.goal; if (!g) return null;
     const units = this.objs('unit'), op = units.filter((u) => u.cstate === 'operating');
@@ -1660,6 +1663,7 @@ export class Sim {
   }
   act_corralTarget(a) { const c = this.s.objects[a.corral]; if (c) c.target = clamp(a.v, 0, 20); return { ok: true }; }
   act_policy(a) { this.s.policies[a.key] = a.v; return { ok: true }; }
+  act_shop(a) { return shopAction(this, a); } // Office Retail A1: player shop actions (no game time)
   act_convo(a) {
     const s = this.s, c = s.convos.find((x) => x.id === a.id); if (!c) return { ok: false };
     const act = c.actions[a.i];
@@ -1801,6 +1805,7 @@ export class Sim {
     for (const el of this.objs('elevator')) this.updateElevator(el);
     for (const ag of [...s.agents]) { if (ag.kind === 'cust') this.updateCustomer(ag); else this.updateStaff(ag); }
     if (mod % 30 === 0) this.generateTasks();
+    if (s.shop) retailTick(this, mod);
     if (mod % 10 === 0) this.serveOffice();
     if (mod % 60 === 20) this.managerTick();
     if (mod % 60 === 0 && s.scenario && s.scenario.rules) hourlyTick(this);
@@ -3005,7 +3010,7 @@ export class Sim {
             ag.hidden = false;
             s.convos = s.convos.filter((c) => c.key !== 'size' + ag.id);
             const L = this.decideLease({ size: ag.size, climate: ag.climate, keen: ag.keen, ad: ag.ad || null }, ag);
-            if (L) sellAtCounter(this, L);
+            if (L) { if (s.shop) retailCounterSale(this, L, ag); else sellAtCounter(this, L); } // D4: the shop replaces the basket once set up
             if (L) { this.thought(ag, `Signed for a ${ag.size}. Moving in soon.`, 'good'); if (ag.cramped || ag.sizeQ) { const tn = s.tenants[L.tenant]; if (tn) { tn.sat = 0.64; tn.cramped = true; } } }
             this.goToVehicle(ag);
           }
@@ -3527,6 +3532,7 @@ export class Sim {
     };
     if (t.type === 'makeready') { const u = s.objects[t.obj]; if (!u) return null; const fr = this.unitFront(u).find((c) => D.walk[u.f || 0][this.idx(c.x, c.y)]); return fr ? { f: u.f || 0, ...fr } : null; }
     if (t.type === 'clean') return walkNear(t.f, t.x, t.y);
+    if (RETAIL_TASKS.includes(t.type)) return retailTaskCell(this, t);
     if (t.type === 'carts') {
       const c = this.cartById(t.cart); if (!c) return null;
       if (t.phase === 1) return c.st === 'damaged' && c.corral ? walkNear(c.f, Math.floor(c.x), Math.floor(c.y)) : walkNear(c.f, Math.floor(c.x), Math.floor(c.y));
@@ -3733,6 +3739,8 @@ export class Sim {
       o.cond = quick ? Math.max(o.cond, 0.72) : 1; o.quickFix = quick; if (o.type === 'door' && o.keypad) o.kcond = quick ? 0.72 : 1; this.markDirty();
       this.milestone('first_repair'); this.emit('repaired', { obj: o.id, x: o.x, y: o.y, f: o.f || 0 });
       s.convos = s.convos.filter((c) => c.obj !== o.id);
+    } else if (RETAIL_TASKS.includes(t.type)) {
+      completed = finishRetailTask(this, t);
     } else if (t.type === 'cleanroom' && o) {
       completed = true; o.dirt = 0; this.emit('cleaned', { x: o.x, y: o.y, f: o.f || 0 });
     } else if (t.type === 'clean') {

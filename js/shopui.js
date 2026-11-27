@@ -1,0 +1,149 @@
+// Office Retail A1: Shop and Order screens (display and player actions only; no game time).
+import { RETAIL, LINES, LINE_IDS, KIT_TEMPLATES, fmtC, unitsLabel, roomText, shopSummary, refC, wholesaleC, presetPrice, displayStock, displayFree, dockUnits, onOrderUnits,
+  saleable, displayedIn, orderCheck, backordered, kitSinglesC, kitRefC, kitCostC, kitAvailable, layoutUse, retailBlocked, tierOff, backroomUsed } from './retail.js';
+import { MIN_PER_DAY } from './data.js';
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const act = (o) => esc(JSON.stringify(o));
+const btn = (label, o, cls = 'btn sm', extra = '') => `<button class="${cls}" data-a="shopDo" data-v="${act(o)}" ${extra}>${label}</button>`;
+const pct = (x) => `${Math.round(x * 100)}%`;
+const step = (c) => (c < 500 ? 10 : 50);
+export const SHOP_TABS = [['stock', 'Stock & prices'], ['order', 'Order'], ['auto', 'Auto-buy'], ['displays', 'Displays'], ['deals', 'Kits & deals'], ['log', 'Log']];
+
+// Office panel row (keeps the five Office rows; replaces the basket row once the shop is set up).
+export function shopRowHtml(sim, sup, money) {
+  const s = sim.s, sh = s.shop;
+  if (!sh) {
+    const blocked = retailBlocked(s);
+    return `<section class="office-row" aria-label="Moving supplies"><b>Supplies · ${sup.blocked ? 'Starts after the tutorial' : sup.on ? 'On' : 'Off'}</b><small>${sup.terms ? `Basket ${money(sup.terms.price, sup.terms.price % 1 !== 0)} · cost ${money(sup.terms.cost, sup.terms.cost % 1 !== 0)} · every second lease signed at the counter` : 'Not sold at this market'}</small><small>${sup.sold} sold in 30 days · ${money(sup.margin, sup.margin % 1 !== 0)} margin</small><div class="row wrap"><button class="toggle ${sup.on ? 'on' : ''}" data-a="policy" data-v="supplies" aria-label="Toggle moving supplies sales"></button><button class="btn sm" data-a="shopSetup" ${blocked ? 'disabled' : ''}>Set up shop</button></div></section>`;
+  }
+  const S = shopSummary(sim);
+  return `<section class="office-row" aria-label="Shop"><b>Shop · ${S.blocked ? 'Starts after the tutorial' : S.on ? 'On' : 'Off'}</b><small>30 days: ${fmtC(S.revC)} sales · ${fmtC(S.marginC)} gross margin · ${S.units} items</small><small>Stock ${fmtC(S.invC)} at cost · ${S.open} open order${S.open === 1 ? '' : 's'}${S.commitC ? ` · ${fmtC(S.commitC)} committed` : ''}${S.dock ? ` · ${S.dock} delivery waiting at the counter` : ''}</small><div class="row wrap"><button class="toggle ${S.on ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'on', v: !S.on })}" aria-label="Toggle shop sales"></button><button class="btn sm" data-a="shopOpen">Open shop</button></div></section>`;
+}
+
+function summaryHtml(S) {
+  const left = S.budgetC - S.budgetUsedC;
+  return `<div class="kv shop-sum"><span>Sales, 30 days</span><span><b>${fmtC(S.revC)}</b></span><span>Cost of goods sold</span><span>${fmtC(-S.cogsC)}</span><span>Gross margin</span><span class="${S.marginC < 0 ? 'neg' : ''}"><b>${fmtC(S.marginC)}</b></span><span>Delivery fees</span><span>${fmtC(-S.feeC)}</span><span>Items sold · kits</span><span>${S.units} · ${S.kits}</span><span>Lost sales at your prices</span><span>${fmtC(S.lostC)}</span><span>Stock at cost</span><span>${fmtC(S.invC)}</span><span>Committed, not yet received</span><span>${fmtC(S.commitC)}</span><span>Budget used (30 days, with commitments)</span><span class="${left < 0 ? 'neg' : ''}">${fmtC(S.budgetUsedC)} of ${fmtC(S.budgetC)}</span><span>Cash after commitments</span><span class="${S.cashAfterC < S.reserveC ? 'neg' : ''}">${fmtC(S.cashAfterC)} (reserve ${fmtC(S.reserveC)})</span></div>`;
+}
+
+function stockTab(sim, S) {
+  const sh = sim.s.shop;
+  return `<div class="list">${LINE_IDS.map((id) => {
+    const L = LINES[id], p = sh.price[id], ref = refC(sim, id), w = wholesaleC(sim, id), m = p - w, x = S.lines[id];
+    const box = L.kind === 'box', disp = displayStock(sh, id), shown = displayedIn(sh, id);
+    return `<article class="item shop-line" data-line="${id}"><div class="grow"><b>${esc(L.name)}</b>
+      <small>${shown ? `On display ${disp}` : box ? '<span class="neg">No floor stack: not on sale</span>' : 'Not on display'} · backroom ${sh.back[id] || 0}${box ? ' (boxes sell only from floor stacks)' : ''} · on order ${onOrderUnits(sh, id)}${dockUnits(sh, id) ? ` · at counter ${dockUnits(sh, id)}` : ''}</small>
+      <small>Cost ${fmtC(Math.round(w))} · market ${fmtC(ref)} · <b>your price ${fmtC(p)}</b> · margin ${fmtC(Math.round(m))} (${p > 0 ? pct(m / p) : '—'})</small>
+      <small>Sold 7 days: ${S.sold7[id] || 0} · 30 days: ${x.q} · refused: price ${x.price}, stock ${x.stock}</small>
+      <div class="row wrap">${btn('−10%', { op: 'price', line: id, preset: 'low' })}${btn('Market', { op: 'price', line: id, preset: 'market' })}${btn('+10%', { op: 'price', line: id, preset: 'up10' })}${btn('+25%', { op: 'price', line: id, preset: 'up25' })}${btn('−', { op: 'price', line: id, c: Math.max(0, p - step(p)) }, 'btn sm', `aria-label="Lower ${esc(L.name)} price"`)}${btn('+', { op: 'price', line: id, c: p + step(p) }, 'btn sm', `aria-label="Raise ${esc(L.name)} price"`)}</div></div></article>`;
+  }).join('')}</div><p class="note">Market prices drift slowly. Customers compare your price with the market price; boxes and tape are easy to buy elsewhere, locks less so. In this step, customers are new tenants buying when they sign a lease at the counter.</p>`;
+}
+
+function orderTab(ui, sim) {
+  const sh = sim.s.shop, cart = ui.shopCart ||= {}, chk = orderCheck(sim, cart);
+  const rows = LINE_IDS.map((id) => {
+    const L = LINES[id], cs = cart[id] || 0, bo = backordered(sim, id);
+    const r = roomForCart(sim, cart, id);
+    return `<article class="item"><div class="grow"><b>${esc(L.name)}</b><small>Case of ${L.caseQty} · ${fmtC(Math.round(L.caseQty * wholesaleC(sim, id)))} a case${cs >= RETAIL.caseTier.min ? ` · ${Math.round(RETAIL.caseTier.off * 100)}% off at ${RETAIL.caseTier.min}+ cases` : ''}</small><small>${roomText(id, r)} (on order: ${onOrderUnits(sh, id)})${bo ? ` · <span class="neg">backordered until Day ${bo}</span>` : ''}</small><div class="row wrap"><button class="btn sm" data-a="shopCart" data-line="${id}" data-v="-1" ${cs ? '' : 'disabled'} aria-label="One case fewer ${esc(L.name)}">−</button><b class="num">${cs} case${cs === 1 ? '' : 's'}</b><button class="btn sm" data-a="shopCart" data-line="${id}" data-v="1" ${bo || (cs + 1) * L.caseQty > r ? 'disabled' : ''} aria-label="One case more ${esc(L.name)}">+</button></div></div></article>`;
+  }).join('');
+  const open = sh.orders.map((o) => `<article class="item"><div class="grow"><b>#${o.id}${o.auto ? ' (auto)' : ''} · ${fmtC(o.goodsC + o.feeC)}</b><small>${Object.entries(o.lines).map(([id, c]) => `${c}× ${esc(LINES[id].name)}`).join(', ')} · arrives Day ${Math.floor(o.due / MIN_PER_DAY) + 1} 9 AM</small></div>${btn('Cancel', { op: 'cancel', id: o.id })}</article>`).join('');
+  const warn = [chk.reserveBreak ? `This order takes cash after commitments below your ${fmtC(Math.round(sh.auto.reserve * 100))} reserve.` : '', chk.budgetBreak ? 'This order goes over your 30-day purchasing budget.' : ''].filter(Boolean);
+  return `<div class="list">${rows}</div>
+    <div class="kv"><span>Goods</span><span>${fmtC(chk.goodsC)}</span><span>Delivery fee</span><span>${chk.goodsC ? (chk.feeC ? fmtC(chk.feeC) : 'Waived ($300+)') : '—'}</span><span>Open commitments</span><span>${fmtC(chk.commitC)}</span><span>Cash after commitments and this order</span><span class="${chk.reserveBreak ? 'neg' : ''}">${fmtC(chk.cashAfterC)}</span></div>
+    ${chk.issues.map((i) => `<p class="note neg">${esc(i.msg)}</p>`).join('')}${warn.map((w) => `<p class="note neg">${esc(w)} You can still order.</p>`).join('')}
+    <p class="note">Payment is on delivery, for what is received. Orders before 3 PM arrive at 9 AM the next day. Received stock fills its display space first, then the backroom (${RETAIL.backroomCases} cases).</p>
+    <div class="row wrap"><button class="btn pri" data-a="shopOrder" ${chk.blocked ? 'disabled' : ''}>Place order${chk.goodsC ? ' · ' + fmtC(chk.totalC) : ''}</button><button class="btn sm" data-a="shopCartClear" ${chk.goodsC ? '' : 'disabled'}>Clear</button></div>
+    ${open ? `<h3>Open orders</h3><div class="list">${open}</div>` : ''}`;
+}
+function roomForCart(sim, cart, id) { // room for one more of this line, with every other cart line held
+  const others = { ...cart }; delete others[id];
+  const chk = orderCheck(sim, { ...others, [id]: 1 });
+  return chk.room[id] ?? 0;
+}
+
+function autoTab(sim) {
+  const sh = sim.s.shop, A = sh.auto, run = sh.lastRun;
+  const rows = LINE_IDS.map((id) => {
+    const L = LINES[id], P = A.lines[id];
+    return `<article class="item"><div class="grow"><b>${esc(L.name)}</b><small>Reorder at ${P.rp} case${P.rp === 1 ? '' : 's'} (${P.rp * L.caseQty} incl. on order) · order ${P.rq} case${P.rq === 1 ? '' : 's'}</small><div class="row wrap"><button class="toggle ${P.on ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'auto', line: id, field: 'on', v: !P.on })}" aria-label="Auto-order ${esc(L.name)}"></button>${btn('Point −', { op: 'auto', line: id, field: 'rp', v: P.rp - 1 }, 'btn sm', P.rp > 0 ? '' : 'disabled')}${btn('Point +', { op: 'auto', line: id, field: 'rp', v: P.rp + 1 })}${btn('Qty −', { op: 'auto', line: id, field: 'rq', v: P.rq - 1 }, 'btn sm', P.rq > 1 ? '' : 'disabled')}${btn('Qty +', { op: 'auto', line: id, field: 'rq', v: P.rq + 1 })}</div></div></article>`;
+  }).join('');
+  return `<div class="kv"><span>Automatic purchasing</span><span><button class="toggle ${A.on ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'auto', key: 'on', v: !A.on })}" aria-label="Automatic purchasing"></button></span>
+    <span>Budget, any 30 days (with commitments and fees)</span><span>${btn('−', { op: 'auto', key: 'budget', v: Math.max(0, A.budget - 50) }, 'btn sm', 'aria-label="Lower budget"')} <b>$${A.budget}</b> ${btn('+', { op: 'auto', key: 'budget', v: A.budget + 50 }, 'btn sm', 'aria-label="Raise budget"')}</span>
+    <span>Minimum cash reserve</span><span>${btn('−', { op: 'auto', key: 'reserve', v: Math.max(0, A.reserve - 250) }, 'btn sm', 'aria-label="Lower reserve"')} <b>$${A.reserve}</b> ${btn('+', { op: 'auto', key: 'reserve', v: A.reserve + 250 }, 'btn sm', 'aria-label="Raise reserve"')}</span></div>
+    <p class="note">Runs once a day when the counter opens (8 AM). Lines at or under their reorder point are ordered, lowest days of cover first. It stops at the first line that would break the budget or the reserve, and skips lines without receiving space. It never asks you to decide.</p>
+    ${run ? `<p class="note"><b>Last run Day ${run.day}:</b> ${run.order ? `order #${run.order} placed` : 'no order placed'}${run.skips.length ? ' · ' + run.skips.map((k) => `${esc(LINES[k.id].name)}: ${esc(k.why)}`).join(' · ') : ''}</p>` : ''}
+    <div class="list">${rows}</div>`;
+}
+
+function displaysTab(sim) {
+  const sh = sim.s.shop, use = layoutUse(sh);
+  const fx = sh.fx.map((f) => {
+    const K = RETAIL.fixtures[f.kind], ids = Object.keys(f.alloc).filter((id) => f.alloc[id] > 0);
+    const lines = ids.map((id) => {
+      const st = LINES[id].kind === 'box' ? LINES[id].caseQty : LINES[id].kind === 'peg' ? 1 : 2;
+      return `<small>${esc(LINES[id].name)}: ${f.stock[id] || 0} of ${f.alloc[id]} ${btn('−', { op: 'alloc', fx: f.id, line: id, v: Math.max(0, f.alloc[id] - st) }, 'btn sm', `aria-label="Less ${esc(LINES[id].name)} space"`)}${btn('+', { op: 'alloc', fx: f.id, line: id, v: f.alloc[id] + st }, 'btn sm', `aria-label="More ${esc(LINES[id].name)} space"`)}</small>`;
+    }).join('');
+    const addable = LINE_IDS.filter((id) => {
+      const L = LINES[id]; if (ids.includes(id)) return false;
+      if (f.kind === 'floor') return false;                       // one box size per stack, set when placed
+      if (f.kind === 'window') return !ids.length && L.kind !== 'peg'; // one box stack or one shelf line
+      if (f.kind === 'peg') return !!L.peg;
+      return L.kind === 'shelf';                                  // racks and endcaps never hold boxes
+    });
+    const add = addable.map((id) => btn(`+ ${esc(LINES[id].name)}`, { op: 'alloc', fx: f.id, line: id, v: LINES[id].kind === 'box' ? LINES[id].caseQty : 2 })).join('');
+    const space = K.space && !ids.some((id) => LINES[id].kind === 'box') ? ` · ${ids.reduce((a, id) => a + f.alloc[id] * (LINES[id].space || 0.1), 0).toFixed(1)} of ${K.space} sq ft` : K.hooks ? ` · ${ids.reduce((a, id) => a + f.alloc[id], 0)} of ${K.hooks} hooks` : '';
+    return `<article class="item"><div class="grow"><b>${esc(f.name || K.name)}</b><small>${[f.name && f.name !== K.name ? esc(K.name) : '', space.replace(/^ · /, '')].filter(Boolean).join(' · ') || '&nbsp;'}</small>${lines || '<small>Empty</small>'}${add ? `<div class="row wrap">${add}</div>` : ''}</div>${f.kind === 'window' ? '' : btn('Remove', { op: 'removeFixture', fx: f.id })}</article>`;
+  }).join('');
+  const boxes = LINE_IDS.filter((id) => LINES[id].kind === 'box');
+  return `<p class="note">Boxes are stacked on the floor and sold only from floor stacks (one size per stack); shelves and pegs hold the other lines. Floor fixtures ${use.floor} of ${RETAIL.salesFloor} · wall fixtures ${use.wall} of ${RETAIL.walls}. Backroom: ${Object.values(sh.back).reduce((a, v) => a + v, 0)} items using ${backroomUsed(sh)} of ${RETAIL.backroomCases} case spaces.</p>
+    <div class="list">${fx}</div>
+    <div class="row wrap">${boxes.map((id) => btn(`Add ${esc(LINES[id].name.toLowerCase())} floor stack`, { op: 'addFixture', kind: 'floor', line: id })).join('')}${btn('Add wall rack', { op: 'addFixture', kind: 'rack' })}${btn('Add endcap', { op: 'addFixture', kind: 'endcap' })}${btn('Add peg wall', { op: 'addFixture', kind: 'peg' })}</div>
+    <p class="note">Removing display space moves its stock to the backroom when there is room. Orders already placed that no longer fit are partly refused by the driver at delivery, and you are not charged for what is refused.</p>`;
+}
+
+function dealsTab(sim) {
+  const sh = sim.s.shop;
+  const kits = sh.kits.map((k) => {
+    const single = kitSinglesC(sim, sh, k.items), ref = kitRefC(sim, k.items), cost = kitCostC(sim, sh, k.items), avail = kitAvailable(sh, k.items);
+    const items = LINE_IDS.filter((id) => k.items[id]).map((id) => `<small>${esc(LINES[id].name)} × ${k.items[id]} ${btn('−', { op: 'kit', id: k.id, line: id, q: k.items[id] - 1 }, 'btn sm', `aria-label="Fewer ${esc(LINES[id].name)}"`)}${btn('+', { op: 'kit', id: k.id, line: id, q: k.items[id] + 1 }, 'btn sm', `aria-label="More ${esc(LINES[id].name)}"`)}</small>`).join('');
+    const add = LINE_IDS.filter((id) => !k.items[id]).map((id) => btn(`+ ${esc(LINES[id].name)}`, { op: 'kit', id: k.id, line: id, q: 1 })).join('');
+    return `<article class="item"><div class="grow"><b>${esc(k.name)} · ${fmtC(k.price)}</b><small>Items singly ${fmtC(single)} · market ${fmtC(ref)} · cost ${fmtC(cost)} · margin ${fmtC(k.price - cost)}${avail ? '' : ' · <span class="neg">missing stock</span>'}</small>${items}<div class="row wrap">${add}</div><div class="row wrap"><button class="toggle ${k.on ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'kit', id: k.id, on: !k.on })}" aria-label="Offer ${esc(k.name)}"></button>${btn('Price −', { op: 'kit', id: k.id, price: Math.max(0, k.price - 100) })}${btn('Price +', { op: 'kit', id: k.id, price: k.price + 100 })}${btn('Delete', { op: 'kit', id: k.id, del: true })}</div></div></article>`;
+  }).join('');
+  const tiers = LINE_IDS.filter((id) => LINES[id].kind === 'box').map((id) => {
+    const T = sh.tiers[id] || [], p = sh.price[id];
+    const preset = [[{ min: 10, off: 0.1 }], [{ min: 10, off: 0.1 }, { min: 25, off: 0.15 }]];
+    return `<article class="item"><div class="grow"><b>${esc(LINES[id].name)} · ${fmtC(p)} each</b><small>${T.length ? T.map((t) => `${t.min}+ boxes −${Math.round(t.off * 100)}% (${fmtC(Math.round(p * (1 - t.off)))} each)`).join(' · ') : 'No quantity discount'}</small><div class="row wrap">${btn('None', { op: 'tier', line: id, tiers: [] })}${btn('10+ −10%', { op: 'tier', line: id, tiers: preset[0] })}${btn('10+ −10%, 25+ −15%', { op: 'tier', line: id, tiers: preset[1] })}</div></div></article>`;
+  }).join('');
+  return `<h3>Moving kits</h3><p class="note">A kit has no stock of its own: it takes its items from your displays and backroom at checkout, and sells only when every item is available. Customers buy a kit when it is a better deal for them than the same items singly. None is offered until you switch it on.</p><div class="list">${kits}</div><div class="row wrap">${KIT_TEMPLATES.map((t, i) => btn(`New ${esc(t.name.toLowerCase())}`, { op: 'kit', new: true, template: i })).join('')}</div>
+    <h3>Box quantity discounts</h3><p class="note">Off by default. A discount applies to the whole box line in a basket. Shoppers just short of a tier sometimes round up to it.</p><div class="list">${tiers}</div>`;
+}
+
+function logTab(sim) {
+  const sh = sim.s.shop;
+  const notes = [...sh.notes].reverse().slice(0, 25).map((n) => `<div class="shop-note ${n.kind}"><small>Day ${n.day}</small> ${esc(n.msg)}</div>`).join('');
+  return `<div class="list">${notes || '<p class="note">Nothing yet.</p>'}</div>`;
+}
+
+export function shopModalHtml(ui, sim, closeIcon) {
+  const S = shopSummary(sim), tab = ui.shopTab || 'stock';
+  const body = tab === 'order' ? orderTab(ui, sim) : tab === 'auto' ? autoTab(sim) : tab === 'displays' ? displaysTab(sim) : tab === 'deals' ? dealsTab(sim) : tab === 'log' ? logTab(sim) : stockTab(sim, S);
+  return `<div class="modal-bg"><div class="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title"><div class="row"><h2 id="shop-title" style="flex:1">Shop · ${S.on ? 'On' : 'Off'}</h2><button class="x" data-a="modalClose" aria-label="Close">${closeIcon}</button></div>
+    ${summaryHtml(S)}${S.atRisk ? `<p class="note neg">${S.atRisk} items on order no longer fit your displays and backroom; the driver will refuse them (not charged).</p>` : ''}
+    <nav class="shop-tabs row wrap" aria-label="Shop sections">${SHOP_TABS.map(([k, l]) => `<button class="btn sm ${k === tab ? 'pri' : ''}" data-a="shopTab" data-v="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
+    <div class="shop-body">${body}</div></div></div>`;
+}
+
+// Clicks: returns true when handled.
+export function shopClick(ui, a, el) {
+  const sim = ui.sim;
+  switch (a) {
+    case 'shopSetup': { const r = ui.do({ type: 'shop', op: 'setup' }, true); if (r.ok) { ui.shopTab = 'stock'; ui.showShop(); } ui.renderSheet?.(true); return true; }
+    case 'shopOpen': ui.showShop(); ui.sfx?.('click'); return true;
+    case 'shopTab': ui.shopTab = el.dataset.v; ui.showShop(); ui.sfx?.('click'); return true;
+    case 'shopDo': { const o = JSON.parse(el.dataset.v); ui.do({ type: 'shop', ...o }, true); if (ui.$('modal').querySelector('.shop-modal')) ui.showShop(); ui.renderSheet?.(true); return true; }
+    case 'shopCart': { const id = el.dataset.line, c = ui.shopCart ||= {}; c[id] = Math.max(0, (c[id] || 0) + Number(el.dataset.v)); if (!c[id]) delete c[id]; ui.showShop(); return true; }
+    case 'shopCartClear': ui.shopCart = {}; ui.showShop(); return true;
+    case 'shopOrder': { const r = ui.do({ type: 'shop', op: 'order', lines: ui.shopCart || {} }, true); if (r.ok) ui.shopCart = {}; ui.showShop(); ui.renderSheet?.(true); return true; }
+  }
+  return false;
+}

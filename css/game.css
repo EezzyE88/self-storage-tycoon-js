@@ -1458,3 +1458,10 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .company-goal-claims { display: flex; flex-wrap: wrap; gap: 6px; }
 .company-goals-modal button { min-height: 44px; }
 .company-goals-modal > details > summary { padding: 10px 0; cursor: pointer; }
+
+/* Office Retail A1: Shop and Order screens */
+#modal .shop-modal .item small { display:block; margin-top:2px; }
+#modal .shop-modal .item .row { margin-top:6px; gap:6px; }
+#modal .shop-modal .shop-tabs { gap:6px; margin:10px 0; }
+#modal .shop-modal .shop-note { padding:4px 0; border-bottom:1px solid var(--line); }
+#modal .shop-modal .shop-note.bad { color:var(--red); }
