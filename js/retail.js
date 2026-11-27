@@ -6,6 +6,7 @@
 // The shop is created only when the player sets it up, so a game without a shop is unchanged.
 // Every number in RETAIL is a provisional placeholder (Rev 1.3 §5), not a target.
 import { MARKETS, MIN_PER_DAY, OFFICE_HOURS } from './data.js';
+import { retailVisitDay } from './retailvisits.js';
 
 export const RETAIL = Object.freeze({
   v: 1,
@@ -39,6 +40,7 @@ export const RETAIL = Object.freeze({
   salesFloor: 6, walls: 3,
   work: { receiveBase: 20, receivePerCase: 5, restockFixture: 5, restockUnit: 1, restockBoxCase: 3, restockBelow: 0.5 },
   signer: { needChance: 0.7, premium: 1.05, roundUp: 0.4, substitute: 0.5 },
+  checkout: { base: 3, perLine: 1, perBackLine: 2 }, // OCS Rev 1 provisional durations (minutes)
   logDays: 30,
 });
 export const LINES = Object.fromEntries(RETAIL.lines.map((l) => [l.id, l]));
@@ -68,6 +70,7 @@ function rng(shop) { // mulberry32 on shop.rs; separate from the main game strea
   t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+export const retailRand = (sim) => rng(sim.s.shop);
 function hash01(a, b, c) { let h = (a * 374761393 + b * 668265263 + c * 2147483647) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
 
 function startingLayout() {
@@ -84,7 +87,7 @@ export function newShop(sim) {
     fx: startingLayout(), back: {}, dock: [], valC: {}, orders: [], hist: [], price: {},
     auto: { on: RETAIL.policy.on, budget: RETAIL.policy.budget, reserve: RETAIL.policy.reserve, lines: {} },
     kits: KIT_TEMPLATES.map((k, i) => ({ id: i + 1, name: k.name, items: { ...k.items }, price: 0, on: false })),
-    tiers: {}, daily: [], notes: [], lastRun: null,
+    tiers: {}, daily: [], notes: [], lastRun: null, leasingFirst: true,
     tot: { revC: 0, cogsC: 0, buyC: 0, feeC: 0, units: 0, kits: 0, refusedC: 0 },
   };
   for (const id of LINE_IDS) {
@@ -115,6 +118,7 @@ export function normalizeShop(state) {
   for (const f of sh.fx) { f.alloc ||= {}; f.stock ||= {}; }
   if (!Number.isFinite(sh.n)) sh.n = Math.max(0, ...sh.fx.map((f) => f.id || 0), ...sh.orders.map((o) => o.id || 0), ...sh.kits.map((k) => k.id || 0));
   if (!Number.isFinite(sh.rs)) sh.rs = 0x5EED5;
+  if (sh.leasingFirst == null) sh.leasingFirst = true;
   return sh;
 }
 
@@ -245,6 +249,7 @@ function placeOrder(sim, lines, auto) {
   return { ok: true, order: o.id, chk, msg: `Order placed · ${fmtC(o.goodsC + o.feeC)} committed` };
 }
 const describe = (lines) => Object.entries(lines).map(([id, cs]) => `${cs} case${cs === 1 ? '' : 's'} ${LINES[id].name.toLowerCase()}`).join(', ');
+export function retailNote(sim, msg, kind = 'info') { note(sim, msg, kind); }
 function note(sim, msg, kind = 'info') {
   const sh = sim.s.shop; sh.notes.push({ t: sim.s.t, day: sim.day, msg, kind });
   if (sh.notes.length > 40) sh.notes.splice(0, sh.notes.length - 40);
@@ -388,6 +393,7 @@ function putAway(sh, id, u) { // display space assigned to the line first, then 
 }
 
 // ------------------------------------------------------------ selling (A1: lease signers at the counter)
+export function retailDay(sim) { return addDay(sim); }
 function addDay(sim) {
   const sh = sim.s.shop; let d = sh.daily[sh.daily.length - 1];
   if (!d || d.day !== sim.day) {
@@ -440,47 +446,76 @@ export function kitRefC(sim, items) { let c = 0; for (const [id, q] of Object.en
 export function kitCostC(sim, sh, items) { let c = 0; for (const [id, q] of Object.entries(items)) { const u = onHand(sh, id); c += u > 0 ? Math.round(sh.valC[id] * q / u) : Math.round(q * wholesaleC(sim, id)); } return c; }
 export function kitAvailable(sh, items) { return Object.entries(items).every(([id, q]) => saleable(sh, id) >= q); }
 
-// One shopper's checkout. Returns a receipt; money and stock move only for what was bought.
-export function sellBasket(sim, need, who = 'signer', note2 = '') {
-  const s = sim.s, sh = s.shop, d = addDay(sim), prem = who === 'signer' ? RETAIL.signer.premium : 1;
-  const want = { ...need }, bought = {}, refused = [], kitsSold = [];
-  let revC = 0;
-  // kits first: a shopper whose list is mostly covered compares the kit with buying the same items singly
+// One shopper's basket in two steps (A2, OCS-03). planBasket decides what the shopper takes, at today's prices and
+// stock, without moving anything: refusals are recorded as decisions. commitBasket books it once, after revalidating
+// stock and price, and returns what changed. sellBasket (the A1 harness) is plan + commit with no time in between.
+export function planBasket(sim, need, who = 'signer') {
+  const sh = sim.s.shop, d = addDay(sim), prem = who === 'signer' ? RETAIL.signer.premium : 1;
+  const want = { ...need }, used = {}, kits = [], lines = {}, refused = [];
+  const avail = (id) => saleable(sh, id) - (used[id] || 0);
+  const kitFree = (items) => Object.entries(items).every(([id, q]) => avail(id) >= q);
   for (const k of sh.kits.filter((k) => k.on && k.price > 0).sort((a, b) => a.price - b.price)) {
     const items = Object.entries(k.items).filter(([, q]) => q > 0); if (!items.length) continue;
     const wantedRef = items.reduce((a, [id, q]) => a + Math.min(q, want[id] || 0) * refC(sim, id), 0), allRef = kitRefC(sim, k.items);
-    if (!allRef || wantedRef / allRef < 0.6 || !kitAvailable(sh, k.items)) continue;
+    if (!allRef || wantedRef / allRef < 0.6 || !kitFree(k.items)) continue;
     const singles = items.reduce((a, [id, q]) => a + Math.round(Math.min(q, want[id] || 0) * sh.price[id] * (1 - tierOff(sh, id, want[id] || 0))), 0);
     if (k.price > singles * 1.05) continue; // not the better deal for this shopper
     if (rng(sh) >= acceptance(k.price / allRef / prem, RETAIL.lines[0].k)) { refused.push({ id: 'kit' + k.id, why: 'price' }); continue; }
-    let parts = 0;
-    for (const [id, q] of items) { parts += bookSale(sim, d, id, q, 0, who); want[id] = Math.max(0, (want[id] || 0) - q); }
-    // kit revenue is spread over its lines in proportion to their single prices (for per-line reporting)
+    for (const [id, q] of items) { used[id] = (used[id] || 0) + q; want[id] = Math.max(0, (want[id] || 0) - q); }
+    kits.push({ id: k.id, priceC: k.price, items: Object.fromEntries(items) });
+  }
+  for (const id of LINE_IDS) {
+    let q = want[id] || 0; if (q <= 0) continue;
+    let line = id;
+    if (avail(line) <= 0) {
+      const alt = isBox(id) ? BOX_NEXT[id] : null;
+      if (alt && avail(alt) > 0 && rng(sh) < RETAIL.signer.substitute) line = alt;
+      else { refused.push({ id, why: displayedIn(sh, id) ? 'stock' : 'display', q }); lost(sim, d, id, q); continue; }
+    }
+    const tiers = sh.tiers[line] || [];
+    const near = tiers.find((t) => t.min > q && t.min - q <= Math.max(2, Math.ceil(t.min * 0.2)));
+    if (near && avail(line) >= near.min && rng(sh) < RETAIL.signer.roundUp) q = near.min;
+    q = Math.min(q, avail(line));
+    const unit = sh.price[line] * (1 - tierOff(sh, line, q));
+    if (rng(sh) >= acceptance(unit / refC(sim, line) / prem, LINES[line].k)) { refused.push({ id: line, why: 'price', q }); dayLine(d, line).price++; lost(sim, d, line, q, true); continue; }
+    used[line] = (used[line] || 0) + q;
+    if (lines[line]) { lines[line].q += q; lines[line].unit = Math.min(lines[line].unit, unit); } else lines[line] = { q, unit };
+  }
+  for (const x of refused) if (x.why === 'stock' || x.why === 'display') dayLine(d, x.id).stock++;
+  // checkout time (OCS Rev 1): 3 min + 1 per product line + 2 per line fetched from the backroom; kits add no surcharge
+  const ids = [...new Set([...kits.flatMap((k) => Object.keys(k.items)), ...Object.keys(lines)])];
+  const back = ids.filter((id) => !isBox(id) && (used[id] || 0) > displayStock(sh, id)).length;
+  const minutes = ids.length ? RETAIL.checkout.base + RETAIL.checkout.perLine * ids.length + RETAIL.checkout.perBackLine * back : 0;
+  return { who, kits, lines, refused, minutes, nLines: ids.length, backLines: back };
+}
+export function commitBasket(sim, p, note2 = '') {
+  const s = sim.s, sh = s.shop, d = addDay(sim), bought = {}, kitsSold = [], changed = [];
+  let revC = 0;
+  for (const pk of p.kits) {
+    const k = sh.kits.find((x) => x.id === pk.id);
+    const items = k && Object.entries(k.items).filter(([, q]) => q > 0);
+    const same = k && items.length === Object.keys(pk.items).length && items.every(([id, q]) => pk.items[id] === q);
+    if (!k || !k.on || !same || k.price > pk.priceC || !kitAvailable(sh, k.items)) { changed.push({ id: 'kit' + pk.id, why: !k || !k.on || !same ? 'kit' : k.price > pk.priceC ? 'price' : 'stock' }); continue; }
+    for (const [id, q] of items) bookSale(sim, d, id, q, 0, p.who);
     const share = items.map(([id, q]) => q * sh.price[id]), tot = share.reduce((a, v) => a + v, 0) || 1; let given = 0;
     items.forEach(([id], i) => { const r = i === items.length - 1 ? k.price - given : Math.round(k.price * share[i] / tot); given += r; dayLine(d, id).revC += r; });
     d.revC += k.price; sh.tot.revC += k.price; revC += k.price; d.kits++; sh.tot.kits++; kitsSold.push(k.id);
     for (const [id, q] of items) bought[id] = (bought[id] || 0) + q;
   }
-  // single items
   for (const id of LINE_IDS) {
-    let q = want[id] || 0; if (q <= 0) continue;
-    let line = id;
-    if (saleable(sh, line) <= 0) {
-      const alt = isBox(id) ? BOX_NEXT[id] : null;
-      if (alt && saleable(sh, alt) > 0 && rng(sh) < RETAIL.signer.substitute) line = alt;
-      else { refused.push({ id, why: displayedIn(sh, id) ? 'stock' : 'display', q }); lost(sim, d, id, q); continue; }
-    }
-    const tiers = sh.tiers[line] || [];
-    const near = tiers.find((t) => t.min > q && t.min - q <= Math.max(2, Math.ceil(t.min * 0.2)));
-    if (near && saleable(sh, line) >= near.min && rng(sh) < RETAIL.signer.roundUp) q = near.min;
-    q = Math.min(q, saleable(sh, line));
-    const unit = sh.price[line] * (1 - tierOff(sh, line, q));
-    if (rng(sh) >= acceptance(unit / refC(sim, line) / prem, LINES[line].k)) { refused.push({ id: line, why: 'price', q }); dayLine(d, line).price++; lost(sim, d, line, q, true); continue; }
-    const r = Math.round(q * unit); bookSale(sim, d, line, q, r, who); revC += r; bought[line] = (bought[line] || 0) + q;
+    const pl = p.lines[id]; if (!pl) continue;
+    const q = Math.min(pl.q, saleable(sh, id));
+    if (q <= 0) { changed.push({ id, why: 'stock', q: pl.q }); continue; }
+    const unit = sh.price[id] * (1 - tierOff(sh, id, q));
+    if (unit > pl.unit + 1e-9) { changed.push({ id, why: 'price', q }); continue; }
+    if (q < pl.q) changed.push({ id, why: 'stock', q: pl.q - q });
+    const r = Math.round(q * unit); bookSale(sim, d, id, q, r, p.who); revC += r; bought[id] = (bought[id] || 0) + q;
   }
-  for (const x of refused) if (x.why === 'stock' || x.why === 'display') dayLine(d, x.id).stock++;
   if (revC > 0) { d.baskets++; sim.money(D(revC), 'retail', `Shop sale${note2 ? ' - ' + note2 : ''}`); }
-  return { bought, refused, kits: kitsSold, revC };
+  return { bought, refused: p.refused, kits: kitsSold, revC, changed };
+}
+export function sellBasket(sim, need, who = 'signer', note2 = '') {
+  const r = commitBasket(sim, planBasket(sim, need, who), note2); delete r.changed; return r;
 }
 function lost(sim, d, id, q, price) { const v = Math.round(q * sim.s.shop.price[id]); dayLine(d, id).lostC += v; sim.s.shop.tot.refusedC += v; }
 
@@ -497,6 +532,7 @@ export function retailTick(sim, mod) {
   const s = sim.s, sh = s.shop; if (!sh) return;
   for (const o of [...sh.orders]) if (o.due <= s.t) deliver(sim, o);
   if (mod === OFFICE_HOURS[0] * 60 && sh.lastRun?.day !== sim.day) autoOrderRun(sim);
+  if (mod === OFFICE_HOURS[0] * 60 - 60) retailVisitDay(sim); // A2: walk-ins and rain trips, before the office opens
   if (mod % 30 === 0) {
     for (const d of sh.dock) if (!s.tasks.some((t) => t.type === 'retail_receive' && t.order === d.order)) ensureReceiveTask(sim, d.order, d.lines); // a dropped job is re-posted
     ensureRestockTask(sim);
@@ -566,6 +602,7 @@ export function shopAction(sim, a) {
   const line = a.line && LINES[a.line] ? a.line : null;
   switch (a.op) {
     case 'on': sh.on = !!a.v; return { ok: true };
+    case 'leasingFirst': sh.leasingFirst = !!a.v; return { ok: true };
     case 'price': {
       if (!line) return { ok: false };
       const p = a.preset ? presetPrice(sim, line, a.preset) : Math.round(Number(a.c));

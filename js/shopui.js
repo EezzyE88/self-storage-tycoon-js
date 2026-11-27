@@ -2,13 +2,14 @@
 import { RETAIL, LINES, LINE_IDS, KIT_TEMPLATES, fmtC, unitsLabel, roomText, shopSummary, refC, wholesaleC, presetPrice, displayStock, displayFree, dockUnits, onOrderUnits,
   saleable, displayedIn, orderCheck, backordered, kitSinglesC, kitRefC, kitCostC, kitAvailable, layoutUse, retailBlocked, tierOff, backroomUsed } from './retail.js';
 import { MIN_PER_DAY } from './data.js';
+import { visitSummary, eventLabel, VISITS } from './retailvisits.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const act = (o) => esc(JSON.stringify(o));
 const btn = (label, o, cls = 'btn sm', extra = '') => `<button class="${cls}" data-a="shopDo" data-v="${act(o)}" ${extra}>${label}</button>`;
 const pct = (x) => `${Math.round(x * 100)}%`;
 const step = (c) => (c < 500 ? 10 : 50);
-export const SHOP_TABS = [['stock', 'Stock & prices'], ['order', 'Order'], ['auto', 'Auto-buy'], ['displays', 'Displays'], ['deals', 'Kits & deals'], ['log', 'Log']];
+export const SHOP_TABS = [['stock', 'Stock & prices'], ['order', 'Order'], ['auto', 'Auto-buy'], ['displays', 'Displays'], ['deals', 'Kits & deals'], ['customers', 'Customers'], ['log', 'Log']];
 
 // Office panel row (keeps the five Office rows; replaces the basket row once the shop is set up).
 export function shopRowHtml(sim, sup, money) {
@@ -36,7 +37,7 @@ function stockTab(sim, S) {
       <small>Cost ${fmtC(Math.round(w))} · market ${fmtC(ref)} · <b>your price ${fmtC(p)}</b> · margin ${fmtC(Math.round(m))} (${p > 0 ? pct(m / p) : '—'})</small>
       <small>Sold 7 days: ${S.sold7[id] || 0} · 30 days: ${x.q} · refused: price ${x.price}, stock ${x.stock}</small>
       <div class="row wrap">${btn('−10%', { op: 'price', line: id, preset: 'low' })}${btn('Market', { op: 'price', line: id, preset: 'market' })}${btn('+10%', { op: 'price', line: id, preset: 'up10' })}${btn('+25%', { op: 'price', line: id, preset: 'up25' })}${btn('−', { op: 'price', line: id, c: Math.max(0, p - step(p)) }, 'btn sm', `aria-label="Lower ${esc(L.name)} price"`)}${btn('+', { op: 'price', line: id, c: p + step(p) }, 'btn sm', `aria-label="Raise ${esc(L.name)} price"`)}</div></div></article>`;
-  }).join('')}</div><p class="note">Market prices drift slowly. Customers compare your price with the market price; boxes and tape are easy to buy elsewhere, locks less so. In this step, customers are new tenants buying when they sign a lease at the counter.</p>`;
+  }).join('')}</div><p class="note">Market prices drift slowly. Customers compare your price with the market price; boxes and tape are easy to buy elsewhere, locks less so. Walk-in shoppers, tenants on shop trips and new tenants signing at the counter all buy here; see Customers.</p>`;
 }
 
 function orderTab(ui, sim) {
@@ -118,6 +119,18 @@ function dealsTab(sim) {
     <h3>Box quantity discounts</h3><p class="note">Off by default. A discount applies to the whole box line in a basket. Shoppers just short of a tier sometimes round up to it.</p><div class="list">${tiers}</div>`;
 }
 
+const GROUPS = (k) => k === 'walkin' ? 'Walk-in shoppers' : k === 'signer' ? 'New tenants at signing' : 'Tenants · ' + eventLabel(k.split(':')[1]);
+const LOSS = { wait: 'left the line (30 min)', parking: 'no parking', access: 'no public office', closed: 'shop closed or after hours', nothing: 'bought nothing', cancelled: 'trip cancelled' };
+function customersTab(sim) {
+  const V = visitSummary(sim, 7), sh = sim.s.shop, lf = V.leasingFirst;
+  const rows = Object.entries(V.by).sort((a, b) => b[1].revC - a[1].revC).map(([k, x]) => `<span>${esc(GROUPS(k))}</span><span>${x.visits} at the counter · ${x.baskets} bought · ${fmtC(x.revC)}</span>`).join('');
+  const lost = Object.entries(V.lost).filter(([, n]) => n > 0).map(([k, n]) => `<span>${esc(LOSS[k] || k)}</span><span>${n}</span>`).join('');
+  return `<div class="kv"><span>Leasing first · ${lf ? 'On' : 'Off'}</span><span><button class="toggle ${lf ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'leasingFirst', v: !lf })}" aria-pressed="${lf}" aria-label="Leasing first"></button></span></div>
+    <p class="note">${lf ? 'Prospects asking about a unit are served before shop-only customers.' : 'Everyone is served in arrival order.'} Shop-only customers wait up to ${VISITS.patience} minutes; a checkout takes 3 minutes plus 1 per product and 2 more per product fetched from the backroom.</p>
+    ${V.public ? '' : '<p class="note">This office is inside the secured yard, so walk-in shoppers and tenant shop trips do not come. A public office lets them shop without entering the yard. New tenants still buy when they sign.</p>'}
+    <h3>Last 7 days</h3><div class="kv">${rows || '<span>No customers yet</span><span></span>'}</div>
+    ${lost ? `<h3>Shop trips lost</h3><div class="kv">${lost}</div><p class="note">Counted separately from leasing service losses.</p>` : ''}`;
+}
 function logTab(sim) {
   const sh = sim.s.shop;
   const notes = [...sh.notes].reverse().slice(0, 25).map((n) => `<div class="shop-note ${n.kind}"><small>Day ${n.day}</small> ${esc(n.msg)}</div>`).join('');
@@ -126,7 +139,7 @@ function logTab(sim) {
 
 export function shopModalHtml(ui, sim, closeIcon) {
   const S = shopSummary(sim), tab = ui.shopTab || 'stock';
-  const body = tab === 'order' ? orderTab(ui, sim) : tab === 'auto' ? autoTab(sim) : tab === 'displays' ? displaysTab(sim) : tab === 'deals' ? dealsTab(sim) : tab === 'log' ? logTab(sim) : stockTab(sim, S);
+  const body = tab === 'order' ? orderTab(ui, sim) : tab === 'auto' ? autoTab(sim) : tab === 'displays' ? displaysTab(sim) : tab === 'deals' ? dealsTab(sim) : tab === 'customers' ? customersTab(sim) : tab === 'log' ? logTab(sim) : stockTab(sim, S);
   return `<div class="modal-bg"><div class="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title"><div class="row"><h2 id="shop-title" style="flex:1">Shop · ${S.on ? 'On' : 'Off'}</h2><button class="x" data-a="modalClose" aria-label="Close">${closeIcon}</button></div>
     ${summaryHtml(S)}${S.atRisk ? `<p class="note neg">${S.atRisk} items on order no longer fit your displays and backroom; the driver will refuse them (not charged).</p>` : ''}
     <nav class="shop-tabs row wrap" aria-label="Shop sections">${SHOP_TABS.map(([k, l]) => `<button class="btn sm ${k === tab ? 'pri' : ''}" data-a="shopTab" data-v="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>

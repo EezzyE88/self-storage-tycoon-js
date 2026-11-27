@@ -34,7 +34,8 @@ import { operations, diagnostics, staffingEvidence, investment, growthReadiness,
 import { rollingShopperPeriod, lossesInPeriod } from './reporting.js';
 import { ensureCustomerAccounts, customerHistory, returningAccount } from './customeraccounts.js';
 import { normalizeSupplies, sellAtCounter } from './supplies.js';
-import { normalizeShop, retailCounterSale, retailTick, retailTaskCell, finishRetailTask, shopAction, RETAIL_TASKS } from './retail.js';
+import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, shopAction, RETAIL_TASKS, retailRand } from './retail.js';
+import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
 
@@ -2032,7 +2033,10 @@ export class Sim {
   }
   randomTime(day, h0, h1) { return (day - 1) * MIN_PER_DAY + Math.floor((h0 + this.rnd() * (h1 - h0)) * 60); }
   randomAccessTime(day) { return this.randomTime(day, ACCESS_HOURS[0] + 0.5, ACCESS_HOURS[1] - 1.5); }
-  schedule(v, t) { this.s.visits.push({ ...v, t: Math.max(this.s.t + 1, t) }); }
+  schedule(v, t) {
+    const x = { ...v, t: Math.max(this.s.t + 1, t) }; this.s.visits.push(x);
+    if (this.s.shop && !x.rx && (x.kind === 'moveout' || x.kind === 'bigaccess' || x.online)) retailTenantEvent(this, x, x.t); // A2 tenant shop trips
+  }
   marketRent(u) { const M = MARKETS[this.s.market.id]; return M.rent[u.size] * (u.env === 'climate' ? M.climatePremium : 1) * this.rentIdx(); }
   askFor(u) { return this.s.market.ask[productKey(u.size, u.env)]; }
   reputation() { const e = this.s.exp; return (e.access * 1 + e.convenience * 1.3 + e.cleanliness * 0.9 + e.security * 0.9 + e.climate * 0.5 + e.service * 0.7 + e.value * 1.1 + (e.comfort ?? 0.8) * 0.4) / 6.8; }
@@ -2084,6 +2088,7 @@ export class Sim {
   breakIn(u, day, story = null) {
     const s = this.s, D = (s.drama ||= { lastBreak: -99, wars: {} }), L = s.leases[u.lease], tn = s.tenants[L.tenant];
     D.lastBreak = day; tn.sat = clamp(tn.sat - 0.25, 0, 1); s.exp.security = clamp(s.exp.security - 0.05, 0, 1);
+    if (s.shop) retailTenantEvent(this, { kind: 'lock', tenant: tn.id, unit: u.id }, s.t); // A2: the cut lock needs replacing
     const loss = Math.round((400 + this.rnd() * 1800) / 50) * 50;
     this.emit('drama', { k: 'breakin', title: story?.title || `Break-in at Unit ${u.num}`, sub: story?.sub || (s.exp.security < 0.65 ? 'Dark, unwatched corners invite thieves. Lights and cameras deter them.' : 'Even well-run properties get hit sometimes.'), x: u.x, y: u.y, f: u.f || 0 });
     this.convo({ key: 'bi' + u.id, who: tn.name, obj: u.id, sev: 'attention', overlay: 'security', ttl: 10 * 60, def: 1, auto: 1,
@@ -2621,7 +2626,7 @@ export class Sim {
     yardLease(this,u,L);
     let t = s.t + 60 + Math.floor(this.rnd() * 180);
     const m = t % MIN_PER_DAY; if (m > (ACCESS_HOURS[1] - 1.5) * 60) t += MIN_PER_DAY - m + ACCESS_HOURS[0] * 60 + 60;
-    this.schedule({ kind: 'movein', tenant: tn.id, unit: u.id }, t);
+    this.schedule({ kind: 'movein', tenant: tn.id, unit: u.id, ...(s.shop && v?.kind === 'online' ? { online: true } : {}) }, t);
     return L;
   }
 
@@ -2683,9 +2688,10 @@ export class Sim {
       if (this.offerReturningCustomer(v)) return;
       this.decideLease(v, null); return;
     }
-    const mod = this.mod;
+    const mod = this.mod, shopTrip = isRetailKind(v.kind);
+    if (shopTrip && shopTripStart(this, v) !== 'go') return; // A2: public offices, office hours and open shop only
     if (mod < ACCESS_HOURS[0] * 60 || mod > ACCESS_HOURS[1] * 60 - 30) { this.schedule(v, this.randomAccessTime(this.day + 1)); return; }
-    const K=this.frontage(), publicOffice=!K && v.kind==='prospect' && this.publicOffice(), publicVisit=(!!K || !!publicOffice) && v.kind==='prospect';
+    const K=this.frontage(), publicOffice=!K && officeBound(v.kind) && this.publicOffice(), publicVisit=(!!K || !!publicOffice) && officeBound(v.kind);
     if (!publicVisit && !this.routeGateIds().length) { this.schedule(v, s.t + 240); return; }
     if (v.unit && !s.objects[v.unit]) return;
     if (s.agents.filter((a) => a.kind === 'cust').length > 60) {
@@ -2695,8 +2701,9 @@ export class Sim {
       this.schedule(v, s.t + 30); return;
     }
     const u = v.unit && s.objects[v.unit];
-    const vtype = v.kind === 'movein' || v.kind === 'moveout' ? this.pick(['van', 'box', 'box', 'pickup', 'suv']) : this.pick(['sedan', 'sedan', 'suv', 'suv', 'pickup', 'van']);
-    const fromEast = this.rnd() < 0.5; const p = s.parcel;
+    const R = shopTrip ? () => retailRand(this) : () => this.rnd(), pickR = (a) => a[Math.floor(R() * a.length)]; // shop trips use the shop's stream
+    const vtype = v.kind === 'movein' || v.kind === 'moveout' ? pickR(['van', 'box', 'box', 'pickup', 'suv']) : pickR(['sedan', 'sedan', 'suv', 'suv', 'pickup', 'van']);
+    const fromEast = R() < 0.5; const p = s.parcel;
     const sx = fromEast ? s.W - 1 : 0, sy = fromEast ? p.y1 + 2 : p.y1 + 3;
     const gateId = publicVisit ? null : this.selectGateForTrip(this.idx(sx, sy), v);
     let publicDest;
@@ -2704,20 +2711,22 @@ export class Sim {
       // SL-1 C1: park on the free public bay nearest the door by walking distance.
       const taken=new Set(s.vehicles.filter(car=>car.dest!=null).map(car=>car.dest));
       publicDest=publicOfficeBays(this,publicOffice).bays.find(i=>!taken.has(i));
-      if (publicDest==null) { this.schedule(v,s.t+5); return; }
+      if (publicDest==null) { if (shopTrip) parkingFull(this, v); else this.schedule(v,s.t+5); return; }
     } else if (publicVisit) {
       const taken=new Set(s.vehicles.filter(car=>car.dest!=null).map(car=>K.bay(car.dest%s.W, Math.floor(car.dest/s.W))));
       publicDest=(accessState(this,null,false).bays || []).find(i=>!taken.has(K.bay(i%s.W,Math.floor(i/s.W))));
-      if (publicDest==null) { this.schedule(v,s.t+5); return; }
+      if (publicDest==null) { if (shopTrip) parkingFull(this, v); else this.schedule(v,s.t+5); return; }
     }
     if (recessed(s,s.objects[gateId]) && s.agents.some(a=>a.gateId===gateId && (['arrive','gateq','gateroute'].includes(a.st) || this.vehAt(a.veh)?.reversing))) {
       this.schedule(v,s.t+5); return;
     }
+    if (shopTrip && !publicVisit) { return; } // unreachable: shopTripStart requires a public office
     if (!publicVisit && gateId == null) { this.schedule(v, s.t + 240); return; }
-    const veh = { id: this.id(), type: vtype, x: sx + 0.5, y: sy + 0.5, hx: fromEast ? -1 : 1, hy: 0, path: null, pi: 0, color: this.pick(['#c8ccd0', '#2e3a4a', '#8a2f2f', '#f2f2ee', '#3d5a3f', '#6b7a8f', '#a8834e', '#1e1f22']), parked: null };
+    const veh = { id: this.id(), type: vtype, x: sx + 0.5, y: sy + 0.5, hx: fromEast ? -1 : 1, hy: 0, path: null, pi: 0, color: pickR(['#c8ccd0', '#2e3a4a', '#8a2f2f', '#f2f2ee', '#3d5a3f', '#6b7a8f', '#a8834e', '#1e1f22']), parked: null };
     const needCart = u && u.access === 'interior' ? (v.kind === 'movein' || v.kind === 'moveout' ? true : v.kind === 'bigaccess' ? this.rnd() < 0.8 : this.rnd() < 0.25) : false;
     const ag = { id: this.id(), kind: 'cust', vt: v.kind, tenant: v.tenant, unit: v.unit, size: v.size, climate: v.climate, keen: v.keen, ad: v.ad || null, veh: veh.id, gateId, st: 'arrive', hidden: true, f: 0, x: veh.x, y: veh.y, path: null, pi: 0, wait: 0, needCart, cart: null, carry: false,
-      exp: { gate: 0, cart: 0, elev: 0, office: 0, walk: 0, dirt: 0, dirtN: 0, dark: false, noCart: false, door: 0 }, t0: s.t, look: Math.floor(this.rnd() * 1e6) };
+      exp: { gate: 0, cart: 0, elev: 0, office: 0, walk: 0, dirt: 0, dirtN: 0, dark: false, noCart: false, door: 0 }, t0: s.t, look: Math.floor(R() * 1e6) };
+    if (shopTrip) Object.assign(ag, { retail: true, ev: v.ev || null, need: v.need || {}, stops: v.stops, stop: 0, forUnit: v.forUnit ?? null, recorded: true }); // A2: no rating or satisfaction effect (D16)
     s.vehicles.push(veh); s.agents.push(ag);
     if(publicVisit){ ag.publicVisit=true; ag.st='drive'; veh.dest=publicDest; veh.moving=true; }
     const goal = publicVisit ? publicDest : this.gateApproach(s.objects[gateId]);
@@ -3006,14 +3015,32 @@ export class Sim {
       case 'office': {
         if (ag.serveT > 0) {
           ag.serveT--;
-          if (ag.serveT === 0) {
+          if (ag.serveT === 0 && (ag.rco || ag.retail)) { // A2: checkout ends; the basket commits exactly once
+            commitCheckout(this, ag);
+            s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.serveBy = null; ag.hidden = false;
+            this.goToVehicle(ag);
+          } else if (ag.serveT === 0) {
+            const qi = s.officeQ.indexOf(ag.id), by = ag.serveBy;
             s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.serveBy = null;
             ag.hidden = false;
             s.convos = s.convos.filter((c) => c.key !== 'size' + ag.id);
             const L = this.decideLease({ size: ag.size, climate: ag.climate, keen: ag.keen, ad: ag.ad || null }, ag);
-            if (L) { if (s.shop) retailCounterSale(this, L, ag); else sellAtCounter(this, L); } // D4: the shop replaces the basket once set up
+            if (L && !s.shop) sellAtCounter(this, L); // D4: the shop replaces the basket once set up
             if (L) { this.thought(ag, `Signed for a ${ag.size}. Moving in soon.`, 'good'); if (ag.cramped || ag.sizeQ) { const tn = s.tenants[L.tenant]; if (tn) { tn.sat = 0.64; tn.cramped = true; } } }
-            this.goToVehicle(ag);
+            // A2: a signer's supplies checkout is added once to the rental service, after the lease is signed.
+            const plan = L && s.shop ? planSigner(this, L, ag) : null, st = plan && s.staff.find((x) => x.id === by);
+            if (plan && (!st || this.consumeOfficeWork(st, plan.minutes))) {
+              ag.rco = plan; ag.serveT = plan.minutes; ag.serveBy = by; ag.hidden = true; s.officeQ.splice(Math.max(0, qi), 0, ag.id);
+            } else {
+              if (plan) this.thought(ag, 'No time left to ring up my supplies.', 'bad');
+              this.goToVehicle(ag);
+            }
+          }
+        } else if (ag.retail) { // A2: shop-only customers wait up to 30 minutes; a retail loss, not a leasing loss
+          ag.exp.office++;
+          if (ag.exp.office > VISITS.patience) {
+            s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.hidden = false; ag.serveBy = null; ag.rco = null;
+            shopperGaveUp(this, ag); this.goToVehicle(ag);
           }
         } else {
           ag.exp.office++;
@@ -3105,12 +3132,12 @@ export class Sim {
     }
     if (ag.inElev) { /* position managed by elevator */ }
   }
-  custName(ag) { const tn = ag.tenant && this.s.tenants[ag.tenant]; return tn ? tn.name : 'A prospect'; }
+  custName(ag) { const tn = ag.tenant && this.s.tenants[ag.tenant]; return tn ? tn.name : ag.retail ? 'A shopper' : 'A prospect'; }
   chooseDest(ag, veh) {
     const s = this.s, D = this.D, u = ag.unit && s.objects[ag.unit], reach = ag.gateId != null ? this.vehicleReachForGate(ag.gateId) : D.vehReach;
     const taken = new Set(s.vehicles.filter((v) => v !== veh && (v.dest != null)).map((v) => v.dest));
     const free = (i) => !taken.has(i) && reach[i];
-    if (ag.vt === 'prospect') {
+    if (officeBound(ag.vt)) {
       const office = this.objs('office')[0]; if (!office) return null;
       if (office.generalPlacement && !this.frontage()) {
         const walks = classicOfficeWalkingField(this, office);
@@ -3158,7 +3185,7 @@ export class Sim {
   }
   afterPark(ag, u) {
     const s = this.s;
-    if (ag.vt === 'prospect') {
+    if (officeBound(ag.vt)) {
       const office = this.objs('office')[0];
       if (!office || !this.goTo(ag, 0, office.door.x, office.door.y)) { this.thought(ag, "I can't find the office entrance.", 'bad'); ag.failed = true; this.depart(ag); return; }
       ag.st = 'toOffice'; return;
@@ -3270,7 +3297,7 @@ export class Sim {
       veh.mapleExit=true;
     }
     veh.parked = null; veh.dest = null; veh.moving = true;
-    const p = s.parcel, toEast = this.rnd() < 0.5;
+    const p = s.parcel, toEast = (ag.retail ? retailRand(this) : this.rnd()) < 0.5;
     const goal = this.idx(toEast ? s.W - 1 : 0, toEast ? p.y1 + 3 : p.y1 + 2);
     const Gt = this.frontage()?.desc.gate;
     if (recessed(s,s.objects[ag.gateId]) && ag.failed && veh.y>=Gt.approachY && veh.x>=Gt.inbound.x0 && veh.x<Gt.inbound.x1+1 && veh.path?.length) {
@@ -3329,6 +3356,11 @@ export class Sim {
     }).sort((a, b) => (a.role === 'clerk' ? -1 : 1) - (b.role === 'clerk' ? -1 : 1)); // Clerk takes the desk first, freeing Owner capacity.
   }
   officeServers() { return this.officeServerAgents().length; }
+  officeDeskAgents() { // A2: everyone at the desk who can take any checkout (the Owner with at least one minute left)
+    const s = this.s, h = this.hour;
+    return s.agents.filter((a) => a.kind === 'staff' && a.st === 'office' && (a.role === 'clerk' ? h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] : a.role === 'owner' && toMin(this.workRemaining(this.staffOf(a))) >= 1))
+      .sort((a, b) => (a.role === 'clerk' ? -1 : 1) - (b.role === 'clerk' ? -1 : 1));
+  }
   consumeOfficeWork(st, minutes = OFFICE_SERVE_MIN) { // CAP-1: charge the actual whole minutes, no 30-minute minimum
     if (!st || st.role !== 'owner') return true;
     this.syncStaffWork(st);
@@ -3344,11 +3376,24 @@ export class Sim {
   serveOffice() {
     const s = this.s;
     const busy = new Set(s.officeQ.map((id) => s.agents.find((x) => x.id === id)).filter((a) => a && a.serveT > 0 && a.serveBy).map((a) => a.serveBy));
-    const free = this.officeServerAgents().filter((a) => !busy.has(a.sid));
-    for (const id of s.officeQ) {
+    const free = (s.shop ? this.officeDeskAgents() : this.officeServerAgents()).filter((a) => !busy.has(a.sid));
+    // A2 Leasing first (default On): prospects before shop-only customers; FIFO within each group
+    const order = s.shop && s.shop.leasingFirst !== false ? [...s.officeQ.filter((id) => !s.agents.find((x) => x.id === id)?.retail), ...s.officeQ.filter((id) => s.agents.find((x) => x.id === id)?.retail)] : [...s.officeQ];
+    for (const id of order) {
       if (!free.length) break;
       const a = s.agents.find((x) => x.id === id);
       if (!a || a.serveT > 0) continue;
+      if (a.retail) { // A2: plan once at the counter, then serve for the checkout minutes
+        const p = a.rco || (a.rco = planShopper(this, a));
+        if (!p.minutes) { a.rco = null; s.officeQ = s.officeQ.filter((x) => x !== a.id); a.hidden = false; shopperLeaveWithNothing(this, a, p); this.goToVehicle(a); continue; }
+        const k = free.findIndex((x) => x.role === 'clerk' || toMin(this.workRemaining(this.staffOf(x))) >= p.minutes);
+        if (k < 0) continue;
+        const server = free.splice(k, 1)[0], st = this.staffOf(server);
+        if (server.role === 'owner' && !this.consumeOfficeWork(st, p.minutes)) continue;
+        a.serveT = p.minutes; a.serveBy = st && st.id || null;
+        continue;
+      }
+      if (s.shop && !this.officeServerAgents().some((x) => free.includes(x))) continue; // the desk staff left can serve only short checkouts
       let server = free.shift(), st = this.staffOf(server);
       if (server.role === 'owner' && !this.consumeOfficeWork(st, OFFICE_SERVE_MIN)) {
         server = free.find((x) => x.role === 'clerk') || null;
