@@ -4,13 +4,16 @@ import { RETAIL, LINES, LINE_IDS, KIT_TEMPLATES, fmtC, unitsLabel, roomText, sho
 import { checkLayout, fixedCells, fxCells, FX_SIZE } from './shopfloor.js';
 import { MIN_PER_DAY } from './data.js';
 import { visitSummary, eventLabel, VISITS } from './retailvisits.js';
+import { retailWorkDays, RETAIL_TASKS } from './retail.js';
+import { ownerLedger } from './economics.js';
+import { fmtHours, fromMin } from './worktime.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const act = (o) => esc(JSON.stringify(o));
 const btn = (label, o, cls = 'btn sm', extra = '') => `<button class="${cls}" data-a="shopDo" data-v="${act(o)}" ${extra}>${label}</button>`;
 const pct = (x) => `${Math.round(x * 100)}%`;
 const step = (c) => (c < 500 ? 10 : 50);
-export const SHOP_TABS = [['stock', 'Stock & prices'], ['order', 'Order'], ['auto', 'Auto-buy'], ['displays', 'Displays'], ['deals', 'Kits & deals'], ['customers', 'Customers'], ['log', 'Log']];
+export const SHOP_TABS = [['stock', 'Stock & prices'], ['order', 'Order'], ['auto', 'Auto-buy'], ['displays', 'Displays'], ['deals', 'Kits & deals'], ['customers', 'Customers'], ['work', 'Work & staff'], ['log', 'Log']];
 
 // Office panel row (keeps the five Office rows; replaces the basket row once the shop is set up).
 export function shopRowHtml(sim, sup, money) {
@@ -158,6 +161,26 @@ function customersTab(sim) {
     <h3>Last 7 days</h3><div class="kv">${rows || '<span>No customers yet</span><span></span>'}</div>
     ${lost ? `<h3>Shop trips lost</h3><div class="kv">${lost}</div><p class="note">Counted separately from leasing service losses.</p>` : ''}`;
 }
+// A4 (CAP-3, CAP-4, CAP-5): who does the shop's work, measured minutes, the Owner's day and the restocking toggle.
+const H = (m) => fmtHours(fromMin(m));
+const ROLE_NAME = { owner: 'Owner', clerk: 'Clerk', porter: 'Porter', manager: 'Manager' };
+function workTab(sim) {
+  const s = sim.s, sh = s.shop, owner = s.staff.find((x) => x.role === 'owner'), L = ownerLedger(sim, owner), on = sh.ownerRestock !== false;
+  const has = (r) => s.staff.some((x) => x.role === r), chores = s.policies.ownerChores !== false;
+  const w = retailWorkDays(sh, sim.day, 7), roles = Object.keys(ROLE_NAME).filter((r) => w[r]);
+  const jobs = s.tasks.filter((t) => RETAIL_TASKS.includes(t.type));
+  const who = (t) => { const st = t.assigned != null && s.staff.find((x) => x.id === t.assigned); return st ? `${ROLE_NAME[st.role] || st.role}${t.queued ? ' (queued)' : ''}` : t.prog ? 'Paused' : 'Waiting'; };
+  return `${L ? `<h3>Owner today</h3><div class="kv"><span>Used</span><span>${H(L.used)}</span><span>Booked, not yet done</span><span>${H(L.reserved)}</span><span>Available</span><span>${H(L.available)} of ${H(L.cap)}</span><span>Jobs the Owner could take</span><span>${H(L.backlog)}${L.retailBacklog ? ` (shop ${H(L.retailBacklog)})` : ''}</span></div>` : ''}
+    <div class="kv"><span>Owner restocks displays · ${on ? 'On' : 'Off'}</span><span><button class="toggle ${on ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'ownerRestock', v: !on })}" aria-pressed="${on}" aria-label="Owner restocks displays"></button></span></div>
+    <p class="note">${on ? 'When the counter is quiet the Owner restocks displays from the backroom.' : 'The Owner no longer restocks on their own. Receiving deliveries, staff restocking, jobs you assign and other Owner chores carry on.'}${chores ? '' : ' Owner chores are Off, so the Owner takes no shop jobs on their own until you assign them.'}</p>
+    <h3>Who does shop work</h3><div class="kv">
+      <span>Checkout</span><span>${has('clerk') ? 'Clerk first, then the Owner' : 'Owner'}</span>
+      <span>Receiving, restocking</span><span>${['porter', 'clerk'].filter(has).map((r) => ROLE_NAME[r] + (r === 'clerk' ? ' (when nobody waits)' : '')).concat('Owner').join(', ')}</span>
+      <span>Supplier calls (auto-buy)</span><span>${has('manager') ? 'Manager' : `Owner, ${RETAIL.work.orderCall} min on days an order is placed`}</span></div>
+    <h3>Last 7 days</h3>${roles.length ? `<div class="kv">${roles.map((r) => `<span>${ROLE_NAME[r]}</span><span>${[['checkout', 'checkout'], ['receive', 'receiving'], ['restock', 'restocking'], ['order', 'calls']].filter(([k]) => w[r][k]).map(([k, l]) => `${H(w[r][k])} ${l}`).join(' · ')}</span>`).join('')}</div>` : '<p class="note">No shop work yet.</p>'}
+    <h3>Open shop jobs (${jobs.length})</h3>${jobs.length ? `<div class="kv">${jobs.map((t) => `<span>${esc(t.label)}</span><span>${who(t)}${t.prog ? ` · ${Math.round(t.prog * 100)}% done` : ''}</span>`).join('')}</div>` : '<p class="note">Nothing waiting.</p>'}
+    <p class="note">Measured work, not a promised saving. Hiring is in Operate; the hire preview shows this work.</p>`;
+}
 function logTab(sim) {
   const sh = sim.s.shop;
   const notes = [...sh.notes].reverse().slice(0, 25).map((n) => `<div class="shop-note ${n.kind}"><small>Day ${n.day}</small> ${esc(n.msg)}</div>`).join('');
@@ -166,7 +189,7 @@ function logTab(sim) {
 
 export function shopModalHtml(ui, sim, closeIcon) {
   const S = shopSummary(sim), tab = ui.shopTab || 'stock';
-  const body = tab === 'order' ? orderTab(ui, sim) : tab === 'auto' ? autoTab(sim) : tab === 'displays' ? displaysTab(ui, sim) : tab === 'deals' ? dealsTab(sim) : tab === 'customers' ? customersTab(sim) : tab === 'log' ? logTab(sim) : stockTab(sim, S);
+  const body = tab === 'order' ? orderTab(ui, sim) : tab === 'auto' ? autoTab(sim) : tab === 'displays' ? displaysTab(ui, sim) : tab === 'deals' ? dealsTab(sim) : tab === 'customers' ? customersTab(sim) : tab === 'work' ? workTab(sim) : tab === 'log' ? logTab(sim) : stockTab(sim, S);
   return `<div class="modal-bg"><div class="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title"><div class="row"><h2 id="shop-title" style="flex:1">Shop · ${S.on ? 'On' : 'Off'}</h2><button class="x" data-a="modalClose" aria-label="Close">${closeIcon}</button></div>
     ${summaryHtml(S)}${S.atRisk ? `<p class="note neg">${S.atRisk} items on order no longer fit your displays and backroom; the driver will refuse them (not charged).</p>` : ''}
     <nav class="shop-tabs row" aria-label="Shop sections">${SHOP_TABS.map(([k, l]) => `<button class="btn sm ${k === tab ? 'pri' : ''}" data-a="shopTab" data-v="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>

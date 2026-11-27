@@ -169,7 +169,7 @@ await test('delivery: paid on delivery; fee waived at $300; excess refused and n
 });
 
 await test('automatic purchasing: budget and reserve include commitments and fees; stops at the first break; skips report reasons', async () => {
-  const sim = career(10), s = sim.s, sh = shop(sim); s.cash = 10000; sh.auto.reserve = 0;
+  const sim = career(10), s = sim.s, sh = shop(sim); s.cash = 10000; sh.auto.reserve = 0; sh.auto.budget = 300; // the A1 default; A4 raised the default to $1,000
   // budget $300: boxM 22 + tape 57.60 + wrap 72 + cover 84 + fee 25 = 260.60; locks would take it to 313.60 (fee waived) > 300
   const run = R.autoOrderRun(sim); const o = sh.orders[0];
   assert.deepEqual(o.lines, { boxM: 1, tape: 1, wrap: 1, cover: 1 }); assert.equal(o.goodsC + o.feeC, 26060);

@@ -12,7 +12,7 @@
 // All randomness here uses the shop's own stream, so rental randomness is not consumed by shop trips.
 // Every number in VISITS is a provisional placeholder, not a target.
 import { MIN_PER_DAY, OFFICE_HOURS } from './data.js';
-import { RETAIL, LINES, LINE_IDS, shopOpen, planBasket, commitBasket, retailRand, signerNeeds, fmtC, unitsLabel, retailDay, retailNote } from './retail.js';
+import { RETAIL, LINES, LINE_IDS, shopOpen, planBasket, commitBasket, retailRand, signerNeeds, fmtC, unitsLabel, retailDay, retailNote, recordRetailWork } from './retail.js';
 
 export const VISITS = Object.freeze({
   walkinsPerDay: 3,               // base daily walk-in arrivals at a public office, scaled by reputation and moving season
@@ -166,6 +166,7 @@ export function commitCheckout(sim, ag) {
   const p = ag.rco; if (!p || p.done) return null;
   ag.rco = null;
   const s = sim.s; if (!s.shop) return null;
+  recordRetailWork(sim, s.staff.find((x) => x.id === ag.serveBy)?.role, 'checkout', p.minutes); // A4: measured, display only
   const label = p.group === 'signer' ? p.note : p.group === 'walkin' ? 'walk-in' : 'tenant, ' + eventLabel(p.ev);
   const r = commitBasket(sim, p, `${label} #T${p.tx}`);
   const g = dayBy(sim, p.group), units = Object.values(r.bought).reduce((a, v) => a + v, 0);

@@ -1,8 +1,8 @@
 // Office Retail A3 (Rev 1.3 §5, §7, D13, D17; Q-8): the visible shop. Sales-floor placement with only physical
 // rules (door landing, one-cell aisle, staff route, footprint, walls), shelf/stack fill, window stack, SUPPLIES
 // sign, counter cartons, delivery van, people at the counter, checkout feedback and the Shop screen. Presentation
-// must not change the simulation: with or without a shop the economy is identical to A2 13e7030 apart from the
-// new placement fields. Native Node: simulation, production save code and the production renderer's scene graph
+// must not change the simulation: with no shop the game is identical to A2 13e7030, and with a shop drawing it every
+// minute changes nothing (A4 re-based this check, since A4 changes retail on purpose). Native Node: simulation, production save code and the production renderer's scene graph
 // (GPU/Canvas stubbed). Rendered phone checks are separate; physical Safari is not tested.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -37,8 +37,7 @@ const reload = async (sim) => { const g = here(sim); const p = await g.prepareLo
 const J = (x) => JSON.stringify(x).replace(/’/g, "'");
 const step = (sim) => { sim.step(); sim.events.length = 0; };
 const run = (sim, mins, each) => { for (let i = 0; i < mins; i++) { step(sim); each?.(sim); } };
-// Strip only the A3 presentation fields; everything else must match A2 exactly.
-const strip = (st) => JSON.parse(JSON.stringify(st), (k, v) => (k === 'at' || k === 'floorKey' || k === 'bought') ? undefined : v);
+const scene = (sim) => { const r = new Renderer({ clientWidth: 390, clientHeight: 844 }, sim); r.rebuildStatic(); return r; };
 function fill(sim) { // test-only stocking at wholesale cost (inventory accounting stays consistent)
   const sh = sim.s.shop;
   for (const f of sh.fx) for (const id of Object.keys(f.alloc)) { const add = f.alloc[id] - (f.stock[id] || 0); if (add > 0) { f.stock[id] = f.alloc[id]; const v = Math.round(add * R.wholesaleC(sim, id)); sh.valC[id] += v; sh.tot.buyC += v; } }
@@ -76,17 +75,22 @@ await test('isolation: no shop set up, every mode (and the tutorial) runs 10 day
   }
 });
 
-await test('presentation only: with a shop, 8 days at a public and a frontage office match A2 13e7030 except the placement fields', async () => {
-  // the same SL-1 build actions, dispatched on a parent-code lot (the gate exports only the parent's sources)
-  const PS = await import(PARENT + '/js/scenarios.js');
-  const lotOf = (M) => { const x = M.makeSandbox({ kind: 'business' }); x.s.tut = { on: false, done: true }; x.ensure(); return x; };
-  for (const [name, mk] of [['public office', (M) => slLayout({ L: 22, gx: 22, gates: 1, staff: 'backed', sim: lotOf(M) })], ['frontage office', (M) => M.makeScenario('ratereset', 12)]]) {
-    const a = mk({ makeSandbox, makeScenario }), b = mk(PS);
+// A4 changed the retail simulation on purpose (staffing, supplier-call time), so this group no longer compares with
+// A2. It keeps the A3 property it guarded: drawing the shop never changes the game. The same run with the shop
+// presentation updated every game minute (fixtures, stock, figures, fit-out) matches the run without it.
+await test('presentation only: with a shop, 8 days at a public and a frontage office are identical with and without the shop drawn every minute', async () => {
+  const lotOf = () => { const x = makeSandbox({ kind: 'business' }); x.s.tut = { on: false, done: true }; x.ensure(); return x; };
+  for (const [name, mk] of [['public office', () => slLayout({ L: 22, gx: 22, gates: 1, staff: 'backed', sim: lotOf() })], ['frontage office', () => makeScenario('ratereset', 12)]]) {
+    const a = mk(), b = mk();
     for (const x of [a, b]) { if (name === 'public office') assert.ok(x.dispatch({ type: 'open' }).ok); run(x, 2 * MIN_PER_DAY); setupShop(x); }
-    for (let i = 0; i < 8 * MIN_PER_DAY; i++) { step(a); step(b); if (a.mod === 7 * 60) { fill(a); fill(b); } }
-    assert.ok(a.s.shop.tot.revC > 0, `${name}: there were sales`);
+    const r = scene(a); let drawn = 0;
+    for (let i = 0; i < 8 * MIN_PER_DAY; i++) {
+      step(a); step(b); if (a.mod === 7 * 60) { fill(a); fill(b); }
+      r.shopView.update(); const fig = r.shopView.figures(); r.shopView.syncFitout(); drawn += fig.pos.size;
+    }
+    assert.ok(a.s.shop.tot.revC > 0, `${name}: there were sales`); assert.ok(drawn > 0, `${name}: people were drawn`);
     assert.ok(a.s.shop.fx.every((f) => f.at), `${name}: every fixture is on the floor`);
-    assert.equal(J(strip(a.s)), J(strip(b.s)), name);
+    assert.equal(J(a.s), J(b.s), name);
     assert.deepEqual(R.audit(a), []);
   }
 });
@@ -147,7 +151,6 @@ await test('save/load: positions reload exactly; an A2-era shop without position
 });
 
 // ---------------------------------------------------------------- renderer (production scene graph, GPU stubbed)
-const scene = (sim) => { const r = new Renderer({ clientWidth: 390, clientHeight: 844 }, sim); r.rebuildStatic(); return r; };
 const partsOf = (r) => r.shopView.g.children.filter((m) => m.userData.shopPart);
 const local = (F, p) => { const dx = p.x - F.cx, dz = p.z - F.cz; return { u: F.D / 2 - (dx * F.f[0] + dz * F.f[1]), v: dx * F.sd[0] + dz * F.sd[1] }; };
 

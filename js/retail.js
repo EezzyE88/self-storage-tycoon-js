@@ -8,6 +8,7 @@
 import { MARKETS, MIN_PER_DAY, OFFICE_HOURS } from './data.js';
 import { retailVisitDay } from './retailvisits.js';
 import { officeFrame, checkLayout, autoPlace } from './shopfloor.js';
+import { toMin, fromMin } from './worktime.js';
 
 export const RETAIL = Object.freeze({
   v: 1,
@@ -28,7 +29,9 @@ export const RETAIL = Object.freeze({
   cutoff: 15 * 60, arrive: 9 * 60,   // ordered before 3 PM: arrives 9 AM next day; later: the day after
   caseTier: { min: 3, off: 0.05 },   // 3+ cases of a line: -5% on that line
   backorder: { chance: 0.04, block: 3 }, // seeded occasional supplier backorders (D15 REC)
-  policy: { on: true, budget: 300, reserve: 2000, rp: 1, rq: 1 },
+  // A4 balance: a $300 rolling budget allowed about one starter reorder a month, so default shops ran their displays
+  // down (measured at Harborview: 1 order in 30 days, 54 of 81 walk-ins left with nothing). $1,000 is a cap, not spend.
+  policy: { on: true, budget: 1000, reserve: 2000, rp: 1, rq: 1 },
   fixtures: Object.freeze({
     floor: { name: 'Floor stack', floor: 1, wall: 0, cases: 2, box: true },
     window: { name: 'Window display', floor: 0, wall: 0, cases: 2, box: true, space: 4, one: true },
@@ -38,7 +41,7 @@ export const RETAIL = Object.freeze({
   }),
   // A3: no fixed number of display slots. Fixtures are placed on the office sales floor (js/shopfloor.js),
   // limited only by the Cat 1 aisle and staff route and the Cat 5 footprint.
-  work: { receiveBase: 20, receivePerCase: 5, restockFixture: 5, restockUnit: 1, restockBoxCase: 3, restockBelow: 0.5 },
+  work: { receiveBase: 20, receivePerCase: 5, restockFixture: 5, restockUnit: 1, restockBoxCase: 3, restockBelow: 0.5, orderCall: 10, clerkFirst: 30 },
   signer: { needChance: 0.7, premium: 1.05, roundUp: 0.4, substitute: 0.5 },
   checkout: { base: 3, perLine: 1, perBackLine: 2 }, // OCS Rev 1 provisional durations (minutes)
   logDays: 30,
@@ -87,7 +90,7 @@ export function newShop(sim) {
     fx: startingLayout(), back: {}, dock: [], valC: {}, orders: [], hist: [], price: {},
     auto: { on: RETAIL.policy.on, budget: RETAIL.policy.budget, reserve: RETAIL.policy.reserve, lines: {} },
     kits: KIT_TEMPLATES.map((k, i) => ({ id: i + 1, name: k.name, items: { ...k.items }, price: 0, on: false })),
-    tiers: {}, daily: [], notes: [], lastRun: null, leasingFirst: true,
+    tiers: {}, daily: [], notes: [], lastRun: null, leasingFirst: true, ownerRestock: true, work: [],
     tot: { revC: 0, cogsC: 0, buyC: 0, feeC: 0, units: 0, kits: 0, refusedC: 0 },
   };
   for (const id of LINE_IDS) {
@@ -119,6 +122,10 @@ export function normalizeShop(state) {
   if (!Number.isFinite(sh.n)) sh.n = Math.max(0, ...sh.fx.map((f) => f.id || 0), ...sh.orders.map((o) => o.id || 0), ...sh.kits.map((k) => k.id || 0));
   if (!Number.isFinite(sh.rs)) sh.rs = 0x5EED5;
   if (sh.leasingFirst == null) sh.leasingFirst = true;
+  if (sh.ownerRestock == null) sh.ownerRestock = true; // A4 CAP-5: Owner restocks displays automatically (default On)
+  if (!Array.isArray(sh.work)) sh.work = [];
+  sh.work = sh.work.filter((d) => d && Number.isInteger(d.day) && d.roles && typeof d.roles === 'object');
+  for (const t of state.tasks || []) if (RETAIL_TASKS.includes(t.type) && t.need !== 'retail') t.need = 'retail'; // A1-A3 saves used the 'clean' class
   syncFloor(state);
   return sh;
 }
@@ -293,9 +300,26 @@ export function autoOrderRun(sim) {
     if (!sim.unlimited() && cash - commit - trial.totalC < C(reserveFloor(sim))) { skips.push({ id: x.id, why: 'Not ordered: cash reserve' }); break; }
     lines[x.id] = cases; extra[x.id] = (extra[x.id] || 0) + cases * L.caseQty;
   }
-  if (Object.keys(lines).length) { const r = placeOrder(sim, lines, true); if (r.ok) sh.lastRun.order = r.order; }
-  for (const k of skips) if (!prev.some((p) => p.id === k.id && p.why === k.why)) note(sim, `${LINES[k.id].name}: ${k.why}`, 'skip'); // the log reports a reason when it starts; the Auto-buy tab shows every run
+  if (Object.keys(lines).length) {
+    // OCS-05: the supplier call takes 10 minutes of a Manager (if hired, never Owner time) or the Owner, booked only
+    // when an order is actually placed. No eligible time: nothing is ordered now; the run is tried again next hour.
+    const who = orderCaller(sim);
+    if (!who) { sh.lastRun.deferred = true; skips.push({ id: null, why: 'Not ordered yet: no Owner time for the supplier call' }); }
+    else { const r = placeOrder(sim, lines, true); if (r.ok) { sh.lastRun.order = r.order; chargeOrderCall(sim, who); } }
+  }
+  for (const k of skips) if (!prev.some((p) => p.id === k.id && p.why === k.why)) note(sim, k.id ? `${LINES[k.id].name}: ${k.why}` : k.why, 'skip'); // the log reports a reason when it starts; the Auto-buy tab shows every run
   return sh.lastRun;
+}
+
+function orderCaller(sim) {
+  const s = sim.s;
+  if (s.staff.some((x) => x.role === 'manager')) return { role: 'manager' };
+  const st = s.staff.find((x) => x.role === 'owner'); if (!st) return { role: null }; // no Owner on record: no time accounting
+  return toMin(sim.workRemaining(st)) >= RETAIL.work.orderCall ? { role: 'owner', st } : null;
+}
+function chargeOrderCall(sim, who) {
+  if (who.st) { sim.syncStaffWork(who.st); who.st.workUsed = fromMin(toMin(who.st.workUsed) + RETAIL.work.orderCall); }
+  recordRetailWork(sim, who.role, 'order', RETAIL.work.orderCall);
 }
 
 // ------------------------------------------------------------ delivery (safeguard: unpayable delivery)
@@ -342,14 +366,17 @@ export function deliver(sim, o) {
   return rec;
 }
 
-// ------------------------------------------------------------ jobs (today's task system; CAP-2)
-// A1 uses today's Owner + Porter work class (need 'clean'), so no protected economy file (data.js ROLES) changes.
-// Dedicated retail role lists, including the Clerk when the counter is idle, are A4 (CAP-3).
+// ------------------------------------------------------------ jobs (today's task system; CAP-2, CAP-3)
+// Retail jobs use their own work class 'retail'. Who may do them is defined here (A4, CAP-3), so the protected
+// economy file (data.js ROLES) is unchanged: the Owner, a Porter and a Clerk (only when the counter is idle) receive
+// and restock; a Tech keeps technical work; a Manager takes the daily supplier call for automatic purchasing.
 export const RETAIL_TASKS = ['retail_receive', 'retail_restock'];
+export const RETAIL_ROLES = Object.freeze({ owner: true, porter: true, clerk: true });
+export const retailRoleCan = (role, t) => !!(t && t.need === 'retail' && RETAIL_TASKS.includes(t.type) && RETAIL_ROLES[role]);
 function officeId(sim) { return sim.objs('office').find((x) => x.cstate === 'operating')?.id ?? null; }
 function ensureReceiveTask(sim, orderId, lines) {
   const cases = Object.entries(lines).reduce((a, [id, u]) => a + Math.ceil(u / LINES[id].caseQty), 0);
-  sim.addTask({ type: 'retail_receive', need: 'clean', obj: 'shopdock' + orderId, order: orderId, office: officeId(sim), label: `Receive shop delivery #${orderId} (${cases} case${cases === 1 ? '' : 's'})`, work: RETAIL.work.receiveBase + RETAIL.work.receivePerCase * cases, pri: 0 });
+  sim.addTask({ type: 'retail_receive', need: 'retail', obj: 'shopdock' + orderId, order: orderId, office: officeId(sim), label: `Receive shop delivery #${orderId} (${cases} case${cases === 1 ? '' : 's'})`, work: RETAIL.work.receiveBase + RETAIL.work.receivePerCase * cases, pri: 0 });
 }
 // What a restock would move now: backroom to display, for lines below the restock threshold.
 export function restockPlan(sh) {
@@ -369,11 +396,19 @@ export function restockPlan(sh) {
   }
   return { moves, mins };
 }
+// OCS-04: the job is bound to the plan its work was sized for. It never moves more than that plan, even if more
+// stock arrived meanwhile (the next job takes the rest). A plan made stale by a layout change before work starts
+// is withdrawn and posted again; once work has started, moves that no longer fit stay in the backroom.
 function ensureRestockTask(sim) {
   const sh = sim.s.shop;
   if (sim.s.tasks.some((t) => t.type === 'retail_restock')) return;
   const P = restockPlan(sh); if (!P.moves.length) return;
-  sim.addTask({ type: 'retail_restock', need: 'clean', obj: 'shoprestock', office: officeId(sim), label: `Restock shop displays (${P.moves.length} line${P.moves.length === 1 ? '' : 's'})`, work: Math.max(5, P.mins), pri: 0 });
+  sim.addTask({ type: 'retail_restock', need: 'retail', obj: 'shoprestock', office: officeId(sim), label: `Restock shop displays (${P.moves.length} line${P.moves.length === 1 ? '' : 's'})`, work: Math.max(5, P.mins), plan: P.moves, pri: 0 });
+}
+function withdrawStaleRestock(sim) {
+  const s = sim.s, t = s.tasks.find((x) => x.type === 'retail_restock');
+  if (!t || t.prog || t.assigned != null || t.queued) return;
+  s.tasks = s.tasks.filter((x) => x !== t);
 }
 // Where retail jobs are done: the office staff door (the counter area).
 export function retailTaskCell(sim, t) {
@@ -381,8 +416,9 @@ export function retailTaskCell(sim, t) {
   const c = o && (o.staffDoor || o.door); return c ? { f: 0, x: c.x, y: c.y } : null;
 }
 // Called from Sim.finishTask for a completed retail job.
-export function finishRetailTask(sim, t) {
+export function finishRetailTask(sim, t, ag) {
   const sh = sim.s.shop; if (!sh) return false;
+  recordRetailWork(sim, ag?.role, t.type === 'retail_receive' ? 'receive' : 'restock', t.total);
   if (t.type === 'retail_receive') {
     const i = sh.dock.findIndex((d) => d.order === t.order); if (i < 0) return false;
     const d = sh.dock[i]; sh.dock.splice(i, 1);
@@ -391,8 +427,12 @@ export function finishRetailTask(sim, t) {
     return true;
   }
   if (t.type === 'retail_restock') {
-    const P = restockPlan(sh);
-    for (const m of P.moves) { const f = sh.fx.find((x) => x.id === m.fx); if (!f) continue; sh.back[m.id] -= m.n; f.stock[m.id] = (f.stock[m.id] || 0) + m.n; }
+    const plan = Array.isArray(t.plan) ? t.plan : restockPlan(sh).moves; // A1-A3 saves: the plan at finish, as before
+    for (const m of plan) {
+      const f = sh.fx.find((x) => x.id === m.fx); if (!f || !LINES[m.id]) continue;
+      const n = Math.max(0, Math.min(m.n, sh.back[m.id] || 0, (f.alloc[m.id] || 0) - (f.stock[m.id] || 0)));
+      if (n > 0) { sh.back[m.id] -= n; f.stock[m.id] = (f.stock[m.id] || 0) + n; }
+    }
     return true;
   }
   return false;
@@ -404,6 +444,24 @@ function putAway(sh, id, u) { // display space assigned to the line first, then 
     if (n > 0) { f.stock[id] = (f.stock[id] || 0) + n; u -= n; }
   }
   if (u > 0) sh.back[id] = (sh.back[id] || 0) + u; // the reserved backroom space
+}
+
+// ------------------------------------------------------------ measured retail work (A4, CAP-3/CAP-4; display only)
+// Minutes of retail work actually done, by role and kind, for the last 30 days. Never used to schedule or charge.
+export const WORK_KINDS = ['checkout', 'receive', 'restock', 'order'];
+export function recordRetailWork(sim, role, kind, minutes) {
+  const sh = sim.s.shop; if (!sh || !role || !(minutes > 0)) return;
+  let d = sh.work[sh.work.length - 1];
+  if (!d || d.day !== sim.day) { d = { day: sim.day, roles: {} }; sh.work.push(d); sh.work = sh.work.filter((x) => x.day > sim.day - RETAIL.logDays); }
+  const r = d.roles[role] ||= {}; r[kind] = (r[kind] || 0) + Math.round(minutes);
+}
+// Totals over the last n days (today included): { role: { kind: minutes, all } }.
+export function retailWorkDays(sh, day, n = 7) {
+  const out = {}; if (!sh) return out;
+  for (const d of sh.work || []) if (d.day > day - n && d.day <= day) for (const [role, r] of Object.entries(d.roles)) {
+    const o = out[role] ||= { all: 0 }; for (const k of WORK_KINDS) if (r[k]) { o[k] = (o[k] || 0) + r[k]; o.all += r[k]; }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------ selling (A1: lease signers at the counter)
@@ -546,6 +604,7 @@ export function retailTick(sim, mod) {
   const s = sim.s, sh = s.shop; if (!sh) return;
   for (const o of [...sh.orders]) if (o.due <= s.t) deliver(sim, o);
   if (mod === OFFICE_HOURS[0] * 60 && sh.lastRun?.day !== sim.day) autoOrderRun(sim);
+  else if (mod % 60 === 0 && mod > OFFICE_HOURS[0] * 60 && mod < OFFICE_HOURS[1] * 60 && sh.lastRun?.day === sim.day && sh.lastRun.deferred) autoOrderRun(sim); // OCS-05 deferral
   if (mod === OFFICE_HOURS[0] * 60 - 60) retailVisitDay(sim); // A2: walk-ins and rain trips, before the office opens
   if (mod % 60 === 0) syncFloor(s); // A3: the office was rebuilt or moved
   if (mod % 30 === 0) {
@@ -591,7 +650,7 @@ function tryLayout(sim, mutate) {
   const trial = { ...sh, fx, back };
   if (backroomUsed(trial) > RETAIL.backroomCases) return { ok: false, msg: 'The backroom cannot hold the stock this would take off display' };
   if (!capacityPlan(trial, { orders: false }).ok) return { ok: false, msg: 'Put away the delivery at the counter first' };
-  sh.fx = fx; sh.back = back; return { ok: true };
+  sh.fx = fx; sh.back = back; withdrawStaleRestock(sim); return { ok: true };
 }
 // Units of open orders that would no longer fit (the driver would refuse them).
 export function ordersAtRisk(sh) {
@@ -617,6 +676,7 @@ export function shopAction(sim, a) {
   switch (a.op) {
     case 'on': sh.on = !!a.v; return { ok: true };
     case 'leasingFirst': sh.leasingFirst = !!a.v; return { ok: true };
+    case 'ownerRestock': sh.ownerRestock = !!a.v; return { ok: true }; // A4 CAP-5
     case 'price': {
       if (!line) return { ok: false };
       const p = a.preset ? presetPrice(sim, line, a.preset) : Math.round(Number(a.c));

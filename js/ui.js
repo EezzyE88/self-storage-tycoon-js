@@ -1566,7 +1566,7 @@ export class UI {
   }
   taskActions(o) {
     const s = this.sim.s; const t = s.tasks.find((x) => x.obj === o.id);
-    const ownerCan = t ? ROLES.owner.can.includes(t.need) : !(o.type === 'elevator' || o.type === 'hvac');
+    const ownerCan = t ? sim.roleCan('owner', t) : !(o.type === 'elevator' || o.type === 'hvac');
     const owner = s.staff.find((x) => x.role === 'owner'), hrs = t ? this.sim.taskHours(t) : 0, ownerLeft = owner ? this.sim.workRemaining(owner) : 0;
     const delegate = t && !t.assigned ? this.sim.staffForTask(t) : null;
     const delegateSt = delegate && delegate.st;
@@ -1830,7 +1830,7 @@ export class UI {
     let h = this.projectProgressHtml() + this.workingYardHtml() + this.statusLegendHtml() + this.diagnosticHtml() + this.officeCoverageHtml() + `<h3>Work queue (${tasks.length})</h3><div class="list">`;
     if (!tasks.length) h += `<p class="note">Nothing waiting. Equipment wear, move-outs, dirt and stranded carts create work here.</p>`;
     for (const t of tasks.slice(0, 14)) {
-      const ownerCan = ROLES.owner.can.includes(t.need), hrs = sim.taskHours(t);
+      const ownerCan = sim.roleCan('owner', t), hrs = sim.taskHours(t);
       const delegate = !t.assigned ? sim.staffForTask(t) : null;
       const delegateSt = delegate && delegate.st;
       const who = t.assigned === 'vendor' ? 'Vendor booked' : t.assigned ? staffName(t.assigned) + (t.queued ? ' (queued)' : '') : t.unreachable ? 'Unreachable - check routes' : 'Unassigned';

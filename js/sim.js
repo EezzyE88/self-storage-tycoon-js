@@ -34,7 +34,7 @@ import { operations, diagnostics, staffingEvidence, investment, growthReadiness,
 import { rollingShopperPeriod, lossesInPeriod } from './reporting.js';
 import { ensureCustomerAccounts, customerHistory, returningAccount } from './customeraccounts.js';
 import { normalizeSupplies, sellAtCounter } from './supplies.js';
-import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, shopAction, RETAIL_TASKS, retailRand } from './retail.js';
+import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, shopAction, RETAIL_TASKS, RETAIL, retailRand, retailRoleCan } from './retail.js';
 import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
@@ -1575,7 +1575,7 @@ export class Sim {
       return { ok: true, msg: `${R.name} ${delegated.name} assigned · Owner stays free` };
     }
     if (!a.forceOwner && t.unreachable != null) return { ok: false, msg: 'Work is blocked by access. Fix the route before assigning it; the Owner was not sent.' };
-    if (!ROLES.owner.can.includes(t.need)) return { ok: false, msg: 'The Owner cannot do this work - it needs a Tech or vendor' };
+    if (!this.roleCan('owner', t)) return { ok: false, msg: 'The Owner cannot do this work - it needs a Tech or vendor' };
     const need = this.taskHours(t), left = this.workRemaining(owner);
     if (toMin(left) < toMin(need)) { this.emit('refuse'); return { ok: false, msg: `Owner has ${fmtHours(left)} available today; this needs ${need}h. Wait for tomorrow, hire staff, or use a vendor.` }; }
     if (ag.task || (ag.queue && ag.queue.length) || this.ownerServing(owner)) {
@@ -1594,7 +1594,7 @@ export class Sim {
     return WORK[kind];
   }
   taskDelegation(t) {
-    const role = ['repair_simple', 'repair_complex'].includes(t.need) ? 'tech' : ['makeready', 'clean', 'carts'].includes(t.need) ? 'porter' : null;
+    const role = ['repair_simple', 'repair_complex'].includes(t.need) ? 'tech' : ['makeready', 'clean', 'carts', 'retail'].includes(t.need) ? 'porter' : null;
     if (!role) return null;
     const staff = this.s.staff.filter(st => st.role === role), name = ROLES[role].name;
     if (t.assigned) return { role, status: 'assigned', message: 'Already assigned; active work stays assigned. Unstarted Owner queues may transfer to suitable staff.' };
@@ -3648,7 +3648,7 @@ export class Sim {
     if (t.need === 'carts' && !this.s.policies.porterCarts) return null;
     const need = this.taskHours(t);
     const rows = this.s.staff
-      .filter((st) => st.role !== 'owner' && st.role !== 'clerk' && ROLES[st.role] && ROLES[st.role].can.includes(t.need) && this.workRemaining(st) + 1e-9 >= need)
+      .filter((st) => st.role !== 'owner' && st.role !== 'clerk' && ROLES[st.role] && this.roleCan(st.role, t) && this.workRemaining(st) + 1e-9 >= need)
       .map((st) => ({ st, ag: this.s.agents.find((a) => a.sid === st.id) }))
       .filter((x) => x.ag)
       .sort((a, b) => {
@@ -3694,10 +3694,17 @@ export class Sim {
       else { owner.workUsed = used; Object.assign(t, booking, { assigned: owner.id, queued: true }); }
     }
   }
-  pickTask(ag, ownerAuto = false) {
-    const s = this.s, R = ROLES[ag.role], st = this.staffOf(ag);
+  // Who may do a job: the role lists in data.js, plus the retail eligibility in retail.js (A4, CAP-3).
+  roleCan(role, t) { return !!(t && ((ROLES[role]?.can || []).includes(t.need) || retailRoleCan(role, t))); }
+  // A4 CAP-3: counter first. A Clerk at the desk takes retail jobs only while nobody waits at the counter.
+  counterWaiting() { return this.s.officeQ.some((id) => { const a = this.s.agents.find((x) => x.id === id); return a && !(a.serveT > 0); }); }
+  clerkMayRetail() { const h = this.hour; return h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] - 0.5 && !this.counterWaiting() && !(this.s.tut?.on && !this.s.tut.done); }
+  clerkOnDuty() { const h = this.hour; return h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] && this.s.agents.some((a) => a.kind === 'staff' && a.role === 'clerk'); }
+  pickTask(ag, ownerAuto = false, retailOnly = false) {
+    const s = this.s, st = this.staffOf(ag);
     const left = this.workCapacity(st) ? this.workRemaining(st) : Infinity;
-    const cands = s.tasks.filter((t) => !t.assigned && !t.vendor && !t.unreachable && R.can.includes(t.need) && this.taskHours(t) <= left && (t.need !== 'carts' || s.policies.porterCarts || ownerAuto) && (!ownerAuto || ((t.need !== 'office' && (!t.need.startsWith('repair') || this.ownerAutoRepairCovered(t))) && !this.staffCanCover(t))))
+    const ownerRetailSkip = (t) => ownerAuto && RETAIL_TASKS.includes(t.type) && ((t.type === 'retail_restock' && s.shop?.ownerRestock === false) || (this.clerkOnDuty() && s.t - t.created < RETAIL.work.clerkFirst)); // CAP-5 toggle; the Clerk's first refusal
+    const cands = s.tasks.filter((t) => !t.assigned && !t.vendor && !t.unreachable && this.roleCan(ag.role, t) && (!retailOnly || RETAIL_TASKS.includes(t.type)) && !ownerRetailSkip(t) && this.taskHours(t) <= left && (t.need !== 'carts' || s.policies.porterCarts || ownerAuto) && (!ownerAuto || ((t.need !== 'office' && (!t.need.startsWith('repair') || this.ownerAutoRepairCovered(t))) && !this.staffCanCover(t))))
       .sort((a, b) => (b.pri - a.pri) || (a.created - b.created));
     for (const t of cands) {
       // Hired hands get first refusal before the Owner leaves the desk for automatic chores.
@@ -3711,6 +3718,8 @@ export class Sim {
     if (ag.role === 'owner') this.rebalanceOwnerQueue();
     const t = ag.task && s.tasks.find((x) => x.id === ag.task);
     if (!t && (ag.task || ag.st === 'walk' || ag.st === 'work')) { ag.task = null; if (ag.st === 'walk' || ag.st === 'work') ag.st = 'idle'; if (ag.cart) this.dropCart(ag); }
+    // A4 CAP-3: a Clerk on a retail job goes back to the counter when a customer waits; progress is kept (OCS-05).
+    if (t && ag.role === 'clerk' && RETAIL_TASKS.includes(t.type) && (ag.st === 'walk' || ag.st === 'work') && this.counterWaiting()) { this.releaseTask(ag); ag.st = 'idle'; }
     switch (ag.st) {
       case 'office': case 'idle': {
         const serving = ag.role === 'owner' && this.ownerServing(this.staffOf(ag)); // CAP-1: no field work while serving
@@ -3722,6 +3731,7 @@ export class Sim {
           }
         }
         if (ag.role !== 'owner' && ag.role !== 'clerk' && s.t % 5 === 0 && this.onShift() && this.pickTask(ag)) break;
+        if (ag.role === 'clerk' && ag.st === 'office' && s.t % 5 === 0 && s.shop && this.clerkMayRetail() && !this.ownerServing(this.staffOf(ag)) && this.pickTask(ag, false, true)) break; // never while serving
         if (ag.role === 'owner' && !serving && s.t % 10 === 0 && this.ownerMayAutoWork() && this.pickTask(ag, true)) break;
         if (ag.st === 'idle') {
           const landing=staffLanding(this.objs('office')[0],ag,this.frontage());
@@ -3790,7 +3800,7 @@ export class Sim {
       this.milestone('first_repair'); this.emit('repaired', { obj: o.id, x: o.x, y: o.y, f: o.f || 0 });
       s.convos = s.convos.filter((c) => c.obj !== o.id);
     } else if (RETAIL_TASKS.includes(t.type)) {
-      completed = finishRetailTask(this, t);
+      completed = finishRetailTask(this, t, ag);
     } else if (t.type === 'cleanroom' && o) {
       completed = true; o.dirt = 0; this.emit('cleaned', { x: o.x, y: o.y, f: o.f || 0 });
     } else if (t.type === 'clean') {
