@@ -193,30 +193,34 @@ export function shopModalHtml(ui, sim, closeIcon) {
   return `<div class="modal-bg"><div class="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title"><div class="row"><h2 id="shop-title" style="flex:1">Shop · ${S.on ? 'On' : 'Off'}</h2><button class="x" data-a="modalClose" aria-label="Close">${closeIcon}</button></div>
     ${summaryHtml(S)}${S.atRisk ? `<p class="note neg">${S.atRisk} items on order no longer fit your displays and backroom; the driver will refuse them (not charged).</p>` : ''}
     <nav class="shop-tabs row" aria-label="Shop sections">${SHOP_TABS.map(([k, l]) => `<button class="btn sm ${k === tab ? 'pri' : ''}" data-a="shopTab" data-v="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
-    <div class="shop-body">${body}</div></div></div>`;
+    ${ui.shopMsg ? `<p class="note neg shop-refusal" role="status">${esc(ui.shopMsg)}</p>` : ''}<div class="shop-body">${body}</div></div></div>`;
 }
 
+// A4: the phone's toast area is hidden while a dialog is open, so a refusal inside the shop is also shown in the shop.
+// UI state only (never saved); cleared by the next tap on the plan, a tab change or a successful action.
+const refusal = (r) => (r && !r.ok && r.msg ? r.msg : null);
 // Clicks: returns true when handled.
 export function shopClick(ui, a, el) {
   const sim = ui.sim;
   switch (a) {
     case 'shopSetup': { const r = ui.do({ type: 'shop', op: 'setup' }, true); if (r.ok) { ui.shopTab = 'stock'; ui.showShop(); } ui.renderSheet?.(true); return true; }
-    case 'shopOpen': ui.showShop(); ui.sfx?.('click'); return true;
-    case 'shopTab': ui.shopTab = el.dataset.v; ui.showShop(); ui.sfx?.('click'); return true;
-    case 'shopDo': { const o = JSON.parse(el.dataset.v); ui.do({ type: 'shop', ...o }, true); if (ui.$('modal').querySelector('.shop-modal')) ui.showShop(); ui.renderSheet?.(true); return true; }
+    case 'shopOpen': ui.shopMsg = null; ui.showShop(); ui.sfx?.('click'); return true;
+    case 'shopTab': ui.shopTab = el.dataset.v; ui.shopMsg = null; ui.showShop(); ui.sfx?.('click'); return true;
+    case 'shopDo': { const o = JSON.parse(el.dataset.v); ui.shopMsg = refusal(ui.do({ type: 'shop', ...o }, true)); if (ui.$('modal').querySelector('.shop-modal')) ui.showShop(); ui.renderSheet?.(true); return true; }
     case 'shopCart': { const id = el.dataset.line, c = ui.shopCart ||= {}; c[id] = Math.max(0, (c[id] || 0) + Number(el.dataset.v)); if (!c[id]) delete c[id]; ui.showShop(); return true; }
     case 'shopCartClear': ui.shopCart = {}; ui.showShop(); return true;
-    case 'shopSel': { const id = Number(el.dataset.v); ui.shopSel = ui.shopSel === id ? null : id; ui.showShop(); ui.sfx?.('click'); return true; }
+    case 'shopSel': { ui.shopMsg = null; const id = Number(el.dataset.v); ui.shopSel = ui.shopSel === id ? null : id; ui.showShop(); ui.sfx?.('click'); return true; }
     case 'shopCell': { // A3: select a fixture on the plan, or move the selected one to the tapped square
       const sh = sim.s.shop, F = shopFloor(sim.s); if (!sh || !F) return true;
       const r = Number(el.dataset.r), c = Number(el.dataset.c), hit = sh.fx.find((f) => fxCells(F, f).some(([a, b]) => a === r && b === c));
+      ui.shopMsg = null;
       if (hit && hit.id !== ui.shopSel) { ui.shopSel = hit.id; ui.showShop(); ui.sfx?.('click'); return true; }
       const f = sh.fx.find((x) => x.id === ui.shopSel); if (!f || hit) { ui.shopSel = null; ui.showShop(); return true; }
       const res = ui.do({ type: 'shop', op: 'place', fx: f.id, r, c, rot: f.at?.rot || 0 }, true);
-      if (res?.ok) ui.shopSel = null;
+      if (res?.ok) ui.shopSel = null; else ui.shopMsg = refusal(res);
       ui.showShop(); return true;
     }
-    case 'shopOrder': { const r = ui.do({ type: 'shop', op: 'order', lines: ui.shopCart || {} }, true); if (r.ok) ui.shopCart = {}; ui.showShop(); ui.renderSheet?.(true); return true; }
+    case 'shopOrder': { const r = ui.do({ type: 'shop', op: 'order', lines: ui.shopCart || {} }, true); ui.shopMsg = refusal(r); if (r.ok) ui.shopCart = {}; ui.showShop(); ui.renderSheet?.(true); return true; }
   }
   return false;
 }
