@@ -32,6 +32,10 @@ export function complaintKey(th) {
   const l=th.location;
   return JSON.stringify([th.text,th.kind,th.requestedSize??null,th.requestedClimate??null,l?.obj??null,l?.building??null,l?.x??null,l?.y??null,l?.f??null,th.loadingBays??null,th.overflowAvailable??null,...(validClimateSnapshot(th.climateAvailability)?[th.availability??null]:[])]);
 }
+// Loaded saves pass every string through main.js sanitizeSave (drops < > " ` and turns ' into a typographic apostrophe), so a
+// key stored before a save and the same key built live afterwards differ. Compare both sides in that sanitized form; the
+// stored key format itself is unchanged. (Display and save rules are untouched; this only decides 'already said'.)
+export function canonComplaintKey(k) { return String(k).replace(/[<>"`]/g, '').replace(/'/g, '\u2019').slice(0, 2000); }
 // A reported floor must be a whole floor index within the playable release limit (F1-F3) and within this property's
 // floor layers. Floors beyond either are unsupported and rejected. (A playable floor that no building reaches any
 // more is a stale report: viewReportedTarget() shows its spot from F1 instead.)

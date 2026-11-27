@@ -17,7 +17,7 @@ import { normalizeComeback, checkComeback, recordComebackWork, mapComebackReplac
 import { isKit, kitCheck, kitMetric, kitChoose, kitProject } from './scenariokit.js';
 import { climateInventory, climateCauseKey, climateSuggestion } from './climateavailability.js';
 import {floorCount,ensureFloors,served,verticalPlan,beginVertical,tickVertical,cancelVertical,sweepElevator,verticalRefund,freightPath} from './vertical.js';
-import { complaintContext, complaintKey } from './complaints.js';
+import { complaintContext, complaintKey, canonComplaintKey } from './complaints.js';
 import { analyzePlaceableRemoval } from './placeableops.js';
 import { lineRow, fenceRow, publicRows, linePolyline, lineState, splitAt, hasPublicLot, apronCells, secureSide, sideFor, classicVehicleEdge, classicPedEdge, gateColumns, isPublicOffice, yardLanding, storageOnPublicSide, officeDoorEnclosed, cancelLineOutcome, cancelLineNotice } from './securityline.js';
 import { normalizeGateAccess, registerGateAccess, unregisterGateAccess, primaryGateId, gateQueue, gateServing, enqueueGate, shiftGate, setGateServing, removeGateAgent, gateConnection, gateStatus } from './gateaccess.js';
@@ -2879,10 +2879,11 @@ export class Sim {
     const key = complaintKey({text,kind,...extra});
     // One equivalent complaint per visitor, including after JSON save/resume.
     if (ag.kind === 'cust' && kind === 'bad' && extra.complaint) {
-      if (ag.complaintKeys?.includes(key)) return;
+      const ck = canonComplaintKey(key); if (ag.complaintKeys?.some((k) => canonComplaintKey(k) === ck)) return;
       ag.complaintKeys = [...(ag.complaintKeys || []), key].slice(-32);
     }
-    const recent = s.thoughts.findLast ? s.thoughts.findLast((x) => x.text === text && complaintKey(x) === key) : null;
+    const ct = canonComplaintKey(text), ck2 = canonComplaintKey(key);
+    const recent = s.thoughts.findLast ? s.thoughts.findLast((x) => canonComplaintKey(x.text) === ct && canonComplaintKey(complaintKey(x)) === ck2) : null;
     if (recent && s.t - recent.t < 20) { recent.n = (recent.n || 1) + 1; return; } // identical complaints are grouped, not spammed
     const th = { t: s.t, text, kind, f: ag.f || 0, x: ag.x, y: ag.y, ag: ag.id, ...extra };
     s.thoughts.push(th); if (s.thoughts.length > 40) s.thoughts.shift();
