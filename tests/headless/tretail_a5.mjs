@@ -133,7 +133,7 @@ await test('what limited sales: sold-out, not-on-display, price, walk-outs and f
   const sim = lot('comeback', 5); const s = sim.s; s.policies.ownerChores = false; run(sim, 6 * MIN_PER_DAY);
   const before = J(s); const L = R.salesLimits(sim, 7); assert.equal(J(s), before, 'reading changes nothing');
   assert.ok(L.length > 0); if (s.shop.dock.length) assert.match(L[0].text, /delivery is waiting at the counter: Owner chores are Off and nobody else receives/, 'root cause first');
-  assert.ok(L.some((x) => /sold out on \d+ of 7 days|wanted while sold out|wanted, not on display/.test(x.text))); // A6 wording: sold-out days from the closing check
+  assert.ok(L.some((x) => /sold out on \d+ of 7 days|display empty on \d+ of 7 days with stock in the backroom or at the counter|wanted while sold out|wanted, not on display/.test(x.text))); // A6 wording: sold-out days from the closing check; a delivery waiting at the counter is a receiving gap
   for (const x of L.filter((y) => y.k === 'out')) {
     const ds = s.shop.daily.filter((d) => d.day > sim.day - 7), q = ds.reduce((a, d) => a + (d.lines[x.id]?.outQ || 0), 0), days = ds.reduce((a, d) => a + (d.lines[x.id]?.endOut || 0), 0), m = x.text.match(/sold out on (\d+) of 7 days(?: \((\d+) wanted\))?/);
     if (m) { assert.equal(+m[1], days, x.text); assert.equal(+(m[2] || 0), q, x.text); } else assert.equal(Number(x.text.split(' ')[0]), q, x.text);

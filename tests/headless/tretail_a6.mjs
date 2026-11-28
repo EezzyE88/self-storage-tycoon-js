@@ -187,7 +187,7 @@ await test('second evaluation: space goes to one case per due line, then best se
     const gone = R.LINE_IDS.find((id) => id !== 'boxM' && R.displayedIn(sh, id) && sh.hist.some((x) => (x.recv?.[id] || 0) > 0)); assert.ok(gone); setStock(sim, gone, 0);
     run(sim, 1); const d = sh.daily.find((x) => x.day === sim.day);
     assert.equal(d.lines.boxM.endBack, 1); assert.ok(!d.lines.boxM.endOut, 'backroom stock: not sold out'); assert.equal(d.lines[gone].endOut, 1);
-    let L = R.salesLimits(sim, 7); assert.ok(L.some((x) => x.k === 'restock' && /^Medium box display empty on 1 of 7 days with stock in the backroom \(restocking\)/.test(x.text)));
+    let L = R.salesLimits(sim, 7); assert.ok(L.some((x) => x.k === 'restock' && /^Medium box display empty on 1 of 7 days with stock in the backroom or at the counter \(receiving or restocking\)/.test(x.text)));
     d.lost2 = { parking: 40, wait: 40, closed: 40 }; sh.price.cover = Math.round(R.refC(sim, 'cover') * 0.8); L = R.salesLimits(sim, 7);
     assert.ok(L.findIndex((x) => x.k === 'out') >= 3 && L.findIndex((x) => x.k === 'under') >= 3, 'premise: both are outside the top three');
     const h = shopModalHtml({ shopTab: 'stock' }, sim, 'x'); assert.ok(h.includes(`${R.LINES[gone].name} sold out on 1 of 7 days`) && /What limited sales[^<]*<\/b>[^<]* sold out on 1 of 7 days/.test(h)); assert.match(h, /What limited sales[^<]*<\/b>[^<]*Mattress \/ sofa cover is 20% under market/); assert.match(h, /What limited sales[^<]*<\/b>[^<]*Medium box display empty/);
@@ -195,7 +195,7 @@ await test('second evaluation: space goes to one case per due line, then best se
   }
 });
 
-await test('third evaluation: demand counts from the first delivery in a new shop; no hold when stock would not last the hold and the delivery at the faster rate; a held order reports no cuts; the largest under-market gap shows', async () => {
+await test('third evaluation: demand counts from the first delivery in a new shop; a held order reports no cuts; the largest under-market gap shows', async () => {
   { // demand from the first delivery
     const sim = lot(); const sh = sim.s.shop; quiet(sim); history(sim, { tape: 4 }, 10);
     for (const d of sh.daily) if (d.day < sim.day - 6) d.lines.tape.q = 0; // the first 4 recorded days had no stock
@@ -204,14 +204,13 @@ await test('third evaluation: demand counts from the first delivery in a new sho
     assert.equal(R.demandRate(sim, 'tape').rate, 4, 'counted from the first delivery');
     sh.since = sim.day - 70; assert.equal(R.demandRate(sim, 'tape').days, 14, 'an established shop uses the full window');
   }
-  { // hold at the faster rate, and a held order reports no cuts
+  { // a held order reports no cuts of the order it did not place
     const sim = lot(); const sh = sim.s.shop; quiet(sim); sh.auto.combine = true;
-    history(sim, { tape: 2 }); for (const d of sh.daily.slice(-7)) d.lines.tape.q = 5; // 14-day 3.5/day, 7-day 5/day
-    for (const id of R.LINE_IDS) sh.auto.lines[id].on = id === 'tape';
-    setStock(sim, 'tape', 14); // 4 days at 3.5, 2.8 days at 5
-    let r = R.autoOrderRun(sim); assert.ok(r.order, 'under 3 days at the 7-day rate: ordered at once');
-    sh.orders.length = 0; sh.auto.holdSince = null; setStock(sim, 'tape', 16); r = R.autoOrderRun(sim); // 3.2 days at 5
-    assert.ok(!r.order && /^Waiting to combine: .*stock still lasts 3\+ days$/.test(r.skips.at(-1).why), r.skips.at(-1)?.why);
+    history(sim, { tape: 3, boxL: 0.2 }); for (const id of R.LINE_IDS) sh.auto.lines[id].on = id === 'tape';
+    setStock(sim, 'boxL', 15 * 11); setStock(sim, 'tape', 20); // tape 6.7 days, wants 1 case; backroom 11 of 12 full
+    const t = R.autoLineState(sim, 'tape'); assert.ok(t.due && t.shelfDays >= 2);
+    sh.auto.coverTarget = 30; const r = R.autoOrderRun(sim); // wants 3 cases, room for fewer
+    assert.ok(!r.order && /^Waiting to combine/.test(r.skips.at(-1).why), JSON.stringify(r.skips));
     assert.ok(!r.skips.some((k) => /^Ordered \d+ of/.test(k.why)), 'nothing ordered: no "Ordered N of M"');
   }
   { // under-market: the largest gap first

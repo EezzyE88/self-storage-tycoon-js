@@ -39,7 +39,7 @@ export const RETAIL = Object.freeze({
   // to `target` days. Until the shop has `learn` complete days, it uses the opening rule (one case below one case).
   // Combining for free delivery adds only lines that would be due within `soonDays`, and never takes a line past `padMax`
   // days. Orders placed in the shop's first `learn` days are opening stock and do not count against the 30-day budget.
-  cover: { min: 7, target: 14, window: 14, learn: 5, soonDays: 7, padMax: 21, soonMax: 35, holdDays: 3, overMarket: 0.03 },
+  cover: { min: 7, target: 14, window: 14, learn: 5, soonDays: 7, padMax: 21, soonMax: 35, overMarket: 0.03 },
   fixtures: Object.freeze({
     floor: { name: 'Floor stack', floor: 1, wall: 0, cases: 2, box: true },
     window: { name: 'Window display', floor: 0, wall: 0, cases: 2, box: true, space: 4, one: true },
@@ -423,17 +423,17 @@ export function autoOrderRun(sim) {
     // A6 note (2nd evaluation, measured 60 days x 8 seeds in three shops and rejected): dropping padding that cannot reach
     // free delivery raised fees $28-69 (the early case saves a later order), and ending holds below 3 days of stock raised
     // fees $6-41 for 0-3 fewer sold-out line-days. Both stay as in A5; Combine small orders Off orders at once.
-    // A6 (3rd evaluation): no hold for a due line whose stock would not last the hold day plus the next delivery at the
-    // higher of its 7-day and 14-day sales rate
-    const fast = (x) => { const r = Math.max(x.rate, demandRate(sim, x.id, 7).rate); return r > 0 ? x.pos / r : Infinity; };
-    const g = goods(), urgent = due.some((x) => lines[x.id] && (x.shelfDays < 2 || fast(x) < CV.holdDays));
+    // A6 note (3rd and 4th evaluations): ending holds when stock would not last 3 days at the faster of the 7- and 14-day
+    // rates was tried in 26d72e5 and withdrawn: the final evaluation found it split orders into back-to-back fee orders
+    // (fees $28-47 higher over 60 days x 8 seeds) while holds still caused some sell-outs.
+    const g = goods(), urgent = due.some((x) => lines[x.id] && x.shelfDays < 2);
     const waited = A.holdSince != null ? sim.day - A.holdSince : 0;
     // A6 note: holding only when another line could join was tried and rejected (60 days, 8 seeds: fees +$160 at
     // Harborview for 2 fewer sold-out line-days); the hold still ends early when a due line has under 2 days on the shelf.
     if (g < C(RETAIL.feeWaive) && !urgent && waited < 3) {
       if (A.holdSince == null) A.holdSince = sim.day;
       lines = {}; for (let i = skips.length - 1; i >= 0; i--) if (/^Ordered \d+ of/.test(skips[i].why)) skips.splice(i, 1); // A6: nothing was ordered
-      skips.push({ id: null, why: `Waiting to combine: today's order ($${(g / 100).toFixed(2)}) is under $${RETAIL.feeWaive} and would pay the $${RETAIL.fee} delivery fee; stock still lasts ${CV.holdDays}+ days` });
+      skips.push({ id: null, why: `Waiting to combine: today's order ($${(g / 100).toFixed(2)}) is under $${RETAIL.feeWaive} and would pay the $${RETAIL.fee} delivery fee; the shelves still hold 2+ days` });
     }
   }
   if (Object.keys(lines).length) {
@@ -759,7 +759,7 @@ export function retailTick(sim, mod) {
   for (const o of [...sh.orders]) if (o.due <= s.t) deliver(sim, o);
   if (mod === OFFICE_HOURS[0] * 60 && sh.lastRun?.day !== sim.day) autoOrderRun(sim);
   else if (mod % 60 === 0 && mod > OFFICE_HOURS[0] * 60 && mod < OFFICE_HOURS[1] * 60 && sh.lastRun?.day === sim.day && sh.lastRun.deferred) autoOrderRun(sim); // OCS-05 deferral
-  if (mod === OFFICE_HOURS[1] * 60 && shopOpen(s)) { const d = addDay(sim); for (const id of LINE_IDS) if (displayedIn(sh, id) && saleable(sh, id) <= 0 && sh.hist.some((h) => (h.recv?.[id] || 0) > 0)) { if ((sh.back[id] || 0) > 0) dayLine(d, id).endBack = 1; else dayLine(d, id).endOut = 1; } } // A6: not before its first delivery; stock in the backroom is a restocking gap, not a sell-out
+  if (mod === OFFICE_HOURS[1] * 60 && shopOpen(s)) { const d = addDay(sim); for (const id of LINE_IDS) if (displayedIn(sh, id) && saleable(sh, id) <= 0 && sh.hist.some((h) => (h.recv?.[id] || 0) > 0)) { if ((sh.back[id] || 0) + dockUnits(sh, id) > 0) dayLine(d, id).endBack = 1; else dayLine(d, id).endOut = 1; } } // A6: not before its first delivery; stock in the backroom is a restocking gap, not a sell-out
   if (mod === OFFICE_HOURS[0] * 60 - 60) retailVisitDay(sim); // A2: walk-ins and rain trips, before the office opens
   if (mod % 60 === 0) syncFloor(s); // A3: the office was rebuilt or moved
   if (mod % 30 === 0) {
@@ -947,7 +947,7 @@ export function salesLimits(sim, days = 7) {
     if (!LINES[id]) continue;
     // A6: sold-out days come from the closing check, so a line that ran out shows even when few shoppers asked
     if (x.endOut > 0) out.push({ k: 'out', id, c: Math.max(x.outC, 1), text: `${LINES[id].name} sold out on ${x.endOut} of ${days} days${x.outQ ? ` (${x.outQ} wanted)` : ''}` });
-    else if (x.endBack > 0) out.push({ k: 'restock', id, c: Math.max(x.outC, 1), text: `${LINES[id].name} display empty on ${x.endBack} of ${days} days with stock in the backroom (restocking)${x.outQ ? `; ${x.outQ} wanted` : ''}` });
+    else if (x.endBack > 0) out.push({ k: 'restock', id, c: Math.max(x.outC, 1), text: `${LINES[id].name} display empty on ${x.endBack} of ${days} days with stock in the backroom or at the counter (receiving or restocking)${x.outQ ? `; ${x.outQ} wanted` : ''}` });
     else if (x.outQ > 0) out.push({ k: 'out', id, c: x.outC, text: `${x.outQ} ${pl(id, x.outQ)} wanted while sold out` });
     if (x.offQ > 0) out.push({ k: 'display', id, c: Math.round(x.offQ * sh.price[id]), text: `${x.offQ} ${pl(id, x.offQ)} wanted, not on display` });
     // A6: some shoppers decline at any price, so refusals are a limit only when the price is over the market reference
