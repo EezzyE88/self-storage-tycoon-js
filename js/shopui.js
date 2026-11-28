@@ -4,7 +4,7 @@ import { RETAIL, LINES, LINE_IDS, KIT_TEMPLATES, fmtC, unitsLabel, roomText, sho
 import { checkLayout, fixedCells, fxCells, FX_SIZE } from './shopfloor.js';
 import { MIN_PER_DAY } from './data.js';
 import { visitSummary, eventLabel, VISITS } from './retailvisits.js';
-import { retailWorkDays, RETAIL_TASKS } from './retail.js';
+import { retailWorkDays, RETAIL_TASKS, placeCheck, budgetCapC } from './retail.js';
 import { ownerLedger } from './economics.js';
 import { fmtHours, fromMin } from './worktime.js';
 
@@ -30,6 +30,7 @@ function summaryHtml(S) {
   const left = S.budgetC - S.budgetUsedC;
   // A3 mobile: one short line, the full figures one tap away
   return `<p class="shop-head"><b>${fmtC(S.revC)}</b> sales · <b class="${S.marginC < 0 ? 'neg' : ''}">${fmtC(S.marginC)}</b> margin (30 days) · stock ${fmtC(S.invC)}${S.dock ? ` · <span class="neg">${S.dock} delivery at the counter</span>` : ''}</p>
+    ${S.limits && S.limits.length ? `<p class="note shop-limits"><b>What limited sales (7 days):</b> ${S.limits.slice(0, 3).map((x) => esc(x.text)).join(' · ')}</p>` : ''}
     <details class="shop-more"><summary>All shop figures</summary><div class="kv shop-sum"><span>Sales, 30 days</span><span><b>${fmtC(S.revC)}</b></span><span>Cost of goods sold</span><span>${fmtC(-S.cogsC)}</span><span>Gross margin</span><span class="${S.marginC < 0 ? 'neg' : ''}"><b>${fmtC(S.marginC)}</b></span><span>Delivery fees</span><span>${fmtC(-S.feeC)}</span><span>Items sold · kits</span><span>${S.units} · ${S.kits}</span><span>Lost sales at your prices</span><span>${fmtC(S.lostC)}</span><span>Stock at cost</span><span>${fmtC(S.invC)}</span><span>Committed, not yet received</span><span>${fmtC(S.commitC)}</span><span>Budget used (30 days, with commitments)</span><span class="${left < 0 ? 'neg' : ''}">${fmtC(S.budgetUsedC)} of ${fmtC(S.budgetC)}</span><span>Cash after commitments</span><span class="${S.cashAfterC < S.reserveC ? 'neg' : ''}">${fmtC(S.cashAfterC)} (reserve ${fmtC(S.reserveC)})</span></div></details>`;
 }
 
@@ -69,16 +70,19 @@ function roomForCart(sim, cart, id) { // room for one more of this line, with ev
 }
 
 function autoTab(sim) {
-  const sh = sim.s.shop, A = sh.auto, run = sh.lastRun;
+  const sh = sim.s.shop, A = sh.auto, run = sh.lastRun, fol = A.follow !== false, cmb = A.combine !== false, capC = budgetCapC(sim);
   const rows = LINE_IDS.map((id) => {
     const L = LINES[id], P = A.lines[id];
     return `<article class="item"><div class="grow"><b>${esc(L.name)}</b><small>Reorder at ${P.rp} case${P.rp === 1 ? '' : 's'} (${P.rp * L.caseQty} incl. on order) · order ${P.rq} case${P.rq === 1 ? '' : 's'}</small><div class="row wrap"><button class="toggle ${P.on ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'auto', line: id, field: 'on', v: !P.on })}" aria-label="Auto-order ${esc(L.name)}"></button>${btn('Point −', { op: 'auto', line: id, field: 'rp', v: P.rp - 1 }, 'btn sm', P.rp > 0 ? '' : 'disabled')}${btn('Point +', { op: 'auto', line: id, field: 'rp', v: P.rp + 1 })}${btn('Qty −', { op: 'auto', line: id, field: 'rq', v: P.rq - 1 }, 'btn sm', P.rq > 1 ? '' : 'disabled')}${btn('Qty +', { op: 'auto', line: id, field: 'rq', v: P.rq + 1 })}</div></div></article>`;
   }).join('');
   return `<div class="kv"><span>Automatic purchasing</span><span><button class="toggle ${A.on ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'auto', key: 'on', v: !A.on })}" aria-label="Automatic purchasing"></button></span>
     <span>Budget, any 30 days (with commitments and fees)</span><span>${btn('−', { op: 'auto', key: 'budget', v: Math.max(0, A.budget - 50) }, 'btn sm', 'aria-label="Lower budget"')} <b>$${A.budget}</b> ${btn('+', { op: 'auto', key: 'budget', v: A.budget + 50 }, 'btn sm', 'aria-label="Raise budget"')}</span>
-    <span>Minimum cash reserve</span><span>${btn('−', { op: 'auto', key: 'reserve', v: Math.max(0, A.reserve - 250) }, 'btn sm', 'aria-label="Lower reserve"')} <b>$${A.reserve}</b> ${btn('+', { op: 'auto', key: 'reserve', v: A.reserve + 250 }, 'btn sm', 'aria-label="Raise reserve"')}</span></div>
-    <p class="note">Runs once a day when the counter opens (8 AM). Lines at or under their reorder point are ordered, lowest days of cover first. It stops at the first line that would break the budget or the reserve, and skips lines without receiving space. It never asks you to decide.</p>
-    ${run ? `<p class="note"><b>Last run Day ${run.day}:</b> ${run.order ? `order #${run.order} placed` : 'no order placed'}${run.skips.length ? ' · ' + run.skips.map((k) => `${esc(LINES[k.id].name)}: ${esc(k.why)}`).join(' · ') : ''}</p>` : ''}
+    <span>Minimum cash reserve</span><span>${btn('−', { op: 'auto', key: 'reserve', v: Math.max(0, A.reserve - 250) }, 'btn sm', 'aria-label="Lower reserve"')} <b>$${A.reserve}</b> ${btn('+', { op: 'auto', key: 'reserve', v: A.reserve + 250 }, 'btn sm', 'aria-label="Raise reserve"')}</span>
+    <span>Budget follows demand · ${fol ? 'On' : 'Off'}</span><span><button class="toggle ${fol ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'auto', key: 'follow', v: !fol })}" aria-pressed="${fol}" aria-label="Budget follows demand"></button></span>
+    <span>Budget now</span><span><b>${fmtC(capC)}</b>${fol && capC > A.budget * 100 ? ' (150% of 30-day goods sold and sold-out demand, at cost; projected from the daily rate while the shop is new)' : ''}</span>
+    <span>Combine small orders · ${cmb ? 'On' : 'Off'}</span><span><button class="toggle ${cmb ? 'on' : ''}" data-a="shopDo" data-v="${act({ op: 'auto', key: 'combine', v: !cmb })}" aria-pressed="${cmb}" aria-label="Combine small orders"></button></span></div>
+    <p class="note">Checks each line when the counter opens (8 AM). A line is ordered when stock plus what is on order falls below its reorder point (with a point of 0, when it sells out), lowest days of cover first. It stops at the first line that would pass the budget or the reserve, and skips lines without receiving space. ${cmb ? `Combine small orders: an order under $${RETAIL.feeWaive} adds lines close to their point to reach the free-delivery amount; if still small, it waits while the shelves hold 2+ days, at most 3 days, rather than pay the $${RETAIL.fee} fee.` : `Combine small orders is Off: every due line is ordered at once, and an order under $${RETAIL.feeWaive} pays the $${RETAIL.fee} delivery fee.`}</p>
+    ${run ? `<p class="note"><b>Last run Day ${run.day}:</b> ${run.order ? `order #${run.order} placed` : 'no order placed'}${run.skips.length ? ' · ' + run.skips.map((k) => k.id && LINES[k.id] ? `${esc(LINES[k.id].name)}: ${esc(k.why)}` : esc(k.why)).join(' · ') : ''}</p>` : ''}
     <div class="list">${rows}</div>`;
 }
 
@@ -87,6 +91,7 @@ const KIND_MARK = { window: 'W', rack: 'R', peg: 'P', endcap: 'E', floor: 'B' };
 function floorPlan(sim, F, sel) {
   const sh = sim.s.shop; if (!F || F.R < 1) return '<p class="note">No sales floor: the shop needs an operating office.</p>';
   const fix = fixedCells(F), L = checkLayout(F, sh.fx), aisle = new Set(), who = new Map(), K = (r, c) => r * F.C + c;
+  const selF = sel != null ? sh.fx.find((f) => f.id === sel && f.at) : null;
   if (L.ok) for (const p of L.path) { const r0 = Math.round(p.u / 0.5) - 1, c0 = Math.round((p.v + F.hl) / 0.5) - 1; for (const [dr, dc] of [[0, 0], [1, 0], [0, 1], [1, 1]]) aisle.add(K(r0 + dr, c0 + dc)); }
   for (const f of sh.fx) for (const [r, c] of fxCells(F, f)) who.set(K(r, c), f);
   const cells = [];
@@ -97,11 +102,15 @@ function floorPlan(sim, F, sel) {
     else if (fix.furniture.has(j)) { cls += ' bench'; aria = 'Waiting bench'; }
     else if (fix.staff.includes(j)) { cls += ' staff'; aria = 'Staff route: keep clear'; }
     else if (fix.keep.has(j)) { cls += ' door'; aria = 'Door landing: keep clear'; }
-    else { cls += aisle.has(j) ? ' aisle' : ''; aria = sel ? 'Move here' : (aisle.has(j) ? 'Customer aisle' : 'Free floor'); }
+    else {
+      cls += aisle.has(j) ? ' aisle' : '';
+      if (selF) { const chk = placeCheck(sim, selF.id, r, c, selF.at?.rot || 0); cls += chk.ok ? ' can' : ' cannot'; aria = chk.ok ? `Move ${selF.name} here` : `Not here: ${chk.msg}`; } // A5: legal targets marked
+      else aria = aisle.has(j) ? 'Customer aisle' : 'Free floor';
+    }
     cells.push(`<button class="${cls}" data-a="shopCell" data-r="${r}" data-c="${c}" aria-label="${esc(aria)}">${label}</button>`);
   }
   return `<div class="shop-plan-wrap"><div class="shop-plan-edge">Counter</div><div class="shop-plan" style="grid-template-columns:repeat(${F.C},minmax(0,1fr))" role="group" aria-label="Sales floor plan">${cells.join('')}</div><div class="shop-plan-edge">Door</div></div>
-    <p class="note shop-legend"><b>W</b> window · <b>R</b> wall rack · <b>P</b> peg wall · <b>E</b> endcap · <b>B</b> box stack · shaded: aisle, door landing, staff route, bench. ${sel ? 'Tap a square to move the selected fixture there.' : 'Tap a fixture to select it.'}</p>`;
+    <p class="note shop-legend"><b>W</b> window · <b>R</b> wall rack · <b>P</b> peg wall · <b>E</b> endcap · <b>B</b> box stack · striped: door landing and staff route (keep clear) · dark blue: bench · light blue: customer aisle. ${sel ? 'Squares with a dot take the selected fixture (its corner goes there); crossed squares do not, and tapping one says why.' : 'Tap a fixture to select it.'}</p>`;
 }
 
 function displaysTab(ui, sim) {

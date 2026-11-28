@@ -1479,6 +1479,10 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 #modal .shop-modal .shop-plan .pc.fx.k-endcap { background:#8a6b4a; }
 #modal .shop-modal .shop-plan .pc.fx.k-window { background:#1f5e66; }
 #modal .shop-modal .shop-plan .pc.fx.on { outline:3px solid #f5c542; outline-offset:-1px; }
+/* A5: while a fixture is selected, squares that take it show a dot; squares that do not show a cross */
+#modal .shop-modal .shop-plan .pc.can { background-image:radial-gradient(circle, #2e8b57 0 4px, transparent 5px); }
+#modal .shop-modal .shop-plan .pc.cannot { background-image:linear-gradient(45deg, transparent 45%, rgba(180,60,50,.55) 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, rgba(180,60,50,.55) 45% 55%, transparent 55%); }
+#modal .shop-modal .shop-limits { margin:4px 0 0; }
 #modal .shop-modal .item.sel { outline:2px solid #f5c542; border-radius:8px; }
 #modal .shop-modal .shop-note { padding:4px 0; border-bottom:1px solid var(--line); }
 #modal .shop-modal .shop-note.bad { color:var(--red); }

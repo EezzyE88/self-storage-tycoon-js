@@ -145,7 +145,7 @@ export function parkingFull(sim, v) {
 const txSeq = (sh) => (sh.tx = (sh.tx || 0) + 1);
 // Plan a shop-only customer's basket at the counter (once per visit; the plan is saved with the customer).
 export function planShopper(sim, ag) {
-  const sh = stats(sim), p = planBasket(sim, ag.need || {}, 'shopper');
+  const sh = stats(sim), p = planBasket(sim, ag.need || {}, ag.ev === 'movein' || ag.ev === 'moveout' ? 'mover' : 'shopper'); // A5: movers value kits
   p.tx = txSeq(sh); p.group = groupOf(ag); p.ev = ag.ev || null;
   const g = dayBy(sim, p.group); g.visits++;
   if (ag.vt === 'shop') sh.trips.walkin++; else sh.trips.tenant++;

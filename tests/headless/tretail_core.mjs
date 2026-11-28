@@ -55,7 +55,11 @@ function play(sim, mins, answer = true) {
 }
 const days = (sim, d, answer) => play(sim, d * MIN_PER_DAY, answer);
 const until = (sim, t) => { while (sim.s.t < t) { sim.step(); sim.events.length = 0; } };
-const shop = (sim) => { const r = sim.dispatch({ type: 'shop', op: 'setup' }); assert.equal(r.ok, true, r.msg); return sim.s.shop; };
+// A5 changed the shop defaults (box stacks in the starting layout, reserve scaled to cash, combined orders, budget that
+// follows demand). These A1 tests pin exact lines and cents of the A1 defaults, so shop() restores them; the A5 defaults
+// are asserted in the setup test below and in tretail_a5.
+const setupRaw = (sim) => { const r = sim.dispatch({ type: 'shop', op: 'setup' }); assert.equal(r.ok, true, r.msg); return sim.s.shop; };
+const shop = (sim) => { const sh = setupRaw(sim); sh.fx = sh.fx.filter((f) => f.id <= 4); sh.n = 4; for (const id of R.LINE_IDS) sh.auto.lines[id].on = sh.fx.some((f) => (f.alloc[id] || 0) > 0); Object.assign(sh.auto, { reserve: 2000, combine: false, follow: false }); return sh; };
 const order = (sim, lines) => sim.dispatch({ type: 'shop', op: 'order', lines });
 const cashC = (sim) => Math.round(sim.s.cash * 100);
 const ledgerC = (sim, cat) => sim.s.ledger.filter((r) => r.cat === cat).reduce((a, r) => a + Math.round(r.amt * 100), 0);
@@ -99,9 +103,11 @@ await test('setup: refused during the tutorial and without an operating office; 
   const t = makeMaple(); t.ensure(); assert.equal(t.dispatch({ type: 'shop', op: 'setup' }).ok, false); assert.equal(t.s.shop, undefined);
   const sim = career(77), s = sim.s; for (let d = 0; d < 20 && !s.supplies.sold; d++) days(sim, 1);
   const basket = JSON.stringify(s.supplies); assert.ok(s.supplies.sold > 0, 'basket sold before the shop');
-  const sh = shop(sim);
-  assert.deepEqual(sh.fx.map((f) => [f.kind, f.alloc]), [['window', { boxM: 40 }], ['rack', { tape: 24, wrap: 6, cover: 6, absorb: 8 }], ['endcap', { cover: 6, absorb: 6 }], ['peg', { lock: 12, tape: 12 }]]);
-  assert.deepEqual(Object.entries(sh.auto.lines).filter(([, x]) => x.on).map(([k]) => k), ['boxM', 'tape', 'wrap', 'cover', 'lock', 'absorb'], 'auto-order on for displayed lines');
+  const cash0 = s.cash, sh = setupRaw(sim);
+  assert.deepEqual(sh.fx.map((f) => [f.kind, f.alloc]), [['window', { boxM: 40 }], ['rack', { tape: 24, wrap: 6, cover: 6, absorb: 8 }], ['endcap', { cover: 6, absorb: 6 }], ['peg', { lock: 12, tape: 12 }], ['floor', { boxS: 50 }], ['floor', { boxL: 30 }]], 'A5: small and large box stacks in the starting layout');
+  assert.ok(sh.fx.every((f) => f.at), 'every starting fixture is on the floor');
+  assert.deepEqual(Object.entries(sh.auto.lines).filter(([, x]) => x.on).map(([k]) => k), R.LINE_IDS, 'auto-order on for displayed lines');
+  assert.equal(sh.auto.reserve, Math.min(2000, Math.floor(cash0 * 0.25 / 50) * 50), 'A5: reserve is a quarter of cash at setup, at most $2,000'); assert.equal(sh.auto.combine, true); assert.equal(sh.auto.follow, true);
   assert.equal(sh.kits.length, 3); assert.ok(sh.kits.every((k) => !k.on), 'kit templates offered, none switched on');
   assert.ok(Object.values(sh.tiers).every((x) => x.length === 0), 'discount tiers off');
   days(sim, 6); assert.equal(JSON.stringify(s.supplies), basket, 'basket no longer sells once the shop exists');
@@ -224,8 +230,11 @@ await test('boxes are sold only from floor stacks (safeguard): never from shelve
   sh.back.boxS = 25; sh.valC.boxS = 2000; sh.tot.buyC += 2000;
   for (let i = 0; i < 20; i++) { const x = R.sellBasket(sim, { boxS: 5 }, 'signer'); assert.equal(x.bought.boxS || 0, 0); }
   assert.equal(sh.back.boxS, 25);
-  // a kit with boxes needs floor stock
-  const k = sh.kits[0]; k.on = true; k.items = { boxS: 2 }; assert.equal(R.kitAvailable(sh, k.items), false);
+  // A5: a kit is packed at the counter, so its boxes may come from the backroom (single boxes still may not)
+  const k = sh.kits[0]; k.on = true; k.items = { boxS: 2 }; k.price = 300; assert.equal(R.kitAvailable(sh, k.items), true);
+  let kb = null; for (let i = 0; i < 40 && !(kb && kb.kits.length); i++) kb = R.sellBasket(sim, { boxS: 2 }, 'signer');
+  assert.equal(kb.kits.length, 1, 'a kit sold'); assert.equal(sh.back.boxS, 23, 'kit boxes from the backroom'); assert.equal(kb.bought.boxS, 2);
+  k.on = false;
   assert.deepEqual(R.audit(sim), []);
 });
 

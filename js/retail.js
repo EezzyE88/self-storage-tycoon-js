@@ -31,7 +31,9 @@ export const RETAIL = Object.freeze({
   backorder: { chance: 0.04, block: 3 }, // seeded occasional supplier backorders (D15 REC)
   // A4 balance: a $300 rolling budget allowed about one starter reorder a month, so default shops ran their displays
   // down (measured at Harborview: 1 order in 30 days, 54 of 81 walk-ins left with nothing). $1,000 is a cap, not spend.
-  policy: { on: true, budget: 1000, reserve: 2000, rp: 1, rq: 1 },
+  // A5: the reserve default scales with cash at setup (a quarter, to the nearest $50, at most $2,000): a fixed $2,000 stalled
+  // auto-buy at a $2,500 start until the player found the setting. combine: wait for/combine orders under the fee waiver.
+  policy: { on: true, budget: 1000, reserve: 2000, reserveShare: 0.25, rp: 1, rq: 1, combine: true, follow: true, followShare: 1.5 },
   fixtures: Object.freeze({
     floor: { name: 'Floor stack', floor: 1, wall: 0, cases: 2, box: true },
     window: { name: 'Window display', floor: 0, wall: 0, cases: 2, box: true, space: 4, one: true },
@@ -42,6 +44,8 @@ export const RETAIL = Object.freeze({
   // A3: no fixed number of display slots. Fixtures are placed on the office sales floor (js/shopfloor.js),
   // limited only by the Cat 1 aisle and staff route and the Cat 5 footprint.
   work: { receiveBase: 20, receivePerCase: 5, restockFixture: 5, restockUnit: 1, restockBoxCase: 3, restockBelow: 0.5, orderCall: 10, clerkFirst: 30 },
+  kitConvenience: { mover: 1.15, other: 1.05 }, // A5
+  kitMover: { cover: 0.5, deal: 0.95 }, // A5: movers consider a kit covering half their list; a kit at <=95% of singles is a deal
   signer: { needChance: 0.7, premium: 1.05, roundUp: 0.4, substitute: 0.5 },
   checkout: { base: 3, perLine: 1, perBackLine: 2 }, // OCS Rev 1 provisional durations (minutes)
   logDays: 30,
@@ -86,13 +90,21 @@ function startingLayout() {
     { id: 2, kind: 'rack', name: 'Supply wall', alloc: { tape: 24, wrap: 6, cover: 6, absorb: 8 }, stock: {} },
     { id: 3, kind: 'endcap', name: 'Endcap', alloc: { cover: 6, absorb: 6 }, stock: {} },
     { id: 4, kind: 'peg', name: 'Lock peg bar', alloc: { lock: 12, tape: 12 }, stock: {} },
+    // A5 assortment: the starting layout also stacks small and large boxes (boxes sell only from floor stacks), so a
+    // default shop carries all three sizes. A stack that does not fit the sales floor is left out at setup.
+    { id: 5, kind: 'floor', name: 'Small box stack', alloc: { boxS: 50 }, stock: {} },
+    { id: 6, kind: 'floor', name: 'Large box stack', alloc: { boxL: 30 }, stock: {} },
   ];
+}
+export function defaultReserve(sim) { // A5
+  if (sim.unlimited?.()) return 0;
+  return Math.min(RETAIL.policy.reserve, Math.max(0, Math.floor(Math.max(0, sim.s.cash) * RETAIL.policy.reserveShare / 50) * 50));
 }
 export function newShop(sim) {
   const s = sim.s, sh = {
-    v: RETAIL.v, on: true, since: sim.day, n: 4, rs: ((s.seed || 1) ^ 0x5EED5) >>> 0,
+    v: RETAIL.v, on: true, since: sim.day, n: 6, rs: ((s.seed || 1) ^ 0x5EED5) >>> 0,
     fx: startingLayout(), back: {}, dock: [], valC: {}, orders: [], hist: [], price: {},
-    auto: { on: RETAIL.policy.on, budget: RETAIL.policy.budget, reserve: RETAIL.policy.reserve, lines: {} },
+    auto: { on: RETAIL.policy.on, budget: RETAIL.policy.budget, reserve: defaultReserve(sim), combine: RETAIL.policy.combine, follow: RETAIL.policy.follow, holdSince: null, lines: {} },
     kits: KIT_TEMPLATES.map((k, i) => ({ id: i + 1, name: k.name, items: { ...k.items }, price: 0, on: false })),
     tiers: {}, daily: [], notes: [], lastRun: null, leasingFirst: true, ownerRestock: true, work: [],
     tot: { revC: 0, cogsC: 0, buyC: 0, feeC: 0, units: 0, kits: 0, refusedC: 0 },
@@ -115,6 +127,9 @@ export function normalizeShop(state) {
   if (sh.auto.on == null) sh.auto.on = RETAIL.policy.on;
   if (!Number.isFinite(sh.auto.budget)) sh.auto.budget = RETAIL.policy.budget;
   if (!Number.isFinite(sh.auto.reserve)) sh.auto.reserve = RETAIL.policy.reserve;
+  if (sh.auto.combine == null) sh.auto.combine = RETAIL.policy.combine; // A5
+  if (sh.auto.follow == null) sh.auto.follow = RETAIL.policy.follow;
+  if (!(Number.isInteger(sh.auto.holdSince) || sh.auto.holdSince === null)) sh.auto.holdSince = null;
   sh.tot ||= {}; for (const k of ['revC', 'cogsC', 'buyC', 'feeC', 'units', 'kits', 'refusedC']) if (!Number.isFinite(sh.tot[k])) sh.tot[k] = 0;
   for (const id of LINE_IDS) {
     if (!Number.isFinite(sh.back[id])) sh.back[id] = 0;
@@ -238,6 +253,19 @@ export function reserveFloor(sim) {
   const sh = sim.s.shop, f = sim.s.scenario?.fail?.cashBelow;
   return Math.max(sh.auto.reserve, Number.isFinite(f) ? f : -Infinity);
 }
+// A5: with "Budget grows with sales" (default On) the 30-day budget is the set amount or 150% of 30-day demand at cost
+// (goods sold plus sales missed to sold-out displayed lines), whichever is higher. Off: the set amount only.
+export function cogs30C(sim) { const from = sim.day - 29; return sim.s.shop.daily.filter((d) => d.day >= from).reduce((a, d) => a + (d.cogsC || 0), 0); }
+// Demand at cost includes sales missed because a displayed line was sold out (valued at today's wholesale cost).
+export function demand30C(sim) {
+  const sh = sim.s.shop, from = sim.day - 29; let c = 0;
+  for (const d of sh.daily) if (d.day >= from) { c += d.cogsC || 0; for (const [id, x] of Object.entries(d.lines || {})) if (x.outQ && LINES[id]) c += Math.round(x.outQ * wholesaleC(sim, id)); }
+  // A5: a shop open under 30 days projects its daily rate to 30 days (from at least 7 days), so the opening stock does
+  // not leave auto-buy stopped at the set budget while lines sell out in the first weeks.
+  const open = sim.day - (sh.since ?? sim.day) + 1;
+  return open < 30 ? Math.round(c * 30 / Math.max(7, open)) : c;
+}
+export function budgetCapC(sim) { const A = sim.s.shop.auto; return Math.max(C(A.budget), A.follow !== false ? Math.round(demand30C(sim) * RETAIL.policy.followShare) : 0); }
 // Purchasing spend in the last 30 days: received orders at what was paid, open orders at their full commitment.
 export function budgetUsedC(sim) {
   const sh = sim.s.shop, from = sim.day - 29;
@@ -260,7 +288,7 @@ export function orderCheck(sim, lines) {
     extra[id] = (extra[id] || 0) + units;
   }
   const commit = commitmentsC(sh), after = Math.round(s.cash * 100) - commit - q.totalC;
-  const reserveBreak = after < C(reserveFloor(sim)), budgetBreak = budgetUsedC(sim) + q.totalC > C(sh.auto.budget);
+  const reserveBreak = after < C(reserveFloor(sim)), budgetBreak = budgetUsedC(sim) + q.totalC > budgetCapC(sim);
   return { ...q, commitC: commit, cashAfterC: after, reserveBreak, budgetBreak, room, issues,
     blocked: !q.goodsC || issues.length > 0, due: dueTime(sim) };
 }
@@ -281,37 +309,65 @@ function note(sim, msg, kind = 'info') {
 }
 
 // Automatic purchasing (Rev 1.3 §6). Once a day at counter opening.
-// A line is due when display + backroom + counter + on order is at or under its reorder point. A line that already
-// has an open order is not ordered again (otherwise a 1-case point with 1-case orders would reorder every day).
+// A line is due when display + backroom + counter + on order is BELOW its reorder point (A5: "at or under" reordered a
+// fresh 1-case delivery the next morning, before anything sold), or, with a point of 0, when it is sold out. A line that
+// already has an open order is not ordered again.
+// A5 delivery fee: when an order would be under the fee waiver and "Combine small orders" is on (default), lines that are
+// within one order of their reorder point are added to reach the waiver; if it is still small, the order waits while
+// every due line still has stock on display for 2 more days, at most 3 days. The player can turn combining off.
+export function autoLineState(sh, id, sold7) {
+  const P = sh.auto.lines[id], L = LINES[id], pos = onHand(sh, id) + onOrderUnits(sh, id), rp = P.rp * L.caseQty;
+  const rate = (sold7[id] || 0) / 7, shelf = saleable(sh, id);
+  return { id, pos, rp, rate, cover: rate > 0 ? pos / rate : Infinity, shelfDays: rate > 0 ? shelf / rate : (shelf > 0 ? Infinity : 0), due: rp > 0 ? pos < rp : pos <= 0, soon: pos < rp + P.rq * L.caseQty };
+}
 export function autoOrderRun(sim) {
-  const s = sim.s, sh = s.shop, skips = [], lines = {}, prev = sh.lastRun?.skips || [];
+  const s = sim.s, sh = s.shop, A = sh.auto, skips = [], prev = sh.lastRun?.skips || [];
+  let lines = {};
   sh.lastRun = { day: sim.day, order: null, skips };
-  if (!sh.auto.on || !shopOpen(s)) return sh.lastRun;
-  const sold7 = soldLastDays(sh, sim.day, 7);
-  const due = LINE_IDS.filter((id) => sh.auto.lines[id]?.on).map((id) => {
-    const pos = onHand(sh, id) + onOrderUnits(sh, id), rp = sh.auto.lines[id].rp * LINES[id].caseQty;
-    const rate = (sold7[id] || 0) / 7, cover = rate > 0 ? pos / rate : Infinity;
-    return { id, pos, rp, cover };
-  }).filter((x) => x.pos <= x.rp && !sh.orders.some((o) => o.lines[x.id])).sort((a, b) => a.cover - b.cover || LINE_IDS.indexOf(a.id) - LINE_IDS.indexOf(b.id));
+  if (!A.on || !shopOpen(s)) return sh.lastRun;
+  const sold7 = soldLastDays(sh, sim.day, 7), open = (id) => sh.orders.some((o) => o.lines[id]);
+  const st = LINE_IDS.filter((id) => A.lines[id]?.on && !open(id)).map((id) => autoLineState(sh, id, sold7));
+  const byCover = (a, b) => a.cover - b.cover || LINE_IDS.indexOf(a.id) - LINE_IDS.indexOf(b.id);
+  const due = st.filter((x) => x.due).sort(byCover);
   const extra = {}, cash = Math.round(s.cash * 100), commit = commitmentsC(sh), used = budgetUsedC(sim);
-  for (const x of due) {
+  const add = (x, quiet) => { // one line at its order quantity; false at the first budget or reserve break
     const L = LINES[x.id];
-    if (backordered(sim, x.id)) { skips.push({ id: x.id, why: 'Backordered at supplier' }); continue; }
-    const fitCases = Math.floor(roomFor(sh, x.id, { extra }) / L.caseQty), cases = Math.min(sh.auto.lines[x.id].rq, fitCases);
-    if (cases < 1) { skips.push({ id: x.id, why: 'Not ordered: no receiving space' }); continue; }
+    if (backordered(sim, x.id)) { if (!quiet) skips.push({ id: x.id, why: 'Backordered at supplier' }); return true; }
+    const fitCases = Math.floor(roomFor(sh, x.id, { extra }) / L.caseQty), cases = Math.min(A.lines[x.id].rq, fitCases);
+    if (cases < 1) { if (!quiet) skips.push({ id: x.id, why: 'Not ordered: no receiving space' }); return true; }
     const trial = quoteOrder(sim, { ...lines, [x.id]: cases });
-    if (used + trial.totalC > C(sh.auto.budget)) { skips.push({ id: x.id, why: 'Not ordered: budget reached' }); break; }
-    if (!sim.unlimited() && cash - commit - trial.totalC < C(reserveFloor(sim))) { skips.push({ id: x.id, why: 'Not ordered: cash reserve' }); break; }
-    lines[x.id] = cases; extra[x.id] = (extra[x.id] || 0) + cases * L.caseQty;
+    if (used + trial.totalC > budgetCapC(sim)) { if (!quiet) skips.push({ id: x.id, why: 'Not ordered: budget reached' }); return false; }
+    if (!sim.unlimited() && cash - commit - trial.totalC < C(reserveFloor(sim))) { if (!quiet) skips.push({ id: x.id, why: 'Not ordered: cash reserve' }); return false; }
+    lines[x.id] = cases; extra[x.id] = (extra[x.id] || 0) + cases * L.caseQty; return true;
+  };
+  for (const x of due) if (!add(x)) break;
+  const goods = () => quoteOrder(sim, lines).goodsC;
+  if (Object.keys(lines).length && A.combine !== false && goods() < C(RETAIL.feeWaive)) {
+    for (const x of st.filter((y) => !y.due && y.soon).sort(byCover)) { if (goods() >= C(RETAIL.feeWaive)) break; if (!add(x, true)) break; }
+    for (const x of due.filter((y) => lines[y.id])) { // then one more case of a due line, where it fits
+      if (goods() >= C(RETAIL.feeWaive)) break;
+      const L = LINES[x.id]; if (roomFor(sh, x.id, { extra }) < L.caseQty) continue;
+      const trial = quoteOrder(sim, { ...lines, [x.id]: lines[x.id] + 1 });
+      if (used + trial.totalC > budgetCapC(sim) || (!sim.unlimited() && cash - commit - trial.totalC < C(reserveFloor(sim)))) break;
+      lines[x.id] += 1; extra[x.id] += L.caseQty;
+    }
+    const g = goods(), urgent = due.some((x) => lines[x.id] && x.shelfDays < 2);
+    const waited = A.holdSince != null ? sim.day - A.holdSince : 0;
+    if (g < C(RETAIL.feeWaive) && !urgent && waited < 3) {
+      if (A.holdSince == null) A.holdSince = sim.day;
+      lines = {};
+      skips.push({ id: null, why: `Waiting to combine: today's order ($${(g / 100).toFixed(2)}) is under $${RETAIL.feeWaive} and would pay the $${RETAIL.fee} delivery fee; the shelves still hold 2+ days` });
+    }
   }
   if (Object.keys(lines).length) {
     // OCS-05: the supplier call takes 10 minutes of a Manager (if hired, never Owner time) or the Owner, booked only
     // when an order is actually placed. No eligible time: nothing is ordered now; the run is tried again next hour.
     const who = orderCaller(sim);
     if (!who) { sh.lastRun.deferred = true; skips.push({ id: null, why: 'Not ordered yet: no Owner time for the supplier call' }); }
-    else { const r = placeOrder(sim, lines, true); if (r.ok) { sh.lastRun.order = r.order; chargeOrderCall(sim, who); } }
-  }
-  for (const k of skips) if (!prev.some((p) => p.id === k.id && p.why === k.why)) note(sim, k.id ? `${LINES[k.id].name}: ${k.why}` : k.why, 'skip'); // the log reports a reason when it starts; the Auto-buy tab shows every run
+    else { const r = placeOrder(sim, lines, true); if (r.ok) { sh.lastRun.order = r.order; A.holdSince = null; chargeOrderCall(sim, who); } }
+  } else if (!due.length) A.holdSince = null;
+  const same = (p, k) => p.id === k.id && (p.why === k.why || (k.id == null && /^Waiting to combine/.test(k.why) && /^Waiting to combine/.test(p.why)));
+  for (const k of skips) if (!prev.some((p) => same(p, k))) note(sim, k.id ? `${LINES[k.id].name}: ${k.why}` : k.why, 'skip'); // the log reports a reason when it starts; the Auto-buy tab shows every run
   return sh.lastRun;
 }
 
@@ -498,8 +554,9 @@ export function signerNeeds(sh, size, env) {
   for (const k of Object.keys(n)) if (!(n[k] > 0)) delete n[k];
   return n;
 }
-function take(sh, id, q) { // floor stacks only for boxes; display then backroom for other lines
+function take(sh, id, q, kit = false) { // floor stacks only for boxes; display then backroom for other lines
   let left = q;
+  if (kit && isBox(id)) { const n = Math.min(sh.back[id] || 0, left); sh.back[id] -= n; left -= n; } // A5: a kit's boxes come from the backroom first
   for (const f of sh.fx) { if (left <= 0) break; const n = Math.min(f.stock[id] || 0, left); if (n > 0) { f.stock[id] -= n; left -= n; } }
   if (left > 0 && !isBox(id)) { const n = Math.min(sh.back[id] || 0, left); sh.back[id] -= n; left -= n; }
   if (left > 0) throw new Error('retail take beyond saleable stock');
@@ -507,9 +564,9 @@ function take(sh, id, q) { // floor stacks only for boxes; display then backroom
 function cogsFor(sh, id, q) { // average cost over all units on hand
   const u = onHand(sh, id); return u > 0 ? (q >= u ? sh.valC[id] : Math.round(sh.valC[id] * q / u)) : 0;
 }
-function bookSale(sim, d, id, q, revC, who) {
+function bookSale(sim, d, id, q, revC, who, kit = false) {
   const sh = sim.s.shop, cg = cogsFor(sh, id, q);
-  take(sh, id, q); sh.valC[id] -= cg;
+  take(sh, id, q, kit); sh.valC[id] -= cg;
   const x = dayLine(d, id); x.q += q; x.revC += revC; x.cogsC += cg;
   d.revC += revC; d.cogsC += cg; d.units += q; sh.tot.revC += revC; sh.tot.cogsC += cg; sh.tot.units += q;
   sim.s.today.cogs = (sim.s.today.cogs || 0) + D(cg);
@@ -520,7 +577,7 @@ export function kitSinglesC(sim, sh, items) { // what the same items cost singly
 }
 export function kitRefC(sim, items) { let c = 0; for (const [id, q] of Object.entries(items)) c += q * refC(sim, id); return c; }
 export function kitCostC(sim, sh, items) { let c = 0; for (const [id, q] of Object.entries(items)) { const u = onHand(sh, id); c += u > 0 ? Math.round(sh.valC[id] * q / u) : Math.round(q * wholesaleC(sim, id)); } return c; }
-export function kitAvailable(sh, items) { return Object.entries(items).every(([id, q]) => saleable(sh, id) >= q); }
+export function kitAvailable(sh, items) { return Object.entries(items).every(([id, q]) => displayStock(sh, id) + (sh.back[id] || 0) >= q); } // A5: packed at the counter
 
 // One shopper's basket in two steps (A2, OCS-03). planBasket decides what the shopper takes, at today's prices and
 // stock, without moving anything: refusals are recorded as decisions. commitBasket books it once, after revalidating
@@ -528,16 +585,28 @@ export function kitAvailable(sh, items) { return Object.entries(items).every(([i
 export function planBasket(sim, need, who = 'signer') {
   const sh = sim.s.shop, d = addDay(sim), prem = who === 'signer' ? RETAIL.signer.premium : 1;
   const want = { ...need }, used = {}, kits = [], lines = {}, refused = [];
-  const avail = (id) => saleable(sh, id) - (used[id] || 0);
-  const kitFree = (items) => Object.entries(items).every(([id, q]) => avail(id) >= q);
+  const avail = (id) => saleable(sh, id) - (used[id] || 0), backUsed = {};
+  // A5: kits are packed at the counter, so their boxes may come from the backroom as well as the floor stacks.
+  const kitAvail = (id) => displayStock(sh, id) + (sh.back[id] || 0) - (used[id] || 0) - (backUsed[id] || 0);
+  const kitFree = (items) => Object.entries(items).every(([id, q]) => kitAvail(id) >= q);
   for (const k of sh.kits.filter((k) => k.on && k.price > 0).sort((a, b) => a.price - b.price)) {
     const items = Object.entries(k.items).filter(([, q]) => q > 0); if (!items.length) continue;
     const wantedRef = items.reduce((a, [id, q]) => a + Math.min(q, want[id] || 0) * refC(sim, id), 0), allRef = kitRefC(sim, k.items);
-    if (!allRef || wantedRef / allRef < 0.6 || !kitFree(k.items)) continue;
+    const mover = who === 'signer' || who === 'mover', cov = allRef ? wantedRef / allRef : 0;
+    if (!allRef || cov < (mover ? RETAIL.kitMover.cover : 0.6) || !kitFree(k.items)) continue;
     const singles = items.reduce((a, [id, q]) => a + Math.round(Math.min(q, want[id] || 0) * sh.price[id] * (1 - tierOff(sh, id, want[id] || 0))), 0);
-    if (k.price > singles * 1.05) continue; // not the better deal for this shopper
+    // A5: a mover (lease signer, tenant moving in or out) values a complete kit, so pays up to 15% over what the items
+    // they came for would cost singly; other shoppers only take a kit that is no dearer than 5% over.
+    // A5: a mover who came for half or more of a kit takes the whole kit when it is a visible deal (at most 95% of the
+    // kit's items bought singly), using the rest for the move; otherwise a kit must be near what they came for.
+    const deal = mover && k.price <= kitSinglesC(sim, sh, k.items) * RETAIL.kitMover.deal;
+    if (!deal && k.price > singles * (mover ? RETAIL.kitConvenience.mover : RETAIL.kitConvenience.other)) continue; // not the better deal for this shopper
     if (rng(sh) >= acceptance(k.price / allRef / prem, RETAIL.lines[0].k)) { refused.push({ id: 'kit' + k.id, why: 'price' }); continue; }
-    for (const [id, q] of items) { used[id] = (used[id] || 0) + q; want[id] = Math.max(0, (want[id] || 0) - q); }
+    for (const [id, q] of items) { // boxes: backroom first, then the floor stack; other lines: as take() does
+      const b = isBox(id) ? Math.min(q, (sh.back[id] || 0) - (backUsed[id] || 0)) : 0;
+      if (b > 0) backUsed[id] = (backUsed[id] || 0) + b; if (q - b > 0) used[id] = (used[id] || 0) + q - b;
+      want[id] = Math.max(0, (want[id] || 0) - q);
+    }
     kits.push({ id: k.id, priceC: k.price, items: Object.fromEntries(items) });
   }
   for (const id of LINE_IDS) {
@@ -546,7 +615,7 @@ export function planBasket(sim, need, who = 'signer') {
     if (avail(line) <= 0) {
       const alt = isBox(id) ? BOX_NEXT[id] : null;
       if (alt && avail(alt) > 0 && rng(sh) < RETAIL.signer.substitute) line = alt;
-      else { refused.push({ id, why: displayedIn(sh, id) ? 'stock' : 'display', q }); lost(sim, d, id, q); continue; }
+      else { const why = displayedIn(sh, id) ? 'stock' : 'display'; refused.push({ id, why, q }); lost(sim, d, id, q, false, why); continue; }
     }
     const tiers = sh.tiers[line] || [];
     const near = tiers.find((t) => t.min > q && t.min - q <= Math.max(2, Math.ceil(t.min * 0.2)));
@@ -560,7 +629,7 @@ export function planBasket(sim, need, who = 'signer') {
   for (const x of refused) if (x.why === 'stock' || x.why === 'display') dayLine(d, x.id).stock++;
   // checkout time (OCS Rev 1): 3 min + 1 per product line + 2 per line fetched from the backroom; kits add no surcharge
   const ids = [...new Set([...kits.flatMap((k) => Object.keys(k.items)), ...Object.keys(lines)])];
-  const back = ids.filter((id) => !isBox(id) && (used[id] || 0) > displayStock(sh, id)).length;
+  const back = ids.filter((id) => (!isBox(id) && (used[id] || 0) > displayStock(sh, id)) || (backUsed[id] || 0) > 0).length;
   const minutes = ids.length ? RETAIL.checkout.base + RETAIL.checkout.perLine * ids.length + RETAIL.checkout.perBackLine * back : 0;
   return { who, kits, lines, refused, minutes, nLines: ids.length, backLines: back };
 }
@@ -572,7 +641,7 @@ export function commitBasket(sim, p, note2 = '') {
     const items = k && Object.entries(k.items).filter(([, q]) => q > 0);
     const same = k && items.length === Object.keys(pk.items).length && items.every(([id, q]) => pk.items[id] === q);
     if (!k || !k.on || !same || k.price > pk.priceC || !kitAvailable(sh, k.items)) { changed.push({ id: 'kit' + pk.id, why: !k || !k.on || !same ? 'kit' : k.price > pk.priceC ? 'price' : 'stock' }); continue; }
-    for (const [id, q] of items) bookSale(sim, d, id, q, 0, p.who);
+    for (const [id, q] of items) bookSale(sim, d, id, q, 0, p.who, true);
     const share = items.map(([id, q]) => q * sh.price[id]), tot = share.reduce((a, v) => a + v, 0) || 1; let given = 0;
     items.forEach(([id], i) => { const r = i === items.length - 1 ? k.price - given : Math.round(k.price * share[i] / tot); given += r; dayLine(d, id).revC += r; });
     d.revC += k.price; sh.tot.revC += k.price; revC += k.price; d.kits++; sh.tot.kits++; kitsSold.push(k.id);
@@ -593,7 +662,10 @@ export function commitBasket(sim, p, note2 = '') {
 export function sellBasket(sim, need, who = 'signer', note2 = '') {
   const r = commitBasket(sim, planBasket(sim, need, who), note2); delete r.changed; return r;
 }
-function lost(sim, d, id, q, price) { const v = Math.round(q * sim.s.shop.price[id]); dayLine(d, id).lostC += v; sim.s.shop.tot.refusedC += v; }
+function lost(sim, d, id, q, price, why) {
+  const v = Math.round(q * sim.s.shop.price[id]), x = dayLine(d, id); x.lostC += v; sim.s.shop.tot.refusedC += v;
+  if (why === 'stock') { x.outQ = (x.outQ || 0) + q; x.outC = (x.outC || 0) + v; } else if (why === 'display') x.offQ = (x.offQ || 0) + q; // A5: for the limits summary and the budget
+}
 
 // Counter hook: a lease signer may buy supplies in the same tick the lease is signed (no added time in A1).
 export function retailCounterSale(sim, lease, ag) {
@@ -639,7 +711,7 @@ export function layoutUse(sh) {
 }
 // Apply a layout change on a copy; stock that no longer fits its fixture goes to the backroom.
 // Refused if that would overfill the backroom or leave a delivery on the counter without room.
-function tryLayout(sim, mutate) {
+function tryLayout(sim, mutate, dry = false) {
   const sh = sim.s.shop, F = shopFloor(sim.s);
   const fx = structuredClone(sh.fx), back = { ...sh.back }, err = mutate(fx, F); if (err) return { ok: false, msg: err };
   for (const f of fx) { const e = fxCheck(f); if (e) return { ok: false, msg: e }; }
@@ -654,7 +726,12 @@ function tryLayout(sim, mutate) {
   const trial = { ...sh, fx, back };
   if (backroomUsed(trial) > RETAIL.backroomCases) return { ok: false, msg: 'The backroom cannot hold the stock this would take off display' };
   if (!capacityPlan(trial, { orders: false }).ok) return { ok: false, msg: 'Put away the delivery at the counter first' };
+  if (dry) return { ok: true };
   sh.fx = fx; sh.back = back; withdrawStaleRestock(sim); return { ok: true };
+}
+// A5 floor-plan feedback: would moving this fixture to (r, c) be accepted? Same rules as the move itself; nothing changes.
+export function placeCheck(sim, fxId, r, c, rot = 0) {
+  return tryLayout(sim, (fx, F) => { const f = fx.find((x) => x.id === fxId); if (!f || !F) return 'Unknown display'; f.at = { r, c, rot: rot ? 1 : 0 }; return null; }, true);
 }
 // Units of open orders that would no longer fit (the driver would refuse them).
 export function ordersAtRisk(sh) {
@@ -672,7 +749,8 @@ export function shopAction(sim, a) {
     if (retailBlocked(s)) return { ok: false, msg: 'The shop opens after the tutorial' };
     if (s.shop) { s.shop.on = true; return { ok: true }; }
     if (!sim.objs('office').some((o) => o.cstate === 'operating')) return { ok: false, msg: 'The shop needs an operating office' };
-    s.shop = newShop(sim); syncFloor(s); note(sim, 'Shop set up in the office. The moving-supplies basket is replaced by the shop.', 'good');
+    s.shop = newShop(sim); syncFloor(s);
+    { const sh = s.shop; sh.fx = sh.fx.filter((f) => !(f.id > 4 && f.at === null)); for (const id of LINE_IDS) sh.auto.lines[id].on = displayedIn(sh, id); } // A5 note(sim, 'Shop set up in the office. The moving-supplies basket is replaced by the shop.', 'good');
     return { ok: true, msg: 'Shop set up' };
   }
   const sh = s.shop; if (!sh) return { ok: false, msg: 'Set up the shop first' };
@@ -689,6 +767,8 @@ export function shopAction(sim, a) {
     }
     case 'auto': {
       if (a.key === 'on') sh.auto.on = !!a.v;
+      else if (a.key === 'follow') sh.auto.follow = !!a.v;
+      else if (a.key === 'combine') { sh.auto.combine = !!a.v; if (!a.v) sh.auto.holdSince = null; }
       else if (a.key === 'budget' || a.key === 'reserve') { const v = Math.round(Number(a.v)); if (!Number.isFinite(v) || v < 0 || v > 1e7) return { ok: false }; sh.auto[a.key] = v; }
       else if (line && ['on', 'rp', 'rq'].includes(a.field)) {
         const L = sh.auto.lines[line];
@@ -758,15 +838,47 @@ export function shopSummary(sim, days = 30) {
   const s = sim.s, sh = s.shop; if (!sh) return null;
   const from = sim.day - days + 1, ds = sh.daily.filter((d) => d.day >= from);
   const revC = ds.reduce((a, d) => a + d.revC, 0), cogsC = ds.reduce((a, d) => a + d.cogsC, 0), feeC = ds.reduce((a, d) => a + d.feeC, 0);
-  const lines = {}; for (const id of LINE_IDS) lines[id] = { q: 0, revC: 0, cogsC: 0, price: 0, stock: 0, lostC: 0 };
+  const lines = {}; for (const id of LINE_IDS) lines[id] = { q: 0, revC: 0, cogsC: 0, price: 0, stock: 0, lostC: 0, outQ: 0, outC: 0, offQ: 0 };
   for (const d of ds) for (const [id, x] of Object.entries(d.lines)) for (const k of Object.keys(lines[id])) lines[id][k] += x[k] || 0;
   const commit = commitmentsC(sh), sold7 = soldLastDays(sh, sim.day, 7);
   return {
     on: sh.on, blocked: retailBlocked(s), revC, cogsC, feeC, marginC: revC - cogsC, units: ds.reduce((a, d) => a + d.units, 0), kits: ds.reduce((a, d) => a + d.kits, 0),
     lostC: Object.values(lines).reduce((a, x) => a + x.lostC, 0), invC: inventoryC(sh), commitC: commit, open: sh.orders.length,
-    budgetC: C(sh.auto.budget), budgetUsedC: budgetUsedC(sim), cashAfterC: Math.round(s.cash * 100) - commit, reserveC: C(reserveFloor(sim)),
+    budgetC: budgetCapC(sim), budgetUsedC: budgetUsedC(sim), cashAfterC: Math.round(s.cash * 100) - commit, reserveC: C(reserveFloor(sim)),
     lines, sold7, atRisk: ordersAtRisk(sh), backroom: backroomUsed(sh), dock: sh.dock.length,
+    limits: salesLimits(sim, 7), // A5
   };
+}
+// A5: what limited sales, from recorded shop days only (display only; nothing is decided for the player).
+// Each entry names a cause the player can act on, with a measured size; the shop summary shows the top three. Causes that
+// stop restocking altogether (a delivery nobody receives, auto-buy at its budget or reserve) come first.
+export function salesLimits(sim, days = 7) {
+  const s = sim.s, sh = s.shop; if (!sh) return [];
+  const from = sim.day - days + 1, ds = sh.daily.filter((d) => d.day >= from), out = [];
+  const pl = (id, n) => PLURAL[id][n === 1 ? 0 : 1];
+  const L = {}, lost2 = {};
+  for (const d of ds) {
+    for (const [id, x] of Object.entries(d.lines || {})) { const t = (L[id] ||= { outQ: 0, outC: 0, offQ: 0, price: 0, lostC: 0 }); for (const k of Object.keys(t)) t[k] += x[k] || 0; }
+    for (const [k, v] of Object.entries(d.lost2 || {})) lost2[k] = (lost2[k] || 0) + v;
+  }
+  for (const [id, x] of Object.entries(L)) {
+    if (!LINES[id]) continue;
+    if (x.outQ > 0) out.push({ k: 'out', id, c: x.outC, text: `${x.outQ} ${pl(id, x.outQ)} wanted while sold out` });
+    if (x.offQ > 0) out.push({ k: 'display', id, c: Math.round(x.offQ * sh.price[id]), text: `${x.offQ} ${pl(id, x.offQ)} wanted, not on display` });
+    if (x.price > 0) out.push({ k: 'price', id, c: Math.max(0, x.lostC - x.outC - Math.round(x.offQ * sh.price[id])), text: `${x.price} shopper${x.price === 1 ? '' : 's'} turned down the ${LINES[id].name.toLowerCase()} price` });
+  }
+  const avgBasket = Math.max(500, Math.round(ds.reduce((a, d) => a + d.revC, 0) / Math.max(1, ds.reduce((a, d) => a + (d.baskets || 0), 0))));
+  const why = { wait: 'left the line', parking: 'found no parking', closed: 'came while the shop was closed', access: 'could not reach the office' };
+  for (const [k, t] of Object.entries(why)) if (lost2[k] > 0) out.push({ k, c: lost2[k] * avgBasket, text: `${lost2[k]} shopper${lost2[k] === 1 ? '' : 's'} ${t}` });
+  const d30 = sh.daily.filter((d) => d.day > sim.day - 30), fee = d30.reduce((a, d) => a + (d.feeC || 0), 0), margin = d30.reduce((a, d) => a + d.revC - d.cogsC, 0);
+  if (fee > 0 && margin > 0 && fee >= margin * 0.1) out.push({ k: 'fees', c: fee, text: `delivery fees took ${Math.round(100 * fee / margin)}% of margin in 30 days (orders under $${RETAIL.feeWaive})` });
+  const run = sh.lastRun;
+  if (run && run.day >= sim.day - 1) for (const k of run.skips || []) {
+    if (/budget reached/.test(k.why)) { out.push({ k: 'budget', c: 1e8, text: 'auto-buy stopped at the 30-day budget' }); break; }
+    if (/cash reserve/.test(k.why)) { out.push({ k: 'reserve', c: 1e8, text: 'auto-buy stopped at the cash reserve' }); break; }
+  }
+  if (sh.dock.length && sh.dock.some((x) => s.t - x.t > 12 * 60)) out.push({ k: 'dock', c: 1e9, text: s.policies.ownerChores === false && !s.staff.some((x) => x.role === 'porter' || x.role === 'clerk') ? 'a delivery is waiting at the counter: Owner chores are Off and nobody else receives' : 'a delivery has waited at the counter for over 12 hours' });
+  return out.sort((a, b) => b.c - a.c);
 }
 // Conservation checks used by tests and the qualification report.
 export function audit(sim) {
