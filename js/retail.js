@@ -39,7 +39,7 @@ export const RETAIL = Object.freeze({
   // to `target` days. Until the shop has `learn` complete days, it uses the opening rule (one case below one case).
   // Combining for free delivery adds only lines that would be due within `soonDays`, and never takes a line past `padMax`
   // days. Orders placed in the shop's first `learn` days are opening stock and do not count against the 30-day budget.
-  cover: { min: 7, target: 14, window: 14, learn: 5, soonDays: 7, padMax: 21, soonMax: 35, overMarket: 0.03 },
+  cover: { min: 7, target: 14, window: 14, learn: 5, soonDays: 7, padMax: 21, soonMax: 35, holdDays: 3, overMarket: 0.03 },
   fixtures: Object.freeze({
     floor: { name: 'Floor stack', floor: 1, wall: 0, cases: 2, box: true },
     window: { name: 'Window display', floor: 0, wall: 0, cases: 2, box: true, space: 4, one: true },
@@ -286,8 +286,11 @@ export function budgetUsedC(sim) {
 export function openingSpendC(sim) { const sh = sim.s.shop; return sh.orders.filter((o) => o.opening).reduce((a, o) => a + o.goodsC + o.feeC, 0) + sh.hist.filter((h) => h.opening).reduce((a, h) => a + (h.paidC || 0), 0); }
 export const shopAge = (sim) => sim.day - (sim.s.shop.since ?? sim.day); // complete days since setup
 // Observed demand per day: units sold plus units wanted while sold out, over the last complete days (A6).
-export function demandRate(sim, id) {
-  const sh = sim.s.shop, n = Math.min(RETAIL.cover.window, shopAge(sim)); if (n < 1) return { rate: 0, days: 0 };
+export function demandRate(sim, id, window = RETAIL.cover.window) {
+  const sh = sim.s.shop, age = shopAge(sim); let n = Math.min(window, age);
+  // A6 (3rd evaluation): in a new shop, days before the line's first delivery are not counted (they understated demand)
+  if (age < 60) { const first = sh.hist.reduce((m, h) => ((h.recv?.[id] || 0) > 0 ? Math.min(m, h.day) : m), Infinity); if (Number.isFinite(first)) n = Math.min(n, sim.day - first); }
+  if (n < 1) return { rate: 0, days: 0 };
   let u = 0; for (const d of sh.daily) if (d.day < sim.day && d.day >= sim.day - n) { const x = d.lines[id]; if (x) u += (x.q || 0) + (x.outQ || 0); }
   return { rate: u / n, days: n };
 }
@@ -420,14 +423,17 @@ export function autoOrderRun(sim) {
     // A6 note (2nd evaluation, measured 60 days x 8 seeds in three shops and rejected): dropping padding that cannot reach
     // free delivery raised fees $28-69 (the early case saves a later order), and ending holds below 3 days of stock raised
     // fees $6-41 for 0-3 fewer sold-out line-days. Both stay as in A5; Combine small orders Off orders at once.
-    const g = goods(), urgent = due.some((x) => lines[x.id] && x.shelfDays < 2);
+    // A6 (3rd evaluation): no hold for a due line whose stock would not last the hold day plus the next delivery at the
+    // higher of its 7-day and 14-day sales rate
+    const fast = (x) => { const r = Math.max(x.rate, demandRate(sim, x.id, 7).rate); return r > 0 ? x.pos / r : Infinity; };
+    const g = goods(), urgent = due.some((x) => lines[x.id] && (x.shelfDays < 2 || fast(x) < CV.holdDays));
     const waited = A.holdSince != null ? sim.day - A.holdSince : 0;
     // A6 note: holding only when another line could join was tried and rejected (60 days, 8 seeds: fees +$160 at
     // Harborview for 2 fewer sold-out line-days); the hold still ends early when a due line has under 2 days on the shelf.
     if (g < C(RETAIL.feeWaive) && !urgent && waited < 3) {
       if (A.holdSince == null) A.holdSince = sim.day;
-      lines = {};
-      skips.push({ id: null, why: `Waiting to combine: today's order ($${(g / 100).toFixed(2)}) is under $${RETAIL.feeWaive} and would pay the $${RETAIL.fee} delivery fee; the shelves still hold 2+ days` });
+      lines = {}; for (let i = skips.length - 1; i >= 0; i--) if (/^Ordered \d+ of/.test(skips[i].why)) skips.splice(i, 1); // A6: nothing was ordered
+      skips.push({ id: null, why: `Waiting to combine: today's order ($${(g / 100).toFixed(2)}) is under $${RETAIL.feeWaive} and would pay the $${RETAIL.fee} delivery fee; stock still lasts ${CV.holdDays}+ days` });
     }
   }
   if (Object.keys(lines).length) {
@@ -953,7 +959,7 @@ export function salesLimits(sim, days = 7) {
   for (const [k, t] of Object.entries(why)) if (lost2[k] > 0) out.push({ k, c: lost2[k] * avgBasket, text: `${lost2[k]} shopper${lost2[k] === 1 ? '' : 's'} ${t}` });
   const d30 = sh.daily.filter((d) => d.day > sim.day - 30), fee = d30.reduce((a, d) => a + (d.feeC || 0), 0), margin = d30.reduce((a, d) => a + d.revC - d.cogsC, 0);
   if (fee > 0 && margin > 0 && fee >= margin * 0.1) out.push({ k: 'fees', c: fee, text: `delivery fees took ${Math.round(100 * fee / margin)}% of margin in 30 days (orders under $${RETAIL.feeWaive})` });
-  for (const id of LINE_IDS) if (displayedIn(sh, id)) { const ref = refC(sim, id), under = 1 - sh.price[id] / ref; if (under > 0.1) out.push({ k: 'under', id, c: 0, text: `${LINES[id].name} is ${Math.round(under * 100)}% under market (${fmtC(sh.price[id])} vs ${fmtC(ref)}): margin given away` }); } // A6
+  for (const id of LINE_IDS) if (displayedIn(sh, id)) { const ref = refC(sim, id), under = 1 - sh.price[id] / ref; if (under > 0.1) out.push({ k: 'under', id, c: under, text: `${LINES[id].name} is ${Math.round(under * 100)}% under market (${fmtC(sh.price[id])} vs ${fmtC(ref)}): margin given away` }); } // A6
   for (const k of sh.kits) if (k.on) { const single = kitSinglesC(sim, sh, k.items); if (k.price > single) out.push({ k: 'kit', c: 1000, text: `${k.name} costs more than its items singly (${fmtC(k.price)} vs ${fmtC(single)})` }); } // A6
   const run = sh.lastRun;
   if (run && run.day >= sim.day - 1) for (const k of run.skips || []) {

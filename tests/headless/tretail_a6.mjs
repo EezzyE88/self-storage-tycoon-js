@@ -77,7 +77,7 @@ await test('opening stock: one first case per line, then only a line that sold o
   assert.equal(R.orderCheck(sim, { tape: 1 }).budgetBreak, false, 'a manual opening order is not over budget either');
   { // evaluator finding: the opening rule reordered a full case of slow lines after one sale
     const t = makeScenario('ratereset', 12); run(t, 2 * MIN_PER_DAY); t.dispatch({ type: 'shop', op: 'setup' }); const th = t.s.shop; t.s.cash += 5000; th.auto.reserve = 0;
-    R.autoOrderRun(t); assert.ok(th.orders[0]?.lines.lock, 'first case of locks'); th.orders.length = 0; th.hist.push({ id: 99, day: t.day, recv: { lock: 12, cover: 24, tape: 36 }, lines: {}, paidC: 0, st: 'received', opening: true });
+    R.autoOrderRun(t); assert.ok(th.orders[0]?.lines.lock, 'first case of locks'); th.orders.length = 0; th.hist.push({ id: 99, day: t.day - 2, recv: { lock: 12, cover: 24, tape: 36 }, lines: {}, paidC: 0, st: 'received', opening: true });
     setStock(t, 'lock', 11); setStock(t, 'cover', 23); setStock(t, 'tape', 10); th.since = t.day - 2;
     th.daily = [{ day: t.day - 2, revC: 0, cogsC: 0, feeC: 0, units: 0, kits: 0, baskets: 0, lines: { lock: { q: 1 }, cover: { q: 1 }, tape: { q: 13 } } }, { day: t.day - 1, revC: 0, cogsC: 0, feeC: 0, units: 0, kits: 0, baskets: 0, lines: { tape: { q: 13 } } }];
     const lk = R.autoLineState(t, 'lock'), cv = R.autoLineState(t, 'cover'), tp = R.autoLineState(t, 'tape');
@@ -134,7 +134,7 @@ await test('feedback: price refusals at or under market are not a limit; over ma
   const h = shopModalHtml({ shopTab: 'stock' }, sim, 'x'); assert.match(h, /\(\+1[45]% vs market\)/);
   // sold-out days: empty a displayed line and let the shop close
   for (const f of sh.fx) if (f.stock.lock) { sh.valC.lock -= Math.round(f.stock.lock * sh.valC.lock / Math.max(1, R.onHand(sh, 'lock'))); f.stock.lock = 0; }
-  sh.back.lock = 0; sh.valC.lock = R.onHand(sh, 'lock') ? sh.valC.lock : 0; sh.tot.buyC = sh.tot.cogsC + R.inventoryC(sh); sh.auto.on = false;
+  sh.back.lock = 0; sh.valC.lock = R.onHand(sh, 'lock') ? sh.valC.lock : 0; sh.tot.buyC = sh.tot.cogsC + R.inventoryC(sh); sh.auto.on = false; sh.orders.length = 0;
   const mod = sim.s.t % MIN_PER_DAY; run(sim, (OFFICE_HOURS[1] * 60 - mod + MIN_PER_DAY) % MIN_PER_DAY + 1);
   assert.equal(sh.daily.find((d) => d.day === sim.day).lines.lock.endOut, 1); L = R.salesLimits(sim, 7);
   const out = L.find((x) => x.k === 'out' && x.id === 'lock'); assert.ok(out); const nOut = sh.daily.filter((d) => d.day > sim.day - 7).reduce((a, d) => a + (d.lines.lock?.endOut || 0), 0); assert.ok(nOut >= 1); assert.match(out.text, new RegExp(`^Disc lock sold out on ${nOut} of 7 days`));
@@ -192,6 +192,34 @@ await test('second evaluation: space goes to one case per due line, then best se
     assert.ok(L.findIndex((x) => x.k === 'out') >= 3 && L.findIndex((x) => x.k === 'under') >= 3, 'premise: both are outside the top three');
     const h = shopModalHtml({ shopTab: 'stock' }, sim, 'x'); assert.ok(h.includes(`${R.LINES[gone].name} sold out on 1 of 7 days`) && /What limited sales[^<]*<\/b>[^<]* sold out on 1 of 7 days/.test(h)); assert.match(h, /What limited sales[^<]*<\/b>[^<]*Mattress \/ sofa cover is 20% under market/); assert.match(h, /What limited sales[^<]*<\/b>[^<]*Medium box display empty/);
     assert.deepEqual(R.audit(sim), []);
+  }
+});
+
+await test('third evaluation: demand counts from the first delivery in a new shop; no hold when stock would not last the hold and the delivery at the faster rate; a held order reports no cuts; the largest under-market gap shows', async () => {
+  { // demand from the first delivery
+    const sim = lot(); const sh = sim.s.shop; quiet(sim); history(sim, { tape: 4 }, 10);
+    for (const d of sh.daily) if (d.day < sim.day - 6) d.lines.tape.q = 0; // the first 4 recorded days had no stock
+    assert.equal(R.demandRate(sim, 'tape').rate, 24 / 10, 'no delivery on record: whole window');
+    sh.hist.push({ id: 999, day: sim.day - 6, t: 0, auto: true, lines: { tape: 1 }, recv: { tape: 36 }, refused: {}, paidC: 0, goodsC: 0, feeC: 0, st: 'received' });
+    assert.equal(R.demandRate(sim, 'tape').rate, 4, 'counted from the first delivery');
+    sh.since = sim.day - 70; assert.equal(R.demandRate(sim, 'tape').days, 14, 'an established shop uses the full window');
+  }
+  { // hold at the faster rate, and a held order reports no cuts
+    const sim = lot(); const sh = sim.s.shop; quiet(sim); sh.auto.combine = true;
+    history(sim, { tape: 2 }); for (const d of sh.daily.slice(-7)) d.lines.tape.q = 5; // 14-day 3.5/day, 7-day 5/day
+    for (const id of R.LINE_IDS) sh.auto.lines[id].on = id === 'tape';
+    setStock(sim, 'tape', 14); // 4 days at 3.5, 2.8 days at 5
+    let r = R.autoOrderRun(sim); assert.ok(r.order, 'under 3 days at the 7-day rate: ordered at once');
+    sh.orders.length = 0; sh.auto.holdSince = null; setStock(sim, 'tape', 16); r = R.autoOrderRun(sim); // 3.2 days at 5
+    assert.ok(!r.order && /^Waiting to combine: .*stock still lasts 3\+ days$/.test(r.skips.at(-1).why), r.skips.at(-1)?.why);
+    assert.ok(!r.skips.some((k) => /^Ordered \d+ of/.test(k.why)), 'nothing ordered: no "Ordered N of M"');
+  }
+  { // under-market: the largest gap first
+    const sim = lot(); const sh = sim.s.shop; run(sim, 3 * MIN_PER_DAY);
+    const ds = R.LINE_IDS.filter((id) => R.displayedIn(sh, id)); assert.ok(ds.length >= 2);
+    sh.price[ds[0]] = Math.round(R.refC(sim, ds[0]) * 0.88); sh.price[ds[1]] = Math.round(R.refC(sim, ds[1]) * 0.8);
+    const L = R.salesLimits(sim, 7).filter((x) => x.k === 'under'); assert.equal(L[0].id, ds[1]);
+    assert.match(shopModalHtml({ shopTab: 'stock' }, sim, 'x'), new RegExp(`What limited sales[^<]*</b>[^<]*${R.LINES[ds[1]].name.replace(/[/()]/g, '.')} is 20% under market`));
   }
 });
 
