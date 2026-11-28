@@ -39,7 +39,7 @@ export const RETAIL = Object.freeze({
   // to `target` days. Until the shop has `learn` complete days, it uses the opening rule (one case below one case).
   // Combining for free delivery adds only lines that would be due within `soonDays`, and never takes a line past `padMax`
   // days. Orders placed in the shop's first `learn` days are opening stock and do not count against the 30-day budget.
-  cover: { min: 7, target: 14, window: 14, learn: 5, soonDays: 7, padMax: 21, overMarket: 0.03 },
+  cover: { min: 7, target: 14, window: 14, learn: 5, soonDays: 7, padMax: 21, soonMax: 35, overMarket: 0.03 },
   fixtures: Object.freeze({
     floor: { name: 'Floor stack', floor: 1, wall: 0, cases: 2, box: true },
     window: { name: 'Window display', floor: 0, wall: 0, cases: 2, box: true, space: 4, one: true },
@@ -391,10 +391,25 @@ export function autoOrderRun(sim) {
     else if (fitCases < upto && !quiet) skips.push({ id: x.id, why: `Ordered ${cases} of ${upto} cases: no receiving space` }); // A6: space cuts are reported
     lines[x.id] = cases; extra[x.id] = (extra[x.id] || 0) + cases * L.caseQty; return true;
   };
-  for (const x of due) if (!add(x)) break;
+  // A6 (2nd evaluation): receiving space and money go first to one case for every due line (lowest days of stock first),
+  // then to the rest of each order, highest demand first, so one large order cannot take the space a best seller needs.
+  let stopped = false;
+  for (const x of due) if (!add(x, false, 1)) { stopped = true; break; }
+  const cut = {};
+  if (!stopped) for (const x of due.filter((y) => lines[y.id] && y.want > 1).sort((a, b) => b.rate - a.rate || byCover(a, b))) {
+    const L = LINES[x.id], left = x.want - lines[x.id], fitCases = Math.floor(roomFor(sh, x.id, { extra }) / L.caseQty);
+    let n = Math.min(left, fitCases), f = n > 0 ? fits({ ...lines, [x.id]: lines[x.id] + n }) : { budget: true, reserve: true };
+    while (n > 0 && !(f.budget && f.reserve)) { n--; f = n > 0 ? fits({ ...lines, [x.id]: lines[x.id] + n }) : { budget: true, reserve: true }; }
+    lines[x.id] += n; extra[x.id] += n * L.caseQty;
+    if (n < left) cut[x.id] = n < Math.min(left, fitCases) ? 'budget or reserve' : 'no receiving space';
+    if (n < Math.min(left, fitCases)) break; // money ran out: later lines get no more
+  }
+  for (const x of due) if (lines[x.id] && lines[x.id] < x.want) skips.push({ id: x.id, why: `Ordered ${lines[x.id]} of ${x.want} cases: ${cut[x.id] || 'budget or reserve'}` });
   const goods = () => quoteOrder(sim, lines).goodsC;
   if (Object.keys(lines).length && A.combine !== false && goods() < C(RETAIL.feeWaive)) {
-    for (const x of st.filter((y) => !y.due && y.soon).sort(byCover)) { if (goods() >= C(RETAIL.feeWaive)) break; if (!add(x, true, 1)) break; }
+    // A6: a line due within a week joins with one case only while that keeps it within soonMax days of stock (a 21-day cap
+    // here raised fees $30-110 over 60 days; 35 days measured even with no cap)
+    for (const x of st.filter((y) => !y.due && y.soon && y.rate > 0 && (y.pos + LINES[y.id].caseQty) / y.rate <= CV.soonMax).sort(byCover)) { if (goods() >= C(RETAIL.feeWaive)) break; if (!add(x, true, 1)) break; } // A6: never past padMax days
     for (const x of due.filter((y) => lines[y.id])) { // then one more case of a due line, where it fits and stays within padMax days
       if (goods() >= C(RETAIL.feeWaive)) break;
       const L = LINES[x.id]; if (roomFor(sh, x.id, { extra }) < L.caseQty) continue;
@@ -402,6 +417,9 @@ export function autoOrderRun(sim) {
       const f = fits({ ...lines, [x.id]: lines[x.id] + 1 }); if (!(f.budget && f.reserve)) break;
       lines[x.id] += 1; extra[x.id] += L.caseQty;
     }
+    // A6 note (2nd evaluation, measured 60 days x 8 seeds in three shops and rejected): dropping padding that cannot reach
+    // free delivery raised fees $28-69 (the early case saves a later order), and ending holds below 3 days of stock raised
+    // fees $6-41 for 0-3 fewer sold-out line-days. Both stay as in A5; Combine small orders Off orders at once.
     const g = goods(), urgent = due.some((x) => lines[x.id] && x.shelfDays < 2);
     const waited = A.holdSince != null ? sim.day - A.holdSince : 0;
     // A6 note: holding only when another line could join was tried and rejected (60 days, 8 seeds: fees +$160 at
@@ -735,7 +753,7 @@ export function retailTick(sim, mod) {
   for (const o of [...sh.orders]) if (o.due <= s.t) deliver(sim, o);
   if (mod === OFFICE_HOURS[0] * 60 && sh.lastRun?.day !== sim.day) autoOrderRun(sim);
   else if (mod % 60 === 0 && mod > OFFICE_HOURS[0] * 60 && mod < OFFICE_HOURS[1] * 60 && sh.lastRun?.day === sim.day && sh.lastRun.deferred) autoOrderRun(sim); // OCS-05 deferral
-  if (mod === OFFICE_HOURS[1] * 60 && shopOpen(s)) { const d = addDay(sim); for (const id of LINE_IDS) if (displayedIn(sh, id) && saleable(sh, id) <= 0 && sh.hist.some((h) => (h.recv?.[id] || 0) > 0)) dayLine(d, id).endOut = 1; } // A6: not before its first delivery
+  if (mod === OFFICE_HOURS[1] * 60 && shopOpen(s)) { const d = addDay(sim); for (const id of LINE_IDS) if (displayedIn(sh, id) && saleable(sh, id) <= 0 && sh.hist.some((h) => (h.recv?.[id] || 0) > 0)) { if ((sh.back[id] || 0) > 0) dayLine(d, id).endBack = 1; else dayLine(d, id).endOut = 1; } } // A6: not before its first delivery; stock in the backroom is a restocking gap, not a sell-out
   if (mod === OFFICE_HOURS[0] * 60 - 60) retailVisitDay(sim); // A2: walk-ins and rain trips, before the office opens
   if (mod % 60 === 0) syncFloor(s); // A3: the office was rebuilt or moved
   if (mod % 30 === 0) {
@@ -916,13 +934,14 @@ export function salesLimits(sim, days = 7) {
   const pl = (id, n) => PLURAL[id][n === 1 ? 0 : 1];
   const L = {}, lost2 = {};
   for (const d of ds) {
-    for (const [id, x] of Object.entries(d.lines || {})) { const t = (L[id] ||= { outQ: 0, outC: 0, offQ: 0, price: 0, lostC: 0, endOut: 0 }); for (const k of Object.keys(t)) t[k] += x[k] || 0; }
+    for (const [id, x] of Object.entries(d.lines || {})) { const t = (L[id] ||= { outQ: 0, outC: 0, offQ: 0, price: 0, lostC: 0, endOut: 0, endBack: 0 }); for (const k of Object.keys(t)) t[k] += x[k] || 0; }
     for (const [k, v] of Object.entries(d.lost2 || {})) lost2[k] = (lost2[k] || 0) + v;
   }
   for (const [id, x] of Object.entries(L)) {
     if (!LINES[id]) continue;
     // A6: sold-out days come from the closing check, so a line that ran out shows even when few shoppers asked
     if (x.endOut > 0) out.push({ k: 'out', id, c: Math.max(x.outC, 1), text: `${LINES[id].name} sold out on ${x.endOut} of ${days} days${x.outQ ? ` (${x.outQ} wanted)` : ''}` });
+    else if (x.endBack > 0) out.push({ k: 'restock', id, c: Math.max(x.outC, 1), text: `${LINES[id].name} display empty on ${x.endBack} of ${days} days with stock in the backroom (restocking)${x.outQ ? `; ${x.outQ} wanted` : ''}` });
     else if (x.outQ > 0) out.push({ k: 'out', id, c: x.outC, text: `${x.outQ} ${pl(id, x.outQ)} wanted while sold out` });
     if (x.offQ > 0) out.push({ k: 'display', id, c: Math.round(x.offQ * sh.price[id]), text: `${x.offQ} ${pl(id, x.offQ)} wanted, not on display` });
     // A6: some shoppers decline at any price, so refusals are a limit only when the price is over the market reference
@@ -938,12 +957,19 @@ export function salesLimits(sim, days = 7) {
   for (const k of sh.kits) if (k.on) { const single = kitSinglesC(sim, sh, k.items); if (k.price > single) out.push({ k: 'kit', c: 1000, text: `${k.name} costs more than its items singly (${fmtC(k.price)} vs ${fmtC(single)})` }); } // A6
   const run = sh.lastRun;
   if (run && run.day >= sim.day - 1) for (const k of run.skips || []) {
-    if (/no receiving space/.test(k.why)) { const u = backroomUsed(sh); out.push({ k: 'space', id: k.id, c: 1e8, text: `${LINES[k.id].name}: auto-buy could not fit a full order (backroom ${u} of ${RETAIL.backroomCases} case spaces used; slow lines hold space)` }); break; }
+    if (/no receiving space/.test(k.why)) { const H = spaceHolders(sim); out.push({ k: 'space', id: k.id, c: 1e8, text: `${LINES[k.id].name}: auto-buy could not fit a full order (backroom ${H.used} of ${RETAIL.backroomCases} case spaces used or held for deliveries${H.top.length ? `; most held by ${H.top.join(', ')}` : ''})` }); break; }
     if (/budget reached/.test(k.why)) { out.push({ k: 'budget', c: 1e8, text: 'auto-buy stopped at the 30-day budget' }); break; }
     if (/cash reserve/.test(k.why)) { out.push({ k: 'reserve', c: 1e8, text: 'auto-buy stopped at the cash reserve' }); break; }
   }
   if (sh.dock.length && sh.dock.some((x) => s.t - x.t > 12 * 60)) out.push({ k: 'dock', c: 1e9, text: s.policies.ownerChores === false && !s.staff.some((x) => x.role === 'porter' || x.role === 'clerk') ? 'a delivery is waiting at the counter: Owner chores are Off and nobody else receives' : 'a delivery has waited at the counter for over 12 hours' });
   return out.sort((a, b) => b.c - a.c);
+}
+// A6: backroom case spaces per line, counting what is in the backroom and what deliveries on the way will need there.
+export function spaceHolders(sim) {
+  const sh = sim.s.shop, P = capacityPlan(sh), by = [];
+  for (const id of LINE_IDS) { const n = Math.ceil(((sh.back[id] || 0) + P.rows[id].overflow) / LINES[id].caseQty); if (n > 0) { const r = demandRate(sim, id).rate, d = r > 0 ? (onHand(sh, id) + onOrderUnits(sh, id)) / r : Infinity; by.push({ id, n, d }); } }
+  by.sort((a, b) => b.n - a.n || b.d - a.d);
+  return { used: RETAIL.backroomCases - P.slotsFree, top: by.slice(0, 2).map((x) => `${LINES[x.id].name} ${x.n} (${x.d === Infinity ? 'no recent sales' : `${Math.round(x.d)} days of stock`})`) };
 }
 // Conservation checks used by tests and the qualification report.
 export function audit(sim) {

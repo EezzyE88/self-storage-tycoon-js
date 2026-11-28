@@ -91,7 +91,7 @@ await test('opening stock: one first case per line, then only a line that sold o
   assert.deepEqual(R.audit(sim), []);
 });
 
-await test('delivery fee: combining adds only lines due within a week and never takes a line past 21 days; lines with weeks of stock are not bought to save the fee', async () => {
+await test('delivery fee: combining adds only lines due within a week (one case, never past 35 days) and extra cases within 21 days; lines with weeks of stock are not bought to save the fee', async () => {
   const sim = lot(); const sh = sim.s.shop; quiet(sim); sh.auto.combine = true;
   history(sim, { tape: 4, cover: 0.3, absorb: 1, wrap: 1 }); for (const id of ['boxS', 'boxM', 'boxL', 'lock']) sh.auto.lines[id].on = false;
   setStock(sim, 'tape', 10); setStock(sim, 'cover', 20); setStock(sim, 'absorb', 10); setStock(sim, 'wrap', 30);
@@ -100,7 +100,7 @@ await test('delivery fee: combining adds only lines due within a week and never 
   assert.equal(s0.tape.due, true); assert.equal(s0.cover.soon, false); assert.equal(s0.absorb.soon, true); assert.equal(s0.wrap.soon, false);
   const r = R.autoOrderRun(sim); const o = sh.orders[0] || null; const lines = o ? o.lines : {};
   assert.equal(lines.cover, undefined, 'covers with 67 days are never added'); assert.equal(lines.wrap, undefined, 'wrap with 30 days is never added');
-  for (const [id, cs] of Object.entries(lines)) { const x = s0[id]; assert.ok((x.pos + cs * R.LINES[id].caseQty) / x.rate <= 21 || cs === x.want, `${id} stays within 21 days unless its own order needs more`); }
+  for (const [id, cs] of Object.entries(lines)) { const x = s0[id]; assert.ok((x.pos + cs * R.LINES[id].caseQty) / x.rate <= (x.due ? 21 : 35) || cs === x.want, `${id} stays within 21 days (35 for a line joining) unless its own order needs more`); }
   if (!o) assert.match(r.skips.at(-1).why, /^Waiting to combine/); else assert.ok(lines.tape >= 1);
   // fixed lines with weeks of stock are not padded either (A5 padded them)
   sh.orders.length = 0; sh.auto.holdSince = null; sh.auto.lines.cover.mode = 'fixed'; sh.auto.lines.cover.rp = 0; sh.auto.lines.cover.rq = 1;
@@ -145,7 +145,7 @@ await test('feedback: price refusals at or under market are not a limit; over ma
   }
   sh.price.cover = Math.round(R.refC(sim, 'cover') * 0.8); L = R.salesLimits(sim, 7); assert.ok(L.some((x) => x.k === 'under' && /^Mattress \/ sofa cover is 20% under market .*margin given away$/.test(x.text)));
   sh.lastRun = { day: sim.day, order: null, skips: [{ id: 'boxS', why: 'Ordered 1 of 3 cases: no receiving space' }] }; L = R.salesLimits(sim, 7);
-  assert.match(L[0].text, /^Small box: auto-buy could not fit a full order \(backroom \d+ of 12 case spaces used; slow lines hold space\)$/, 'space cut is a top limit');
+  assert.match(L[0].text, /^Small box: auto-buy could not fit a full order \(backroom \d+ of 12 case spaces used or held for deliveries(; most held by [^)]+\(\d+ days of stock\)|; most held by .+)?\)$/, 'space cut is a top limit');
   // a kit priced over its items singly
   const k = sh.kits[0]; sim.dispatch({ type: 'shop', op: 'kit', id: k.id, on: true, price: R.kitSinglesC(sim, sh, k.items) + 100 });
   L = R.salesLimits(sim, 7); assert.ok(L.some((x) => x.k === 'kit' && /^Studio kit costs more than its items singly/.test(x.text)));
@@ -155,6 +155,44 @@ await test('feedback: price refusals at or under market are not a limit; over ma
   sim.s.cash += 5000; sh.auto.reserve = 0; sh.auto.budget = 100000; assert.equal(sim.dispatch({ type: 'shop', op: 'order', lines: { lock: 1 } }).ok, true);
   assert.match(sh.notes.at(-1).msg, /committed \(\$\d+\.\d\d goods \+ \$25\.00 delivery fee\)/);
   assert.deepEqual(R.audit(sim), []);
+});
+
+await test('second evaluation: space goes to one case per due line, then best sellers; a line due within a week joins only within 35 days of stock; restocking gaps are not sell-outs; sell-outs and under-market prices always show', async () => {
+  { // receiving space shared by demand
+    const sim = lot(); const sh = sim.s.shop; quiet(sim);
+    history(sim, { boxM: 10, tape: 3, boxL: 0.2 }); for (const id of R.LINE_IDS) sh.auto.lines[id].on = ['boxM', 'tape'].includes(id);
+    setStock(sim, 'boxL', 15 * 9); setStock(sim, 'boxM', 5); setStock(sim, 'tape', 0);
+    const a = R.autoLineState(sim, 'boxM'), b = R.autoLineState(sim, 'tape'); assert.ok(a.due && b.due && b.cover < a.cover && a.want > 1 && b.want > 1);
+    const r = R.autoOrderRun(sim); const o = sh.orders[0]; assert.ok(o, JSON.stringify(r.skips));
+    assert.ok(o.lines.boxM >= 1 && o.lines.tape >= 1, 'every due line gets a case first');
+    if (o.lines.tape > 1) assert.equal(o.lines.boxM, a.want, 'the best seller fills before the slower line grows');
+    for (const id of ['boxM', 'tape']) if (o.lines[id] < R.autoLineState(sim, id).want + o.lines[id] && o.lines[id] < (id === 'boxM' ? a.want : b.want)) assert.ok(r.skips.some((k) => k.id === id && /^Ordered \d+ of \d+ cases: no receiving space$/.test(k.why)), id + ' cut is reported');
+    sh.lastRun = { day: sim.day, skips: [{ id: 'tape', why: 'Ordered 1 of 2 cases: no receiving space' }] };
+    const sp = R.salesLimits(sim, 7).find((x) => x.k === 'space'); assert.match(sp.text, /used or held for deliveries; most held by Large box 9 \(\d+ days of stock\)/);
+    assert.deepEqual(R.audit(sim), []);
+  }
+  { // a line due within a week joins only while one case keeps it within 35 days
+    const sim = lot(); const sh = sim.s.shop; quiet(sim); sh.auto.combine = true;
+    history(sim, { boxM: 10, absorb: 0.6, lock: 1 }); for (const id of R.LINE_IDS) sh.auto.lines[id].on = ['boxM', 'absorb', 'lock'].includes(id);
+    setStock(sim, 'boxM', 10); setStock(sim, 'absorb', 7); setStock(sim, 'lock', 8); // boxM 1 day; absorb 11.7 days (+24 = 51.7), lock 8 days (+12 = 20)
+    assert.equal(R.autoLineState(sim, 'absorb').soon, true); assert.equal(R.autoLineState(sim, 'lock').soon, true);
+    R.autoOrderRun(sim); const o = sh.orders[0]; assert.ok(o, 'shelf under 2 days: ordered at once');
+    assert.equal(o.lines.absorb, undefined, 'absorber would pass 35 days: never added');
+    for (const [id, cs] of Object.entries(o.lines)) if (id !== 'boxM') { const x = R.autoLineState(sim, id); assert.ok((R.onHand(sh, id) + cs * R.LINES[id].caseQty) / x.rate <= 35, id); }
+  }
+  { // restocking gap vs sell-out at the closing check; the summary always shows sell-outs and under-market prices
+    const sim = lot(); const sh = sim.s.shop; run(sim, 4 * MIN_PER_DAY); sh.auto.on = false;
+    const mod = sim.s.t % MIN_PER_DAY; run(sim, (OFFICE_HOURS[1] * 60 - mod + MIN_PER_DAY - 1) % MIN_PER_DAY);
+    setStock(sim, 'boxM', 20);
+    const gone = R.LINE_IDS.find((id) => id !== 'boxM' && R.displayedIn(sh, id) && sh.hist.some((x) => (x.recv?.[id] || 0) > 0)); assert.ok(gone); setStock(sim, gone, 0);
+    run(sim, 1); const d = sh.daily.find((x) => x.day === sim.day);
+    assert.equal(d.lines.boxM.endBack, 1); assert.ok(!d.lines.boxM.endOut, 'backroom stock: not sold out'); assert.equal(d.lines[gone].endOut, 1);
+    let L = R.salesLimits(sim, 7); assert.ok(L.some((x) => x.k === 'restock' && /^Medium box display empty on 1 of 7 days with stock in the backroom \(restocking\)/.test(x.text)));
+    d.lost2 = { parking: 40, wait: 40, closed: 40 }; sh.price.cover = Math.round(R.refC(sim, 'cover') * 0.8); L = R.salesLimits(sim, 7);
+    assert.ok(L.findIndex((x) => x.k === 'out') >= 3 && L.findIndex((x) => x.k === 'under') >= 3, 'premise: both are outside the top three');
+    const h = shopModalHtml({ shopTab: 'stock' }, sim, 'x'); assert.ok(h.includes(`${R.LINES[gone].name} sold out on 1 of 7 days`) && /What limited sales[^<]*<\/b>[^<]* sold out on 1 of 7 days/.test(h)); assert.match(h, /What limited sales[^<]*<\/b>[^<]*Mattress \/ sofa cover is 20% under market/); assert.match(h, /What limited sales[^<]*<\/b>[^<]*Medium box display empty/);
+    assert.deepEqual(R.audit(sim), []);
+  }
 });
 
 await test('Auto-buy screen: each line says what it sells a day, its days of stock and the rule; mode and day settings are visible controls; the last run explains itself', async () => {
