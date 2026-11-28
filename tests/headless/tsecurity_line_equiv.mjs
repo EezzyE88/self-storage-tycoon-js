@@ -10,6 +10,7 @@ import { makeSandbox, makeScenario } from '../../js/scenarios.js';
 import { publicDrive } from '../../js/mapleaccess.js';
 import { graphDigests, trace, fixtures } from '../fixtures/sl1/equiv_lib.mjs';
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs'; // CAP-1: abaf108 predates minute office time
+import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs'; // OCS-07A: automatic 0-minute records are the only delta here
 
 const ref = JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/sl1/abaf108_equiv.json.gz', import.meta.url))));
 assert.equal(ref.source, 'abaf10888f57c8d8e0fc920240f203d959d5c93b');
@@ -21,7 +22,7 @@ for (const [id, want] of Object.entries(ref.fixtures)) {
   assert.ok(a.frontage() || !Number.isInteger(a.s.secLine), `${id}: legacy save has no secLine`);
   assert.deepEqual(graphDigests(a, publicDrive), want.graphs, `${id}: routing graphs differ from abaf108`);
   const b = new Sim(JSON.parse(want.save)); b.ensure();
-  const restore = legacyOfficeAccounting(Sim); let got; try { got = trace(b, ref.days); } finally { restore(); } const day = got.findIndex((h, k) => h !== want.trace[k]);
+  const restore = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim); let got; try { got = trace(b, ref.days); } finally { restore(); restoreAdmin(); } const day = got.findIndex((h, k) => h !== want.trace[k]);
   assert.equal(day, -1, `${id}: state diverges from abaf108 on day ${day + 1}`);
   if (!id.includes('legacy')) assert.equal(JSON.stringify(recipes[id]().s), want.save, `${id}: the current build creates a different starting save`);
   else assert.throws(() => recipes[id](), /front row, so there is no public lot|Face the office door into the public lot/, `${id}: a NEW yard office must be refused (legacy exception not exploitable)`);

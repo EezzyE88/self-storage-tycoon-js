@@ -38,6 +38,7 @@ import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, shopAction
 import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
+import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay } from './adminwork.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1473,6 +1474,7 @@ export class Sim {
       // The financial batch is at 7:00 game time; notice requires 30 *complete* 24-hour days.
       while (financialTime(effectiveDay) < s.t + 30 * MIN_PER_DAY) effectiveDay += BILLING_CYCLE_DAYS;
       L.rentNotice = { rent: nr, previousRent: L.rent, issuedAt: s.t, effectiveDay, expiresDay: effectiveDay + 60, pct, valueHit: 0.1 / Math.max(1, Object.keys(s.leases).length), asked: false };
+      adminRecord(this, `rentnotice:${L.id}:${s.t}`, 'rentnotice', ADMIN_MINUTES.rentnotice, { subject: L.id }); // OCS-07A
       delta += nr - L.rent;
     }
     this.emit('rent_review', { n: c.length, delta });
@@ -1508,7 +1510,7 @@ export class Sim {
       const age = s.t - t.created, complex = t.need === 'repair_complex';
       if ((complex && (!hasTech ? age > 90 : age > 360)) || (t.pri >= 2 && age > 240)) {
         const cost = complex ? 650 : 250; if (!reserve(cost)) continue;
-        const r = this.act_callVendor({ task: t.id }); if (r.ok) this.mgr(`Called a vendor: ${t.label} ($${cost})`);
+        const r = asActor(this, 'manager', () => this.act_callVendor({ task: t.id })); if (r.ok) this.mgr(`Called a vendor: ${t.label} ($${cost})`);
       }
     }
     // 3. keep carts stocked
@@ -1653,6 +1655,7 @@ export class Sim {
       if (t.type === 'repair' || t.type === 'pm') spendCompanyGoalCredit(this, 'service', cost);
     }
     const pri = (s.coTier || 1) >= 2; t.vendor = s.t + (pri ? 300 : 600); t.assigned = 'vendor'; this.emit('task_assigned');
+    adminRecord(this, `vendor:${t.id}:${s.t}`, 'vendor', ADMIN_MINUTES.vendor, { subject: t.id }); // OCS-07A
     return { ok: true, msg: `Vendor booked (~${pri ? 5 : 10} hours) - $${cost}` };
   }
   act_buyCarts(a) {
@@ -1666,12 +1669,22 @@ export class Sim {
   act_corralTarget(a) { const c = this.s.objects[a.corral]; if (c) c.target = clamp(a.v, 0, 20); return { ok: true }; }
   act_policy(a) { this.s.policies[a.key] = a.v; return { ok: true }; }
   act_shop(a) { return shopAction(this, a); } // Office Retail A1: player shop actions (no game time)
+  // OCS-07A R-2: an answered tenant conversation is one record. When the answer's action already made a record
+  // (a notice, a plan, a vendor call), that record is the work and the conversation adds nothing.
+  noteConvoWork(c, act, result, seq0) {
+    if (adminSeq(this) !== seq0) return;
+    const op = act?.action?.type === 'cv' ? act.action.op : null;
+    if (!op || !CONVO_WORK_OPS.has(op) || (result?.ok === false && !result.resolved)) return;
+    adminRecord(this, `convo:${c.id}`, 'convo', ADMIN_MINUTES.convo, { subject: c.key || null, op });
+  }
   act_convo(a) {
     const s = this.s, c = s.convos.find((x) => x.id === a.id); if (!c) return { ok: false };
     const act = c.actions[a.i];
     if (!act || this.requestActionDisabled(act)) return { ok: false, msg: 'That response is no longer available. Choose a remaining response.' };
     if (act.action) {
+      const seq0=adminSeq(this);
       const result=this.dispatch(act.action);
+      this.noteConvoWork(c, act, result, seq0); // OCS-07A R-2: one record, under the action when it made one
       if(!result.ok)return result;
       s.convos=s.convos.filter(x=>x!==c);
       return result;
@@ -1768,7 +1781,13 @@ export class Sim {
   milestone(k) { if (!this.s.milestones[k]) { this.s.milestones[k] = this.s.t; this.emit('milestone', { k }); } }
 
   // ============================================================ TICK
-  step() { // one game minute
+  step() { // one game minute. OCS-07A: unapplied administrative charges apply first, at this minute; inside the
+    // minute every administrative step is automatic unless a staff policy step is attributed to its role.
+    applyAdminCharges(this);
+    const prev = this._adminActor; this._adminActor = 'auto';
+    try { return this.stepMinute(); } finally { this._adminActor = prev; }
+  }
+  stepMinute() {
     const s = this.s; this.ensure();
     if (this.mod === FINANCIAL_MINUTE) this.financialBatch(); // includes a fresh game starting at 7:00
     s.t++;
@@ -1830,6 +1849,7 @@ export class Sim {
     closeDay(this);
     s.days.push(s.today); if (s.days.length > 90) s.days.shift();
     s.today = blankDay(day);
+    adminNewDay(this); // OCS-07A daily close and 60-day record pruning
     for (const st of s.staff) if (this.workCapacity(st)) { st.workDay = day; st.workUsed = 0; st.officeUsed = 0; }
     for (const t of s.tasks) if (t.workBookedDay && t.workBookedDay !== day) { t.workBooked = null; t.workBookedDay = null; }
     if (s.sb && s.sb.goal && !s.sb.goal.done) { const P = this.sbGoalProgress(); if (P && P.met) { s.sb.goal.done = day; this.sbLog('Goal met: ' + s.sb.goal.label); this.emit('sb_goal', { label: s.sb.goal.label }); } }
@@ -2230,7 +2250,7 @@ export class Sim {
       if (s.policies.overlock) { u.overlock = true; this.emit('overlock', { unit: u.id, x: u.x, y: u.y, f: u.f || 0 }); }
     } else if (L.status === 'delinquent' && late >= 30) {
       L.status = 'lien'; L.lienDay = day; this.emit('lien_eligible', { unit: u.id });
-      if (s.policies.autoNotice || this.hasManager()) { this.startNotice(L); if (this.hasManager()) this.mgr(`Sent a lien notice for Unit ${u.num} (${this.fmtMoney(this.owed(L))} owed)`); }
+      if (s.policies.autoNotice || this.hasManager()) { asActor(this, this.hasManager() ? 'manager' : 'auto', () => this.startNotice(L)); if (this.hasManager()) this.mgr(`Sent a lien notice for Unit ${u.num} (${this.fmtMoney(this.owed(L))} owed)`); }
       else this.convo({ key: 'lien' + L.id, who: 'Collections', sev: 'critical', obj: u.id, ttl: 3 * MIN_PER_DAY, def: 0,
         text: `Unit ${u.num} is ${late} days past due and owes ${this.fmtMoney(this.owed(L))}. The account can now get a lien notice (the legal notice for unpaid rent).`,
         actions: [{ label: 'Send lien notice', action: { type: 'collect', op: 'notice', lease: L.id } }, { label: 'Offer a payment plan', action: { type: 'collect', op: 'plan', lease: L.id } }, { label: 'Waive fees, wait 14 days', action: { type: 'collect', op: 'waive', lease: L.id } }] });
@@ -2247,12 +2267,12 @@ export class Sim {
     this.emit('paid_up', { unit: u.id, amt });
   }
   dropConvo(key) { this.s.convos = this.s.convos.filter((c) => c.key !== key); }
-  startNotice(L) { this.dropConvo('lien' + L.id); const u = this.s.objects[L.unit]; L.status = 'notice'; L.noticeUntil = this.day + 14; this.emit('lien_notice', { unit: u.id }); }
+  startNotice(L) { this.dropConvo('lien' + L.id); const u = this.s.objects[L.unit]; L.status = 'notice'; L.noticeUntil = this.day + 14; adminRecord(this, `notice:${L.id}:${L.dueSince}`, 'notice', ADMIN_MINUTES['collect:notice'], { subject: L.id }); this.emit('lien_notice', { unit: u.id }); }
   nextAuctionDay(minDay) { let d = minDay; while (d % 7 !== 6) d++; return d; } // Saturdays
   scheduleAuction(L) {
     const s = this.s, u = s.objects[L.unit]; L.status = 'auction'; this.dropConvo('lien' + L.id);
     if (!s.auction || s.auction.done) s.auction = { day: this.nextAuctionDay(this.day + 2), done: false };
-    L.auctionDay = s.auction.day; this.emit('auction_scheduled', { unit: u.id, day: s.auction.day });
+    L.auctionDay = s.auction.day; asActor(this, 'auto', () => adminRecord(this, `auction:${L.id}:${L.auctionDay}`, 'auction', 0, { subject: L.id })); this.emit('auction_scheduled', { unit: u.id, day: s.auction.day });
   }
   auctionTick() { // runs every minute; cheap
     const s = this.s, A = s.auction; if (!A || A.done || this.day !== A.day) return;
@@ -2291,7 +2311,21 @@ export class Sim {
       this.emit('auction_end', { total, n: sold.length, mode: s.policies.resolution });
     }
   }
-  act_collect(a) {
+  act_collect(a) { // OCS-07A: a collections step is charged only when it changed the account (R-6)
+    const L0 = this.s.leases[a.lease], u0 = L0 && this.s.objects[L0.unit];
+    const pre = L0 && { dueSince: L0.dueSince, planTried: !!L0.planTried, overlock: !!u0?.overlock, status: L0.status, noticeUntil: L0.noticeUntil };
+    const r = this.collectAction(a);
+    if (pre && this.s.leases[a.lease] === L0) {
+      const id = L0.id, m = ADMIN_MINUTES['collect:' + a.op];
+      if (a.op === 'plan' && !pre.planTried && L0.planTried) adminRecord(this, `collect:${id}:plan`, 'collect', m, { subject: id, op: 'plan' });
+      else if (a.op === 'waive' && r.ok) adminRecord(this, `collect:${id}:waive:${pre.dueSince}`, 'collect', m, { subject: id, op: 'waive' });
+      else if (a.op === 'unlock' && r.ok && pre.overlock) adminRecord(this, `collect:${id}:unlock:${this.s.t}`, 'collect', m, { subject: id, op: 'unlock' });
+      else if (a.op === 'hold' && r.ok && pre.status === 'auction') adminRecord(this, `collect:${id}:hold:${L0.auctionDay ?? pre.noticeUntil}`, 'collect', m, { subject: id, op: 'hold' });
+      // 'notice' is recorded once per delinquency episode inside startNotice, whoever sends it.
+    }
+    return r;
+  }
+  collectAction(a) {
     const s = this.s, L = s.leases[a.lease]; if (!L) return { ok: false, msg: 'That account has closed' };
     const u = s.objects[L.unit], tn = s.tenants[L.tenant];
     switch (a.op) {
@@ -2541,7 +2575,8 @@ export class Sim {
       if (handler && !c.staffWaiting && age >= 15) {
         const act = c.actions[c.auto];
         s.convos = s.convos.filter((x) => x !== c);
-        const r = act.action ? this.dispatch(act.action) : { ok: true };
+        const seq0 = adminSeq(this);
+        const r = act.action ? asActor(this, handler, () => { const x = this.dispatch(act.action); this.noteConvoWork(c, act, x, seq0); return x; }) : { ok: true };
         if (r?.ok === false && !r.resolved) {
           c.ownerReview = 'failed'; c.staffHandling = null; s.convos.push(c);
           this.mgr(`${handler} could not complete ${c.who}: ${r.msg || act.label}. Owner review needed.`, { request: true });
@@ -2555,6 +2590,7 @@ export class Sim {
       if (c.ttl && age >= c.ttl) {
         s.convos = s.convos.filter((x) => x !== c);
         const act = c.def != null && c.actions[c.def]; if (act && act.action) this.dispatch(act.action);
+        adminRecord(this, `convo:${c.id}`, 'convo', 0, { subject: c.key || null, expired: true }); // automatic default, 0 minutes (R-3)
         this.emit('convo_expired', { who: c.who });
       }
     }
@@ -2566,6 +2602,7 @@ export class Sim {
       customerHistory(account, this.day, 'lease_closed', `Unit ${u?.num ?? u?.name ?? L.unit} closed (${why || 'move-out'})`, L.id);
       account.leaseIds = account.leaseIds.filter(id => id !== L.id);
     }
+    asActor(this, 'auto', () => adminRecord(this, `close:${L.id}`, 'close', 0, { subject: L.id })); // OCS-07A R-5: move-outs are not counter-served
     delete s.leases[L.id]; if (tn) { delete s.tenants[tn.id]; this.dropConvo('mo' + tn.id); } this.dropConvo('lien' + L.id); this.dropConvo('rate' + L.id);
     u.lease = null; u.commercial = 'unready'; u.vacatedAt = s.t; u.overlock = false;
     { const fc = this.unitFront(u)[0]; if (fc) s.dirt[u.f || 0][this.idx(fc.x, fc.y)] += 0.25; }

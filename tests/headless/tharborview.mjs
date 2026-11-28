@@ -2,6 +2,7 @@
 // argv[2]: an exported copy of master ccc5cf2 (its js/ folder), used for old-save loading and for proving the
 // other scenarios start and run byte-identically. Native headless only; physical Safari NOT TESTED.
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
+import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -92,7 +93,7 @@ await test('HV-1 saves: a Harborview save made on master ccc5cf2 (classic yard) 
 });
 
 await test('HV-1 isolation: every other scenario starts and runs 10 days byte-identically to master ccc5cf2', () => {
-  const restoreOffice = legacyOfficeAccounting(Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const id of Object.keys(SCENARIOS).filter((x) => x !== 'ratereset')) for (const seed of [7, 11]) {
     const a = makeScenario(id, seed), b = M.makeScenario(id, seed);
@@ -100,7 +101,7 @@ await test('HV-1 isolation: every other scenario starts and runs 10 days byte-id
     days(a, 10); days(b, 10);
     assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), id + ' day 10');
   }
-  } finally { restoreOffice(); }
+  } finally { restoreOffice(); restoreAdmin(); }
 });
 
 // ---------------------------------------------------------------- HV-2 harbor business

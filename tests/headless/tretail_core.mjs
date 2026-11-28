@@ -17,6 +17,7 @@ import { UI } from '../../js/ui.js';
 import * as R from '../../js/retail.js';
 import { shopModalHtml, SHOP_TABS } from '../../js/shopui.js';
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs'; // CAP-1: master 2603974 predates minute office time
+import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs'; // OCS-07A: automatic 0-minute records are the only delta here
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tretail_core.mjs <export of master 2603974>');
@@ -92,11 +93,12 @@ await test('no shop set up: every mode (and the tutorial) runs 10 days byte-iden
     ['Free Build', (M) => M.makeSandbox({ kind: 'free', start: 'starter' })], ['Creative lot', (M) => M.makeEmptyLot({ creative: true })],
     ...Object.keys(SCENARIOS).map((id) => ['Scenario ' + id, (M) => M.makeScenario(id, 11)])];
   const restore = legacyOfficeAccounting(Sim); // CAP-1 deltas are measured in tcap1_office_minutes
+  const restoreAdmin = withoutAdminRecords(Sim); // OCS-07A deltas are measured in tocs07a_admin_ledger
   try { for (const [name, mk] of MODES) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1;
     for (let i = 0; i < 10 * MIN_PER_DAY; i++) { a.step(); a.events.length = 0; b.step(); b.events.length = 0; }
     assert.equal(a.s.shop, undefined, name); assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
-  } } finally { restore(); }
+  } } finally { restore(); restoreAdmin(); }
 });
 
 await test('setup: refused during the tutorial and without an operating office; replaces the basket (D4); old basket totals kept', async () => {

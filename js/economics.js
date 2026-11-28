@@ -4,6 +4,7 @@ import { toMin, fromMin, fmtHours } from './worktime.js';
 import { cents } from './finance.js';
 import { rollingShopperPeriod, periodText } from './reporting.js';
 import { retailWorkDays, RETAIL_TASKS } from './retail.js';
+import { adminToday, adminWeek } from './adminwork.js';
 const key = (u) => `${u.size}|${u.env || 'std'}`;
 // Evidence thresholds for payback estimates and demand support (values unchanged; named so the text can state them).
 export const EVIDENCE_MIN = Object.freeze({ window: 14, comparables: 3, losses: 5 });
@@ -19,7 +20,8 @@ export function ownerLedger(sim, owner) {
   const open = s.tasks.filter((t) => !t.assigned && !t.vendor && t.unreachable == null && sim.roleCan('owner', t));
   const left = (t) => Math.round((t.total || t.work || 0) * (1 - (t.prog || 0)));
   return { cap, used: booked - reserved, reserved, available: Math.max(0, cap - booked),
-    backlog: sum(open, left), retailBacklog: sum(open.filter((t) => RETAIL_TASKS.includes(t.type)), left), office: owner.workDay === sim.day ? toMin(owner.officeUsed) : 0 };
+    backlog: sum(open, left), retailBacklog: sum(open.filter((t) => RETAIL_TASKS.includes(t.type)), left), office: owner.workDay === sim.day ? toMin(owner.officeUsed) : 0,
+    admin: owner.workDay === sim.day ? adminToday(sim).owner : 0, afterHours: adminToday(sim).over }; // OCS-07A, minutes
 }
 export function operations(sim) {
   sim.ensure();
@@ -79,7 +81,8 @@ export function diagnostics(sim) {
   }
   for (const [size, n] of Object.entries(bySize).sort((a, b) => b[1] - a[1]).slice(0, 2)) add(`${n} shoppers wanted ${size} and found none`, 'Suitable rentable inventory missing', 'Observed demand opportunity; shoppers are not promised leases', lostShopperAction(sim, size), 'growth');
   const ownerRetail = o.retail7.owner?.all || 0;
-  if (o.exhausted >= 3) add(`Owner capacity exhausted on ${o.exhausted} of ${o.workDays.length} measured days`, s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time', 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
+  const adminW = adminWeek(sim), adminNote = adminW.owner + adminW.over > 0 ? ` Administrative work: ${fmtHours(fromMin(adminW.owner))} by the Owner in 7 days${adminW.over ? `, ${fmtHours(fromMin(adminW.over))} after hours` : ''}.` : ''; // OCS-07A
+  if (o.exhausted >= 3) add(`Owner capacity exhausted on ${o.exhausted} of ${o.workDays.length} measured days`, (s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
   if (o.officeQueue || o.lost.service) {
     const waiting = o.officeWaiting;
     const history = o.lost.service ? `${o.lost.service} service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}` : `No service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}`;

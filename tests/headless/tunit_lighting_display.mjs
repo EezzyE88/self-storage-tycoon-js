@@ -3,6 +3,7 @@
 // announced as new units, not a grand opening. Mechanics, prices, coverage, power, saves and Pause are unchanged from deb16a9.
 // usage: node tests/headless/tunit_lighting_display.mjs <export of deb16a9, the parent without this change>
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
+import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs';
 import { Sim as CAP1Sim } from '../../js/sim.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -152,17 +153,17 @@ await test('rendered fixtures: heads at or below the wall top on drive-up and in
 });
 
 await test('with no equipment, 10 days of every mode (and the tutorial) are byte-identical to deb16a9', async () => {
-  const restoreOffice = legacyOfficeAccounting(CAP1Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const [name, mk] of [['Tutorial', (M) => M.makeMaple()], ...MODES]) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
     assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
   }
-  } finally { restoreOffice(); }
+  } finally { restoreOffice(); restoreAdmin(); }
 });
 
 await test('with equipment bought, 10 days of every mode are byte-identical to deb16a9', async () => {
-  const restoreOffice = legacyOfficeAccounting(CAP1Sim); // CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   let bought = 0;
   for (const [name, mk] of MODES) {
@@ -174,7 +175,7 @@ await test('with equipment bought, 10 days of every mode are byte-identical to d
     assert.equal(run(LOCAL, { retrofitEligible }), run(P, PU), name);
   }
   assert.ok(bought >= 10, 'purchases ' + bought);
-  } finally { restoreOffice(); }
+  } finally { restoreOffice(); restoreAdmin(); }
 });
 
 console.log(`ALL PASS: ${n} unit lighting display groups; native checks only, physical Safari NOT TESTED`);
