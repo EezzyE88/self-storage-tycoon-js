@@ -135,7 +135,7 @@ await test('OCS-04 bounded restock: a job moves at most the plan its work was si
 });
 
 await test('OCS-05 supplier call: 10 Owner minutes only on days an order is placed; a Manager takes it without Owner time; no time defers, reports and retries', async () => {
-  const prep = (sim) => { const sh = sim.s.shop; sh.auto.on = true; sh.auto.reserve = 0; for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: id === 'tape', rp: 50, rq: 1 }; };
+  const prep = (sim) => { const sh = sim.s.shop; sh.auto.on = true; sh.auto.reserve = 0; for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: id === 'tape', mode: 'fixed', rp: 50, rq: 1 }; };
   { const sim = lot(); prep(sim); toHour(sim, 7.5); const o = owner(sim); sim.syncStaffWork(o); const u0 = usedMin(sim);
     toHour(sim, 8.05); assert.ok(sim.s.shop.lastRun.order, 'ordered'); assert.equal(usedMin(sim) - u0, 10, 'exactly 10 Owner minutes');
     assert.equal(R.retailWorkDays(sim.s.shop, sim.day, 1).owner.order, 10);
@@ -174,7 +174,7 @@ await test('CAP-3 hire preview: measured retail work for Porter, Clerk and Manag
 });
 
 await test('Save/reload mid-job (a Clerk part way, a deferred supplier call) is exact and continues identically; manual Pause holds', async () => {
-  const sim = lot(), sh = sim.s.shop; sh.auto.on = true; sh.auto.reserve = 0; for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: id === 'tape', rp: 50, rq: 1 };
+  const sim = lot(), sh = sim.s.shop; sh.auto.on = true; sh.auto.reserve = 0; for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: id === 'tape', mode: 'fixed', rp: 50, rq: 1 };
   toHour(sim, 7.5); const o = owner(sim); sim.syncStaffWork(o); o.workUsed = ROLES.owner.workHours - 5 / 60; toHour(sim, 8.05);
   assert.ok(sh.lastRun.deferred, 'supplier call deferred');
   sim.dispatch({ type: 'hire', role: 'clerk' }); toHour(sim, 10); freeze(sim); backroomOnly(sim); const [j] = postJobs(sim);

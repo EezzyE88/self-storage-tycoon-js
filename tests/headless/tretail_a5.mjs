@@ -131,8 +131,11 @@ await test('what limited sales: sold-out, not-on-display, price, walk-outs and f
   const sim = lot('comeback', 5); const s = sim.s; s.policies.ownerChores = false; run(sim, 6 * MIN_PER_DAY);
   const before = J(s); const L = R.salesLimits(sim, 7); assert.equal(J(s), before, 'reading changes nothing');
   assert.ok(L.length > 0); if (s.shop.dock.length) assert.match(L[0].text, /delivery is waiting at the counter: Owner chores are Off and nobody else receives/, 'root cause first');
-  assert.ok(L.some((x) => /wanted while sold out|wanted, not on display/.test(x.text)));
-  for (const x of L.filter((y) => y.k === 'out')) { const q = Number(x.text.split(' ')[0]); const sum = s.shop.daily.filter((d) => d.day > sim.day - 7).reduce((a, d) => a + (d.lines[x.id]?.outQ || 0), 0); assert.equal(q, sum, x.text); }
+  assert.ok(L.some((x) => /sold out on \d+ of 7 days|wanted while sold out|wanted, not on display/.test(x.text))); // A6 wording: sold-out days from the closing check
+  for (const x of L.filter((y) => y.k === 'out')) {
+    const ds = s.shop.daily.filter((d) => d.day > sim.day - 7), q = ds.reduce((a, d) => a + (d.lines[x.id]?.outQ || 0), 0), days = ds.reduce((a, d) => a + (d.lines[x.id]?.endOut || 0), 0), m = x.text.match(/sold out on (\d+) of 7 days(?: \((\d+) wanted\))?/);
+    if (m) { assert.equal(+m[1], days, x.text); assert.equal(+(m[2] || 0), q, x.text); } else assert.equal(Number(x.text.split(' ')[0]), q, x.text);
+  }
   const h = shopModalHtml({ shopTab: 'stock' }, sim, 'x'); assert.match(h, /What limited sales \(7 days\):/);
   const S = R.shopSummary(sim); assert.deepEqual(S.limits.map((x) => x.text).slice(0, 3), L.map((x) => x.text).slice(0, 3));
 });
@@ -155,7 +158,7 @@ await test('floor plan: with a fixture selected each free square says whether it
 
 await test('save/reload while an order waits to combine is exact and continues identically; manual Pause holds; 60-day conservation in three shops', async () => {
   const sim = lot(); const sh = sim.s.shop; sim.s.cash += 30000; Object.assign(sh.auto, { budget: 100000, reserve: 0 }); fillDisplays(sim);
-  for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: id === 'tape', rp: id === 'tape' ? 3 : 0, rq: 1 }; // only tape can order, so nothing tops it up
+  for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: id === 'tape', mode: 'fixed', rp: id === 'tape' ? 3 : 0, rq: 1 }; // only tape can order, so nothing tops it up
   R.autoOrderRun(sim); assert.equal(sh.auto.holdSince, sim.day, 'holding');
   const b = await reload(sim); assert.equal(J(b.s), J(sim.s), 'exact'); assert.equal(b.s.shop.auto.holdSince, sim.day);
   for (let i = 0; i < 2 * MIN_PER_DAY; i++) { step(sim); step(b); } assert.equal(J(b.s), J(sim.s), 'identical continuation over 2 days');

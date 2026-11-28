@@ -59,7 +59,7 @@ const until = (sim, t) => { while (sim.s.t < t) { sim.step(); sim.events.length 
 // follows demand). These A1 tests pin exact lines and cents of the A1 defaults, so shop() restores them; the A5 defaults
 // are asserted in the setup test below and in tretail_a5.
 const setupRaw = (sim) => { const r = sim.dispatch({ type: 'shop', op: 'setup' }); assert.equal(r.ok, true, r.msg); return sim.s.shop; };
-const shop = (sim) => { const sh = setupRaw(sim); sh.fx = sh.fx.filter((f) => f.id <= 4); sh.n = 4; for (const id of R.LINE_IDS) sh.auto.lines[id].on = sh.fx.some((f) => (f.alloc[id] || 0) > 0); Object.assign(sh.auto, { reserve: 2000, combine: false, follow: false }); return sh; };
+const shop = (sim) => { const sh = setupRaw(sim); sh.fx = sh.fx.filter((f) => f.id <= 4); sh.n = 4; for (const id of R.LINE_IDS) sh.auto.lines[id].on = sh.fx.some((f) => (f.alloc[id] || 0) > 0); Object.assign(sh.auto, { reserve: 2000, combine: false, follow: false }); for (const id of R.LINE_IDS) sh.auto.lines[id].mode = 'fixed'; sh.since = sim.day - R.RETAIL.cover.learn; return sh; }; // A6: fixed cases, past the opening days
 const order = (sim, lines) => sim.dispatch({ type: 'shop', op: 'order', lines });
 const cashC = (sim) => Math.round(sim.s.cash * 100);
 const ledgerC = (sim, cat) => sim.s.ledger.filter((r) => r.cat === cat).reduce((a, r) => a + Math.round(r.amt * 100), 0);
