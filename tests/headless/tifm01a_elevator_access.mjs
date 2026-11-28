@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { makeScenario } from '../../js/scenarios.js';
 import { Sim } from '../../js/sim.js';
 import { UI } from '../../js/ui.js';
+import { instantDetection } from './ocs07b_legacy_shim.mjs';
+instantDetection(Sim); // OCS-07B: fixtures here use instant detection (generateTasks) as setup; walk detection is measured in tocs07b_property_walks
 let passed = 0, failed = 0;
 function test(name, fn) { try { fn(); passed++; console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + (e.stack || e.message)); } }
 

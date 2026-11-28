@@ -17,6 +17,7 @@ import * as R from '../../js/retail.js';
 import { ownerLedger, staffingEvidence, diagnostics } from '../../js/economics.js';
 import { shopModalHtml } from '../../js/shopui.js';
 import { toMin } from '../../js/worktime.js';
+import { instantDetection } from './ocs07b_legacy_shim.mjs';
 
 let n = 0; const test = async (name, f) => { await f(); console.log('PASS ' + name); n++; };
 function harness() {
@@ -136,6 +137,7 @@ await test('OCS-04 bounded restock: a job moves at most the plan its work was si
 
 await test('OCS-05 supplier call: 10 Owner minutes only on days an order is placed; a Manager takes it without Owner time; no time defers, reports and retries', async () => {
   const prep = (sim) => { const sh = sim.s.shop; sh.auto.on = true; sh.auto.reserve = 0; for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: id === 'tape', mode: 'fixed', rp: 50, rq: 1 }; };
+  const restoreWalk = instantDetection(Sim); try { // OCS-07B: exact supplier-call minutes; the 8 AM walk's minutes are measured in tocs07b_property_walks
   { const sim = lot(); prep(sim); toHour(sim, 7.5); const o = owner(sim); sim.syncStaffWork(o); const u0 = usedMin(sim);
     toHour(sim, 8.05); assert.ok(sim.s.shop.lastRun.order, 'ordered'); assert.equal(usedMin(sim) - u0, 10, 'exactly 10 Owner minutes');
     assert.equal(R.retailWorkDays(sim.s.shop, sim.day, 1).owner.order, 10);
@@ -149,6 +151,7 @@ await test('OCS-05 supplier call: 10 Owner minutes only on days an order is plac
     assert.ok(lr.skips.some((k) => /no Owner time/.test(k.why)), 'reason shown'); assert.equal(sim.s.shop.orders.length, 0);
     assert.ok(sim.s.shop.notes.some((x) => /no Owner time for the supplier call/.test(x.msg)));
     sim.dispatch({ type: 'hire', role: 'manager' }); toHour(sim, 9.05); assert.ok(sim.s.shop.lastRun.order, 'retried next hour with eligible time'); }
+  } finally { restoreWalk(); }
 });
 
 await test('CAP-4 ledger: used + booked + available = 8 h to the minute, backlog is unassigned eligible work, the exhaustion diagnostic names retail', async () => {

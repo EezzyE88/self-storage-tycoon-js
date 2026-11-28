@@ -3,6 +3,7 @@
 // other scenarios start and run byte-identically. Native headless only; physical Safari NOT TESTED.
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs';
+import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -93,7 +94,7 @@ await test('HV-1 saves: a Harborview save made on master ccc5cf2 (classic yard) 
 });
 
 await test('HV-1 isolation: every other scenario starts and runs 10 days byte-identically to master ccc5cf2', () => {
-  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const id of Object.keys(SCENARIOS).filter((x) => x !== 'ratereset')) for (const seed of [7, 11]) {
     const a = makeScenario(id, seed), b = M.makeScenario(id, seed);
@@ -101,7 +102,7 @@ await test('HV-1 isolation: every other scenario starts and runs 10 days byte-id
     days(a, 10); days(b, 10);
     assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), id + ' day 10');
   }
-  } finally { restoreOffice(); restoreAdmin(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
 });
 
 // ---------------------------------------------------------------- HV-2 harbor business
@@ -211,8 +212,9 @@ await test('HV-2 save/reload with the co-op card open: answering after reload gi
 });
 
 await test('HV-2 boat bays, Bayside, marina and occupancy: the project opens 4 ready 10x20 bays; bay rent never counts toward the rent goal; empty bays count against occupancy; Bayside lock and marina referral schedule real shoppers', () => {
-  const sim = makeScenario('ratereset', 11), s = sim.s, k = s.scenario.kit;
-  let p = untilCard(sim, 'bayside'); assert.equal(p.who, 'Bayside Charters');
+  const restoreWalk = instantDetection(Sim); let sim; try { sim = makeScenario('ratereset', 11); untilCard(sim, 'bayside'); } finally { restoreWalk(); } // OCS-07B: this fixed-seed path (all three Bayside tenants still there at the card) predates walk detection
+  const s = sim.s, k = s.scenario.kit;
+  let p = k.pending; assert.equal(p.who, 'Bayside Charters');
   const bay = k.start.bayside.map((id) => s.leases[id]), pros0 = s.visits.filter((v) => v.kind === 'prospect' && v.size === '10x20').length;
   assert.ok(sim.dispatch({ type: 'scnChoice', ev: 'bayside', i: 0 }).ok);
   assert.ok(bay.every((L) => L.holdUntil > s.t)); assert.equal(s.visits.filter((v) => v.kind === 'prospect' && v.size === '10x20').length, pros0 + 2);

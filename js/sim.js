@@ -39,6 +39,7 @@ import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFul
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
 import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay } from './adminwork.js';
+import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1667,7 +1668,11 @@ export class Sim {
     this.emit('carts_bought', { n }); return { ok: true, msg: `${n} cart${n > 1 ? 's' : ''} delivered to ${c.name}` };
   }
   act_corralTarget(a) { const c = this.s.objects[a.corral]; if (c) c.target = clamp(a.v, 0, 20); return { ok: true }; }
-  act_policy(a) { this.s.policies[a.key] = a.v; return { ok: true }; }
+  act_policy(a) {
+    if (a.key === 'walk' && !WALK_FREQ.includes(a.v)) return { ok: false }; // OCS-07B
+    if (a.key === 'walker' && !WALKERS.includes(a.v)) return { ok: false };
+    this.s.policies[a.key] = a.v; return { ok: true };
+  }
   act_shop(a) { return shopAction(this, a); } // Office Retail A1: player shop actions (no game time)
   // OCS-07A R-2: an answered tenant conversation is one record. When the answer's action already made a record
   // (a notice, a plan, a vendor call), that record is the work and the conversation adds nothing.
@@ -1826,6 +1831,7 @@ export class Sim {
     for (const el of this.objs('elevator')) this.updateElevator(el);
     for (const ag of [...s.agents]) { if (ag.kind === 'cust') this.updateCustomer(ag); else this.updateStaff(ag); }
     if (mod % 30 === 0) this.generateTasks();
+    walkTick(this); // OCS-07B: property walks find degraded equipment and dirt
     if (s.shop) retailTick(this, mod);
     if (mod % 10 === 0) this.serveOffice();
     if (mod % 60 === 20) this.managerTick();
@@ -3585,12 +3591,12 @@ export class Sim {
   }
   generateTasks() {
     const s = this.s, D = this.D;
-    const hasTech = s.staff.some((x) => x.role === 'tech');
+    const hasTech = s.staff.some((x) => x.role === 'tech'), walks = this.walkDetection();
     for (const o of Object.values(s.objects)) {
       if (o.cstate !== 'operating') continue;
-      if (o.type === 'restroom' && (o.dirt || 0) > 0.55) this.addTask({ type: 'cleanroom', need: 'clean', obj: o.id, label: 'Clean restroom', work: WORK.clean_restroom, pri: o.dirt > 0.8 ? 1 : 0 });
+      if (o.type === 'restroom' && (o.dirt || 0) > 0.55 && !walks) this.addTask({ type: 'cleanroom', need: 'clean', obj: o.id, label: 'Clean restroom', work: WORK.clean_restroom, pri: o.dirt > 0.8 ? 1 : 0 });
       if (['light', 'camera', 'hvac', 'elevator', 'gate', 'fountain'].includes(o.type) || (o.type === 'door' && o.kind === 'auto')) {
-        if (o.cond < 0.45) this.ensureRepairTask(o);
+        if (o.cond < 0.45) { if (!walks || o.cond < 0.2) this.ensureRepairTask(o); } // OCS-07B P-10: faults stay immediate
         else if (s.policies.preventive && hasTech && o.cond < 0.68 && !s.tasks.some((x) => x.obj === o.id)) this.addTask({ type: 'pm', need: 'repair_simple', obj: o.id, label: `Preventive service: ${this.objName(o)}`, work: WORK.pm });
       }
     }
@@ -3601,7 +3607,7 @@ export class Sim {
       }
     }
     const WH = s.W * s.H;
-    for (let f = 0; f < s.dirt.length; f++) for (let i = 0; i < WH; i++) {
+    if (!walks) for (let f = 0; f < s.dirt.length; f++) for (let i = 0; i < WH; i++) { // OCS-07B: with walks, dirt is found on the walk
       if (s.dirt[f][i] < 0.55) continue;
       const x = i % s.W, y = (i / s.W) | 0;
       if (s.tasks.some((t) => t.type === 'clean' && t.f === f && Math.abs(t.x - x) + Math.abs(t.y - y) < 6)) continue;
@@ -3662,6 +3668,8 @@ export class Sim {
     return true;
   }
   releaseTask(ag) { const t = this.s.tasks.find((x) => x.id === ag.task); if (t) { if (!t.prog) this.refundTaskWork(this.staffOf(ag), t); t.assigned = null; t.queued = false; } ag.task = null; }
+  // OCS-07B: degraded equipment and dirt are found by property walks, except in Creative and the tutorial
+  walkDetection() { const s = this.s; return !s.creative && !(s.tut?.on && !s.tut.done); }
   onShift() { const h = this.hour; return h >= 7 && h < 20; } // staff day shift (GDD §29)
   ownerMayAutoWork() { // Owner handles chores on their own when the office is quiet (after the tutorial)
     const s = this.s, h = this.hour;

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { Sim, fmtTime } from '../../js/sim.js';
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs'; // OCS-07A: automatic 0-minute records are the only delta here
+import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
 import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';
 import { makeScenario, makeSandbox, SCENARIOS, modeLabel, sandboxName } from '../../js/scenarios.js';
 import { makeMaple, makeEmptyLot } from '../../js/maple.js';
@@ -69,12 +70,12 @@ await test('isolation: no shop set up, every mode (and the tutorial) runs 10 day
   const MODES = [['Tutorial', (M) => M.makeMaple()], ['Career', careerM], ['Sandbox business', (M) => M.makeSandbox({ start: 'starter', cash: 100000 })],
     ['Free Build', (M) => M.makeSandbox({ kind: 'free', start: 'starter' })], ['Creative lot', (M) => M.makeEmptyLot({ creative: true })],
     ...Object.keys(SCENARIOS).map((id) => ['Scenario ' + id, (M) => M.makeScenario(id, 11)])];
-  const restoreAdmin = withoutAdminRecords(Sim);
+  const restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim);
   try { for (const [name, mk] of MODES) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1;
     for (let i = 0; i < 10 * MIN_PER_DAY; i++) { a.step(); a.events.length = 0; b.step(); b.events.length = 0; }
     assert.equal(a.s.shop, undefined); assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
-  } } finally { restoreAdmin(); }
+  } } finally { restoreAdmin(); restoreWalk(); }
 });
 
 // A4 changed the retail simulation on purpose (staffing, supplier-call time), so this group no longer compares with

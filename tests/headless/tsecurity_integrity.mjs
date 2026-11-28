@@ -4,6 +4,7 @@
 // usage: node tests/headless/tsecurity_integrity.mjs <export of fd648bf, the parent without this change>
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs';
+import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -190,7 +191,7 @@ await test('universal: in Career, Sandbox, Free Build and every scenario the ord
 });
 
 await test('10 days of every mode, with and without equipment, are byte-identical to the parent fd648bf', () => {
-  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const [name, mk] of MODES) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10); assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name + ' (no equipment)');
@@ -200,7 +201,7 @@ await test('10 days of every mode, with and without equipment, are byte-identica
       days(s, 10); return simState(s.s); };
     assert.equal(run(LOCAL), run(P), name + ' (equipment)');
   }
-  } finally { restoreOffice(); restoreAdmin(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
 });
 
 console.log(`ALL PASS: ${n} security integrity groups; native checks only, physical Safari NOT TESTED`);

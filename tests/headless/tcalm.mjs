@@ -1,6 +1,9 @@
 // Foundations: no time pressure. Low-security properties get a "Security check" notice with a lot pin before any
 // break-in; break-ins hit dark, unwatched units when there are any; story events use attention tone, not critical.
 import { makeMaple } from '../../js/maple.js';
+import { Sim } from '../../js/sim.js';
+import { instantDetection } from './ocs07b_legacy_shim.mjs';
+instantDetection(Sim); // OCS-07B: this two-year trajectory oracle predates walk detection; walks are measured in tocs07b_property_walks
 let ok = true; const check = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n, x); ok &&= !!c; };
 let breaks = 0, warnedFirst = 0, darkHits = 0, darkPossible = 0, crit = 0, warnings = 0, gapMin = 1e9;
 for (const seed of [11, 22, 33]) {

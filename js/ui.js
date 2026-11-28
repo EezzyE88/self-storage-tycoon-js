@@ -39,6 +39,7 @@ import { kitCardHtml, kitCardKey, kitEndHtml, kitMenuCard, readKitRecords, recor
 import { financialTime } from './finance.js';
 import { rollingShopperPeriod, monthlyReportPeriods, periodText } from './reporting.js';
 import { guideFor } from './handbook.js';
+import { WALK_FREQ, WALK_FREQ_LABEL, walkSummary } from './walks.js';
 import { officeSiteStep, openingSteps, openingStepsNote, openNeeds } from './openingguide.js';
 import { cancelLineOutcome, cancelLineNotice } from './securityline.js';
 import { verticalLayout, verticalDone, verticalCheck, authoredPlacement } from './blueprint.js';
@@ -1869,11 +1870,23 @@ export class UI {
     h += `<h3>Policies</h3><div class="list">
       <div class="item"><div class="grow"><b>Porters recover carts</b><small>Porters return stranded carts to their corral</small></div><button class="toggle ${s.policies.porterCarts ? 'on' : ''}" data-a="policy" data-v="porterCarts" aria-label="Toggle"></button></div>
       <div class="item"><div class="grow"><b>Owner handles chores</b><small>When the office is quiet, hired staff get routine work first. The Owner fills unit-preparation, cleaning, cart and simple-repair gaps using available daily hours. Owner repairs are quick fixes in normal business play; HVAC and elevator repairs still need a Tech or vendor. Jobs wait when the Owner is busy or out of hours.</small></div><button class="toggle ${s.policies.ownerChores ? 'on' : ''}" data-a="policy" data-v="ownerChores" aria-label="Toggle"></button></div>
-      <div class="item"><div class="grow"><b>Preventive maintenance</b><small>Techs service equipment before it fails</small></div><button class="toggle ${s.policies.preventive ? 'on' : ''}" data-a="policy" data-v="preventive" aria-label="Toggle"></button></div></div>`;
+      <div class="item"><div class="grow"><b>Preventive maintenance</b><small>Techs service equipment before it fails</small></div><button class="toggle ${s.policies.preventive ? 'on' : ''}" data-a="policy" data-v="preventive" aria-label="Toggle"></button></div>${this.walkPolicyItem()}</div>`;
     return this.sheet('Operate', `${s.staff.length} staff · ${tasks.length} tasks`, h);
   }
 
   // ------------------------------------------------------------ BUSINESS
+  // OCS-07B: the property walk policy and what the last walk found
+  walkPolicyItem() {
+    const sim = this.sim, w = walkSummary(sim); if (!w.on) return '';
+    const next = WALK_FREQ[(WALK_FREQ.indexOf(w.freq) + 1) % WALK_FREQ.length], who = w.who === 'porter' ? 'Porter' : 'Owner';
+    const skipText = (L) => L.skipped.length ? ` · ${L.skipped.length} not checked (${[...new Set(L.skipped.map((x) => x.why))].join(', ')})` : '';
+    const o = w.open, L = w.last;
+    const status = o ? (o.state === 'waiting' ? `Today's walk is waiting${o.why ? ': ' + esc(o.why) : ''}` : `Walk ${o.state === 'paused' ? 'paused' : 'under way'}: ${o.i} of ${o.total} checked · ${o.min}m · ${o.found} found${o.state === 'paused' && o.why ? ' · ' + esc(o.why) : ''}`)
+      : L ? (L.state === 'done' ? `Last walk, day ${L.day}: ${L.checked} of ${L.total} checked in ${L.min}m · ${L.found} found${esc(skipText(L))}` : `Last walk, day ${L.day}: not done (${esc(L.why || 'closed')})`)
+      : (w.freq === 'off' ? 'Walks are off' : 'First walk at 8 AM');
+    const help = w.freq === 'off' ? 'Walks are off. Worn equipment and dirt are found only when they fail outright or a customer complains.' : `The ${who} checks each light, camera, door, gate, HVAC unit, elevator, restroom and area at 8 AM when free: 1 minute each, plus 1 for each problem found. Failures below 20% are reported at once.`;
+    return `<div class="item" aria-label="Property walk"><div class="grow"><b>Property walk</b><small>${help}</small><small style="display:block;margin-top:4px">${status}</small></div><div class="row wrap">${this.cmdBtn(WALK_FREQ_LABEL[w.freq], { type: 'policy', key: 'walk', v: next })}${this.cmdBtn(who, { type: 'policy', key: 'walker', v: w.who === 'porter' ? 'owner' : 'porter' })}</div></div>`;
+  }
   cmdBtn(label, cmd, cls = '', dis = false) { return `<button class="btn sm ${cls}" data-a="cmd" data-cmd='${JSON.stringify(cmd).replace(/'/g, '&#39;')}' ${dis ? 'disabled' : ''}>${label}</button>`; }
   stagePill(L) {
     const st = this.sim.stageOf(L), cls = { current: 'g', pastdue: 'a', plan: 'b', delinquent: 'r', lien: 'r', notice: 'r', auction: 'r' }[L.status] || 'a';

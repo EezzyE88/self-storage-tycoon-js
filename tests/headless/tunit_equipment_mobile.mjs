@@ -4,6 +4,7 @@
 // usage: node tests/headless/tunit_equipment_mobile.mjs <export of 008c40b>
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs';
+import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
 import { Sim as CAP1Sim } from '../../js/sim.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -73,7 +74,7 @@ await test('unit panel: fixtures listed with state; MP-1: Remove unit… and eac
 });
 
 await test('with and without equipment, 10 days of every mode are byte-identical to the parent 008c40b', async () => {
-  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim), restoreWalk = instantDetection(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   let bought = 0;
   for (const [name, mk] of MODES) {
@@ -85,7 +86,7 @@ await test('with and without equipment, 10 days of every mode are byte-identical
     const x = run(LOCAL), y = run(P); assert.equal(x.j, y.j, name + ' (equipment)'); bought += x.k;
   }
   assert.ok(bought >= 10, 'purchases ' + bought);
-  } finally { restoreOffice(); restoreAdmin(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
 });
 
 console.log(`ALL PASS: ${n} unit equipment mobile groups; native checks only, physical Safari NOT TESTED`);
