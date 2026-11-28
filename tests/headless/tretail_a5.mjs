@@ -64,7 +64,9 @@ await test('delivery fee: small orders are topped up to the waiver, else wait (r
   for (const id of R.LINE_IDS) if (id !== 'lock') sh.auto.lines[id].on = false; // nothing else can join
   let r = R.autoOrderRun(sim); assert.ok(r.order, 'sold out = urgent: ordered now even under the waiver'); assert.ok(sh.orders[0].feeC > 0, 'and pays the fee');
   // a line due but still with 2+ days on display (rate 0 -> shelves last): waits with a reason, then orders on day 3
-  sim = mk(); sh = sim.s.shop; sh.auto.lines.tape.rp = 3; for (const id of R.LINE_IDS) if (id !== 'tape') sh.auto.lines[id].on = false; // 2 cases of tape on hand (36 on displays + 0 back) < 3 cases
+  sim = mk(); sh = sim.s.shop; sh.auto.lines.tape.rp = 3; for (const id of R.LINE_IDS) if (id !== 'tape' && id !== 'wrap') sh.auto.lines[id].on = false;
+  // A6: a hold needs a line that could join; bubble wrap sells a roll a day with under 10 days on hand (fixed, point 0: not due itself)
+  sh.auto.lines.wrap.rp = 0; sh.since = sim.day - 14; for (let k = 14; k >= 1; k--) sh.daily.push({ day: sim.day - k, revC: 0, cogsC: 0, feeC: 0, units: 0, kits: 0, baskets: 0, lines: { wrap: { q: 1, revC: 0, cogsC: 0, price: 0, stock: 0, lostC: 0 } } }); sh.daily.sort((a, b) => a.day - b.day); // 2 cases of tape on hand (36 on displays + 0 back) < 3 cases
   r = R.autoOrderRun(sim); assert.equal(r.order, null); assert.match(r.skips.at(-1).why, /^Waiting to combine: today's order \(\$\d+\.\d\d\) is under \$300 and would pay the \$25 delivery fee/);
   assert.equal(sh.auto.holdSince, sim.day); assert.ok(sh.notes.some((x) => /^Waiting to combine/.test(x.msg)), 'logged once');
   { // the Auto-buy tab shows the wait (a run reason without a line) and both new switches; Off is one tap away
@@ -159,6 +161,7 @@ await test('floor plan: with a fixture selected each free square says whether it
 await test('save/reload while an order waits to combine is exact and continues identically; manual Pause holds; 60-day conservation in three shops', async () => {
   const sim = lot(); const sh = sim.s.shop; sim.s.cash += 30000; Object.assign(sh.auto, { budget: 100000, reserve: 0 }); fillDisplays(sim);
   for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: id === 'tape', mode: 'fixed', rp: id === 'tape' ? 3 : 0, rq: 1 }; // only tape can order, so nothing tops it up
+  sh.auto.lines.wrap.on = true; sh.since = sim.day - 14; for (let k = 14; k >= 1; k--) sh.daily.push({ day: sim.day - k, revC: 0, cogsC: 0, feeC: 0, units: 0, kits: 0, baskets: 0, lines: { wrap: { q: 1, revC: 0, cogsC: 0, price: 0, stock: 0, lostC: 0 } } }); sh.daily.sort((a, b) => a.day - b.day); // A6: a line that could join keeps the hold
   R.autoOrderRun(sim); assert.equal(sh.auto.holdSince, sim.day, 'holding');
   const b = await reload(sim); assert.equal(J(b.s), J(sim.s), 'exact'); assert.equal(b.s.shop.auto.holdSince, sim.day);
   for (let i = 0; i < 2 * MIN_PER_DAY; i++) { step(sim); step(b); } assert.equal(J(b.s), J(sim.s), 'identical continuation over 2 days');

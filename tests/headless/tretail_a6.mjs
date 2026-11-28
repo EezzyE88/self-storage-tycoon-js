@@ -67,7 +67,7 @@ await test('replenishment from observed demand: a fast line orders enough cases 
   assert.deepEqual(R.audit(sim), []);
 });
 
-await test('opening stock: the first days use one case below one case, and those orders are not counted in the 30-day budget; afterwards orders count', async () => {
+await test('opening stock: one first case per line, then only a line that sold out or is selling fast, never padded; opening orders are not counted in the 30-day budget; afterwards orders count', async () => {
   const sim = lot(); const sh = sim.s.shop; sim.s.cash += 5000; sh.auto.reserve = 0; sh.auto.budget = 50; sh.auto.follow = false;
   assert.ok(R.shopAge(sim) < R.RETAIL.cover.learn);
   const st = R.autoLineState(sim, 'boxM'); assert.equal(st.learned, false); assert.equal(st.due, st.pos < 20); assert.equal(st.want, 1);
@@ -75,6 +75,16 @@ await test('opening stock: the first days use one case below one case, and those
   assert.ok(o.goodsC > 5000); assert.equal(R.budgetUsedC(sim), 0, 'not counted'); assert.equal(R.openingSpendC(sim), o.goodsC + o.feeC);
   assert.match(sh.notes.at(-1).msg, /opening stock, not counted in the budget/);
   assert.equal(R.orderCheck(sim, { tape: 1 }).budgetBreak, false, 'a manual opening order is not over budget either');
+  { // evaluator finding: the opening rule reordered a full case of slow lines after one sale
+    const t = makeScenario('ratereset', 12); run(t, 2 * MIN_PER_DAY); t.dispatch({ type: 'shop', op: 'setup' }); const th = t.s.shop; t.s.cash += 5000; th.auto.reserve = 0;
+    R.autoOrderRun(t); assert.ok(th.orders[0]?.lines.lock, 'first case of locks'); th.orders.length = 0; th.hist.push({ id: 99, day: t.day, recv: { lock: 12, cover: 24, tape: 36 }, lines: {}, paidC: 0, st: 'received', opening: true });
+    setStock(t, 'lock', 11); setStock(t, 'cover', 23); setStock(t, 'tape', 10); th.since = t.day - 2;
+    th.daily = [{ day: t.day - 2, revC: 0, cogsC: 0, feeC: 0, units: 0, kits: 0, baskets: 0, lines: { lock: { q: 1 }, cover: { q: 1 }, tape: { q: 13 } } }, { day: t.day - 1, revC: 0, cogsC: 0, feeC: 0, units: 0, kits: 0, baskets: 0, lines: { tape: { q: 13 } } }];
+    const lk = R.autoLineState(t, 'lock'), cv = R.autoLineState(t, 'cover'), tp = R.autoLineState(t, 'tape');
+    assert.equal(lk.due, false, `lock: 11 on hand after one sale (${lk.cover} days) is not reordered`); assert.equal(cv.due, false); assert.equal(tp.due, true, 'tape selling 13 a day with 10 left is');
+    for (const id of R.LINE_IDS) assert.equal(R.autoLineState(t, id).soon, false, `${id}: no padding while demand is unknown`);
+    th.auto.lines.cover = { ...th.auto.lines.cover, mode: 'fixed', rp: 0, rq: 1 }; assert.equal(R.autoLineState(t, 'cover').soon, false, 'fixed, point 0: never padded');
+  }
   run(sim, R.RETAIL.cover.learn * MIN_PER_DAY); assert.equal(sh.hist.find((h) => h.id === o.id)?.opening, true, 'the delivery keeps the flag'); assert.equal(R.budgetUsedC(sim) >= 0, true);
   const used = R.budgetUsedC(sim); assert.equal(R.orderCheck(sim, { tape: 1 }).budgetBreak, used + R.quoteOrder(sim, { tape: 1 }).totalC > R.budgetCapC(sim), 'after the opening days orders count');
   const b = await reload(sim); assert.equal(J(b.s), J(sim.s)); assert.equal(R.openingSpendC(b), R.openingSpendC(sim));
@@ -128,6 +138,14 @@ await test('feedback: price refusals at or under market are not a limit; over ma
   const mod = sim.s.t % MIN_PER_DAY; run(sim, (OFFICE_HOURS[1] * 60 - mod + MIN_PER_DAY) % MIN_PER_DAY + 1);
   assert.equal(sh.daily.find((d) => d.day === sim.day).lines.lock.endOut, 1); L = R.salesLimits(sim, 7);
   const out = L.find((x) => x.k === 'out' && x.id === 'lock'); assert.ok(out); const nOut = sh.daily.filter((d) => d.day > sim.day - 7).reduce((a, d) => a + (d.lines.lock?.endOut || 0), 0); assert.ok(nOut >= 1); assert.match(out.text, new RegExp(`^Disc lock sold out on ${nOut} of 7 days`));
+  { // evaluator finding: before the first delivery a line is not 'sold out'
+    const f = makeScenario('ratereset', 12); run(f, 2 * MIN_PER_DAY); f.dispatch({ type: 'shop', op: 'setup' }); f.s.shop.auto.on = false;
+    const m2 = f.s.t % MIN_PER_DAY; run(f, (OFFICE_HOURS[1] * 60 - m2 + MIN_PER_DAY) % MIN_PER_DAY + 1);
+    assert.ok(!Object.values(f.s.shop.daily.at(-1).lines).some((x) => x.endOut), 'nothing delivered yet: no sold-out day');
+  }
+  sh.price.cover = Math.round(R.refC(sim, 'cover') * 0.8); L = R.salesLimits(sim, 7); assert.ok(L.some((x) => x.k === 'under' && /^Mattress \/ sofa cover is 20% under market .*margin given away$/.test(x.text)));
+  sh.lastRun = { day: sim.day, order: null, skips: [{ id: 'boxS', why: 'Ordered 1 of 3 cases: no receiving space' }] }; L = R.salesLimits(sim, 7);
+  assert.match(L[0].text, /^Small box: auto-buy could not fit a full order \(backroom \d+ of 12 case spaces used; slow lines hold space\)$/, 'space cut is a top limit');
   // a kit priced over its items singly
   const k = sh.kits[0]; sim.dispatch({ type: 'shop', op: 'kit', id: k.id, on: true, price: R.kitSinglesC(sim, sh, k.items) + 100 });
   L = R.salesLimits(sim, 7); assert.ok(L.some((x) => x.k === 'kit' && /^Studio kit costs more than its items singly/.test(x.text)));

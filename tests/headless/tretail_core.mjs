@@ -132,6 +132,7 @@ await test('receiving capacity (safeguard): open orders reserve shared display a
   for (const id of R.LINE_IDS) sh.auto.lines[id] = { on: true, rp: 5, rq: 3 }; sh.auto.on = true; sh.auto.budget = 100000; sh.auto.reserve = 0;
   // only the lock case still fits (its empty peg space); everything else is skipped for space, and the plan still holds
   const run = R.autoOrderRun(sim); assert.deepEqual(sh.orders.find((o) => o.id === run.order).lines, { lock: 1 });
+  assert.ok(run.skips.some((k) => k.id === 'lock' && /^Ordered 1 of 3 cases: no receiving space$/.test(k.why)), 'A6: the space cut is reported'); run.skips = run.skips.filter((k) => !/^Ordered/.test(k.why));
   assert.deepEqual(run.skips.map((k) => k.id).sort(), ['absorb', 'boxS', 'boxL', 'cover', 'wrap'].sort()); assert.ok(run.skips.every((k) => k.why === (R.backordered(sim, k.id) ? 'Backordered at supplier' : 'Not ordered: no receiving space')), JSON.stringify(run.skips)); // a seeded supplier backorder takes precedence
   assert.ok(R.capacityPlan(sh).ok); assert.equal(R.autoOrderRun(sim).order, null, 'the next run sees the open lock order: nothing more');
   // cancelling releases the reservation, nothing is charged
