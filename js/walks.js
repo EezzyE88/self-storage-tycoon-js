@@ -109,8 +109,14 @@ export function walkInspect(sim, cp) {
     }
     return made;
   }
+  const office = sim.objs('office').find(o => o.cstate === 'operating');
+  const land = office && staffLanding(office, cp, sim.frontage());
+  if (!land) return made;
+  const reach = sim.distField([sim.node(0, land.x, land.y)], n => sim.pedNbr(n, { kind: 'staff' }));
+  const P = s.parcel;
   for (let y = cp.by; y < cp.by + BLOCK; y++) for (let x = cp.bx; x < cp.bx + BLOCK; x++) {
-    if (!sim.inb(x, y)) continue; const i = sim.idx(x, y);
+    if (!sim.inb(x, y) || (P && (x < P.x0 || x > P.x1 || y < P.y0 || y > P.y1))) continue; const i = sim.idx(x, y);
+    if (!D.walk[cp.f]?.[i] || !reach.has(sim.node(cp.f, x, y))) continue;
     if (!(s.dirt[cp.f]?.[i] >= DIRT_CLEAN)) continue;
     if (s.tasks.some((t) => t.type === 'clean' && t.f === cp.f && Math.abs(t.x - x) + Math.abs(t.y - y) < 6)) continue;
     const t = sim.addTask({ type: 'clean', need: 'clean', obj: null, f: cp.f, x, y, label: 'Clean ' + (D.shellAt[i] ? (cp.f > 0 ? `Floor ${cp.f + 1} hallway` : 'hallway') : 'loading area'), work: WORK.clean, found: 'walk' });
@@ -121,6 +127,7 @@ export function walkInspect(sim, cp) {
 
 // One simulated minute of the walk. Called every minute from stepMinute after the staff have moved.
 export function walkTick(sim) {
+  sim.walkVisual = null; // transient, outside saved state
   if (!sim.walkDetection()) return;
   const s = sim.s, mod = s.t % 1440, day = sim.day; sane(s);
   const freq = walkFreq(s);
@@ -144,6 +151,8 @@ export function walkTick(sim) {
   }
   if (w.i >= w.cps.length) { log(sim, w, w.checked ? 'done' : 'closed', w.checked ? null : 'no route'); return; }
   w.state = 'active'; w.why = null; w.who = r.st.role;
+  const cp = w.cps[w.i];
+  if (!walkReach(sim, cp)) sim.walkVisual = { state: s, t: s.t, sid: r.st.id, cp };
   sim.syncStaffWork(r.st); r.st.workUsed = fromMin(toMin(r.st.workUsed) + 1); w.min++; w.need--;
   if (w.need === 0 && !w.done) { // arrived and looked: each problem found takes one more minute to note
     const made = walkInspect(sim, w.cps[w.i]); w.done = true; w.checked++;
@@ -157,4 +166,16 @@ export function walkTick(sim) {
 export function walkSummary(sim) {
   const s = sim.s, w = s.walk, last = (s.walkLog || []).at(-1) || null;
   return { freq: walkFreq(s), who: walkWho(s), on: sim.walkDetection(), open: w ? { state: w.state, why: w.why, i: w.i, total: w.cps ? w.cps.length : null, min: w.min, found: w.found.length, skipped: w.skipped.length } : null, last };
+}
+
+// Presentation only: one charged checkpoint visit, never a second worker or a simulated route.
+export function inspectionFigure(sim) {
+  const v = sim.walkVisual, s = sim.s;
+  if (!v || v.state !== s || v.t !== s.t || !sim.walkDetection() || walkFreq(s) === 'off') return null;
+  const a = s.agents.find(a => a.kind === 'staff' && a.sid === v.sid);
+  const st = s.staff.find(st => st.id === v.sid);
+  if (!a || !st || st.role !== walkWho(s) || a.task || a.queue?.length || !['office', 'home'].includes(a.st) ||
+      (st.role === 'owner' && (sim.ownerServing(st) || sim.counterWaiting()))) return null;
+  if (walkReach(sim, v.cp)) return null;
+  return { ...a, x: v.cp.x + .5, y: v.cp.y + .5, f: v.cp.f, hidden: false, st: 'work', inspection: true };
 }

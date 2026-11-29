@@ -1,3 +1,4 @@
+import { inspectionFigure } from './walks.js';
 import { recessed } from './mapleaccess.js';
 import { attachmentCoverage } from './unitupgrades.js';
 import { isComeback, targetInService, targetUnits } from './comeback.js';
@@ -1299,15 +1300,17 @@ export class Renderer {
       m.visible = this.view !== 1 || true;
     }, dt);
     const inside = this.shopView ? this.shopView.figures() : null; // A3: people at the shop counter, in office waypoints
-    const people = s.agents.filter((a) => !a.hidden || inside?.pos.has(a.id));
+    const inspection = inspectionFigure(sim);
+    const people = s.agents.filter((a) => a.id === inspection?.id || !a.hidden || inside?.pos.has(a.id)).map(a => a.id === inspection?.id ? inspection : a);
     this.syncPool(this.pool.ppl, people, (a) => this.personMesh(a), (m, a) => {
       let y = (a.f || 0) * FLOOR_H;
       if (a.inElev && a.elev) { const el = s.objects[a.elev]; if (el) y = el.pos * FLOOR_H; }
       const px = m.position.x, pz = m.position.z;
       const ox = a.kind === 'staff' ? 0.12 : -0.08, ip = inside?.pos.get(a.id);
-      if (ip) this.smooth(m, ip.x, y, ip.z, dt, 10, 8); else
+      if (a.inspection || m.userData.inspection) m.position.set(a.inspection ? a.x : (ip?.x ?? a.x), y, a.inspection ? a.y : (ip?.z ?? a.y)); else if (ip) this.smooth(m, ip.x, y, ip.z, dt, 10, 8); else
       this.smooth(m, a.x + ox * 0.5, y, a.y + ox * 0.3, dt, 16, snap);
-      const dx = m.position.x - px, dz = m.position.z - pz; const mv = Math.hypot(dx, dz);
+      const dx = m.position.x - px, dz = m.position.z - pz; const mv = a.inspection || m.userData.inspection ? 0 : Math.hypot(dx, dz);
+      m.userData.inspection = !!a.inspection;
       if (mv > 0.001) this.face(m, dx, dz, dt);
       m.userData.legs.scale.y = 0.32 * (1 + (mv > 0.003 ? Math.sin(this.time * 18 + a.id) * 0.08 : 0));
       m.userData.box.visible = (!!a.carry && !a.cart) || !!a.bought; // A3: a shopper carries their purchase out
