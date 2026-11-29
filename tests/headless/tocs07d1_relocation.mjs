@@ -12,7 +12,7 @@ import { fromMin, toMin } from '../../js/worktime.js';
 import { operations, staffLedger, staffWorkCategories } from '../../js/economics.js';
 
 const src = readFileSync('js/main.js', 'utf8');
-function fixture(seed = 42) {
+function fixture(seed = 42, acquire = true) {
   const ctx = vm.createContext({ Sim, fmtTime, makeMaple, makeSandbox, modeLabel, sandboxName,
     MARKETS, ROLES, MIN_PER_DAY, FINANCIAL_MINUTE, portfolioCareer, Audio: class {}, localsave: {}, savearchive: {}, cloud: {}, console,
     CompressionStream, DecompressionStream, Response, Blob, btoa, atob, escape, unescape });
@@ -27,9 +27,9 @@ function fixture(seed = 42) {
   g.autosavePaused = () => {};
   g.attach = sim => { g.sim = sim; };
   g.drain = () => { g.sim.events.length = 0; };
-  assert.ok(g.acquire('facility', 'maple').ok);
+  if (acquire) assert.ok(g.acquire('facility', 'maple').ok);
   g.ui = { title: false, renderFeed() {}, toast() {}, setMeta() {} };
-  return { g, a, b: g.company.props[1].sim, tick: ctx.step };
+  return { g, a, b: g.company.props[1]?.sim, tick: ctx.step };
 }
 const owner = sim => sim.s.staff.find(st => st.role === 'owner');
 const ownerAgent = sim => sim.s.agents.find(a => a.kind === 'staff' && a.role === 'owner');
@@ -177,7 +177,10 @@ const json = x => JSON.parse(JSON.stringify(x));
 }
 {
   const { g, a, b, tick } = fixture();
-  for (let day = 1; day <= 7; day++) {
+  a.s.t = b.s.t = 1439;
+  a.s.speed = 1;
+  tick(1);
+  for (let day = 2; day <= 8; day++) {
     assert.ok(g.workHere(0).ok);
     a.s.t = b.s.t = day * 1440 - 1;
     assert.ok(a.consumeOfficeWork(owner(a), 480));
@@ -201,6 +204,7 @@ const json = x => JSON.parse(JSON.stringify(x));
   assert.equal(operations(save.company.props[1].sim).exhausted, 7);
   const legacy = JSON.parse(g.saveJSON());
   for (const { s } of legacy.props) {
+    delete s.ownerWorkObservedFrom;
     delete s.today.ownerLocal;
     for (const d of s.days) { delete d.ownerLocal; delete d.companyOwnerBooked; }
   }
@@ -244,4 +248,43 @@ const json = x => JSON.parse(JSON.stringify(x));
   assert.equal(b.s.today.ownerLocal.minutes, 0);
   console.log('PASS a task spanning midnight reports actual minutes and reserves only its remaining work');
 }
-console.log('ALL PASS: 9 OCS-07D1 relocation groups');
+{
+  const { g, a } = fixture(42, false);
+  a.s.t = 1439;
+  const st = owner(a), agent = ownerAgent(a);
+  const job = a.addTask({ type: 'clean', need: 'clean', f: 0, x: 10, y: 12, work: 480 });
+  assert.ok(a.reserveTaskWork(st, job));
+  job.assigned = st.id; job.queued = true; agent.queue = [job.id];
+  adminRecord(a, 'first-acquisition-overtime', 'notice', 5);
+  assert.equal(staffLedger(a, st).reserved, 480);
+  assert.equal(staffLedger(a, st).used, 0);
+  a.step();
+  assert.equal(job.prog, 0);
+  assert.equal(a.s.adminWork.recs['first-acquisition-overtime'].over, 5);
+  assert.ok(g.acquire('facility', 'maple').ok);
+  const { detail } = a.growthReadiness().checks.find(c => c.label === 'Capacity headroom');
+  assert.match(detail, /exhausted on 1 of 1 measured days/);
+  assert.match(detail, /regular workload here is unmeasured/);
+  assert.match(detail, /after-hours admin here: 5m/);
+  assert.equal(a.s.days.at(-1).companyOwnerBooked, 480);
+  assert.equal(operations(a).workDays.length, 0);
+  assert.equal(a.s.today.ownerLocal.partial, true);
+  assert.equal(a.s.speed, 0);
+
+  const old = JSON.parse(g.saveJSON());
+  for (const { s } of old.props) delete s.ownerWorkObservedFrom;
+  const oldHome = old.props[0].s;
+  oldHome.days.at(-1).ownerLocal = { minutes: 480, counter: 0, afterHours: 0, partial: false };
+  for (const data of [g.saveJSON(), JSON.stringify(old)]) {
+    const loaded = await g.prepareLoad(data);
+    assert.ok(loaded.ok, loaded.msg);
+    const site = loaded.company.props[0].sim;
+    const check = site.growthReadiness().checks.find(c => c.label === 'Capacity headroom');
+    assert.match(check.detail, /exhausted on 1 of 1 measured days/);
+    assert.match(check.detail, /regular workload here is unmeasured/);
+    assert.match(check.detail, /after-hours admin here: 5m/);
+    assert.equal(site.s.speed, 0);
+  }
+  console.log('PASS first acquisition preserves booked capacity and recorded after-hours without reporting queued work as completed, including old saves');
+}
+console.log('ALL PASS: 10 OCS-07D1 relocation groups');

@@ -3588,9 +3588,19 @@ export class Sim {
 
   // ============================================================ STAFF + TASKS
   beginOwnerWorkTracking(source) {
-    const { today, days } = this.s;
-    if (today.ownerLocal) return;
-    const local = today.ownerLocal = { minutes: 0, counter: 0, afterHours: 0, partial: source === 'upgrade' };
+    const s = this.s, { today, days } = s;
+    // A day already in progress has no complete local measurement. Older portfolio
+    // saves also cannot distinguish converted bookings from observed work.
+    const partial = source !== 'new';
+    if (today.ownerLocal) {
+      if (s.ownerWorkObservedFrom == null) {
+        s.ownerWorkObservedFrom = this.day + 1;
+        today.ownerLocal.partial = true;
+      }
+      return;
+    }
+    s.ownerWorkObservedFrom ??= this.day + Number(partial);
+    today.ownerLocal = { minutes: 0, counter: 0, afterHours: 0, partial };
     if (source === 'new') return;
     const owner = this.s.staff.find(st => st.role === 'owner');
     if (owner?.workDay === this.day) {
@@ -3598,17 +3608,11 @@ export class Sim {
         if (a.serveBy === owner.id && a.serveT > 0) a.serveWorkDay ??= this.day;
       }
       const reserved = Math.min(toMin(owner.officeUsed), this.ownerCounterReserved(owner));
-      if (source === 'single') {
-        local.minutes = Math.max(0, toMin(owner.workUsed) - this.taskWorkReserved(owner) - reserved);
-        local.counter = toMin(owner.officeUsed) - reserved;
-      }
       if (reserved) recordWorkCategory(this, 'owner', 'counter', -reserved);
     }
     if (source !== 'single') return;
-    for (const d of days.filter(d => d.workMeasured)) {
-      d.ownerLocal = { minutes: toMin(d.ownerUsed), counter: toMin(d.ownerOffice), afterHours: 0, partial: false };
-      d.companyOwnerBooked = toMin(d.ownerUsed);
-    }
+    // Single-site history recorded capacity booked, including queued work.
+    for (const d of days) if (d.workMeasured) d.companyOwnerBooked = toMin(d.ownerUsed);
   }
   // Report minutes where the work happened. Staff workUsed remains the shared budget, including bookings.
   recordLocalOwnerWork(minutes, counter = 0, afterHours = 0) {

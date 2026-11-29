@@ -67,18 +67,23 @@ export function operations(sim) {
   const vacantOffline = unavailable.filter((u) => !u.lease);
   const ready = open.filter((u) => !u.blocked && !u.lease && u.commercial === 'ready');
   const company = sim.companyOwner?.();
-  const workDays = s.days.filter(d => d.workMeasured && (!company || d.ownerLocal) &&
-    (!company || d.day >= sim.day - 7)).slice(-7);
+  const recentLocalDays = s.days.filter(d => d.day >= sim.day - 7 && d.day < sim.day);
+  const workDays = company ? recentLocalDays.filter(d =>
+    d.workMeasured && d.ownerLocal && d.day >= (s.ownerWorkObservedFrom ?? Infinity)) :
+    s.days.filter(d => d.workMeasured).slice(-7);
   const capacityDays = company ? company.properties.flatMap(({ sim: site }) => site.s.days.filter(d =>
     d.day >= sim.day - 7 && d.day < sim.day && Number.isInteger(d.companyOwnerBooked))) : workDays;
   const exhausted = capacityDays.filter(d => (company ? d.companyOwnerBooked : toMin(d.ownerUsed)) >= toMin(8)).length;
   const localHours = fromMin(sum(workDays, d => toMin(d.ownerUsed)));
-  const localAfterHours = fromMin(sum(workDays, d => d.ownerLocal?.afterHours ?? 0));
+  // The admin ledger records after-hours work even on days without local regular-work measurements.
+  const localAfterHours = fromMin(sum((s.adminWork?.days || []).filter(d => d.day >= sim.day - 7 && d.day < sim.day), d => d.over || 0));
+  const localAfterHoursToday = fromMin(adminToday(sim).over);
+  const unmeasuredLocalDays = company ? recentLocalDays.length - workDays.length : 0;
   const owner = s.staff.find((st) => st.role === 'owner');
   const tasks = s.tasks.filter((t) => !t.vendor), unassigned = tasks.filter((t) => !t.assigned);
   const officeServing = s.officeQ.filter((id) => s.agents.some((a) => a.id === id && a.serveT > 0)).length;
   return {
-    units, open, ready, unavailable, vacantOffline, leasedBlocked, tasks, workDays, capacityDays, localHours, localAfterHours,
+    units, open, ready, unavailable, vacantOffline, leasedBlocked, tasks, workDays, capacityDays, localHours, localAfterHours, localAfterHoursToday, unmeasuredLocalDays,
     contractedAffected: cents(sum(leasedBlocked, (u) => s.leases[u.lease].rent)),
     askingOffline: cents(sum(vacantOffline, (u) => sim.askFor(u) || 0)),
     makeReady: units.filter((u) => u.commercial === 'unready' && !u.lease).length,
@@ -95,6 +100,16 @@ export function operations(sim) {
     cartsTotal: s.carts.filter((c) => c.st !== 'damaged').length,
     lost: sim.lostRecent(30),
   };
+}
+
+function localOwnerWorkDetail(o) {
+  const regular = o.workDays.length ?
+    `Owner workload here: ${fmtHours(o.localHours)} regular work over ${o.workDays.length} measured days, including ${fmtHours(o.officeHours)} at the counter.` :
+    'Owner regular workload here is unmeasured.';
+  const missing = o.workDays.length && o.unmeasuredLocalDays ? ` ${o.unmeasuredLocalDays} local days are unmeasured.` : '';
+  const afterHours = o.localAfterHours ? ` Recorded after-hours admin here: ${fmtHours(o.localAfterHours)} in the last seven completed days.` : '';
+  const today = o.localAfterHoursToday ? ` After-hours admin here today: ${fmtHours(o.localAfterHoursToday)}.` : '';
+  return regular + missing + afterHours + today;
 }
 // Lost-shopper rows: recommend from the matching product's actual stock (same size and standard/climate classification).
 // Only vacant units count; ready uses the same unit states as investmentEvidence.
@@ -128,8 +143,8 @@ export function diagnostics(sim) {
   const waitingNote = backlog.length ? ` ${backlog.length} administrative items are waiting.` : '';
   const adminW = adminWeek(sim), adminNote = adminW.owner + adminW.over > 0 ? ` Administrative work: ${fmtHours(fromMin(adminW.owner))} by the Owner in 7 days${adminW.over ? `, ${fmtHours(fromMin(adminW.over))} after hours` : ''}.` : ''; // OCS-07A
   if (o.exhausted >= 3) add(`Owner capacity exhausted on ${o.exhausted} of ${o.capacityDays.length} measured days`, (sim.companyOwner ?
-    `The company shares one Owner workday. Owner workload at this property: ${fmtHours(o.localHours)} over ${o.workDays.length} measured days.` :
-    s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote + waitingNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
+    `The company shares one Owner workday. ${localOwnerWorkDetail(o)}` :
+    (s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote) + waitingNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
   if (o.officeQueue || o.lost.service) {
     const waiting = o.officeWaiting;
     const history = o.lost.service ? `${o.lost.service} service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}` : `No service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}`;
@@ -285,7 +300,7 @@ export function growthReadiness(sim, plan = null, options = {}) {
   const o = operations(sim), I = investment(sim, plan, options), E = I?.evidence || investmentEvidence(sim, plan), P = I ? I.position : sim.financialPosition();
   const capacityKnown = o.capacityDays.length >= 7;
   const capacityDetail = sim.companyOwner ?
-    `Company Owner capacity exhausted on ${o.exhausted} of ${o.capacityDays.length} measured days. Owner workload here: ${fmtHours(o.localHours)} regular work over ${o.workDays.length} measured days, including ${fmtHours(o.officeHours)} at the counter.${o.localAfterHours ? ` Plus ${fmtHours(o.localAfterHours)} after hours.` : ''}` :
+    `Company Owner capacity exhausted on ${o.exhausted} of ${o.capacityDays.length} measured days. ${localOwnerWorkDetail(o)}` :
     `${o.exhausted} of ${o.capacityDays.length} measured days exhausted Owner capacity.`;
   const roleAdvice = options.extraStaff ? ` Proposed ${ROLES[options.extraStaff].name} ($${ROLES[options.extraStaff].wage}/day): ${staffingEvidence(sim, options.extraStaff).evidence} ${I ? 'Wages included in the selected quote.' : 'No construction quote selected; review payroll separately.'} Capacity relief is not proven.` : '';
   const checks = [
