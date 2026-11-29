@@ -1,3 +1,4 @@
+import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
 import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
 import { spendCompanyGoalCredit } from './companygoals.js';
@@ -281,6 +282,8 @@ export class Sim {
   }
   isDaylight() { const h = this.hour; return h >= 6.5 && h < 19; }
 
+  static validPropertySales(...args) { return validPropertySales(...args); }
+  recordPropertyAcquisition(...args) { recordAcquiredFacility(this, ...args); }
   money(amt, cat, note) {
     const s = this.s; s.cash += amt;
     s.ledger.push({ t: s.t, amt: Math.round(amt * 100) / 100, cat, note });
@@ -1368,7 +1371,8 @@ export class Sim {
   completeOrder(ord) {
     const s = this.s;
     if(ord.vertical)return;
-    const reimburse = ord.st === 'construction' && !s.creative && ord.objs.some(id => ['unit','shell'].includes(s.objects[id]?.type));
+    const completing = ord.st === 'construction';
+    const reimburse = completing && !s.creative && ord.objs.some(id => ['unit','shell'].includes(s.objects[id]?.type));
     ord.st = 'done'; ord.prog = 1;
     if(ord.retrofit && s.objects[ord.retrofit]?.retrofitOrder===ord.id)delete s.objects[ord.retrofit].retrofitOrder;
     for (const tl of ord.tiles) {
@@ -1387,7 +1391,9 @@ export class Sim {
     this.markDirty(); this.rebuild();
     if (ord.tool === 'office') for (const st of s.staff) if (!s.agents.some((a) => a.sid === st.id)) this.spawnStaffAgent(st);
     const units = ord.objs.map((id) => s.objects[id]).filter((o) => o && o.type === 'unit');
-    if (reimburse) { const before = s.companyGoalCredits?.construction || 0; spendCompanyGoalCredit(this, 'construction', ord.cost); noteBuildCredit(this, ord, before); }
+    const before = s.companyGoalCredits?.construction || 0;
+    if (reimburse) { spendCompanyGoalCredit(this, 'construction', ord.cost); noteBuildCredit(this, ord, before); }
+    if (completing) recordFinishedImprovement(s, ord, before - (s.companyGoalCredits?.construction || 0));
     this.emit('complete', { order: ord.id, label: ord.label, cells: ord.cells, ready: units.filter((u) => u.cstate === 'ready').length, units: units.length });
     reconcileProject(this);
     if (ord.tool === 'hall' || ord.tool === 'aisle') { /* infra */ }
@@ -1772,12 +1778,13 @@ export class Sim {
     if (!s.creative) this.money(-op.cost, 'capex', `${op.label} - ${u.name}`);
     s.tasks = s.tasks.filter((t) => !(t.obj === u.id && t.type === 'makeready'));
     const ready = (o) => { o.commercial = 'unready'; o.vacatedAt = s.t; this.addTask({ type: 'makeready', need: 'makeready', obj: o.id, label: `Prepare ${o.name}`, work: WORK.makeready }); };
-    if (a.kind === 'climate') { u.env = 'climate'; ready(u); }
+    if (a.kind === 'climate') { u.env = 'climate'; ready(u); recordUnitRenovation(s, u, a.kind, [u.id], op.cost); }
     else {
       const dx = u.dir && u.dir[0] !== 0; const parts = dx ? [{ x: u.x, y: u.y, w: 2, h: 1 }, { x: u.x, y: u.y + 1, w: 2, h: 1 }] : [{ x: u.x, y: u.y, w: 1, h: 2 }, { x: u.x + 1, y: u.y, w: 1, h: 2 }];
       const fixtures=mountedOn(this,u.id),replacements=[];
       delete s.objects[u.id];
       parts.forEach((p, k) => { const o = { ...u, ...p, id: this.id(), size: '5x10', lease: null }; if (k) nameUnit(s,o); s.objects[o.id] = o; replacements.push(o); ready(o); });
+      recordUnitRenovation(s, u, a.kind, replacements.map(o => o.id), op.cost);
       for(const fixture of fixtures){const host=[...replacements].sort((a,b)=>Math.hypot(a.x+a.w/2-fixture.mount.x,a.y+a.h/2-fixture.mount.y)-Math.hypot(b.x+b.w/2-fixture.mount.x,b.y+b.h/2-fixture.mount.y))[0];
         if(fixture.type==='unitLight'){fixture.x=host.x;fixture.y=host.y;fixture.mount={...fixture.mount,host:host.id,x:host.x+host.w/2,y:host.y+host.h/2};}
         else {const updated=mountFor(this,host,host.id,fixture.type);if(updated){fixture.x=updated.x;fixture.y=updated.y;fixture.mount=updated.mount;}else fixture.mount.host=host.id;}
@@ -1843,14 +1850,16 @@ export class Sim {
     // construction
     for (const ord of s.orders) if (ord.st === 'construction') {
       if (ord.vertical) {
+        const before = s.companyGoalCredits?.construction || 0;
         tickVertical(this, ord);
         if (s.companyGoalTracking && ord.st === 'done') {
           for (const id of ord.objs) {
             const unit = s.objects[id];
             if (unit?.type === 'unit') unit.companyBuilt = true;
           }
-          if (ord.objs.some(id => s.objects[id]?.companyBuilt)) { const before = s.companyGoalCredits?.construction || 0; spendCompanyGoalCredit(this, 'construction', ord.cost); noteBuildCredit(this, ord, before); }
+          if (ord.objs.some(id => s.objects[id]?.companyBuilt)) { spendCompanyGoalCredit(this, 'construction', ord.cost); noteBuildCredit(this, ord, before); }
         }
+        if (ord.st === 'done') recordFinishedImprovement(s, ord, before - (s.companyGoalCredits?.construction || 0));
         continue;
       }
       if (ord.waitShell && !s.objects[ord.waitShell]) { this.act_cancelOrder({ id: ord.id, cascade: true }); continue; }
@@ -1895,6 +1904,7 @@ export class Sim {
     s.today.workMeasured = !local?.partial;
     if (local && owner) s.today.companyOwnerBooked = booked;
     closeDay(this);
+    closeInvestmentDay(s, s.today);
     s.days.push(s.today); if (s.days.length > 90) s.days.shift();
     s.today = blankDay(day);
     if (local) this.beginOwnerWorkTracking('new');

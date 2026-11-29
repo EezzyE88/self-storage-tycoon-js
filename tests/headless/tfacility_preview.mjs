@@ -54,7 +54,14 @@ test('preview state equals the property a real purchase creates (after the same 
     pv.s.today.ownerLocal={minutes:0,counter:0,afterHours:0,partial:false};
     assert.equal(bought.s.ownerWorkObservedFrom,bought.day);
     pv.s.ownerWorkObservedFrom=pv.day;
-    assert.equal(state(pv),state(bought));
+    // The preview must match all operative state. Sale metadata is written only when cash changes hands.
+    assert.equal(pv.s.propertyInvestment,undefined);
+    const { propertyInvestment: investment, ...operatingState } = bought.s;
+    assert.equal(investment.price,info.price);
+    assert.equal(investment.workingCash,f.WF);
+    assert.equal(investment.day,bought.day);
+    assert.deepEqual(investment.days,[]);
+    assert.equal(state(pv),JSON.stringify(operatingState));
     const ff=facts(bought);assert.deepEqual({units:info.units,leased:info.leased,roll:info.roll,opexDay:info.opexDay,staff:info.staff},ff);
     const ti=f.g.tierInfo();assert.equal(info.career.roll,ti.roll);assert.equal(info.career.n,ti.n);assert.equal(info.career.qualified,ti.qualified&&ti.qualified.name);}
 });

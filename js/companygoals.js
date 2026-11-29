@@ -26,6 +26,8 @@ export function companyGoalLevelOffer(company) {
   };
 }
 
+const goalSlot = (sim, index) => sim.s.propertyGoalSlot ?? index;
+
 function operatingResult(sim) {
   const result = sim.opResult(30);
   return result.n === 30 ? result.amt : null;
@@ -58,12 +60,12 @@ export function companyGoals(company) {
   add('two-profits', 'Profitable open properties · last 30 days', 'Company', profitable, 2);
   add('regional', 'Regional operator', 'Company', Math.min(root.coTier || 1, 3), 3);
   props.forEach(({sim}, index) => {
-    const scope = props[index].name;
-    add('profit:' + index, '30-day operating profit', scope, operatingResult(sim), 5000, true);
+    const scope = props[index].name, slot = goalSlot(sim, index);
+    add('profit:' + slot, '30-day operating profit', scope, operatingResult(sim), 5000, true);
     const small = leased.filter(({unit,s}) => s === sim.s && unit.size === '5x5').length;
-    add('small-start:' + index, 'Fill six 5×5s', scope, small, 6);
-    add('small-leases:' + index, 'Active 5×5 leases', scope, small, 20);
-    add('restore:' + index, 'Restore access after a breakdown', scope, sim.s.companyRestoredAccess ? 1 : 0, 1);
+    add('small-start:' + slot, 'Fill six 5×5s', scope, small, 6);
+    add('small-leases:' + slot, 'Active 5×5 leases', scope, small, 20);
+    add('restore:' + slot, 'Restore access after a breakdown', scope, sim.s.companyRestoredAccess ? 1 : 0, 1);
   });
   for (const row of rows) row.rewards = REWARDS[row.id.split(':')[0]] || [];
   const lookup = key => {
@@ -90,7 +92,9 @@ export function claimCompanyGoal(company, id, kind) {
   const view = companyGoals(company), row = view?.rows.find(row => row.id === id);
   const reward = row?.rewards.find(option => option.kind === kind);
   if (!reward || row.earned == null || row.claimed != null) return false;
-  const property = id.includes(':') ? Number(id.split(':')[1]) : company.active;
+  const property = id.includes(':') ?
+    company.props.findIndex(({ sim }, index) => goalSlot(sim, index) === Number(id.split(':')[1])) : company.active;
+  if (property < 0) return false;
   const s = company.props[property].sim.s;
   const credits = s.companyGoalCredits ??= {};
   credits[kind] = (credits[kind] || 0) + reward.amount;

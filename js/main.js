@@ -1,3 +1,4 @@
+import { settlePropertySale } from './propertysales.js';
 import { companyGoals, companyGoalLevelOffer } from './companygoals.js';
 import { portfolioCareer } from './career.js';
 // Boot, fixed-step simulation loop, input, save/load, test hooks.
@@ -120,7 +121,7 @@ const game = {
     const mp = makeMapleSeedPrice(day);
     const fac = FACILITY_NAMES.find((nm) => !(this.company ? this.company.props : []).some((p) => p.name === nm)) || 'Oak Ridge Storage';
     out.push({ kind: 'facility', market: 'maple', name: 'Operating facility · ' + fac, fac, desc: '23 units, mostly leased, some deferred maintenance. Its signed leases come with it.', price: mp });
-    if (!this.company?.props.some(p => p.name === 'Juniper Storage')) out.push({ kind: 'facility', market: 'distressed', name: 'Turnaround opportunity · Juniper Storage', fac: 'Juniper Storage', desc: '15 of 23 units leased; vacant units and deferred equipment repairs. Lower purchase cost, less immediate rental income.', price: 80000 });
+    if (!this.company?.propertySales?.juniperAcquired && !this.company?.props.some(p => p.name === 'Juniper Storage')) out.push({ kind: 'facility', market: 'distressed', name: 'Turnaround opportunity · Juniper Storage', fac: 'Juniper Storage', desc: '15 of 23 units leased; vacant units and deferred equipment repairs. Lower purchase cost, less immediate rental income.', price: 80000 });
     const partner = this.goalOffer?.();
     if (partner) out.push(partner);
     return out.map((o) => ({ ...o, price: Math.round(o.price / 1000) * 1000 + WORKING_FLOAT })); // price includes the new property's opening working cash
@@ -177,6 +178,12 @@ const game = {
     else { sim = this.buildFacility(src, C.props, market === 'partner', market === 'distressed'); name = of.fac; }
     src.money(-of.price, 'capex', 'Acquisition: ' + name);
     sim.money(WORKING_FLOAT, 'other', 'Opening working cash from ' + C.props[C.active].name);
+    if (kind === 'facility') {
+      const book = C.propertySales ??= { archive: [], nextId: 1 };
+      sim.recordPropertyAcquisition(book.nextId++, market, of.price, WORKING_FLOAT);
+      if (market === 'distressed') book.juniperAcquired = true;
+    }
+    if (C.propertySales?.nextSlot != null) sim.s.propertyGoalSlot = C.propertySales.nextSlot++;
     C.props.push({ name, sim });
     C.ownerSite ??= C.active;
     this.linkCompanyOwner(C, true);
@@ -184,6 +191,21 @@ const game = {
     this.note(C.active, `Acquired ${name} for $${of.price.toLocaleString()}`);
     this.autosavePaused();
     return { ok: true, msg: `Acquired ${name}. Open the Portfolio to view it or move the Owner there.` };
+  },
+  sellProperty(review) {
+    const company = this.company, speed = this.sim.s.speed;
+    const result = settlePropertySale(company, review);
+    if (!result.ok) return result;
+    const retained = company.props[company.active].sim;
+    if (result.viewChanged) {
+      retained.s.speed = speed;
+      this.attach(retained, 'switch');
+    } else {
+      this.ui?.setMeta(this.metaName(), modeLabel(retained.s));
+    }
+    // One whole-company checkpoint, even if the player was running. No intermediate autosave.
+    this.autosave(true);
+    return result;
   },
   transfer(from, to, amt) {
     const C = this.company; const A = C && C.props[from], B = C && C.props[to]; if (!A || !B || from === to || !Number.isFinite(amt) || amt <= 0) return { ok: false, msg: 'Invalid transfer' };
@@ -237,7 +259,7 @@ const game = {
     if (view != null && this.rend.camState && !transient) this.lastCam = this.rend.camState();
     const cam = view != null ? this.lastCam || null : null;
     const own = (s) => view == null || s !== this.sim.s ? s : cam ? { ...s, uiView: view, uiCam: cam } : { ...s, uiView: view };
-    return C && C.props.length > 0 ? JSON.stringify({ company: 1, saveGeneration: Sim.saveGeneration, active: C.active, ownerSite: C.ownerSite, feed: C.feed, props: C.props.map((p) => ({ name: p.name, s: own(p.sim.s) })) }) : JSON.stringify(own(this.sim.s));
+    return C && C.props.length > 0 ? JSON.stringify({ company: 1, saveGeneration: Sim.saveGeneration, active: C.active, ownerSite: C.ownerSite, feed: C.feed, ...(C.propertySales ? { propertySales: C.propertySales } : {}), props: C.props.map((p) => ({ name: p.name, s: own(p.sim.s) })) }) : JSON.stringify(own(this.sim.s));
   },
   rawSaveCode(json) { return 'SST0.' + btoa(unescape(encodeURIComponent(json))); },
   async saveCode(json = this.saveJSON()) {
@@ -269,6 +291,11 @@ const game = {
         view = st.props[st.active ?? 0].s.uiView; cam = validCam(st.props[st.active ?? 0].s); for (const p of st.props) { delete p.s.uiView; delete p.s.uiCam; }
         const props = st.props.map((p) => ({ name: p.name, sim: new Sim(p.s) })); for (const p of props) p.sim.s.speed = 0;
         company = { props, active: st.active ?? 0, feed: st.feed || [] };
+        if (st.propertySales != null) {
+          if (!Sim.validPropertySales(st.propertySales, props)) return { ok: false, msg: 'Invalid property sales records' };
+          company.propertySales = st.propertySales;
+          if (props.length === 1) company.ownerSite = 0;
+        }
         if (st.ownerSite != null && (!Number.isInteger(st.ownerSite) || !props[st.ownerSite])) return { ok: false, msg: 'Invalid Owner property' };
         this.restoreCompanyOwner(company, st.ownerSite);
       } else {

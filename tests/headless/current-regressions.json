@@ -4,6 +4,7 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
+      {"id":"tpi03a", "command":["@node","tests/headless/tpi03a.mjs"], "completion":"16 PI-03A focused groups passed", "minimum_pass_lines":16, "timeout":180, "evidence":"Native valuation, company settlement, save and goal paths; UI is stubbed", "scope":"PI-03A Revision 2 property sales and capital recycling"},
       {
         "id": "tsave_name",
         "command": [

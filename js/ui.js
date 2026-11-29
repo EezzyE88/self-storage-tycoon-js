@@ -1,3 +1,4 @@
+import { investmentSummary, quotePropertySale } from './propertysales.js';
 import { adminBacklog } from './adminwork.js';
 import { InspectionPresentation } from './inspectionpresentation.js';
 import { claimCompanyGoal, toggleCompanyGoalPin } from './companygoals.js';
@@ -469,6 +470,10 @@ export class UI {
       case 'seeAcquisitions': this.jumpSection('Acquisitions'); break;
       case 'acquisitionConfirm': this.confirmAcquisitionReview(); break;
       case 'transfer': this.showTransferReview(+el.dataset.from, +el.dataset.to, +v); break;
+      case 'propertyInvestment': this.showPropertyInvestment(+v); break;
+      case 'propertySaleReview': this.showPropertySale(+v); break;
+      case 'propertySaleConfirm': this.confirmPropertySale(v); break;
+      case 'propertySaleHistory': this.showPropertySaleHistory(); break;
       case 'transferConfirm': this.confirmTransferReview(v); break;
       case 'comebackClose': if (this.sim.s.scenario?.status === 'won') this.do({ type: 'comebackAck' }); this.scMin = true; this.renderTut(true); break;
       case 'comebackWork': this.scMin = true; this.renderTut(true); this.select(null); this.setTab('operate'); this.jumpSection('Work queue'); break;
@@ -551,7 +556,12 @@ export class UI {
     }
   }
   onInput(e) {
-    const el = e.target; if(el.dataset.verticalOption){const R=this.verticalReview;if(R)this.showVertical(R.shell,{...R,[el.dataset.verticalOption]:el.checked});return;} if (el.dataset.sectionPicker && el.value) { this.sheetTall = true; this.renderSheet(true); this.jumpSection(el.value); return; } if (el.dataset.vol) this.g.audio.setVol(el.dataset.vol, +el.value);
+    const el = e.target;
+    if (el.dataset.propertySaleDestination != null) {
+      this.showPropertySale(+el.dataset.propertySaleDestination, el.value === '' ? null : +el.value);
+      return;
+    }
+    if(el.dataset.verticalOption){const R=this.verticalReview;if(R)this.showVertical(R.shell,{...R,[el.dataset.verticalOption]:el.checked});return;} if (el.dataset.sectionPicker && el.value) { this.sheetTall = true; this.renderSheet(true); this.jumpSection(el.value); return; } if (el.dataset.vol) this.g.audio.setVol(el.dataset.vol, +el.value);
     if (el.id === 'loadFile' && el.files[0]) { const f = el.files[0]; el.value = ''; f.text().then((t) => this.importSave(t, 'file'), () => this.showImportError('That file could not be read. Nothing was changed.', 'file')); }
   }
   do(action, feedback = false) {
@@ -606,7 +616,7 @@ export class UI {
     this.toasts = []; this.heldNotice = null;
     this.growthProposal = null; this.growthPlanArgs = null;
     this.projectProposal = null;
-    this.removalReview = null; this.pricingReview = null; this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.fundingContext = null; this.transferReview = null;
+    this.removalReview = null; this.pricingReview = null; this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.fundingContext = null; this.transferReview = null; this.propertySaleReview = null;
     this.yardGuide = null;
     this.floorBuilding = null;
     this.hCash = null; this.hSub = null; this.hTime = null; this.hSpeed = null;
@@ -930,6 +940,90 @@ export class UI {
     if(A.sim.s.cash<amount)return {ok:false,msg:'Not enough cash at the sending property'};
     return {ok:true,amount,fromName:A.name,toName:B.name,fromCash:A.sim.s.cash,toCash:B.sim.s.cash,
       position:A.sim.financialPosition({spend:amount}),toCashAfter:B.sim.financialPosition({spend:-amount}).cash};
+  }
+  investmentDialog(title, content) {
+    this.requestPanel = false;
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal property-investment" role="dialog" aria-modal="true" aria-labelledby="property-investment-title">
+      <h2 id="property-investment-title">${esc(title)}</h2>${content}
+    </div></div>`;
+  }
+  showPropertyInvestment(index) {
+    this.propertySaleReview = null;
+    const summary = investmentSummary(this.g.company, index);
+    if (!summary) return;
+    const v = summary.valuation;
+    const valuation = v ? `<div class="kv">
+      <span>Underlying acquisition cost</span><b>${money(v.basis,true)}</b>
+      <span>Recognized paid improvements</span><b>${money(v.improvementCredit,true)}</b>
+      <span>Acquisition condition</span><b>${pct(v.acquisitionCondition)}</b>
+      <span>Current condition</span><b>${pct(v.currentCondition)}</b>
+      <span>Trailing monthly operating income</span><b>${v.n ? money(v.noi,true) : 'No closed days'}</b>
+      <span>Closed days used</span><b>${v.n} of 90</b>
+      <span>Income weight</span><b>${pct(v.weight)}</b>
+      <span>Indicative gross value</span><b>${money(v.gross,true)}</b>
+      <span>Estimated net sale proceeds</span><b>${money(v.net,true)}</b>
+    </div><p class="note">${v.n < 90 ? 'Through day 89, valuation is limited to basis plus recognized improvements. ' : ''}Existing property cash is separate from sale value.</p>` : '';
+    this.investmentDialog('Investment & Sale', `<h3>${esc(summary.name)}</h3><div class="kv">
+      <span>Days owned</span><b>${summary.age ?? 'Unrecorded'}</b>
+      <span>Leased</span><b>${summary.occupancy.occ}/${summary.occupancy.n}</b>
+      <span>Contracted lease rent</span><b>${money(summary.roll,true)}/mo</b>
+    </div>${valuation}<p class="note">${summary.reason ? esc(summary.reason) : 'Eligible for sale.'}</p>
+    <div class="row wrap"><button class="btn" data-a="modalClose">Close</button>
+      ${summary.reason ? '' : `<button class="btn pri" data-a="propertySaleReview" data-v="${index}">Review sale</button>`}
+    </div>`);
+  }
+  showPropertySale(index, receiver = null) {
+    const company = this.g.company;
+    const summary = investmentSummary(company, index);
+    if (!summary || summary.reason) { this.showPropertyInvestment(index); return; }
+    const { valuation: v } = summary;
+    const quote = receiver == null ? null : quotePropertySale(company, index, receiver);
+    const token = String(this.propertySaleReviewSeq = (this.propertySaleReviewSeq || 0) + 1);
+    this.propertySaleReview = quote?.ok ? { token, quote, company, source: company.props[index], receiver: company.props[receiver] } : null;
+    const options = company.props.map((p, i) => i === index ? '' :
+      `<option value="${i}" ${i === receiver ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    this.investmentDialog('Review property sale', `<h3>${esc(summary.name)}</h3>
+    <div class="kv"><span>Gross sale price</span><b>${money(v.gross,true)}</b>
+      <span>Selling expense (5%)</span><b>${money(-v.fee,true)}</b>
+      <span>Net sale proceeds</span><b>${money(v.net,true)}</b>
+      <span>Existing cash transferred</span><b>${money(v.cash,true)}</b>
+      <span>Total received</span><b>${money(v.received,true)}</b>
+      <span>Sale gain / loss after basis and improvements</span><b>${money(v.saleGain,true)}</b>
+    </div>
+    <label>Receiving property <select data-property-sale-destination="${index}">
+      <option value="">Choose a retained property</option>${options}
+    </select></label>
+    <p class="note">${company.ownerSite === index ? 'The Owner moves to the receiving property with the remaining daily capacity. ' : ''}
+    Customers, employees, equipment and ordinary operating obligations leave with the business. Your company gives up future rent. The sale is permanent.</p>
+    ${quote && !quote.ok ? `<p class="note neg">${esc(quote.msg)}</p>` : ''}
+    <div class="row wrap"><button class="btn" data-a="modalClose">Cancel</button>
+      <button class="btn danger" data-a="propertySaleConfirm" data-v="${token}" ${quote?.ok ? '' : 'disabled'}>Confirm sale</button>
+    </div>`);
+  }
+  confirmPropertySale(token) {
+    const review = this.propertySaleReview;
+    if (!review || review.token !== token) return;
+    this.propertySaleReview = null;
+    const result = this.g.sellProperty(review);
+    this.closeModal();
+    this.toast(result.msg, result.ok ? 'good' : 'bad');
+    this.renderSheet(true);
+  }
+  showPropertySaleHistory() {
+    this.propertySaleReview = null;
+    const archive = this.g.company?.propertySales?.archive || [];
+    const rows = archive.slice().reverse().map(sale => `<section><h3>${esc(sale.name)} · Day ${sale.saleDay}</h3>
+      <div class="kv"><span>Transaction</span><b>${esc(sale.id)}</b>
+      <span>Acquired</span><b>Day ${sale.acquisitionDay}</b>
+      <span>Underlying acquisition cost</span><b>${money(sale.basis,true)}</b>
+      <span>Paid surviving improvements</span><b>${money(sale.improvements,true)}</b>
+      <span>Trailing monthly operating income</span><b>${sale.n ? money(sale.noi,true) : 'No closed days'}</b>
+      <span>Gross sale price</span><b>${money(sale.gross,true)}</b>
+      <span>Selling expense</span><b>${money(-sale.fee,true)}</b>
+      <span>Net sale proceeds</span><b>${money(sale.net,true)}</b>
+      <span>Existing cash transferred</span><b>${money(sale.cash,true)}</b>
+      <span>Received by ${esc(sale.receiver)}</span><b>${money(sale.received,true)}</b></div></section>`).join('');
+    this.investmentDialog('Sale history', rows + '<button class="btn" data-a="modalClose">Close</button>');
   }
   showTransferReview(from, to, amount) {
     const q=this.transferQuote(from,to,amount),C=this.g.company;
@@ -3065,10 +3159,12 @@ export class UI {
         ${priority ? `<button class="btn sm" data-a="portfolioAttention" data-v="${k}" aria-label="${esc(priority.label)} at ${esc(p.name)}">${esc(priority.label)}</button>` : ''}
         ${k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${k}" aria-label="View ${esc(p.name)}">View</button>` : ''}
         ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}" aria-label="Work Here at ${esc(p.name)}">Work Here</button>` : ''}
+        ${C.props.length > 1 ? `<button class="btn sm" data-a="propertyInvestment" data-v="${k}" aria-label="Investment &amp; Sale for ${esc(p.name)}">Investment &amp; Sale</button>` : ''}
         ${k !== cur && this.sim.s.cash >= 10000 ? `<button class="btn sm" data-a="transfer" data-from="${cur}" data-to="${k}" data-v="10000">Review $10k transfer</button>` : ''}</div></div>`;
     });
     const total = C.props.reduce((a, p) => a + p.sim.s.cash, 0), roll = C.props.reduce((a, p) => a + p.sim.rentRoll(), 0);
     h += `</div><p class="note">Company: ${C.props.length} propert${C.props.length > 1 ? 'ies' : 'y'} · ${money(total)} total cash · ${money(roll)}/mo lease rent. All properties run on the same clock; each keeps its own books.</p>`;
+    if (C.propertySales?.archive.length) h += '<div class="row"><button class="btn sm" data-a="propertySaleHistory">Sale history</button></div>';
     if (C.feed.length) h += `<h3>Company attention</h3><div class="list">${C.feed.slice(0, 6).map((e) => `<div class="item"><div class="grow"><b>${esc(e.prop)}</b><small>Day ${dayOf(e.t)} · ${esc(e.msg)}</small></div>${C.props[e.k] && e.k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${e.k}">Go</button>` : ''}</div>`).join('')}</div>`;
     if (!this.sim.s.creative && (this.sim.s.mode !== 'tutorial' || this.sim.s.tut.done)) {
       const offers = this.g.offers();
@@ -3502,7 +3598,7 @@ export class UI {
   showFinances() {
     const sim = this.sim, s = sim.s, rcv = sim.receivables();
     const W = [1, 7, 30].map((d) => [d, this.cashWindow(d)]);
-    const cats = { rent: 'Rent collected', anc: 'Late fees & auctions', opex: 'Operating costs', payroll: 'Payroll', service: 'Vendors / service', marketing: 'Advertising', capex: 'Construction / capital', debt: 'Loan principal', interest: 'Interest', loan: 'Loan proceeds', inject: 'Added funds', subsidy: 'Sandbox funds', insurance: 'Insurance recoveries', retail: 'Retail sales', retailExp: 'Retail delivery fees', inventory: 'Inventory purchases', other: 'Other', settle_opex: 'Weekly operating bills', settle_payroll: 'Weekly payroll', settle_interest: 'Weekly credit interest' };
+    const cats = { rent: 'Rent collected', anc: 'Late fees & auctions', opex: 'Operating costs', payroll: 'Payroll', service: 'Vendors / service', marketing: 'Advertising', capex: 'Construction / capital', debt: 'Loan principal', interest: 'Interest', loan: 'Loan proceeds', inject: 'Added funds', subsidy: 'Sandbox funds', insurance: 'Insurance recoveries', retail: 'Retail sales', retailExp: 'Retail delivery fees', inventory: 'Inventory purchases', other: 'Other', property_sale: 'Gross property sale', property_sale_fee: 'Property selling expense', property_sale_transfer: 'Cash transferred from sold property', settle_opex: 'Weekly operating bills', settle_payroll: 'Weekly payroll', settle_interest: 'Weekly credit interest' };
     const w30 = W[2][1], grouped = w30.categories;
     const groupHtml = Object.entries(grouped).sort((a,b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k,v]) => '<span>' + esc(cats[k] || k) + '</span><span class="' + (v < 0 ? 'neg' : '') + '">' + (v >= 0 ? '+' : '') + money(v) + '</span>').join('');
     const recent = s.ledger.slice(-16).reverse().map((x) => '<div class="item"><div class="grow"><b>' + esc(x.note || cats[x.cat] || 'Cash movement') + '</b><small>Day ' + dayOf(x.t) + ' · ' + fmtTime(x.t) + ' · ' + esc(x.info ? 'Information only · no cash moved' : cats[x.cat] || x.cat || 'Other') + '</small></div><b class="' + (x.amt < 0 ? 'neg' : '') + '">' + (x.info ? '— info' : (x.amt >= 0 ? '+' : '') + money(x.amt)) + '</b></div>').join('');
@@ -3683,7 +3779,7 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.propertySaleReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null;
     const a = this.g.audio;
