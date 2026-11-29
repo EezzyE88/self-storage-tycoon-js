@@ -1888,12 +1888,16 @@ export class Sim {
     const s = this.s, day = this.day;
     // close out yesterday
     const owner = s.staff.find((st) => st.role === 'owner');
-    s.today.ownerUsed = owner && owner.workDay === s.today.day ? owner.workUsed || 0 : 0;
-    s.today.ownerOffice = owner && owner.workDay === s.today.day ? owner.officeUsed || 0 : 0;
-    s.today.workMeasured = true;
+    const booked = owner && owner.workDay === s.today.day ? toMin(owner.workUsed) : 0;
+    const local = s.today.ownerLocal;
+    s.today.ownerUsed = local ? fromMin(local.minutes) : owner && owner.workDay === s.today.day ? owner.workUsed || 0 : 0;
+    s.today.ownerOffice = local ? fromMin(local.counter) : owner && owner.workDay === s.today.day ? owner.officeUsed || 0 : 0;
+    s.today.workMeasured = !local?.partial;
+    if (local && owner) s.today.companyOwnerBooked = booked;
     closeDay(this);
     s.days.push(s.today); if (s.days.length > 90) s.days.shift();
     s.today = blankDay(day);
+    if (local) this.beginOwnerWorkTracking('new');
     adminNewDay(this); // OCS-07A daily close and 60-day record pruning
     for (const st of s.staff) if (this.workCapacity(st)) { st.workDay = day; st.workUsed = 0; st.officeUsed = 0; }
     for (const t of s.tasks) if (t.workBookedDay && t.workBookedDay !== day) { t.workBooked = null; t.workBookedDay = null; }
@@ -3115,6 +3119,10 @@ export class Sim {
       }
       case 'office': {
         if (ag.serveT > 0) {
+          if (s.today.ownerLocal && s.staff.some(st => st.id === ag.serveBy && st.role === 'owner')) {
+            this.recordLocalOwnerWork(1, 1);
+            recordWorkCategory(this, 'owner', 'counter', 1);
+          }
           ag.serveT--;
           if (ag.serveT === 0 && (ag.rco || ag.retail)) { // A2: checkout ends; the basket commits exactly once
             commitCheckout(this, ag);
@@ -3130,7 +3138,7 @@ export class Sim {
             if (L) { this.thought(ag, `Signed for a ${ag.size}. Moving in soon.`, 'good'); if (ag.cramped || ag.sizeQ) { const tn = s.tenants[L.tenant]; if (tn) { tn.sat = 0.64; tn.cramped = true; } } }
             // A2: a signer's supplies checkout is added once to the rental service, after the lease is signed.
             const plan = L && s.shop ? planSigner(this, L, ag) : null, st = plan && s.staff.find((x) => x.id === by);
-            if (plan && (!st || this.consumeOfficeWork(st, plan.minutes))) {
+            if (plan && (!st || this.consumeOfficeWork(st, plan.minutes, true))) {
               ag.rco = plan; ag.serveT = plan.minutes; ag.serveBy = by; ag.hidden = true;
               if (this.companyOwner) ag.serveWorkDay = this.day;
               s.officeQ.splice(Math.max(0, qi), 0, ag.id);
@@ -3464,14 +3472,17 @@ export class Sim {
     return s.agents.filter((a) => a.kind === 'staff' && a.st === 'office' && (a.role === 'clerk' ? h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] && toMin(this.workRemaining(this.staffOf(a))) >= 1 : a.role === 'owner' && toMin(this.workRemaining(this.staffOf(a))) >= 1))
       .sort((a, b) => (a.role === 'clerk' ? -1 : 1) - (b.role === 'clerk' ? -1 : 1));
   }
-  consumeOfficeWork(st, minutes = OFFICE_SERVE_MIN) { // CAP-1: charge the actual whole minutes, no 30-minute minimum
+  consumeOfficeWork(st, minutes = OFFICE_SERVE_MIN, reserved = false) { // CAP-1: whole minutes, no 30-minute minimum
     if (!st || !['owner', 'clerk'].includes(st.role)) return true;
     this.syncStaffWork(st);
     const need = Math.max(1, Math.ceil(Number(minutes) || 0));
     if (toMin(this.workRemaining(st)) < need) return false;
     st.workUsed = fromMin(toMin(st.workUsed) + need);
     st.officeUsed = fromMin(toMin(st.officeUsed) + need);
-    recordWorkCategory(this, st.role, 'counter', need);
+    if (st.role !== 'owner' || !this.s.today.ownerLocal || !reserved) {
+      if (st.role === 'owner') this.recordLocalOwnerWork(need, need);
+      recordWorkCategory(this, st.role, 'counter', need);
+    }
     return true;
   }
   ownerServing(st) { // CAP-1: the Owner is busy at the counter until the current service ends
@@ -3493,7 +3504,7 @@ export class Sim {
       const index = free.findIndex(server => toMin(this.workRemaining(this.staffOf(server))) >= minutes);
       if (index < 0) continue;
       const server = free.splice(index, 1)[0], st = this.staffOf(server);
-      if (!this.consumeOfficeWork(st, minutes)) continue;
+      if (!this.consumeOfficeWork(st, minutes, true)) continue;
       a.serveT = minutes; a.serveBy = st && st.id || null;
       if (this.companyOwner) a.serveWorkDay = this.day;
       if (a.serveResume && p) a.checkoutSegment = minutes;
@@ -3576,6 +3587,51 @@ export class Sim {
   }
 
   // ============================================================ STAFF + TASKS
+  beginOwnerWorkTracking(source) {
+    const { today, days } = this.s;
+    if (today.ownerLocal) return;
+    const local = today.ownerLocal = { minutes: 0, counter: 0, afterHours: 0, partial: source === 'upgrade' };
+    if (source === 'new') return;
+    const owner = this.s.staff.find(st => st.role === 'owner');
+    if (owner?.workDay === this.day) {
+      for (const a of this.s.agents) {
+        if (a.serveBy === owner.id && a.serveT > 0) a.serveWorkDay ??= this.day;
+      }
+      const reserved = Math.min(toMin(owner.officeUsed), this.ownerCounterReserved(owner));
+      if (source === 'single') {
+        local.minutes = Math.max(0, toMin(owner.workUsed) - this.taskWorkReserved(owner) - reserved);
+        local.counter = toMin(owner.officeUsed) - reserved;
+      }
+      if (reserved) recordWorkCategory(this, 'owner', 'counter', -reserved);
+    }
+    if (source !== 'single') return;
+    for (const d of days.filter(d => d.workMeasured)) {
+      d.ownerLocal = { minutes: toMin(d.ownerUsed), counter: toMin(d.ownerOffice), afterHours: 0, partial: false };
+      d.companyOwnerBooked = toMin(d.ownerUsed);
+    }
+  }
+  // Report minutes where the work happened. Staff workUsed remains the shared budget, including bookings.
+  recordLocalOwnerWork(minutes, counter = 0, afterHours = 0) {
+    const local = this.s.today.ownerLocal;
+    if (local) {
+      local.minutes += minutes;
+      local.counter += counter;
+      local.afterHours += afterHours;
+    }
+  }
+  taskWorkReserved(st) {
+    return this.s.tasks.reduce((total, t) => {
+      if (t.workBooked !== st.id || t.workBookedDay !== this.day) return total;
+      const reserved = t.workBookedProg != null ?
+        toMin(t.workHours) - Math.round(((t.prog || 0) - t.workBookedProg) * t.total) :
+        Math.round(toMin(t.workHours) * (1 - (t.prog || 0)));
+      return total + Math.max(0, reserved);
+    }, 0);
+  }
+  ownerCounterReserved(st) {
+    return this.s.agents.reduce((total, a) => total +
+      (a.serveBy === st.id && a.serveWorkDay === this.day ? Math.max(0, a.serveT || 0) : 0), 0);
+  }
   detachCompanyOwner() {
     const s = this.s, owner = s.staff.find(st => st.role === 'owner');
     if (!owner) return null;
@@ -3605,7 +3661,7 @@ export class Sim {
         const unused = Math.min(a.serveT, toMin(owner.officeUsed));
         owner.officeUsed = fromMin(toMin(owner.officeUsed) - unused);
         owner.workUsed = fromMin(Math.max(0, toMin(owner.workUsed) - unused));
-        if (unused) recordWorkCategory(this, 'owner', 'counter', -unused);
+        if (unused && !s.today.ownerLocal) recordWorkCategory(this, 'owner', 'counter', -unused);
       }
       if (a.rco) recordRetailWork(this, 'owner', 'checkout', (a.checkoutSegment ?? a.rco.minutes) - a.serveT);
       a.serveResume = a.serveT; a.serveT = 0; a.serveBy = null; delete a.serveWorkDay;
@@ -3913,6 +3969,7 @@ export class Sim {
           t.resumeRemainder = true;
           if (!this.reserveTaskWork(this.staffOf(ag), t)) { this.releaseTask(ag); ag.st = 'idle'; break; }
         }
+        if (ag.role === 'owner') this.recordLocalOwnerWork(1);
         ag.wait--; t.prog = clamp(1 - ag.wait / t.total, 0, 1);
         if (s.t % 15 === 0) this.emit('work_tick', { kind: t.type, x: ag.x, y: ag.y, f: ag.f });
         if (ag.wait <= 0) { this.finishTask(t, ag); ag.st = 'idle'; }

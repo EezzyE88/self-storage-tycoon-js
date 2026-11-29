@@ -15,14 +15,13 @@ const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
 export function staffLedger(sim, owner) {
   const s = sim.s; if (!owner) return null;
   const cap = toMin(sim.workCapacity(owner)), booked = owner.workDay === sim.day ? toMin(owner.workUsed) : 0;
-  const mine = s.tasks.filter((t) => t.workBooked === owner.id && t.workBookedDay === sim.day);
-  const reserved = Math.min(booked, sum(mine, t => t.workBookedProg != null ?
-    Math.max(0, toMin(t.workHours || 0) - Math.round(((t.prog || 0) - t.workBookedProg) * t.total)) :
-    Math.round(toMin(t.workHours || 0) * (1 - (t.prog || 0)))));
+  const counterReserved = owner.role === 'owner' && sim.companyOwner ? sim.ownerCounterReserved(owner) : 0;
+  const reserved = Math.min(booked, sim.taskWorkReserved(owner) + counterReserved);
   const open = s.tasks.filter((t) => !t.assigned && !t.vendor && t.unreachable == null && sim.roleCan(owner.role, t));
   const left = (t) => Math.round((t.total || t.work || 0) * (1 - (t.prog || 0)));
   return { cap, used: booked - reserved, reserved, available: Math.max(0, cap - booked),
-    backlog: sum(open, left), retailBacklog: sum(open.filter((t) => RETAIL_TASKS.includes(t.type)), left), office: owner.workDay === sim.day ? toMin(owner.officeUsed) : 0,
+    backlog: sum(open, left), retailBacklog: sum(open.filter((t) => RETAIL_TASKS.includes(t.type)), left),
+    office: owner.workDay === sim.day ? Math.max(0, toMin(owner.officeUsed) - counterReserved) : 0,
     admin: Object.values(s.adminWork?.recs || {}).filter(r => r.role === owner.role && !r.due &&
       (r.worker === owner.id || (r.worker == null && owner.role === 'owner')) && r.at != null &&
       Math.floor(r.at / MIN_PER_DAY) + 1 === sim.day).reduce((n, r) => n + r.used, 0),
@@ -67,16 +66,23 @@ export function operations(sim) {
   const leasedBlocked = unavailable.filter((u) => u.lease && s.leases[u.lease]);
   const vacantOffline = unavailable.filter((u) => !u.lease);
   const ready = open.filter((u) => !u.blocked && !u.lease && u.commercial === 'ready');
-  const workDays = s.days.filter((d) => d.workMeasured).slice(-7);
+  const company = sim.companyOwner?.();
+  const workDays = s.days.filter(d => d.workMeasured && (!company || d.ownerLocal) &&
+    (!company || d.day >= sim.day - 7)).slice(-7);
+  const capacityDays = company ? company.properties.flatMap(({ sim: site }) => site.s.days.filter(d =>
+    d.day >= sim.day - 7 && d.day < sim.day && Number.isInteger(d.companyOwnerBooked))) : workDays;
+  const exhausted = capacityDays.filter(d => (company ? d.companyOwnerBooked : toMin(d.ownerUsed)) >= toMin(8)).length;
+  const localHours = fromMin(sum(workDays, d => toMin(d.ownerUsed)));
+  const localAfterHours = fromMin(sum(workDays, d => d.ownerLocal?.afterHours ?? 0));
   const owner = s.staff.find((st) => st.role === 'owner');
   const tasks = s.tasks.filter((t) => !t.vendor), unassigned = tasks.filter((t) => !t.assigned);
   const officeServing = s.officeQ.filter((id) => s.agents.some((a) => a.id === id && a.serveT > 0)).length;
   return {
-    units, open, ready, unavailable, vacantOffline, leasedBlocked, tasks, workDays,
+    units, open, ready, unavailable, vacantOffline, leasedBlocked, tasks, workDays, capacityDays, localHours, localAfterHours,
     contractedAffected: cents(sum(leasedBlocked, (u) => s.leases[u.lease].rent)),
     askingOffline: cents(sum(vacantOffline, (u) => sim.askFor(u) || 0)),
     makeReady: units.filter((u) => u.commercial === 'unready' && !u.lease).length,
-    exhausted: workDays.filter((d) => toMin(d.ownerUsed) >= toMin(8)).length,
+    exhausted,
     retail7: retailWorkDays(s.shop, sim.day, 7), ownerLedger: ownerLedger(sim, owner),
     officeHours: fromMin(sum(workDays, (d) => toMin(d.ownerOffice))),
     ownerRemaining: owner ? sim.workRemaining(owner) : 0,
@@ -121,7 +127,9 @@ export function diagnostics(sim) {
   const backlog = adminBacklog(sim).pending;
   const waitingNote = backlog.length ? ` ${backlog.length} administrative items are waiting.` : '';
   const adminW = adminWeek(sim), adminNote = adminW.owner + adminW.over > 0 ? ` Administrative work: ${fmtHours(fromMin(adminW.owner))} by the Owner in 7 days${adminW.over ? `, ${fmtHours(fromMin(adminW.over))} after hours` : ''}.` : ''; // OCS-07A
-  if (o.exhausted >= 3) add(`Owner capacity exhausted on ${o.exhausted} of ${o.workDays.length} measured days`, (s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote + waitingNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
+  if (o.exhausted >= 3) add(`Owner capacity exhausted on ${o.exhausted} of ${o.capacityDays.length} measured days`, (sim.companyOwner ?
+    `The company shares one Owner workday. Owner workload at this property: ${fmtHours(o.localHours)} over ${o.workDays.length} measured days.` :
+    s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote + waitingNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
   if (o.officeQueue || o.lost.service) {
     const waiting = o.officeWaiting;
     const history = o.lost.service ? `${o.lost.service} service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}` : `No service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}`;
@@ -275,13 +283,16 @@ export function paybackText(I) {
 }
 export function growthReadiness(sim, plan = null, options = {}) {
   const o = operations(sim), I = investment(sim, plan, options), E = I?.evidence || investmentEvidence(sim, plan), P = I ? I.position : sim.financialPosition();
-  const capacityKnown = o.workDays.length >= 7;
+  const capacityKnown = o.capacityDays.length >= 7;
+  const capacityDetail = sim.companyOwner ?
+    `Company Owner capacity exhausted on ${o.exhausted} of ${o.capacityDays.length} measured days. Owner workload here: ${fmtHours(o.localHours)} regular work over ${o.workDays.length} measured days, including ${fmtHours(o.officeHours)} at the counter.${o.localAfterHours ? ` Plus ${fmtHours(o.localAfterHours)} after hours.` : ''}` :
+    `${o.exhausted} of ${o.capacityDays.length} measured days exhausted Owner capacity.`;
   const roleAdvice = options.extraStaff ? ` Proposed ${ROLES[options.extraStaff].name} ($${ROLES[options.extraStaff].wage}/day): ${staffingEvidence(sim, options.extraStaff).evidence} ${I ? 'Wages included in the selected quote.' : 'No construction quote selected; review payroll separately.'} Capacity relief is not proven.` : '';
   const checks = [
     { label: E.scope === 'selected' ? 'Product demand evidence' : 'Demand observations', ok: E.demandSupported, detail: demandEvidenceText(E) },
     { label: 'Operational stability', ok: !o.equipmentRisk.length && o.makeReady <= 2 && o.oldestUnassigned <= 2, detail: `${o.makeReady} units to prepare; ${o.equipmentRisk.length} failed/unreliable access or climate assets; oldest unassigned work ${Math.floor(o.oldestUnassigned)} days.` },
     { label: 'Financial readiness', ok: !!I && P.available >= 0, detail: `${I ? 'After selected construction: ' : 'Before selecting a build: '}$${Math.round(P.available).toLocaleString()} available after bills & reserve. Affordability does not establish demand or payback.` },
-    { label: 'Capacity headroom', ok: capacityKnown && o.exhausted < 3, detail: `${o.exhausted} of ${o.workDays.length} measured days exhausted Owner capacity. ${capacityKnown ? 'Check the work mix before hiring.' : 'Measure seven days first.'}${roleAdvice}` },
+    { label: 'Capacity headroom', ok: capacityKnown && o.exhausted < 3, detail: `${capacityDetail} ${capacityKnown ? 'Check the work mix before hiring.' : 'Measure seven days first.'}${roleAdvice}` },
     { label: 'Investment payback', ok: !!I?.range && (!options.completePackage || I.range[1] <= 18), detail: paybackText(I) + (I?.range && options.completePackage ? ' Complete-package benchmark: 12–18 months.' : '') },
   ];
   return { checks, investment: I, justified: checks.every(c => c.ok), title: checks.every(c => c.ok) ? 'Expansion looks justified' : 'Expansion needs attention' };

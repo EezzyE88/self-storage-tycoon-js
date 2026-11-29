@@ -157,6 +157,7 @@ export function walkTick(sim) {
   if (!walkReach(sim, cp)) sim.walkVisual = { state: s, t: s.t, sid: r.st.id, cp };
   recordWorkCategory(sim, r.st.role, 'walks', 1);
   sim.syncStaffWork(r.st); r.st.workUsed = fromMin(toMin(r.st.workUsed) + 1); w.min++; w.need--;
+  if (r.st.role === 'owner') sim.recordLocalOwnerWork(1);
   if (w.need === 0 && !w.done) { // arrived and looked: each problem found takes one more minute to note
     const made = walkInspect(sim, w.cps[w.i]); w.done = true; w.checked++;
     for (const id of made) w.found.push({ task: id, label: s.tasks.find((t) => t.id === id)?.label || '', at: s.t });

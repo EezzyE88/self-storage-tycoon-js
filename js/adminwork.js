@@ -104,6 +104,7 @@ export function applyAdminCharges(sim) {
         const room = Math.max(0, toMin(host.sim.workCapacity(st)) - toMin(st.workUsed)), used = Math.min(r.min, room);
         st.workUsed = fromMin(toMin(st.workUsed) + used); r.used = used; r.over = r.min - used;
       } else r.over = r.min;
+      sim.recordLocalOwnerWork(r.used, 0, r.over);
       T.owner += r.used; T.over += r.over;
     } else if (r.role === 'clerk' || r.role === 'manager') { r.used = r.min; T[r.role] += r.min; }
   }

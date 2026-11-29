@@ -480,7 +480,11 @@ function chargeOrderCall(sim, who, key) {
   const pending = sim.s.adminWork?.recs[key]?.state === 'pending';
   if (who.role === 'manager' || (pending && who.role === 'owner')) {
     asActor(sim, who.st, () => adminRecord(sim, key, 'supplier', RETAIL.work.orderCall));
-  } else if (who.st) { sim.syncStaffWork(who.st); who.st.workUsed = fromMin(toMin(who.st.workUsed) + RETAIL.work.orderCall); }
+  } else if (who.st) {
+    sim.syncStaffWork(who.st);
+    who.st.workUsed = fromMin(toMin(who.st.workUsed) + RETAIL.work.orderCall);
+    sim.recordLocalOwnerWork(RETAIL.work.orderCall);
+  }
   recordRetailWork(sim, who.role, 'order', RETAIL.work.orderCall);
 }
 

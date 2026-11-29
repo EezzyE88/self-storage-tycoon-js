@@ -40,6 +40,8 @@ await test('multi-property serialization adds only the generation marker and ful
  assert.equal(JSON.stringify(portfolio), old.saveJSON());
  const p=await g.prepareLoad(await g.saveCode());assert.ok(p.ok);assert.equal(p.company.active,1);assert.equal(p.company.ownerSite,1);assert.deepEqual(copy(p.company.feed),copy(g.company.feed));
  const first=copy(a.s), second=copy(b.s);
+ first.today.ownerLocal = {minutes:0,counter:0,afterHours:0,partial:true};
+ second.today.ownerLocal = {...first.today.ownerLocal};
  first.staff=first.staff.filter(st=>st.role!=='owner');first.agents=first.agents.filter(ag=>ag.role!=='owner');
  const owner=second.staff.find(st=>st.role==='owner');owner.workDay=b.day;owner.workUsed=0;owner.officeUsed=0;
  assert.deepEqual(copy(p.company.props[0].sim.s),first);assert.deepEqual(copy(p.company.props[1].sim.s),second);

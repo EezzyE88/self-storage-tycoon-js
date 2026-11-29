@@ -96,6 +96,7 @@ export function finishMoveOut(sim, a) {
     releaseClaim(sim, t); return { ok: false, msg: 'The job changed; it was returned to the work queue.' };
   }
   delete t.mg01Claim;
+  sim.recordLocalOwnerWork(toMin(t.workHours));
   // The Owner did the work: credit it to the Owner role without disturbing the Owner's current walk or queue.
   sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id });
   state(s).done++;

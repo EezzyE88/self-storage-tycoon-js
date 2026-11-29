@@ -50,6 +50,8 @@ test('preview state equals the property a real purchase creates (after the same 
   for(const c of cases){const f=fixture(c);const pv=f.g.buildFacility(f.sim,f.g.company.props),info=f.g.facilityPreview();
     pv.money(f.WF,'other','Opening working cash from '+f.g.company.props[f.g.company.active].name);
     const r=f.g.acquire('facility','maple');assert.ok(r.ok,r.msg);const bought=f.g.company.props.at(-1).sim;
+    assert.deepEqual(bought.s.today.ownerLocal,{minutes:0,counter:0,afterHours:0,partial:false});
+    pv.s.today.ownerLocal={minutes:0,counter:0,afterHours:0,partial:false};
     assert.equal(state(pv),state(bought));
     const ff=facts(bought);assert.deepEqual({units:info.units,leased:info.leased,roll:info.roll,opexDay:info.opexDay,staff:info.staff},ff);
     const ti=f.g.tierInfo();assert.equal(info.career.roll,ti.roll);assert.equal(info.career.n,ti.n);assert.equal(info.career.qualified,ti.qualified&&ti.qualified.name);}

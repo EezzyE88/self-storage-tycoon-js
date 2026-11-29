@@ -1863,7 +1863,8 @@ export class UI {
       const ag = s.agents.find((a) => a.sid === st.id); const t = ag && ag.task && s.tasks.find((x) => x.id === ag.task);
       const doing = !ag ? 'Needs an office' : t ? esc(t.label) : ag.st === 'office' ? 'At the office' : ag.st === 'home' ? 'Returning to office' : ag.st;
       const ledger = staffLedger(sim, st);
-      const capTxt = ` · ${ledger.used}m used · ${ledger.reserved}m reserved · ${ledger.available}m available${ledger.afterHours ? ` · ${ledger.afterHours}m after hours` : ''}`;
+      const shared = st.role === 'owner' && sim.companyOwner;
+      const capTxt = ` · ${shared ? 'Company day: ' : ''}${ledger.used}m used · ${ledger.reserved}m reserved · ${ledger.available}m available${ledger.afterHours ? ` · ${ledger.afterHours}m after hours${shared ? ' here' : ''}` : ''}`;
       h += `<div class="item"><div class="grow"><b>${ROLES[st.role].name} · ${esc(st.name)}</b><small>${doing}${ag && ag.queue && ag.queue.length ? ` · ${ag.queue.length} queued` : ''}${capTxt} · ${st.wage ? money(st.wage, !Number.isInteger(st.wage)) + '/day' : 'unpaid'}</small></div>${st.role !== 'owner' ? `<button class="btn sm danger" data-a="cmd" data-cmd='${JSON.stringify({ type: 'fire', id: st.id })}'>Let go</button>` : ''}</div>`;
     }
     if (Object.keys(worked).length) h += `<div class="item"><div class="grow"><b>Worked today by role</b>${Object.entries(worked).map(([r, row]) => `<small>${esc(ROLES[r]?.name || r)} · ${Object.entries(row).map(([k,m]) => `${esc(k)} ${m}m`).join(' · ')}</small>`).join('')}</div></div>`;

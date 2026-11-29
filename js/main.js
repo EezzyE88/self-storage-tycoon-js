@@ -62,12 +62,16 @@ const game = {
     this.attach(sim, 'switch');
     this.autosavePaused();
   },
-  linkCompanyOwner(C) {
+  linkCompanyOwner(C, acquired = false) {
     if (C.props.length < 2) return;
-    for (const { sim } of C.props) sim.companyOwner = () => {
-      const host = C.props[C.ownerSite].sim;
-      return { sim: host, staff: host.s.staff.find(st => st.role === 'owner') };
-    };
+    for (const [i, { sim }] of C.props.entries()) {
+      sim.beginOwnerWorkTracking(acquired && i === C.props.length - 1 ? 'new' :
+        acquired && C.props.length === 2 ? 'single' : 'upgrade');
+      sim.companyOwner = () => {
+        const host = C.props[C.ownerSite].sim;
+        return { sim: host, staff: host.s.staff.find(st => st.role === 'owner'), properties: C.props };
+      };
+    }
   },
   restoreCompanyOwner(C, savedSite) {
     if (C.props.length < 2) return;
@@ -168,7 +172,7 @@ const game = {
     sim.money(WORKING_FLOAT, 'other', 'Opening working cash from ' + C.props[C.active].name);
     C.props.push({ name, sim });
     C.ownerSite ??= C.active;
-    this.linkCompanyOwner(C);
+    this.linkCompanyOwner(C, true);
     if (this.ui) this.ui.setMeta(this.metaName(), modeLabel(src.s));
     this.note(C.active, `Acquired ${name} for $${of.price.toLocaleString()}`);
     this.autosavePaused();
