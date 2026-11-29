@@ -120,18 +120,24 @@ const game = {
     const mp = makeMapleSeedPrice(day);
     const fac = FACILITY_NAMES.find((nm) => !(this.company ? this.company.props : []).some((p) => p.name === nm)) || 'Oak Ridge Storage';
     out.push({ kind: 'facility', market: 'maple', name: 'Operating facility · ' + fac, fac, desc: '23 units, mostly leased, some deferred maintenance. Its signed leases come with it.', price: mp });
+    if (!this.company?.props.some(p => p.name === 'Juniper Storage')) out.push({ kind: 'facility', market: 'distressed', name: 'Turnaround opportunity · Juniper Storage', fac: 'Juniper Storage', desc: '15 of 23 units leased; vacant units and deferred equipment repairs. Lower purchase cost, less immediate rental income.', price: 80000 });
     const partner = this.goalOffer?.();
     if (partner) out.push(partner);
     return out.map((o) => ({ ...o, price: Math.round(o.price / 1000) * 1000 + WORKING_FLOAT })); // price includes the new property's opening working cash
   },
   // The operating facility an acquisition from `src` would create. Shared by acquire() and the read-only purchase preview:
   // it only reads src.s.t, src.day and the property list, and returns a new Sim. It never charges, adds or saves anything.
-  buildFacility(src, props, partner = false) {
+  buildFacility(src, props, partner = false, distressed = false) {
     const k = props.filter((p) => p.sim.s.mirror != null || FACILITY_NAMES.includes(p.name)).length;
-    const sim = makeMaple(1000 + props.length * 77, { mirror: k % 2 === 0 }); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
+    const sim = makeMaple(1000 + props.length * 77, { mirror: k % 2 === 0, distressed }); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
     if (!s.mirror) s.mirror = false;
     for (const g of sim.objs('gate')) g.cond = 0.55 + ((props.length * 13) % 20) / 100;
     for (const o of sim.objs('light')) o.cond = 0.5 + ((o.id * 37) % 40) / 100;
+    if (distressed) {
+      for (const g of sim.objs('gate')) g.cond = 0.35;
+      for (const light of sim.objs('light').slice(0, 2)) light.cond = 0.35;
+      for (const asset of [...sim.objs('gate'), ...sim.objs('light').slice(0, 2)]) sim.ensureRepairTask(asset);
+    }
     if (partner) {
       s.companyGoalPartner = true;
       for (const asset of [...sim.objs('gate'), ...sim.objs('light')]) asset.cond = 1;
@@ -154,10 +160,11 @@ const game = {
   facilityPreview(market = 'maple') { // read-only: what the operating-facility offer would add, from the same constructor acquire() uses
     const C = this.company; if (!C || C.props.length >= 5) return null;
     const of = this.offers().find((o) => o.kind === 'facility' && o.market === market); if (!of) return null;
-    const sim = this.buildFacility(this.sim, C.props, market === 'partner'), o = sim.occupancy();
+    const sim = this.buildFacility(this.sim, C.props, market === 'partner', market === 'distressed'), o = sim.occupancy();
     const career = portfolioCareer([...C.props, { name: of.fac, sim }]);
     return { name: of.fac, price: of.price, units: o.n, leased: o.occ, roll: sim.rentRoll(), opexDay: sim.dailyOpex().total,
       payroll: sim.s.staff.reduce((a, st) => a + st.wage, 0), staff: sim.s.staff.map((st) => st.role),
+      ...(market === 'distressed' ? { turnaround: { ready: sim.objs('unit').filter(u => !u.lease && u.commercial === 'ready').length, prepare: sim.s.tasks.filter(t => t.type === 'makeready').length, repairs: sim.s.tasks.filter(t => t.type === 'repair').length, gateCondition: Math.round(sim.objs('gate')[0].cond * 100) } } : {}),
       career: { roll: career.roll, n: career.n, cur: career.cur && career.cur.name, next: career.next && { name: career.next.name, roll: career.next.roll, props: career.next.props }, qualified: career.qualified && career.qualified.name } };
   },
   acquire(kind, market) {
@@ -167,7 +174,7 @@ const game = {
     if (src.s.cash < of.price) return { ok: false, msg: 'Not enough cash at this property' };
     let sim, name;
     if (kind === 'parcel') { sim = this.alignAcquired(makeSandbox({ market, cash: 0, plain: true }), src); sim.detachCompanyOwner(); name = { blank: 'Suburban Lot', urban: 'Urban Lot', rural: 'Highway Lot' }[market] + ' ' + (C.props.length + 1); }
-    else { sim = this.buildFacility(src, C.props, market === 'partner'); name = of.fac; }
+    else { sim = this.buildFacility(src, C.props, market === 'partner', market === 'distressed'); name = of.fac; }
     src.money(-of.price, 'capex', 'Acquisition: ' + name);
     sim.money(WORKING_FLOAT, 'other', 'Opening working cash from ' + C.props[C.active].name);
     C.props.push({ name, sim });

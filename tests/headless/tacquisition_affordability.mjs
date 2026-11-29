@@ -46,7 +46,7 @@ test('all live offer types, days, portfolio sizes and tiers use purchase-price m
   const f=fixture();f.sim.s.coTier=tier;f.sim.s.t=(day-1)*1440+780;
   while(f.g.company.props.length<count)f.g.company.props.push({name:'Other '+f.g.company.props.length,sim:makeSandbox({start:'starter',cash:999999})});
   f.sim.s.cash=22662.75;const before=snap(f),html=f.ui.portfolioHtml();assert.equal(snap(f),before,'render is read-only');
-  const offers=f.g.offers();assert.equal(offers.length,tier===1?2:4);
+  const offers=f.g.offers();assert.equal(offers.length,tier===1?3:5);
   for(const ofr of offers){const r=row(html,ofr.kind,ofr.market),gap=ofr.price-f.sim.s.cash;assert.ok(gap>0);assert.ok(r.includes(money(gap)),`${ofr.name}: exact gap`);assert.match(r,/data-a="acquisitionFinancing"/);assert.match(r,/disabled>Review/);assert.equal(f.ui.acquisitionQuote(ofr.kind,ofr.market).ok,false);}
  }
 });
