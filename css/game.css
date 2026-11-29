@@ -1486,3 +1486,6 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 #modal .shop-modal .item.sel { outline:2px solid #f5c542; border-radius:8px; }
 #modal .shop-modal .shop-note { padding:4px 0; border-bottom:1px solid var(--line); }
 #modal .shop-modal .shop-note.bad { color:var(--red); }
+/* OCS-07B: factual, non-interactive inspection feedback, separate from the toast queue. */
+#ui #inspectionNotice { width:fit-content; max-width:100%; box-sizing:border-box; padding:6px 10px; border-radius:8px; background:#203740f2; color:#f5f4ec; border-left:3px solid #f3c66b; font-size:13px; line-height:1.35; font-weight:600; pointer-events:none; order:2; }
+#ui #inspectionNotice[hidden], #ui.has-sheet #inspectionNotice { display:none; }

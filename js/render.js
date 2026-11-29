@@ -1300,7 +1300,7 @@ export class Renderer {
       m.visible = this.view !== 1 || true;
     }, dt);
     const inside = this.shopView ? this.shopView.figures() : null; // A3: people at the shop counter, in office waypoints
-    const inspection = inspectionFigure(sim);
+    const inspection = s.walk?.state === 'active' ? inspectionFigure(sim) : null;
     const people = s.agents.filter((a) => a.id === inspection?.id || !a.hidden || inside?.pos.has(a.id)).map(a => a.id === inspection?.id ? inspection : a);
     this.syncPool(this.pool.ppl, people, (a) => this.personMesh(a), (m, a) => {
       let y = (a.f || 0) * FLOOR_H;

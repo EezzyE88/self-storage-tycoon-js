@@ -1,3 +1,4 @@
+import { InspectionPresentation } from './inspectionpresentation.js';
 import { claimCompanyGoal, toggleCompanyGoalPin } from './companygoals.js';
 import { hvacRepairOutlook, hvacRepairOutlookText } from './hvacdecision.js';
 import { officePanelState } from './officepanel.js';
@@ -162,6 +163,7 @@ const sectionOfSel = (sel) => { sel = sel || ''; return /"role":"porter"/.test(s
 export class UI {
   constructor(game) {
     this.g = game; this.root = document.getElementById('ui'); this.bubRoot = document.getElementById('bubbles');
+    this.inspectionPresentation = new InspectionPresentation();
     this.tab = null; this.cat = 'units'; this.tool = null; this.plan = null; this.planArgs = null; this.placementPeek = false; this.climate = false; this.flip = false;
     this.sel = null; this.toasts = []; this.bubbles = []; this.lastSheet = 0; this.tutMin = true; this.modal = null; this.title = true;
     this.root.innerHTML = `
@@ -185,7 +187,7 @@ export class UI {
         </div>
       </div>
       <button class="coach" id="coach" data-a="coach" hidden><span class="ct" id="coachT"></span><span class="co" id="coachO"></span></button>
-      <div class="feed" id="feed"></div>
+      <div class="feed" id="feed"><div id="inspectionNotice" role="status" aria-live="polite" hidden></div></div>
       <div id="tut"></div>
       <div id="guide" hidden><i class="gring"></i><span class="glbl"></span></div>
       <div id="sheet"></div>
@@ -587,6 +589,9 @@ export class UI {
   }
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
   resetSession(view) {
+    this.inspectionPresentation?.reset(this.sim);
+    const inspectionNotice = this.$('inspectionNotice');
+    if (inspectionNotice) { inspectionNotice.hidden = true; inspectionNotice.textContent = ''; }
     this.reserveWait?.stop('Session changed.');this.reserveNotice=null;this.reserveResult=null;this.reserveOffers=null;
     for (const toast of this.toasts || []) toast.el.remove();
     this.toasts = []; this.heldNotice = null;
@@ -3100,6 +3105,12 @@ export class UI {
     if (now - this.lastSheet > 400) { this.lastSheet = now; if (!this.pointerBusy && !this.menuTouch && now >= (this.menuScrollUntil || 0)) this.renderSheet(); this.renderFeed(); this.renderTut(); if (this.tool && this.plan && s.structV !== this.planV) { this.planV = s.structV; this.replan(); } }
     if (now - (this.lastTutR || 0) > 150) { this.lastTutR = now; this.syncOrientation(); this.renderTut(); if (this.floorsOpen) this.refreshFloors(); }
     if (now - (this.lastCoach || 0) > 450) { this.lastCoach = now; this.slowHud(); this.renderCoach(); this.computePins(); }
+    const inspectionNotice = this.$('inspectionNotice');
+    const inspectionText = this.inspectionPresentation.update(this.sim, now);
+    const showInspection = !this.title && !this.modalOpen() && !this.root.classList.contains('has-sheet') && !this.g.showcase?.photo && !this.g.showcase?.mode;
+    const visibleText = showInspection ? inspectionText : '';
+    if (inspectionNotice.textContent !== visibleText) inspectionNotice.textContent = visibleText;
+    inspectionNotice.hidden = !visibleText;
     this.syncControlLayout();
     this.updateBubbles(); this.updatePins(); this.frameStep(); this.updateGuide(); this.updateBlueprint();
   }
