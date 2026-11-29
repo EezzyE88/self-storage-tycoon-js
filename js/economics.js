@@ -80,6 +80,7 @@ export function operations(sim) {
   const localAfterHoursToday = fromMin(adminToday(sim).over);
   const unmeasuredLocalDays = company ? recentLocalDays.length - workDays.length : 0;
   const owner = s.staff.find((st) => st.role === 'owner');
+  const ledger = ownerLedger(sim, owner);
   const tasks = s.tasks.filter((t) => !t.vendor), unassigned = tasks.filter((t) => !t.assigned);
   const officeServing = s.officeQ.filter((id) => s.agents.some((a) => a.id === id && a.serveT > 0)).length;
   return {
@@ -88,9 +89,9 @@ export function operations(sim) {
     askingOffline: cents(sum(vacantOffline, (u) => sim.askFor(u) || 0)),
     makeReady: units.filter((u) => u.commercial === 'unready' && !u.lease).length,
     exhausted,
-    retail7: retailWorkDays(s.shop, sim.day, 7), ownerLedger: ownerLedger(sim, owner),
+    retail7: retailWorkDays(s.shop, sim.day, 7), ownerLedger: ledger,
     officeHours: fromMin(sum(workDays, (d) => toMin(d.ownerOffice))),
-    ownerRemaining: owner ? sim.workRemaining(owner) : 0,
+    ownerRemaining: fromMin(ledger?.available || 0),
     oldestUnassigned: unassigned.length ? Math.max(...unassigned.map((t) => (s.t - t.created) / MIN_PER_DAY)) : 0,
     critical: ['gate', 'elevator', 'hvac'].flatMap((type) => sim.objs(type).filter((o) => o.cstate === 'operating' && !sim.works(o))),
     equipmentRisk: ['gate', 'elevator', 'hvac'].flatMap((type) => sim.objs(type).filter((o) => o.cstate === 'operating' && ((o.cond ?? 1) < 0.45 || o.unpowered))),
@@ -126,10 +127,11 @@ function lostShopperAction(sim, label) {
 }
 export function diagnostics(sim) {
   const o = operations(sim), s = sim.s, out = [];
-  const add = (cause, effect, consequence, action, tab = 'operate', obj = null) => out.push({ cause, effect, consequence, action, tab, obj });
+  const add = (cause, effect, consequence, action, tab = 'operate', obj = null, section = 'Work queue') =>
+    out.push({ cause, effect, consequence, action, tab, obj, section });
   for (const x of o.equipmentRisk) {
     const names = { gate: 'Gate', elevator: 'Elevator', hvac: 'HVAC' };
-    add(`${names[x.type]} ${sim.works(x) ? 'unreliable' : 'not working'}`, x.type === 'hvac' ? 'Climate service degraded' : 'Customer access degraded', 'Customer experience suffers; renewals and leasing are at risk', x.unpowered ? 'Check power capacity' : `Repair ${names[x.type].toLowerCase()}`, 'operate', x.id);
+    add(`${names[x.type]} ${sim.works(x) ? 'unreliable' : 'not working'}`, x.type === 'hvac' ? 'Climate service degraded' : 'Customer access degraded', 'Customer experience suffers; renewals and leasing are at risk', x.unpowered ? 'Check power capacity' : `Repair ${names[x.type].toLowerCase()}`, 'operate', x.id, x.unpowered ? 'Overlays' : 'Work queue');
   }
   if (o.unavailable.length) add(`${o.unavailable.length} units unavailable`, `${o.makeReady} await preparation; ${o.leasedBlocked.length} leased units have access problems`, `${o.askingOffline ? `$${Math.round(o.askingOffline).toLocaleString()}/mo of new-tenant rent unavailable (not guaranteed revenue). ` : ''}${o.contractedAffected ? `$${Math.round(o.contractedAffected).toLocaleString()}/mo contracted rent affected by access.` : ''}`, 'Restore routes or use Owner, Porter or vendor work');
   const bySize = {};
@@ -137,25 +139,25 @@ export function diagnostics(sim) {
   for (const x of s.mkt.lostLog) if (x.d >= period.start && x.d <= period.end && ['noSize', 'noReady', 'noClimate'].includes(x.r)) {
     const k = x.sz + (x.climate || x.r === 'noClimate' ? ' climate' : ''); bySize[k] = (bySize[k] || 0) + 1;
   }
-  for (const [size, n] of Object.entries(bySize).sort((a, b) => b[1] - a[1]).slice(0, 2)) add(`${n} shoppers wanted ${size} and found none`, 'Suitable rentable inventory missing', 'Observed demand opportunity; shoppers are not promised leases', lostShopperAction(sim, size), 'growth');
+  for (const [size, n] of Object.entries(bySize).sort((a, b) => b[1] - a[1]).slice(0, 2)) add(`${n} shoppers wanted ${size} and found none`, 'Suitable rentable inventory missing', 'Observed demand opportunity; shoppers are not promised leases', lostShopperAction(sim, size), 'growth', null, 'Growth Readiness');
   const ownerRetail = o.retail7.owner?.all || 0;
   const backlog = adminBacklog(sim).pending;
   const waitingNote = backlog.length ? ` ${backlog.length} administrative items are waiting.` : '';
   const adminW = adminWeek(sim), adminNote = adminW.owner + adminW.over > 0 ? ` Administrative work: ${fmtHours(fromMin(adminW.owner))} by the Owner in 7 days${adminW.over ? `, ${fmtHours(fromMin(adminW.over))} after hours` : ''}.` : ''; // OCS-07A
   if (o.exhausted >= 3) add(`Owner capacity exhausted on ${o.exhausted} of ${o.capacityDays.length} measured days`, (sim.companyOwner ?
     `The company shares one Owner workday. ${localOwnerWorkDetail(o)}` :
-    (s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote) + waitingNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
+    (s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote) + waitingNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding', 'operate', null, 'Staff');
   if (o.officeQueue || o.lost.service) {
     const waiting = o.officeWaiting;
     const history = o.lost.service ? `${o.lost.service} service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}` : `No service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}`;
     add(`${waiting} waiting now; ${o.officeServing} being served · ${history}`,
       o.officeQueue ? 'Current office queue; historical losses are separate' : 'Historical office losses; no shoppers at the office now',
       waiting ? 'A current wait does not by itself establish a staffing shortage' : 'Historical losses do not establish a current staffing shortage',
-      waiting ? 'Check office hours, current coverage and whether waits persist before changing staffing' : o.officeServing ? 'Let current service finish; reassess if waits persist' : 'Monitor current office coverage and future queues before changing staffing');
+      waiting ? 'Check office hours, current coverage and whether waits persist before changing staffing' : o.officeServing ? 'Let current service finish; reassess if waits persist' : 'Monitor current office coverage and future queues before changing staffing', 'operate', null, 'Staff');
   }
-  if (o.open.some((u) => u.access === 'interior') && !o.cartsAvailable) add('No carts currently in a corral', 'Interior customers may wait or carry by hand', 'Convenience suffers; carts may be in use rather than missing', o.cartsTotal ? 'Return stranded carts or inspect cart demand' : 'Buy carts at a loading corral');
+  if (o.open.some((u) => u.access === 'interior') && !o.cartsAvailable) add('No carts currently in a corral', 'Interior customers may wait or carry by hand', 'Convenience suffers; carts may be in use rather than missing', o.cartsTotal ? 'Return stranded carts or inspect cart demand' : 'Buy carts at a loading corral', 'operate', null, 'Carts');
   for (const x of sim.objs('elevator').filter((e) => (e.avgWait || 0) >= 10)) add(`Elevator average wait ${Math.round(x.avgWait)} min`, 'Upper-floor customer flow constrained', 'Upper-floor convenience reduces leasing appeal', 'Check elevator condition and cart routing', 'operate', x.id);
-  if (o.unavailable.some((u) => u.missing && u.missing.length)) add('Unit requirements or routes missing', 'Built inventory cannot offer reliable access', 'Capital is tied up in unavailable units', 'Tap a blocked unit and fix its listed requirements', 'growth');
+  if (o.unavailable.some((u) => u.missing && u.missing.length)) add('Unit requirements or routes missing', 'Built inventory cannot offer reliable access', 'Capital is tied up in unavailable units', 'Tap a blocked unit and fix its listed requirements', 'growth', null, 'Growth Readiness');
   return out;
 }
 export function staffingEvidence(sim, role) {

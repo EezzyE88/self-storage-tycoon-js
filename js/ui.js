@@ -456,6 +456,7 @@ export class UI {
       case 'sbSet': this.do({ type: 'sbSet', k: el.dataset.k, v: JSON.parse(v) }, true); this.setMeta(this.g.metaName(), this.g.modeLabel(this.sim.s)); this.renderSheet(true); break;
       case 'sbStart': { const sb = { ...this.sb }; this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
       case 'switchProp': this.g.switchProperty(+v); this.sfx('tab'); break;
+      case 'portfolioAttention': this.openPortfolioAttention(+v); break;
       case 'ownerWorkHere': {
         const result = this.g.workHere(+v);
         this.toast(result.msg, result.ok ? 'good' : 'bad');
@@ -684,12 +685,12 @@ export class UI {
   closeSectionMenu() {
     this.sectionMenuKey = null; this.renderSheet(true);
   }
-  jumpSection(label) {
+  jumpSection(label, { recordTutorial = true } = {}) {
     this.sectionMenuKey = null; this.sectionChoice = { tab: this.tab, label };
-    if (this.tab === 'business' && label === 'New-tenant rents' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'pricingSeen' }); // read-only: Beat 5 counts Pricing seen
-    if (this.tab === 'operate' && label === 'Work queue' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'jobsSeen' }); // read-only: Beat 7 counts Jobs seen
+    if (recordTutorial && this.tab === 'business' && label === 'New-tenant rents' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'pricingSeen' }); // read-only: Beat 5 counts Pricing seen
+    if (recordTutorial && this.tab === 'operate' && label === 'Work queue' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'jobsSeen' }); // read-only: Beat 7 counts Jobs seen
     const body = this.$('sheet').querySelector('.body'); if (!body) return;
-    if(!this.sheetTall) { this.sheetTall=true; this.renderSheet(true); return this.jumpSection(label); }
+    if(!this.sheetTall) { this.sheetTall=true; this.renderSheet(true); return this.jumpSection(label, { recordTutorial }); }
     const picker = this.$('sheet').querySelector('[data-section-picker]'); if (picker) { picker.textContent = label + ' ▾'; picker.setAttribute('aria-expanded', 'false'); }
     const heading = [...body.querySelectorAll('h3[data-section]')].find((h) => h.dataset.section === label);
     if (heading) body.scrollTop += heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
@@ -3011,6 +3012,39 @@ export class UI {
     const x = this.root.querySelector('[data-a="showTitleBack"]'); if (x) x.onclick = () => this.showTitle();
   }
 
+  portfolioAttention(sim) {
+    const diagnostic = sim.diagnostics()[0];
+    if (!diagnostic) return null;
+    const object = sim.s.objects[diagnostic.obj];
+    if (object && diagnostic.section !== 'Overlays') {
+      const equipment = { gate: 'gate', elevator: 'elevator', hvac: 'HVAC' }[object.type];
+      const repair = sim.s.tasks.some(t => t.obj === object.id && t.type === 'repair');
+      return { cause: diagnostic.cause, object, label: repair ? 'Review repair' : `Inspect ${equipment}` };
+    }
+    const labels = { Overlays: 'Review power', Staff: 'Review staffing', Carts: 'Review carts',
+      'Growth Readiness': 'Review growth readiness', 'Work queue': 'Review work queue' };
+    return { cause: diagnostic.cause, tab: diagnostic.tab, section: diagnostic.section, label: labels[diagnostic.section] };
+  }
+  openPortfolioAttention(site) {
+    const property = this.g.company?.props[site];
+    const priority = property && this.portfolioAttention(property.sim);
+    if (!priority) { this.renderSheet(true); return; }
+    this.g.switchProperty(site);
+    if (priority.object) {
+      if (!this.selectionOnActiveFloor(priority.object.id)) this.setView(priority.object.f || 0);
+      this.select(priority.object.id);
+      this.sheetTall = true;
+      this.renderSheet(true);
+    } else {
+      this.setTab(priority.tab, true);
+      if (priority.section === 'Overlays') {
+        this.rend.setOverlay('power');
+        this.renderSheet(true);
+      }
+      this.jumpSection(priority.section, { recordTutorial: false });
+    }
+    this.sfx('click');
+  }
   portfolioHtml() {
     const C = this.g.company; if (!C) return '';
     const cur = C.active, ownerSite = C.ownerSite ?? 0;
@@ -3024,8 +3058,10 @@ export class UI {
     h += '<div class="list">';
     C.props.forEach((p, k) => {
       const sm = p.sim, o = sm.occupancy();
+      const priority = this.portfolioAttention(sm);
       const waiting = k === cur ? 0 : sm.s.convos.filter(c => !c.staffHandling && !sm.reviewHeld(c)).length;
-      h += `<div class="item portfolio-property"><div class="grow"><b>${esc(p.name)}${k === cur ? ' <span class="pill b">Viewing</span>' : ''}${k === ownerSite && C.props.length > 1 ? ' <span class="pill">Owner here</span>' : ''}</b><small>${money(sm.s.cash)} cash · ${o.occ}/${o.n} leased · ${money(sm.rentRoll())}/mo · rep ${pct(sm.reputation())}</small>${waiting ? `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>` : ''}</div><div class="row wrap portfolio-actions">
+      h += `<div class="item portfolio-property"><div class="grow"><b>${esc(p.name)}${k === cur ? ' <span class="pill b">Viewing</span>' : ''}${k === ownerSite && C.props.length > 1 ? ' <span class="pill">Owner here</span>' : ''}</b><small>${money(sm.s.cash)} cash · ${o.occ}/${o.n} leased · ${money(sm.rentRoll())}/mo · rep ${pct(sm.reputation())}</small>${waiting ? `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>` : ''}${priority ? `<small class="portfolio-attention">Needs Attention · ${esc(priority.cause)}</small>` : ''}</div><div class="row wrap portfolio-actions">
+        ${priority ? `<button class="btn sm" data-a="portfolioAttention" data-v="${k}" aria-label="${esc(priority.label)} at ${esc(p.name)}">${esc(priority.label)}</button>` : ''}
         ${k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${k}" aria-label="View ${esc(p.name)}">View</button>` : ''}
         ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}" aria-label="Work Here at ${esc(p.name)}">Work Here</button>` : ''}
         ${k !== cur && this.sim.s.cash >= 10000 ? `<button class="btn sm" data-a="transfer" data-from="${cur}" data-to="${k}" data-v="10000">Review $10k transfer</button>` : ''}</div></div>`;
