@@ -1,3 +1,5 @@
+import { availableDelegate } from './delegation.js';
+import { adminRecord, asActor, pendingAdmin, closePendingAdmin } from './adminwork.js';
 // Office Retail A1: retail core (Office Retail Rev 1.3, approved Nov 27 2026).
 // A stock-keeping shop hosted by the office: catalog, supplier orders with commitments,
 // receiving and restock jobs, display fixtures with backroom, three-price pricing,
@@ -373,7 +375,11 @@ export function autoOrderRun(sim) {
   const s = sim.s, sh = s.shop, A = sh.auto, skips = [], prev = sh.lastRun?.skips || [], CV = RETAIL.cover;
   let lines = {};
   sh.lastRun = { day: sim.day, order: null, skips };
-  if (!A.on || !shopOpen(s)) return sh.lastRun;
+  if (!A.on || !shopOpen(s)) {
+    if (A.pendingCallDay != null) closePendingAdmin(sim, `supplier:${A.pendingCallDay}`);
+    delete A.pendingCallDay;
+    return sh.lastRun;
+  }
   const open = (id) => sh.orders.some((o) => o.lines[id]);
   const st = LINE_IDS.filter((id) => A.lines[id]?.on && !open(id)).map((id) => autoLineState(sim, id));
   const byCover = (a, b) => a.cover - b.cover || LINE_IDS.indexOf(a.id) - LINE_IDS.indexOf(b.id);
@@ -439,10 +445,22 @@ export function autoOrderRun(sim) {
   if (Object.keys(lines).length) {
     // OCS-05: the supplier call takes 10 minutes of a Manager (if hired, never Owner time) or the Owner, booked only
     // when an order is actually placed. No eligible time: nothing is ordered now; the run is tried again next hour.
+    const key = `supplier:${A.pendingCallDay ?? sim.day}`;
     const who = orderCaller(sim);
-    if (!who) { sh.lastRun.deferred = true; skips.push({ id: null, why: 'Not ordered yet: no Owner time for the supplier call' }); }
-    else { const r = placeOrder(sim, lines, true); if (r.ok) { sh.lastRun.order = r.order; A.holdSince = null; chargeOrderCall(sim, who); } }
-  } else if (!due.length) A.holdSince = null;
+    if (!who) {
+      A.pendingCallDay ??= sim.day;
+      pendingAdmin(sim, key, 'supplier', null, 'Retail supplier call');
+      sh.lastRun.deferred = true;
+      skips.push({ id: null, why: `Not ordered yet: no ${sim.hasManager() ? 'Manager' : 'Owner'} time for the supplier call` });
+    }
+    else { const r = placeOrder(sim, lines, true); if (r.ok) { sh.lastRun.order = r.order; A.holdSince = null; chargeOrderCall(sim, who, key); delete A.pendingCallDay; } }
+  } else {
+    if (!due.length) A.holdSince = null;
+    if (A.pendingCallDay != null) {
+      closePendingAdmin(sim, `supplier:${A.pendingCallDay}`);
+      delete A.pendingCallDay;
+    }
+  }
   const same = (p, k) => p.id === k.id && (p.why === k.why || (k.id == null && /^Waiting to combine/.test(k.why) && /^Waiting to combine/.test(p.why)) || (/^Ordered \d+ of/.test(k.why) && /^Ordered \d+ of/.test(p.why) && /space/.test(k.why) === /space/.test(p.why)));
   for (const k of skips) if (!prev.some((p) => same(p, k))) note(sim, k.id ? `${LINES[k.id].name}: ${k.why}` : k.why, 'skip'); // the log reports a reason when it starts; the Auto-buy tab shows every run
   return sh.lastRun;
@@ -450,12 +468,18 @@ export function autoOrderRun(sim) {
 
 function orderCaller(sim) {
   const s = sim.s;
-  if (s.staff.some((x) => x.role === 'manager')) return { role: 'manager' };
+  if (s.staff.some(x => x.role === 'manager')) {
+    const st = availableDelegate(sim, 'manager', RETAIL.work.orderCall);
+    return st ? { role: 'manager', st } : null;
+  }
   const st = s.staff.find((x) => x.role === 'owner'); if (!st) return { role: null }; // no Owner on record: no time accounting
   return toMin(sim.workRemaining(st)) >= RETAIL.work.orderCall ? { role: 'owner', st } : null;
 }
-function chargeOrderCall(sim, who) {
-  if (who.st) { sim.syncStaffWork(who.st); who.st.workUsed = fromMin(toMin(who.st.workUsed) + RETAIL.work.orderCall); }
+function chargeOrderCall(sim, who, key) {
+  const pending = sim.s.adminWork?.recs[key]?.state === 'pending';
+  if (who.role === 'manager' || (pending && who.role === 'owner')) {
+    asActor(sim, who.st, () => adminRecord(sim, key, 'supplier', RETAIL.work.orderCall));
+  } else if (who.st) { sim.syncStaffWork(who.st); who.st.workUsed = fromMin(toMin(who.st.workUsed) + RETAIL.work.orderCall); }
   recordRetailWork(sim, who.role, 'order', RETAIL.work.orderCall);
 }
 

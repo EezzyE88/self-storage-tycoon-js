@@ -1,3 +1,4 @@
+import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
 import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
 import { spendCompanyGoalCredit } from './companygoals.js';
 import { recordUnitBuild, dropUnitBuild, noteUnitRent, noteUnitsRemoved, noteBuildCredit } from './investmentresults.js';
@@ -11,7 +12,7 @@ import { freshNumbering, normalizeNumbering, numberCapacity, reserveNumbers, nam
 import { normalizeRescueOperation, chooseRescuePricing, recordRescueLease } from './rescueoperations.js';
 import { normalizeYardLoop, yardFocus, yardLease, updateYardLoop } from './yardloop.js';
 import { normalizeProjects, projectOffers, matchesProject, startProject, reconcileProject, projectLease } from './propertyprojects.js';
-import { ensureWorkReport, recordWork, recordPayroll } from './workreport.js';
+import { ensureWorkReport, recordWork, recordWorkCategory, recordPayroll } from './workreport.js';
 import { lessonAllowed, lessonById, syncTutBeat, beatOwnsRequest } from './tutorial.js';
 import { normalizeComeback, checkComeback, recordComebackWork, mapComebackReplacements, isComeback } from './comeback.js';
 import { isKit, kitCheck, kitMetric, kitChoose, kitProject } from './scenariokit.js';
@@ -38,7 +39,7 @@ import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, shopAction
 import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
-import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay } from './adminwork.js';
+import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay, pendingAdmin, closePendingAdmin } from './adminwork.js';
 import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -1501,36 +1502,68 @@ export class Sim {
   hasManager() { return this.s.staff.some((x) => x.role === 'manager'); }
   mgr(msg, extra = {}) { const s = this.s; s.mgrLog.unshift({ t: s.t, msg, ...extra }); s.mgrLog.length = Math.min(s.mgrLog.length, 20); this.emit('manager', { msg, ...extra }); }
   managerTick() {
-    const s = this.s; if (!this.hasManager()) return;
+    const s = this.s;
     const h = this.hour; if (h < OFFICE_HOURS[0] || h >= OFFICE_HOURS[1]) return;
     const reserve = (c) => this.unlimited() || this.financialPosition({ spend: c }).available >= 0;
+    for (const r of Object.values(s.adminWork?.recs || {})) {
+      if (r.state !== 'pending') continue;
+      if (r.kind === 'vendor' && (s.policies.managerVendor === false || !s.tasks.some(t => t.id === r.subject && !t.vendor))) closePendingAdmin(this, r.key);
+      if (r.kind === 'cart' && (s.policies.managerCarts === false || !s.objects[r.subject] || this.cartsAt(r.subject).length)) closePendingAdmin(this, r.key);
+      if (r.kind === 'band' && s.policies.managerBands === false) closePendingAdmin(this, r.key);
+      if (r.kind === 'convo' && !s.convos.some(c => c.id === r.subject && !c.ownerReview)) closePendingAdmin(this, r.key);
+    }
+    if (!this.hasManager()) return;
     // 1. escalate stalled repairs to vendors. Finished eligible units open automatically for every player.
     const hasTech = s.staff.some((x) => x.role === 'tech');
-    for (const t of s.tasks) {
+    for (const t of s.policies.managerVendor === false ? [] : s.tasks) {
       if (t.assigned || t.vendor || (t.type !== 'repair')) continue;
       const age = s.t - t.created, complex = t.need === 'repair_complex';
       if ((complex && (!hasTech ? age > 90 : age > 360)) || (t.pri >= 2 && age > 240)) {
         const cost = complex ? 650 : 250; if (!reserve(cost)) continue;
-        const r = asActor(this, 'manager', () => this.act_callVendor({ task: t.id })); if (r.ok) this.mgr(`Called a vendor: ${t.label} ($${cost})`);
+        const key = `vendor:${t.id}`;
+        const worker = availableDelegate(this, 'manager', ADMIN_MINUTES.vendor);
+        if (!worker) { pendingAdmin(this, key, 'vendor', t.id, t.label); continue; }
+        const r = asActor(this, worker, () => this.act_callVendor({ task: t.id }));
+        if (r.ok) this.mgr(`Called a vendor: ${t.label} ($${cost})`);
       }
     }
     // 3. keep carts stocked
-    for (const c of this.objs('corral')) {
+    for (const c of s.policies.managerCarts === false ? [] : this.objs('corral')) {
       if (c.cstate !== 'operating' || this.cartsAt(c.id).length || (c.mgrBuy && s.t - c.mgrBuy < MIN_PER_DAY)) continue;
       const homed = s.carts.filter((x) => x.home === c.id && x.st !== 'damaged').length;
-      if (homed < (c.target || 2) && reserve(CART_COST)) { const r = this.act_buyCarts({ corral: c.id, n: 1 }); if (r.ok) { c.mgrBuy = s.t; this.mgr(`Bought a cart for ${c.name}`); } }
+      if (homed >= (c.target || 2) || !reserve(CART_COST)) continue;
+      const key = `cart:${c.id}:${c.mgrBuy ?? 0}`;
+      const worker = availableDelegate(this, 'manager', POLICY_MINUTES.cart);
+      if (!worker) { pendingAdmin(this, key, 'cart', c.id, 'Restock carts'); continue; }
+      const r = this.act_buyCarts({ corral: c.id, n: 1 });
+      if (r.ok) {
+        asActor(this, worker, () => adminRecord(this, key, 'cart', POLICY_MINUTES.cart, { subject: c.id }));
+        c.mgrBuy = s.t;
+        this.mgr(`Bought a cart for ${c.name}`);
+      }
     }
     // 4. monthly rent bands per product
     const day = dayOf(s.t);
-    if (Math.floor(h) === 9 && day % 30 === 0 && s.mgrBand !== day) {
-      s.mgrBand = day; const M = MARKETS[s.market.id];
+    const dueBand = Math.floor(h) === 9 && day % 30 === 0 && s.mgrBand !== day;
+    const waitingBands = Object.values(s.adminWork?.recs || {}).filter(r => r.kind === 'band' && r.state === 'pending');
+    if (s.policies.managerBands !== false && (dueBand || waitingBands.length)) {
+      if (dueBand) s.mgrBand = day;
       const by = {}; for (const u of this.objs('unit')) if (u.cstate === 'operating') { const k = productKey(u.size, u.env); (by[k] ||= { n: 0, occ: 0 }).n++; if (u.lease) by[k].occ++; }
+      for (const row of waitingBands) if (!by[row.subject]) closePendingAdmin(this, row.key);
       for (const [k, v] of Object.entries(by)) {
-        if (v.n < 2) continue; const occ = v.occ / v.n, [sz, env] = k.split('|');
+        const pending = waitingBands.find(r => r.subject === k);
+        if (!dueBand && !pending) continue;
+        if (v.n < 2) { if (pending) closePendingAdmin(this, pending.key); continue; }
+        const key = pending?.key ?? `band:${day}:${k}`;
+        const occ = v.occ / v.n, [sz, env] = k.split('|');
         const mk = this.marketRent({ size: sz, env }), cur = s.market.ask[k];
         let nv = cur;
         if (occ >= 0.92) nv = Math.min(Math.round(cur * 1.03 / 5) * 5, Math.round(mk * 1.3));
         else if (occ < 0.75) nv = Math.max(Math.round(cur * 0.97 / 5) * 5, Math.round(mk * 0.8));
+        if (nv === cur) { if (pending) closePendingAdmin(this, key); continue; }
+        const worker = availableDelegate(this, 'manager', POLICY_MINUTES.band);
+        if (!worker) { pendingAdmin(this, key, 'band', k, 'Review new-tenant rent'); continue; }
+        asActor(this, worker, () => adminRecord(this, key, 'band', POLICY_MINUTES.band, { subject: k }));
         if (nv !== cur) { s.market.ask[k] = nv; this.mgr(`${nv > cur ? 'Raised' : 'Lowered'} ${sz} ${env === 'climate' ? 'climate ' : ''}new-tenant rent to $${nv} (${Math.round(occ * 100)}% occupied)`); }
       }
     }
@@ -1656,7 +1689,7 @@ export class Sim {
       if (t.type === 'repair' || t.type === 'pm') spendCompanyGoalCredit(this, 'service', cost);
     }
     const pri = (s.coTier || 1) >= 2; t.vendor = s.t + (pri ? 300 : 600); t.assigned = 'vendor'; this.emit('task_assigned');
-    adminRecord(this, `vendor:${t.id}:${s.t}`, 'vendor', ADMIN_MINUTES.vendor, { subject: t.id }); // OCS-07A
+    adminRecord(this, `vendor:${t.id}`, 'vendor', ADMIN_MINUTES.vendor, { subject: t.id }); // OCS-07A
     return { ok: true, msg: `Vendor booked (~${pri ? 5 : 10} hours) - $${cost}` };
   }
   act_buyCarts(a) {
@@ -2256,7 +2289,14 @@ export class Sim {
       if (s.policies.overlock) { u.overlock = true; this.emit('overlock', { unit: u.id, x: u.x, y: u.y, f: u.f || 0 }); }
     } else if (L.status === 'delinquent' && late >= 30) {
       L.status = 'lien'; L.lienDay = day; this.emit('lien_eligible', { unit: u.id });
-      if (s.policies.autoNotice || this.hasManager()) { asActor(this, this.hasManager() ? 'manager' : 'auto', () => this.startNotice(L)); if (this.hasManager()) this.mgr(`Sent a lien notice for Unit ${u.num} (${this.fmtMoney(this.owed(L))} owed)`); }
+      const delegated = this.hasManager() && s.policies.managerNotices !== false;
+      if (s.policies.autoNotice || delegated) {
+        const worker = delegated && (availableDelegate(this, 'manager', ADMIN_MINUTES['collect:notice'], { deadline: true }) ||
+          availableDelegate(this, 'clerk', ADMIN_MINUTES['collect:notice'], { deadline: true }));
+        if (delegated && !worker) pendingAdmin(this, `notice:${L.id}:${L.dueSince}`, 'notice', L.id, 'Lien notice');
+        asActor(this, worker || 'auto', () => this.startNotice(L));
+        if (worker) this.mgr(`Sent a lien notice for Unit ${u.num} (${this.fmtMoney(this.owed(L))} owed)`);
+      }
       else this.convo({ key: 'lien' + L.id, who: 'Collections', sev: 'critical', obj: u.id, ttl: 3 * MIN_PER_DAY, def: 0,
         text: `Unit ${u.num} is ${late} days past due and owes ${this.fmtMoney(this.owed(L))}. The account can now get a lien notice (the legal notice for unpaid rent).`,
         actions: [{ label: 'Send lien notice', action: { type: 'collect', op: 'notice', lease: L.id } }, { label: 'Offer a payment plan', action: { type: 'collect', op: 'plan', lease: L.id } }, { label: 'Waive fees, wait 14 days', action: { type: 'collect', op: 'waive', lease: L.id } }] });
@@ -2580,13 +2620,24 @@ export class Sim {
       const age = this.convoAge(c), handler = c.staffHandling;
       if (handler && !c.staffWaiting && age >= 15) {
         const act = c.actions[c.auto];
+        const op = act.action?.op;
+        const minutes = act.action?.type === 'collect' ? ADMIN_MINUTES[`collect:${op}`] || 0 :
+          act.action?.type === 'cv' && CONVO_WORK_OPS.has(op) ? ADMIN_MINUTES.convo : 0;
+        const preferred = handler.toLowerCase();
+        const worker = availableDelegate(this, preferred, minutes) ||
+          (preferred === 'clerk' ? availableDelegate(this, 'manager', minutes) : null);
+        if (minutes && !worker) {
+          pendingAdmin(this, `convo:${c.id}`, 'convo', c.id, c.who);
+          continue;
+        }
         s.convos = s.convos.filter((x) => x !== c);
         const seq0 = adminSeq(this);
-        const r = act.action ? asActor(this, handler, () => { const x = this.dispatch(act.action); this.noteConvoWork(c, act, x, seq0); return x; }) : { ok: true };
+        const r = act.action ? asActor(this, worker || handler, () => { const x = this.dispatch(act.action); this.noteConvoWork(c, act, x, seq0); return x; }) : { ok: true };
         if (r?.ok === false && !r.resolved) {
+          closePendingAdmin(this, `convo:${c.id}`);
           c.ownerReview = 'failed'; c.staffHandling = null; s.convos.push(c);
           this.mgr(`${handler} could not complete ${c.who}: ${r.msg || act.label}. Owner review needed.`, { request: true });
-        } else this.mgr(`${handler} answered ${c.who}: ${act.label}${r?.msg ? ' - ' + r.msg : ''}`, { request: true });
+        } else this.mgr(`${worker ? ROLES[worker.role].name : handler} answered ${c.who}: ${act.label}${r?.msg ? ' - ' + r.msg : ''}`, { request: true });
         continue;
       }
       // Automatic requests handed to the owner cannot expire while coverage is missing,
@@ -3393,7 +3444,7 @@ export class Sim {
     const s = this.s, h = this.hour;
     return s.agents.filter((a) => {
       if (a.kind !== 'staff' || a.st !== 'office') return false;
-      if (a.role === 'clerk') return h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1];
+      if (a.role === 'clerk') return h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] && toMin(this.workRemaining(this.staffOf(a))) >= OFFICE_SERVE_MIN;
       if (a.role !== 'owner') return false;
       const st = this.staffOf(a);
       return toMin(this.workRemaining(st)) >= OFFICE_SERVE_MIN; // CAP-1: enough minutes for one whole service
@@ -3402,16 +3453,17 @@ export class Sim {
   officeServers() { return this.officeServerAgents().length; }
   officeDeskAgents() { // A2: everyone at the desk who can take any checkout (the Owner with at least one minute left)
     const s = this.s, h = this.hour;
-    return s.agents.filter((a) => a.kind === 'staff' && a.st === 'office' && (a.role === 'clerk' ? h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] : a.role === 'owner' && toMin(this.workRemaining(this.staffOf(a))) >= 1))
+    return s.agents.filter((a) => a.kind === 'staff' && a.st === 'office' && (a.role === 'clerk' ? h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] && toMin(this.workRemaining(this.staffOf(a))) >= 1 : a.role === 'owner' && toMin(this.workRemaining(this.staffOf(a))) >= 1))
       .sort((a, b) => (a.role === 'clerk' ? -1 : 1) - (b.role === 'clerk' ? -1 : 1));
   }
   consumeOfficeWork(st, minutes = OFFICE_SERVE_MIN) { // CAP-1: charge the actual whole minutes, no 30-minute minimum
-    if (!st || st.role !== 'owner') return true;
+    if (!st || !['owner', 'clerk'].includes(st.role)) return true;
     this.syncStaffWork(st);
     const need = Math.max(1, Math.ceil(Number(minutes) || 0));
     if (toMin(this.workRemaining(st)) < need) return false;
     st.workUsed = fromMin(toMin(st.workUsed) + need);
     st.officeUsed = fromMin(toMin(st.officeUsed) + need);
+    recordWorkCategory(this, st.role, 'counter', need);
     return true;
   }
   ownerServing(st) { // CAP-1: the Owner is busy at the counter until the current service ends
@@ -3430,20 +3482,17 @@ export class Sim {
       if (a.retail) { // A2: plan once at the counter, then serve for the checkout minutes
         const p = a.rco || (a.rco = planShopper(this, a));
         if (!p.minutes) { a.rco = null; s.officeQ = s.officeQ.filter((x) => x !== a.id); a.hidden = false; shopperLeaveWithNothing(this, a, p); this.goToVehicle(a); continue; }
-        const k = free.findIndex((x) => x.role === 'clerk' || toMin(this.workRemaining(this.staffOf(x))) >= p.minutes);
+        const k = free.findIndex((x) => toMin(this.workRemaining(this.staffOf(x))) >= p.minutes);
         if (k < 0) continue;
         const server = free.splice(k, 1)[0], st = this.staffOf(server);
-        if (server.role === 'owner' && !this.consumeOfficeWork(st, p.minutes)) continue;
+        if (!this.consumeOfficeWork(st, p.minutes)) continue;
         a.serveT = p.minutes; a.serveBy = st && st.id || null;
         continue;
       }
-      if (s.shop && !this.officeServerAgents().some((x) => free.includes(x))) continue; // the desk staff left can serve only short checkouts
-      let server = free.shift(), st = this.staffOf(server);
-      if (server.role === 'owner' && !this.consumeOfficeWork(st, OFFICE_SERVE_MIN)) {
-        server = free.find((x) => x.role === 'clerk') || null;
-        if (!server) continue;
-        st = this.staffOf(server);
-      }
+      const index = free.findIndex(server => toMin(this.workRemaining(this.staffOf(server))) >= OFFICE_SERVE_MIN);
+      if (index < 0) continue;
+      const server = free.splice(index, 1)[0], st = this.staffOf(server);
+      if (!this.consumeOfficeWork(st, OFFICE_SERVE_MIN)) continue;
       a.serveT = OFFICE_SERVE_MIN; a.serveBy = st && st.id || null;
     }
   }
@@ -3528,10 +3577,10 @@ export class Sim {
     return Math.max(0.5, Math.ceil(mins / 30) / 2); // clear half-hour blocks
   }
   syncStaffWork(st) {
-    if (!st || !ROLES[st.role] || !ROLES[st.role].workHours) return;
+    if (!st || !ROLES[st.role] || !this.workCapacity(st)) return;
     if (st.workDay !== this.day) { st.workDay = this.day; st.workUsed = 0; st.officeUsed = 0; }
   }
-  workCapacity(st) { return st && ROLES[st.role] ? (ROLES[st.role].workHours || 0) : 0; }
+  workCapacity(st) { return st && ROLES[st.role] ? (ROLES[st.role].workHours || DELEGATED_HOURS[st.role] || 0) : 0; }
   workRemaining(st) {
     const cap = this.workCapacity(st); if (!cap) return 0;
     this.syncStaffWork(st);
@@ -3744,7 +3793,12 @@ export class Sim {
   roleCan(role, t) { return !!(t && ((ROLES[role]?.can || []).includes(t.need) || retailRoleCan(role, t))); }
   // A4 CAP-3: counter first. A Clerk at the desk takes retail jobs only while nobody waits at the counter.
   counterWaiting() { return this.s.officeQ.some((id) => { const a = this.s.agents.find((x) => x.id === id); return a && !(a.serveT > 0); }); }
-  clerkMayRetail() { const h = this.hour; return h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] - 0.5 && !this.counterWaiting() && !(this.s.tut?.on && !this.s.tut.done); }
+  clerkMayRetail() {
+    const h = this.hour;
+    return h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] - 0.5 && !this.counterWaiting() &&
+      !this.s.convos.some(c => c.staffHandling === 'Clerk' && this.convoAge(c) >= 15) &&
+      !(this.s.tut?.on && !this.s.tut.done);
+  }
   clerkOnDuty() { const h = this.hour; return h >= OFFICE_HOURS[0] && h < OFFICE_HOURS[1] && this.s.agents.some((a) => a.kind === 'staff' && a.role === 'clerk'); }
   pickTask(ag, ownerAuto = false, retailOnly = false) {
     const s = this.s, st = this.staffOf(ag);

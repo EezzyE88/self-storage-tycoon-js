@@ -16,7 +16,7 @@ import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';
 import { makeScenario, SCENARIOS, modeLabel, sandboxName } from '../../js/scenarios.js';
 import * as WK from '../../js/walks.js';
 import { toMin, fromMin } from '../../js/worktime.js';
-import { instantDetection } from './ocs07b_legacy_shim.mjs';
+import { instantDetection, withoutWorkCategories } from './ocs07b_legacy_shim.mjs';
 
 const PARENT = process.argv[2] ? resolve(process.argv[2]) : null;
 let n = 0; const test = async (name, f) => { await f(); console.log('PASS ' + name); n++; };
@@ -180,7 +180,7 @@ await test('Against 07A 151da2e: with instant detection (as in Creative and the 
     }
   } finally { restore(); }
   const b = Base.makeScenario('ratereset', 73), x = makeScenario('ratereset', 73); let first = null, fields = [], held = [];
-  for (let m = 0; m < 3 * MIN_PER_DAY && first == null; m++) { b.step(); x.step(); b.events.length = x.events.length = 0; const cb = JSON.stringify(b.s), cx = JSON.stringify(x.s); if (cb !== cx) { first = x.s.t; const B0 = JSON.parse(cb), X0 = JSON.parse(cx); fields = Object.keys({ ...X0, ...B0 }).filter((k) => JSON.stringify(X0[k]) !== JSON.stringify(B0[k])); held = B0.tasks.filter((t) => !X0.tasks.some((u) => u.id === t.id)); } }
+  for (let m = 0; m < 3 * MIN_PER_DAY && first == null; m++) { b.step(); x.step(); b.events.length = x.events.length = 0; const cb = JSON.stringify(b.s), cx = JSON.stringify(withoutWorkCategories(x.s)); if (cb !== cx) { first = x.s.t; const B0 = JSON.parse(cb), X0 = JSON.parse(cx); fields = Object.keys({ ...X0, ...B0 }).filter((k) => JSON.stringify(X0[k]) !== JSON.stringify(B0[k])); held = B0.tasks.filter((t) => !X0.tasks.some((u) => u.id === t.id)); } }
   assert.ok(first != null);
   assert.ok(fields.every((k) => ['walk', 'walkLog', 'tasks', 'nextId', 'staff'].includes(k)), 'only detection and walk fields differ first: ' + fields.join(','));
   for (const t of held) { const o = x.s.objects[t.obj]; assert.ok(t.type === 'clean' || t.type === 'cleanroom' || (t.type === 'repair' && o && o.cond >= 0.2), 'only a degraded or dirt task is held for the walk: ' + t.label); }
@@ -189,7 +189,7 @@ await test('Against 07A 151da2e: with instant detection (as in Creative and the 
 
 await test('Policy, modes and protected behavior: only valid walk settings are accepted; no policy is written to new games; Creative and the tutorial keep instant detection and create no walk; protected files unchanged; the Operate sheet shows the walk', async () => {
   const sim = lot(81);
-  assert.equal(sim.dispatch({ type: 'policy', key: 'walk', v: 'hourly' }).ok, false); assert.equal(sim.dispatch({ type: 'policy', key: 'walker', v: 'manager' }).ok, false);
+  assert.equal(sim.dispatch({ type: 'policy', key: 'walk', v: 'hourly' }).ok, false); assert.equal(sim.dispatch({ type: 'policy', key: 'walker', v: 'clerk' }).ok, false);
   assert.equal(sim.s.policies.walk, undefined); assert.equal(WK.walkFreq(sim.s), 'daily'); assert.equal(WK.walkWho(sim.s), 'owner');
   for (const v of WK.WALK_FREQ) assert.equal(sim.dispatch({ type: 'policy', key: 'walk', v }).ok, true);
   const fresh = makeScenario('ratereset', 82); assert.equal(fresh.s.policies.walk, undefined); assert.equal(fresh.s.policies.walker, undefined);

@@ -1,3 +1,4 @@
+import { recordWorkCategory } from './workreport.js';
 // OCS-07 Stage 07B: property walks (inspection rounds).
 // Degraded equipment (condition 0.2 to 0.45) and dirt are found by a worker who actually checks the property,
 // not the instant they occur. Faults below 0.2 and the other critical events (P-10) keep their immediate paths.
@@ -9,7 +10,7 @@ import { WORK } from './data.js';
 
 export const WALK_FREQ = ['daily', 'every2', 'weekly', 'off'];
 export const WALK_FREQ_LABEL = { daily: 'Daily', every2: 'Every 2 days', weekly: 'Weekly', off: 'Off' };
-export const WALKERS = ['owner', 'porter'];
+export const WALKERS = ['owner', 'porter', 'manager'];
 export const WALK_ITEM_TYPES = ['light', 'camera', 'hvac', 'elevator', 'gate', 'fountain', 'restroom'];
 export const WALK_START_MIN = 8 * 60, WALK_CLOSE_MIN = 18 * 60;
 const BLOCK = 8, DIRT_CLEAN = 0.55, ROOM_DIRT = 0.55, DEGRADED = 0.45, LOG_DAYS = 14;
@@ -47,7 +48,7 @@ export function walkWorker(sim) {
     return null;
   };
   const pool = s.staff.filter((st) => st.role === who);
-  if (!pool.length) return { why: who === 'porter' ? 'no Porter employed' : 'no Owner on site' };
+  if (!pool.length) return { why: who === 'manager' ? 'no Manager employed' : who === 'porter' ? 'no Porter employed' : 'no Owner on site' };
   if (h < WALK_START_MIN / 60 || h >= WALK_CLOSE_MIN / 60) return { why: 'outside office hours' };
   let why = null;
   for (const st of pool) { const r = one(st); if (!r) return { st }; why ||= r; }
@@ -152,7 +153,9 @@ export function walkTick(sim) {
   if (w.i >= w.cps.length) { log(sim, w, w.checked ? 'done' : 'closed', w.checked ? null : 'no route'); return; }
   w.state = 'active'; w.why = null; w.who = r.st.role;
   const cp = w.cps[w.i];
+  sim.inspectionWorker = { sid: r.st.id, t: s.t };
   if (!walkReach(sim, cp)) sim.walkVisual = { state: s, t: s.t, sid: r.st.id, cp };
+  recordWorkCategory(sim, r.st.role, 'walks', 1);
   sim.syncStaffWork(r.st); r.st.workUsed = fromMin(toMin(r.st.workUsed) + 1); w.min++; w.need--;
   if (w.need === 0 && !w.done) { // arrived and looked: each problem found takes one more minute to note
     const made = walkInspect(sim, w.cps[w.i]); w.done = true; w.checked++;

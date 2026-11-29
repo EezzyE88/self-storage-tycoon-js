@@ -4,7 +4,7 @@ import { toMin, fromMin, fmtHours } from './worktime.js';
 import { cents } from './finance.js';
 import { rollingShopperPeriod, periodText } from './reporting.js';
 import { retailWorkDays, RETAIL_TASKS } from './retail.js';
-import { adminToday, adminWeek } from './adminwork.js';
+import { adminToday, adminWeek, adminBacklog } from './adminwork.js';
 const key = (u) => `${u.size}|${u.env || 'std'}`;
 // Evidence thresholds for payback estimates and demand support (values unchanged; named so the text can state them).
 export const EVIDENCE_MIN = Object.freeze({ window: 14, comparables: 3, losses: 5 });
@@ -12,17 +12,52 @@ const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
 
 // A4 CAP-4 / OCS-01 (display only): the Owner's day as used, reserved (booked but not yet worked), available and
 // backlog (unassigned jobs the Owner could do), in whole minutes and never double counted.
-export function ownerLedger(sim, owner) {
+export function staffLedger(sim, owner) {
   const s = sim.s; if (!owner) return null;
-  const cap = toMin(ROLES.owner.workHours), booked = owner.workDay === sim.day ? toMin(owner.workUsed) : 0;
+  const cap = toMin(sim.workCapacity(owner)), booked = owner.workDay === sim.day ? toMin(owner.workUsed) : 0;
   const mine = s.tasks.filter((t) => t.workBooked === owner.id && t.workBookedDay === sim.day);
   const reserved = Math.min(booked, sum(mine, (t) => Math.round(toMin(t.workHours || 0) * (1 - (t.prog || 0)))));
-  const open = s.tasks.filter((t) => !t.assigned && !t.vendor && t.unreachable == null && sim.roleCan('owner', t));
+  const open = s.tasks.filter((t) => !t.assigned && !t.vendor && t.unreachable == null && sim.roleCan(owner.role, t));
   const left = (t) => Math.round((t.total || t.work || 0) * (1 - (t.prog || 0)));
   return { cap, used: booked - reserved, reserved, available: Math.max(0, cap - booked),
     backlog: sum(open, left), retailBacklog: sum(open.filter((t) => RETAIL_TASKS.includes(t.type)), left), office: owner.workDay === sim.day ? toMin(owner.officeUsed) : 0,
-    admin: owner.workDay === sim.day ? adminToday(sim).owner : 0, afterHours: adminToday(sim).over }; // OCS-07A, minutes
+    admin: Object.values(s.adminWork?.recs || {}).filter(r => r.role === owner.role && !r.due &&
+      (r.worker === owner.id || (r.worker == null && owner.role === 'owner')) && r.at != null &&
+      Math.floor(r.at / MIN_PER_DAY) + 1 === sim.day).reduce((n, r) => n + r.used, 0),
+    afterHours: owner.role === 'owner' ? adminToday(sim).over : 0 }; // OCS-07A, minutes
 }
+export const ownerLedger = staffLedger;
+
+export function staffWorkCategories(sim, days = 7) {
+  const out = {}, start = sim.day - days;
+  const add = (role, kind, min) => {
+    if (!min) return;
+    const row = out[role] ||= {};
+    row[kind] = (row[kind] || 0) + min;
+  };
+  for (const d of sim.s.workReport?.days || []) if (d.day > start && d.day <= sim.day) {
+    for (const [role, row] of Object.entries(d.categories || {}))
+      for (const [kind, min] of Object.entries(row)) add(role, kind, min);
+  }
+  for (const r of Object.values(sim.s.adminWork?.recs || {})) {
+    if (r.due || !['done', 'cleared'].includes(r.state) || r.at == null ||
+        Math.floor(r.at / MIN_PER_DAY) + 1 <= start) continue;
+    if (r.kind !== 'supplier') add(r.role, ['vendor', 'cart', 'band'].includes(r.kind) ? r.kind : 'paperwork', r.used);
+  }
+  for (const [role, row] of Object.entries(retailWorkDays(sim.s.shop, sim.day, days))) {
+    // Checkout is already counted under counter; supplier calls also appear in the administrative audit.
+    add(role, 'retail', (row.receive || 0) + (row.restock || 0) + (row.order || 0));
+  }
+  return out;
+}
+
+const eligibleCategories = {
+  porter: ['walks', 'make-ready', 'retail', 'property work'],
+  tech: ['repairs'],
+  clerk: ['counter', 'paperwork', 'retail'],
+  manager: ['paperwork', 'walks', 'vendor', 'cart', 'band', 'retail'],
+};
+
 export function operations(sim) {
   sim.ensure();
   const s = sim.s, units = sim.objs('unit'), open = units.filter((u) => u.cstate === 'operating');
@@ -81,8 +116,10 @@ export function diagnostics(sim) {
   }
   for (const [size, n] of Object.entries(bySize).sort((a, b) => b[1] - a[1]).slice(0, 2)) add(`${n} shoppers wanted ${size} and found none`, 'Suitable rentable inventory missing', 'Observed demand opportunity; shoppers are not promised leases', lostShopperAction(sim, size), 'growth');
   const ownerRetail = o.retail7.owner?.all || 0;
+  const backlog = adminBacklog(sim).pending;
+  const waitingNote = backlog.length ? ` ${backlog.length} administrative items are waiting.` : '';
   const adminW = adminWeek(sim), adminNote = adminW.owner + adminW.over > 0 ? ` Administrative work: ${fmtHours(fromMin(adminW.owner))} by the Owner in 7 days${adminW.over ? `, ${fmtHours(fromMin(adminW.over))} after hours` : ''}.` : ''; // OCS-07A
-  if (o.exhausted >= 3) add(`Owner capacity exhausted on ${o.exhausted} of ${o.workDays.length} measured days`, (s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
+  if (o.exhausted >= 3) add(`Owner capacity exhausted on ${o.exhausted} of ${o.workDays.length} measured days`, (s.shop ? `Office service, retail work (${fmtHours(fromMin(ownerRetail))} by the Owner in 7 days) and property work compete for time` : 'Office service and property work compete for time') + adminNote + waitingNote, 'Backlogs can keep inventory unavailable', 'Hire for the measured workload or schedule work before expanding');
   if (o.officeQueue || o.lost.service) {
     const waiting = o.officeWaiting;
     const history = o.lost.service ? `${o.lost.service} service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}` : `No service-related shopper losses in ${periodText(rollingShopperPeriod(sim.day))}`;
@@ -106,9 +143,19 @@ export function staffingEvidence(sim, role) {
     porter: `${o.makeReady} units await preparation. Cleaning, cart and unit-preparation work: ${workload} $${Math.round(o.askingOffline)}/mo of new-tenant rent waits on unprepared units; this is not promised income.`,
     tech: `Repair work: ${workload} ${o.equipmentRisk.length} access/climate assets failed or unreliable.`,
     clerk: `${o.officeWaiting} waiting now; ${o.officeServing} being served. Owner office service: ${fmtHours(o.officeHours)} over ${o.workDays.length} measured days. Current waits and historical work do not prove a shortage.`,
-    manager: `${o.tasks.filter(t => t.type === 'repair' && !t.assigned && !t.queued).length} repairs await assignment. Automates existing pricing, vendor and cart policies; does not add task-hours or prove Owner capacity relief.`,
+    manager: `${o.tasks.filter(t => t.type === 'repair' && !t.assigned && !t.queued).length} repairs await assignment. Adds eight hours a day for delegated work and does not add task-hours for on-site repairs.`,
   }[role];
-  return { evidence: evidence + retailEvidence(sim, o, role), hours, unassignedHours, assignedHours, monthlyWages: cents(ROLES[role].wage * 30) };
+  const rows = staffWorkCategories(sim);
+  const categories = Object.fromEntries(eligibleCategories[role].map(kind => {
+    // Include other eligible workers for shared categories and only supplier calls for Manager retail.
+    const roles = kind === 'paperwork' && role === 'clerk' ? ['owner', 'clerk'] : Object.keys(rows);
+    const min = kind === 'retail' && role === 'manager' ?
+      sum(Object.values(o.retail7), r => r.order || 0) :
+      kind === 'retail' ? sum(Object.values(o.retail7), r => (r.receive || 0) + (r.restock || 0)) :
+      sum(roles, key => rows[key]?.[kind] || 0);
+    return [kind, min];
+  }));
+  return { categories, evidence: evidence + retailEvidence(sim, o, role), hours, unassignedHours, assignedHours, monthlyWages: cents(ROLES[role].wage * 30) };
 }
 // A4 CAP-3: measured retail work for the hire preview (last 7 days, actual minutes). Observed, not promised savings.
 function retailEvidence(sim, o, role) {

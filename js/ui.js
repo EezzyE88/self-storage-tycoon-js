@@ -1,3 +1,4 @@
+import { adminBacklog } from './adminwork.js';
 import { InspectionPresentation } from './inspectionpresentation.js';
 import { claimCompanyGoal, toggleCompanyGoalPin } from './companygoals.js';
 import { hvacRepairOutlook, hvacRepairOutlookText } from './hvacdecision.js';
@@ -6,7 +7,7 @@ import { suppliesSummary } from './supplies.js';
 import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
 import { shopSummary, fmtC } from './retail.js';
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
-import { demandEvidenceText, paybackText, paybackEvidenceNote } from './economics.js';
+import { demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
 import { rescuePricing, rescueVacancies, rescueResults } from './rescueoperations.js';
 import { ReserveWait, sandboxReserveQuote, reserveQuote } from './reservewait.js';
 import { yardProgress, yardChoices, yardInventory, yardQuote } from './yardloop.js';
@@ -40,7 +41,7 @@ import { kitCardHtml, kitCardKey, kitEndHtml, kitMenuCard, readKitRecords, recor
 import { financialTime } from './finance.js';
 import { rollingShopperPeriod, monthlyReportPeriods, periodText } from './reporting.js';
 import { guideFor } from './handbook.js';
-import { WALK_FREQ, WALK_FREQ_LABEL, walkSummary } from './walks.js';
+import { WALK_FREQ, WALK_FREQ_LABEL, WALKERS, walkSummary } from './walks.js';
 import { officeSiteStep, openingSteps, openingStepsNote, openNeeds } from './openingguide.js';
 import { cancelLineOutcome, cancelLineNotice } from './securityline.js';
 import { verticalLayout, verticalDone, verticalCheck, authoredPlacement } from './blueprint.js';
@@ -1849,17 +1850,21 @@ export class UI {
         ${!t.assigned && (t.need === 'repair_complex' || t.need === 'repair_simple') ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'callVendor', task: t.id })}'>Vendor</button>` : ''}
         <button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'taskPri', task: t.id, pri: t.pri >= 2 ? 0 : 2 })}'>${t.pri >= 2 ? 'Normal' : 'Urgent'}</button></div></div>`;
     }
-    h += `</div><h3>Staff</h3><div class="list">`;
+    const backlog = adminBacklog(sim), worked = staffWorkCategories(sim, 1);
+    h += `</div><h3>Staff</h3><p class="note">${backlog.pending.length} administrative items waiting · ${backlog.lapsed.length} automatic defaults applied, not done by staff.</p>
+      ${backlog.pending.length ? `<details><summary>Waiting work</summary><ul>${backlog.pending.map(r => `<li>${esc(r.label || r.kind)} · ${Math.max(0, sim.day - r.day)} days waiting</li>`).join('')}</ul></details>` : ''}<div class="list">`;
     for (const st of s.staff) {
       const ag = s.agents.find((a) => a.sid === st.id); const t = ag && ag.task && s.tasks.find((x) => x.id === ag.task);
       const doing = !ag ? 'Needs an office' : t ? esc(t.label) : ag.st === 'office' ? 'At the office' : ag.st === 'home' ? 'Returning to office' : ag.st;
-      const cap = sim.workCapacity(st), officeTxt = st.role === 'owner' && (st.officeUsed || 0) ? ` · ${fmtHours(st.officeUsed)} office` : '', capTxt = cap ? ` · ${fmtHours(sim.workRemaining(st))} of ${cap}h available today${officeTxt}` : '';
+      const ledger = staffLedger(sim, st);
+      const capTxt = ` · ${ledger.used}m used · ${ledger.reserved}m reserved · ${ledger.available}m available${ledger.afterHours ? ` · ${ledger.afterHours}m after hours` : ''}`;
       h += `<div class="item"><div class="grow"><b>${ROLES[st.role].name} · ${esc(st.name)}</b><small>${doing}${ag && ag.queue && ag.queue.length ? ` · ${ag.queue.length} queued` : ''}${capTxt} · ${st.wage ? money(st.wage, !Number.isInteger(st.wage)) + '/day' : 'unpaid'}</small></div>${st.role !== 'owner' ? `<button class="btn sm danger" data-a="cmd" data-cmd='${JSON.stringify({ type: 'fire', id: st.id })}'>Let go</button>` : ''}</div>`;
     }
+    if (Object.keys(worked).length) h += `<div class="item"><div class="grow"><b>Worked today by role</b>${Object.entries(worked).map(([r, row]) => `<small>${esc(ROLES[r]?.name || r)} · ${Object.entries(row).map(([k,m]) => `${esc(k)} ${m}m`).join(' · ')}</small>`).join('')}</div></div>`;
     const focus = this.tutFocus();
-    const roleWhy = { porter: 'Adds another 8h/day for unit preparation, cleaning and carts.', tech: 'Adds another 8h/day for repairs, including elevators and HVAC.', clerk: `Handles office shoppers so those ${OFFICE_SERVE_MIN}-minute services stop consuming Owner capacity.`, manager: 'Automates vendor escalation, cart restocking and monthly pricing.' };
-    h += `</div><h3>Hire capacity</h3><div class="list">${['porter', 'tech', 'clerk', 'manager'].sort((a, b) => Number(b === this.hireRoleFocus) - Number(a === this.hireRoleFocus)).map((r) => { const E = sim.staffingEvidence(r); return `<div class="item"><div class="grow"><b>${ROLES[r].name} · ${money(ROLES[r].wage, true)}/day</b><small>${roleWhy[r]} ${esc(E.evidence)} Payroll adds ${money(E.monthlyWages)} over 30 employed days; no guaranteed return.</small>${this.spendingHtml(0, ROLES[r].wage, 'after hire')}</div><button class="btn ${r === 'porter' && focus && focus.tab === 'operate' ? 'pri pulse' : ''}" data-a="cmd" data-cmd='${JSON.stringify({ type: 'hire', role: r })}'>Hire</button></div>`; }).join('')}</div>
-      <p class="note">Owner, Porters and Techs each have 8 task-hours per game day. Each in-person office shopper costs the Owner ${OFFICE_SERVE_MIN} minutes without a Clerk. Employed at 7:00 AM: one daily wage accrues. Hire after 7:00 AM: first wage tomorrow. Letting someone go still owes today's wage already earned. Routine bills settle weekly.</p>`;
+    const roleWhy = { porter: 'Adds another 8h/day for unit preparation, cleaning and carts.', tech: 'Adds another 8h/day for repairs, including elevators and HVAC.', clerk: `Handles office shoppers so those ${OFFICE_SERVE_MIN}-minute services stop consuming Owner capacity.`, manager: 'Eight hours per day for policies and delegated inspections.' };
+    h += `</div><h3>Hire capacity</h3><div class="list">${['porter', 'tech', 'clerk', 'manager'].sort((a, b) => Number(b === this.hireRoleFocus) - Number(a === this.hireRoleFocus)).map((r) => { const E = sim.staffingEvidence(r); return `<div class="item"><div class="grow"><b>${ROLES[r].name} · ${money(ROLES[r].wage, true)}/day</b><small>${roleWhy[r]} ${esc(E.evidence)} </small><small>Last 7 days (observed, not promised): ${Object.entries(E.categories).map(([k,m]) => `${esc(k)} ${m}m`).join(' · ')}. Payroll ${money(E.monthlyWages)} per 30 employed days.</small>${this.spendingHtml(0, ROLES[r].wage, 'after hire')}</div><button class="btn ${r === 'porter' && focus && focus.tab === 'operate' ? 'pri pulse' : ''}" data-a="cmd" data-cmd='${JSON.stringify({ type: 'hire', role: r })}'>Hire</button></div>`; }).join('')}</div>
+      <p class="note">Owner, Porters, Techs and Managers each have 8 work hours per day. Clerks work office hours and serve customers first. Each in-person office shopper costs the Owner ${OFFICE_SERVE_MIN} minutes without a Clerk. Employed at 7:00 AM: one daily wage accrues. Hire after 7:00 AM: first wage tomorrow. Letting someone go still owes today's wage already earned. Routine bills settle weekly.</p>`;
     h += `<h3>Customer requests</h3><p class="note">${s.policies.manualRequests ? 'Owner reviews every request.' : 'Clerks and Managers handle eligible requests using existing policies.'} Owner decisions pause the game.</p><button class="btn" data-a="requests" data-v="settings">Requests &amp; staff responses</button>`;
     if (sim.hasManager() || s.mgrLog.length) h += `<h3>Manager log</h3><div class="kv">${s.mgrLog.length ? s.mgrLog.slice(0, 8).map((l) => `<span>Day ${dayOf(l.t)} ${fmtTime(l.t)}</span><span>${esc(l.msg)}</span>`).join('') : '<span>No decisions yet</span><span></span>'}</div>`;
     h += `<h3>Overlays</h3><div class="row wrap">${[['security', 'Security'], ['carts', 'Carts'], ['hvac', 'HVAC'], ['clean', 'Cleanliness'], ['power', 'Power']].map(([k, n]) => `<button class="btn sm ${this.rend.overlay === k ? 'pri' : ''}" data-a="overlay" data-v="${k}">${n}</button>`).join('')}</div>`;
@@ -1875,7 +1880,7 @@ export class UI {
     h += `<h3>Policies</h3><div class="list">
       <div class="item"><div class="grow"><b>Porters recover carts</b><small>Porters return stranded carts to their corral</small></div><button class="toggle ${s.policies.porterCarts ? 'on' : ''}" data-a="policy" data-v="porterCarts" aria-label="Toggle"></button></div>
       <div class="item"><div class="grow"><b>Owner handles chores</b><small>When the office is quiet, hired staff get routine work first. The Owner fills unit-preparation, cleaning, cart and simple-repair gaps using available daily hours. Owner repairs are quick fixes in normal business play; HVAC and elevator repairs still need a Tech or vendor. Jobs wait when the Owner is busy or out of hours.</small></div><button class="toggle ${s.policies.ownerChores ? 'on' : ''}" data-a="policy" data-v="ownerChores" aria-label="Toggle"></button></div>
-      <div class="item"><div class="grow"><b>Preventive maintenance</b><small>Techs service equipment before it fails</small></div><button class="toggle ${s.policies.preventive ? 'on' : ''}" data-a="policy" data-v="preventive" aria-label="Toggle"></button></div>${this.walkPolicyItem()}</div>`;
+      <div class="item"><div class="grow"><b>Preventive maintenance</b><small>Techs service equipment before it fails</small></div><button class="toggle ${s.policies.preventive ? 'on' : ''}" data-a="policy" data-v="preventive" aria-label="Toggle"></button></div>${this.walkPolicyItem()}${sim.hasManager() ? [['managerVendor','Vendor escalation'],['managerCarts','Cart purchases'],['managerBands','New-tenant pricing'],['managerNotices','Lien notice handling']].map(([key,label]) => `<div class="item"><div class="grow"><b>${label}</b></div>${this.cmdBtn(s.policies[key] === false ? 'Off' : 'Manager', {type:'policy',key,v:s.policies[key] === false})}</div>`).join('') : ''}</div>`;
     return this.sheet('Operate', `${s.staff.length} staff · ${tasks.length} tasks`, h);
   }
 
@@ -1883,14 +1888,14 @@ export class UI {
   // OCS-07B: the property walk policy and what the last walk found
   walkPolicyItem() {
     const sim = this.sim, w = walkSummary(sim); if (!w.on) return '';
-    const next = WALK_FREQ[(WALK_FREQ.indexOf(w.freq) + 1) % WALK_FREQ.length], who = w.who === 'porter' ? 'Porter' : 'Owner';
+    const next = WALK_FREQ[(WALK_FREQ.indexOf(w.freq) + 1) % WALK_FREQ.length], who = ROLES[w.who].name;
     const skipText = (L) => L.skipped.length ? ` · ${L.skipped.length} not checked (${[...new Set(L.skipped.map((x) => x.why))].join(', ')})` : '';
     const o = w.open, L = w.last;
     const status = o ? (o.state === 'waiting' ? `Today's walk is waiting${o.why ? ': ' + esc(o.why) : ''}` : `Walk ${o.state === 'paused' ? 'paused' : 'under way'}: ${o.i} of ${o.total} checked · ${o.min}m · ${o.found} found${o.state === 'paused' && o.why ? ' · ' + esc(o.why) : ''}`)
       : L ? (L.state === 'done' ? `Last walk, day ${L.day}: ${L.checked} of ${L.total} checked in ${L.min}m · ${L.found} found${esc(skipText(L))}` : `Last walk, day ${L.day}: not done (${esc(L.why || 'closed')})`)
       : (w.freq === 'off' ? 'Walks are off' : 'First walk at 8 AM');
     const help = w.freq === 'off' ? 'Walks are off. Worn equipment and dirt are found only when they fail outright or a customer complains.' : `The ${who} checks each light, camera, door, gate, HVAC unit, elevator, restroom and area at 8 AM when free: 1 minute each, plus 1 for each problem found. Failures below 20% are reported at once.`;
-    return `<div class="item" aria-label="Property walk"><div class="grow"><b>Property walk</b><small>${help}</small><small style="display:block;margin-top:4px">${status}</small></div><div class="row wrap">${this.cmdBtn(WALK_FREQ_LABEL[w.freq], { type: 'policy', key: 'walk', v: next })}${this.cmdBtn(who, { type: 'policy', key: 'walker', v: w.who === 'porter' ? 'owner' : 'porter' })}</div></div>`;
+    return `<div class="item" aria-label="Property walk"><div class="grow"><b>Property walk</b><small>${help}</small><small style="display:block;margin-top:4px">${status}</small></div><div class="row wrap">${this.cmdBtn(WALK_FREQ_LABEL[w.freq], { type: 'policy', key: 'walk', v: next })}${this.cmdBtn(who, { type: 'policy', key: 'walker', v: WALKERS[(WALKERS.indexOf(w.who) + 1) % WALKERS.length] })}</div></div>`;
   }
   cmdBtn(label, cmd, cls = '', dis = false) { return `<button class="btn sm ${cls}" data-a="cmd" data-cmd='${JSON.stringify(cmd).replace(/'/g, '&#39;')}' ${dis ? 'disabled' : ''}>${label}</button>`; }
   stagePill(L) {

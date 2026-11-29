@@ -1,4 +1,5 @@
 // Bounded reporting only. No commands, RNG, money or work scheduling.
+import { toMin } from './worktime.js';
 import { MIN_PER_DAY, ROLES } from './data.js';
 const roles = [...Object.keys(ROLES), 'vendor', 'unattributed'];
 const dayAt = t => Math.floor(t / MIN_PER_DAY) + 1;
@@ -25,10 +26,18 @@ function bucket(s) {
   if (!d) { d = { day, payroll: 0, roles: {} }; r.days.push(d); }
   return d;
 }
+export function recordWorkCategory(sim, role, category, minutes) {
+  const d = bucket(sim.s), row = (d.categories ||= {})[role] ||= {};
+  row[category] = (row[category] || 0) + minutes;
+}
 export function recordWork(sim, task, actor) {
   let role = actor && Object.hasOwn(ROLES, actor.role) ? actor.role : task.vendor ? 'vendor' : 'unattributed';
   const hours = role === 'vendor' || role === 'unattributed' ? 0 : sim.taskHours(task);
   const d = bucket(sim.s), x = d.roles[role] ||= { jobs: 0, hours: 0 };
+  if (hours && task.need !== 'retail') {
+    const category = task.type === 'makeready' ? 'make-ready' : ['repair', 'pm'].includes(task.type) ? 'repairs' : 'property work';
+    recordWorkCategory(sim, role, category, toMin(hours));
+  }
   x.jobs++; x.hours = Math.round((x.hours + hours) * 2) / 2;
 }
 export function recordPayroll(s, amount) { const d = bucket(s); d.payroll = Math.round((d.payroll + amount) * 100) / 100; }

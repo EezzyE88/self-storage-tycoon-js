@@ -6,13 +6,14 @@
 //   A charge made while the game is paused waits in the record until play resumes (R-7).
 // - PENDING / LAPSED / CLEARED exist in the schema for later stages; 07A creates none in play.
 // The Owner's minutes go to the CAP-1 ledger and never past its capacity: whatever does not fit is held
-// separately as after-hours work. Clerk and Manager minutes are observed only (no capacity in 07A).
+// separately as after-hours work. Clerk and Manager policy charges use their own staff capacity.
 // Records are stored in the simulation state, so the existing whole-state save carries them.
+import { chargeStaffMinutes } from './delegation.js';
 import { toMin, fromMin } from './worktime.js';
 
 export const ADMIN_MINUTES = { 'collect:notice': 15, 'collect:plan': 10, 'collect:waive': 5, 'collect:unlock': 5, 'collect:hold': 5, rentnotice: 3, vendor: 10, convo: 5 };
 export const ADMIN_PRUNE_DAYS = 60;
-export const ADMIN_STATES = ['auto', 'done', 'pending', 'lapsed', 'cleared'];
+export const ADMIN_STATES = ['auto', 'done', 'pending', 'lapsed', 'cleared', 'closed'];
 const LABOR = new Set(['done', 'cleared']);
 const OPEN = new Set(['pending']);
 // Tenant conversations a person answers (R-2: charged only when the answer triggers no other record).
@@ -37,8 +38,10 @@ function rollDay(sim, A) {
 // Inside a minute everything is automatic unless a staff policy step is explicitly attributed.
 export const adminActor = (sim) => sim._adminActor || 'owner';
 export function asActor(sim, actor, fn) {
-  const prev = sim._adminActor; sim._adminActor = ROLE[actor] || actor;
-  try { return fn(); } finally { sim._adminActor = prev; }
+  const prev = sim._adminActor, worker = sim._adminWorker;
+  sim._adminActor = ROLE[actor?.role ?? actor] || actor;
+  sim._adminWorker = typeof actor === 'object' ? actor : null;
+  try { return fn(); } finally { sim._adminActor = prev; sim._adminWorker = worker; }
 }
 export const adminSeq = (sim) => sim.s.adminWork?.seq || 0;
 
@@ -46,12 +49,43 @@ export const adminSeq = (sim) => sim.s.adminWork?.seq || 0;
 export function adminRecord(sim, key, kind, minutes, extra = {}) {
   const actor = adminActor(sim), auto = actor === 'auto';
   const A = adminState(sim, true);
-  if (A.recs[key]) { A.dupes++; return null; }
+  const previous = A.recs[key];
+  if (previous && !['pending', 'closed'].includes(previous.state)) { A.dupes++; return null; }
   const m = auto ? 0 : Math.max(0, Math.round(Number(minutes) || 0));
-  const rec = { key, kind, state: auto ? 'auto' : 'done', role: auto ? null : actor, min: m, t: sim.s.t, day: sim.day, due: m > 0, at: null, used: 0, over: 0, ...extra };
+  const rec = { key, kind, state: auto ? (previous ? 'lapsed' : 'auto') : (previous ? 'cleared' : 'done'),
+    role: auto ? null : actor, min: m, t: previous?.t ?? sim.s.t, day: previous?.day ?? sim.day,
+    due: m > 0, at: null, used: 0, over: 0, ...extra };
   A.recs[key] = rec; A.seq++;
-  if (rec.due) A.due.push(key); else if (auto) rollDay(sim, A).auto++;
+  if (previous) rec.ageDays = sim.day - rec.day;
+  if (m && sim._adminWorker) {
+    chargeStaffMinutes(sim, sim._adminWorker, m);
+    rec.worker = sim._adminWorker.id;
+    rec.due = false; rec.at = sim.s.t; rec.used = m;
+    rollDay(sim, A)[actor] += m;
+  } else if (rec.due) A.due.push(key);
+  else if (auto) rollDay(sim, A).auto++;
   return rec;
+}
+
+export function pendingAdmin(sim, key, kind, subject, label) {
+  const A = adminState(sim, true);
+  if (A.recs[key] && A.recs[key].state !== 'closed') return;
+  A.recs[key] = { key, kind, subject, label, state: 'pending', role: null, min: 0, t: sim.s.t,
+    day: sim.day, due: false, at: null, used: 0, over: 0 };
+}
+
+export function closePendingAdmin(sim, key) {
+  const rec = sim.s.adminWork?.recs[key];
+  if (rec?.state === 'pending') {
+    rec.state = 'closed';
+    rec.at = sim.s.t;
+    rec.ageDays = sim.day - rec.day;
+  }
+}
+
+export function adminBacklog(sim) {
+  const rows = Object.values(sim.s.adminWork?.recs || {});
+  return { pending: rows.filter(r => r.state === 'pending'), lapsed: rows.filter(r => r.state === 'lapsed') };
 }
 
 // Apply every unapplied charge exactly once, at the current minute (called at the start of each simulated minute).
