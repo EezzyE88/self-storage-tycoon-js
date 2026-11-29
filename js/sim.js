@@ -12,7 +12,7 @@ import { freshNumbering, normalizeNumbering, numberCapacity, reserveNumbers, nam
 import { normalizeRescueOperation, chooseRescuePricing, recordRescueLease } from './rescueoperations.js';
 import { normalizeYardLoop, yardFocus, yardLease, updateYardLoop } from './yardloop.js';
 import { normalizeProjects, projectOffers, matchesProject, startProject, reconcileProject, projectLease } from './propertyprojects.js';
-import { ensureWorkReport, recordWork, recordWorkCategory, recordPayroll } from './workreport.js';
+import { ensureWorkReport, recordWork, recordWorkCategory, recordTaskMinutes, recordPayroll } from './workreport.js';
 import { lessonAllowed, lessonById, syncTutBeat, beatOwnsRequest } from './tutorial.js';
 import { normalizeComeback, checkComeback, recordComebackWork, mapComebackReplacements, isComeback } from './comeback.js';
 import { isKit, kitCheck, kitMetric, kitChoose, kitProject } from './scenariokit.js';
@@ -35,7 +35,7 @@ import { operations, diagnostics, staffingEvidence, investment, growthReadiness,
 import { rollingShopperPeriod, lossesInPeriod } from './reporting.js';
 import { ensureCustomerAccounts, customerHistory, returningAccount } from './customeraccounts.js';
 import { normalizeSupplies, sellAtCounter } from './supplies.js';
-import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, shopAction, RETAIL_TASKS, RETAIL, retailRand, retailRoleCan } from './retail.js';
+import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, recordRetailWork, shopAction, RETAIL_TASKS, RETAIL, retailRand, retailRoleCan } from './retail.js';
 import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
@@ -1593,6 +1593,11 @@ export class Sim {
   act_ownerTask(a) { // player assigns a task to the Owner
     const s = this.s, t = s.tasks.find((x) => x.id === a.task); if (!t) return { ok: false, msg: 'Task gone' };
     const owner = s.staff.find((x) => x.role === 'owner'); const ag = owner && s.agents.find((g) => g.sid === owner.id);
+    if (!ag && this.companyOwner && !owner) {
+      const delegated = !a.forceOwner && !t.assigned && !t.vendor && !moveOutClaimed(t) && this.assignStaffFirst(t);
+      if (delegated) { this.emit('task_assigned'); return { ok: true, msg: `${ROLES[delegated.role].name} ${delegated.name} assigned` }; }
+      return { ok: false, msg: 'Owner is at another property. Use Work Here in Portfolio, hire local staff, or call a vendor.' };
+    }
     if (!ag) { this.emit('refuse'); return { ok: false, msg: 'The Owner needs an operating office first - call a vendor instead' }; }
     if (t.vendor) return { ok: false, msg: 'A vendor is already booked for this' };
     if (moveOutClaimed(t)) return { ok: false, msg: 'The Owner is cleaning this unit now' };
@@ -1819,6 +1824,7 @@ export class Sim {
   milestone(k) { if (!this.s.milestones[k]) { this.s.milestones[k] = this.s.t; this.emit('milestone', { k }); } }
 
   // ============================================================ TICK
+  flushAdminWork() { applyAdminCharges(this); }
   step() { // one game minute. OCS-07A: unapplied administrative charges apply first, at this minute; inside the
     // minute every administrative step is automatic unless a staff policy step is attributed to its role.
     applyAdminCharges(this);
@@ -3125,13 +3131,15 @@ export class Sim {
             // A2: a signer's supplies checkout is added once to the rental service, after the lease is signed.
             const plan = L && s.shop ? planSigner(this, L, ag) : null, st = plan && s.staff.find((x) => x.id === by);
             if (plan && (!st || this.consumeOfficeWork(st, plan.minutes))) {
-              ag.rco = plan; ag.serveT = plan.minutes; ag.serveBy = by; ag.hidden = true; s.officeQ.splice(Math.max(0, qi), 0, ag.id);
+              ag.rco = plan; ag.serveT = plan.minutes; ag.serveBy = by; ag.hidden = true;
+              if (this.companyOwner) ag.serveWorkDay = this.day;
+              s.officeQ.splice(Math.max(0, qi), 0, ag.id);
             } else {
               if (plan) this.thought(ag, 'No time left to ring up my supplies.', 'bad');
               this.goToVehicle(ag);
             }
           }
-        } else if (ag.retail) { // A2: shop-only customers wait up to 30 minutes; a retail loss, not a leasing loss
+        } else if (ag.retail || ag.rco) { // A2: shop-only customers and interrupted supplies checkouts use retail patience
           ag.exp.office++;
           if (ag.exp.office > VISITS.patience) {
             s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.hidden = false; ag.serveBy = null; ag.rco = null;
@@ -3479,21 +3487,17 @@ export class Sim {
       if (!free.length) break;
       const a = s.agents.find((x) => x.id === id);
       if (!a || a.serveT > 0) continue;
-      if (a.retail) { // A2: plan once at the counter, then serve for the checkout minutes
-        const p = a.rco || (a.rco = planShopper(this, a));
-        if (!p.minutes) { a.rco = null; s.officeQ = s.officeQ.filter((x) => x !== a.id); a.hidden = false; shopperLeaveWithNothing(this, a, p); this.goToVehicle(a); continue; }
-        const k = free.findIndex((x) => toMin(this.workRemaining(this.staffOf(x))) >= p.minutes);
-        if (k < 0) continue;
-        const server = free.splice(k, 1)[0], st = this.staffOf(server);
-        if (!this.consumeOfficeWork(st, p.minutes)) continue;
-        a.serveT = p.minutes; a.serveBy = st && st.id || null;
-        continue;
-      }
-      const index = free.findIndex(server => toMin(this.workRemaining(this.staffOf(server))) >= OFFICE_SERVE_MIN);
+      const p = a.rco || (a.retail ? a.rco = planShopper(this, a) : null);
+      const minutes = a.serveResume || (p ? p.minutes : OFFICE_SERVE_MIN);
+      if (!minutes) { a.rco = null; s.officeQ = s.officeQ.filter((x) => x !== a.id); a.hidden = false; shopperLeaveWithNothing(this, a, p); this.goToVehicle(a); continue; }
+      const index = free.findIndex(server => toMin(this.workRemaining(this.staffOf(server))) >= minutes);
       if (index < 0) continue;
       const server = free.splice(index, 1)[0], st = this.staffOf(server);
-      if (!this.consumeOfficeWork(st, OFFICE_SERVE_MIN)) continue;
-      a.serveT = OFFICE_SERVE_MIN; a.serveBy = st && st.id || null;
+      if (!this.consumeOfficeWork(st, minutes)) continue;
+      a.serveT = minutes; a.serveBy = st && st.id || null;
+      if (this.companyOwner) a.serveWorkDay = this.day;
+      if (a.serveResume && p) a.checkoutSegment = minutes;
+      delete a.serveResume;
     }
   }
 
@@ -3572,7 +3576,55 @@ export class Sim {
   }
 
   // ============================================================ STAFF + TASKS
+  detachCompanyOwner() {
+    const s = this.s, owner = s.staff.find(st => st.role === 'owner');
+    if (!owner) return null;
+    this.syncStaffWork(owner);
+    for (const t of s.tasks) {
+      if (t.assigned === owner.id && t.mg01Claim) this.act_mg01Leave({ token: t.mg01Claim.token });
+      if (t.workBooked === owner.id) {
+        if (t.workBookedDay === this.day) {
+          const worked = Math.max(0, Math.round(((t.prog || 0) - (t.workBookedProg || 0)) * t.total));
+          const unused = Math.max(0, toMin(t.workHours) - worked);
+          owner.workUsed = fromMin(Math.max(0, toMin(owner.workUsed) - unused));
+          if (worked && RETAIL_TASKS.includes(t.type)) recordRetailWork(this, 'owner', t.type === 'retail_receive' ? 'receive' : 'restock', worked);
+          else if (worked) recordTaskMinutes(this, t, 'owner', worked);
+        }
+        t.workBooked = null; t.workBookedDay = null; delete t.workBookedProg;
+      }
+      if (t.assigned === owner.id) {
+        t.assigned = null; t.queued = false;
+        if (t.prog) t.resumeRemainder = true;
+        if (t.type === 'carts') t.phase = 1;
+      }
+    }
+    for (const id of s.officeQ) {
+      const a = s.agents.find(ag => ag.id === id);
+      if (!a || a.serveBy !== owner.id || !(a.serveT > 0)) continue;
+      if ((a.serveWorkDay ?? this.day) === this.day) {
+        const unused = Math.min(a.serveT, toMin(owner.officeUsed));
+        owner.officeUsed = fromMin(toMin(owner.officeUsed) - unused);
+        owner.workUsed = fromMin(Math.max(0, toMin(owner.workUsed) - unused));
+        if (unused) recordWorkCategory(this, 'owner', 'counter', -unused);
+      }
+      if (a.rco) recordRetailWork(this, 'owner', 'checkout', (a.checkoutSegment ?? a.rco.minutes) - a.serveT);
+      a.serveResume = a.serveT; a.serveT = 0; a.serveBy = null; delete a.serveWorkDay;
+    }
+    for (const ag of s.agents.filter(a => a.kind === 'staff' && a.role === 'owner')) {
+      if (ag.cart) this.dropCart(ag);
+      this.leaveElevator(ag);
+    }
+    s.agents = s.agents.filter(a => a.kind !== 'staff' || a.role !== 'owner');
+    s.staff = s.staff.filter(st => st !== owner);
+    return owner;
+  }
+  installCompanyOwner(owner) {
+    const st = { ...owner, id: this.id() };
+    this.s.staff.push(st);
+    if (this.objs('office').some(o => o.cstate === 'operating')) this.spawnStaffAgent(st);
+  }
   taskHours(t) {
+    if (t?.resumeRemainder) return fromMin(Math.max(1, Math.round(t.total * (1 - t.prog))));
     const mins = Math.max(1, Number(t && (t.total || t.work)) || 60);
     return Math.max(0.5, Math.ceil(mins / 30) / 2); // clear half-hour blocks
   }
@@ -3594,6 +3646,7 @@ export class Sim {
     if (toMin(this.workRemaining(st)) < toMin(need)) return false;
     st.workUsed = fromMin(toMin(st.workUsed) + toMin(need));
     t.workHours = need; t.workBooked = st.id; t.workBookedDay = this.day;
+    if (this.companyOwner || t.resumeRemainder) t.workBookedProg = t.prog || 0;
     return true;
   }
   refundTaskWork(st, t) {
@@ -3856,6 +3909,10 @@ export class Sim {
         break;
       }
       case 'work': {
+        if (this.companyOwner && ag.role === 'owner' && t.workBookedDay !== this.day) {
+          t.resumeRemainder = true;
+          if (!this.reserveTaskWork(this.staffOf(ag), t)) { this.releaseTask(ag); ag.st = 'idle'; break; }
+        }
         ag.wait--; t.prog = clamp(1 - ag.wait / t.total, 0, 1);
         if (s.t % 15 === 0) this.emit('work_tick', { kind: t.type, x: ag.x, y: ag.y, f: ag.f });
         if (ag.wait <= 0) { this.finishTask(t, ag); ag.st = 'idle'; }

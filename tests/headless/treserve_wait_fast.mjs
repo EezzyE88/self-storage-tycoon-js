@@ -59,14 +59,15 @@ function fixture(){
 {
  const f=fixture(),other=new Sim(structuredClone(seed));other.convo({key:'other-owner',text:'Decision',actions:[{label:'Noted'}]});
  f.game.company={props:[{sim:f.sim},{sim:other}]};const before=f.sim.s.t,otherBefore=other.s.t;
- assert.equal(f.burst(()=>0),0);assert.equal(f.sim.s.t,before);assert.equal(other.s.t,otherBefore);assert.equal(f.sim.s.speed,0);
- console.log('PASS existing owner decision on another property prevents any advance');
+ assert.equal(f.burst(()=>0),240);assert.equal(f.sim.s.t,before+240);assert.equal(other.s.t,otherBefore+240);
+ assert.ok(other.s.convos.some(c=>c.key==='other-owner'));
+ console.log('PASS existing background decision stays available without blocking time');
 }
 {
  const f=fixture(),other=new Sim(structuredClone(seed)),step=other.step.bind(other);let n=0;
  f.game.company={props:[{sim:f.sim},{sim:other}]};other.step=()=>{step();if(++n===2)other.convo({key:'new-other-owner',text:'Decision',actions:[{label:'Noted'}]});};
- assert.equal(f.burst(()=>0),2);assert.equal(f.sim.s.speed,0);assert.ok(f.wait.pending);
- console.log('PASS new owner decision on another property interrupts the same simulation minute');
+ assert.equal(f.burst(()=>0),240);assert.ok(f.wait.active);assert.ok(other.s.convos.some(c=>c.key==='new-other-owner'));
+ console.log('PASS a new background decision stays available without interrupting the wait');
 }
 {
  const f=fixture(),advance=f.wait.advance.bind(f.wait);f.wait.advance=(sim,minute)=>advance(sim,minute,()=>0);

@@ -38,7 +38,11 @@ await test('multi-property serialization adds only the generation marker and ful
  const {saveGeneration, ...portfolio} = JSON.parse(g.saveJSON());
  assert.equal(saveGeneration, Sim.saveGeneration);
  assert.equal(JSON.stringify(portfolio), old.saveJSON());
- const p=await g.prepareLoad(await g.saveCode());assert.ok(p.ok);assert.equal(p.company.active,1);assert.deepEqual(copy(p.company.feed),copy(g.company.feed));for(let i=0;i<2;i++)assert.deepEqual(copy(p.company.props[i].sim.s),copy(g.company.props[i].sim.s));
+ const p=await g.prepareLoad(await g.saveCode());assert.ok(p.ok);assert.equal(p.company.active,1);assert.equal(p.company.ownerSite,1);assert.deepEqual(copy(p.company.feed),copy(g.company.feed));
+ const first=copy(a.s), second=copy(b.s);
+ first.staff=first.staff.filter(st=>st.role!=='owner');first.agents=first.agents.filter(ag=>ag.role!=='owner');
+ const owner=second.staff.find(st=>st.role==='owner');owner.workDay=b.day;owner.workUsed=0;owner.officeUsed=0;
+ assert.deepEqual(copy(p.company.props[0].sim.s),first);assert.deepEqual(copy(p.company.props[1].sim.s),second);
 });
 await test('running-save load retains established pause-on-load and does not advance cash clock or RNG',async()=>{
  const g=make(),sim=makeMaple(8);sim.s.speed=4;g.sim=sim;g.company={props:[{name:'Running company',sim}],active:0,feed:[]};const before=copy(sim.s),p=await g.prepareLoad(await g.saveCode());assert.ok(p.ok);assert.deepEqual(copy(p.company.props[0].sim.s),{...before,speed:0});assert.equal(sim.s.speed,4);

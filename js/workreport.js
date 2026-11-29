@@ -30,14 +30,15 @@ export function recordWorkCategory(sim, role, category, minutes) {
   const d = bucket(sim.s), row = (d.categories ||= {})[role] ||= {};
   row[category] = (row[category] || 0) + minutes;
 }
+export function recordTaskMinutes(sim, task, role, minutes) {
+  const category = task.type === 'makeready' ? 'make-ready' : ['repair', 'pm'].includes(task.type) ? 'repairs' : 'property work';
+  recordWorkCategory(sim, role, category, minutes);
+}
 export function recordWork(sim, task, actor) {
   let role = actor && Object.hasOwn(ROLES, actor.role) ? actor.role : task.vendor ? 'vendor' : 'unattributed';
-  const hours = role === 'vendor' || role === 'unattributed' ? 0 : sim.taskHours(task);
+  const hours = role === 'vendor' || role === 'unattributed' ? 0 : task.resumeRemainder ? task.workHours : sim.taskHours(task);
   const d = bucket(sim.s), x = d.roles[role] ||= { jobs: 0, hours: 0 };
-  if (hours && task.need !== 'retail') {
-    const category = task.type === 'makeready' ? 'make-ready' : ['repair', 'pm'].includes(task.type) ? 'repairs' : 'property work';
-    recordWorkCategory(sim, role, category, toMin(hours));
-  }
+  if (hours && task.need !== 'retail') recordTaskMinutes(sim, task, role, toMin(hours));
   x.jobs++; x.hours = Math.round((x.hours + hours) * 2) / 2;
 }
 export function recordPayroll(s, amount) { const d = bucket(s); d.payroll = Math.round((d.payroll + amount) * 100) / 100; }

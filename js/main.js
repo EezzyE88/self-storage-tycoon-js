@@ -62,6 +62,46 @@ const game = {
     this.attach(sim, 'switch');
     this.autosavePaused();
   },
+  linkCompanyOwner(C) {
+    if (C.props.length < 2) return;
+    for (const { sim } of C.props) sim.companyOwner = () => {
+      const host = C.props[C.ownerSite].sim;
+      return { sim: host, staff: host.s.staff.find(st => st.role === 'owner') };
+    };
+  },
+  restoreCompanyOwner(C, savedSite) {
+    if (C.props.length < 2) return;
+    const owners = C.props.map(({ sim }) => sim.s.staff.find(st => st.role === 'owner'));
+    if (savedSite != null && (!owners[savedSite] || owners.filter(Boolean).length !== 1)) throw new Error('Inconsistent Owner location');
+    const preferred = savedSite ?? C.active;
+    const site = owners[preferred] ? preferred : owners.findIndex(Boolean);
+    if (site < 0) throw new Error('Portfolio has no Owner');
+    C.ownerSite = site;
+    const host = C.props[site].sim, owner = owners[site];
+    // Older portfolios could have worked several local shifts. Keep their work, capped at one regular day.
+    if (savedSite == null) host.syncStaffWork(owner);
+    for (const [i, { sim }] of C.props.entries()) {
+      if (i === site || !owners[i]) continue;
+      const extra = sim.detachCompanyOwner();
+      if (extra.workDay === host.day) {
+        owner.workUsed = Math.min(host.workCapacity(owner), Math.round((owner.workUsed + extra.workUsed) * 60) / 60);
+        owner.officeUsed = Math.min(owner.workUsed, Math.round((owner.officeUsed + extra.officeUsed) * 60) / 60);
+      }
+    }
+    this.linkCompanyOwner(C);
+  },
+  workHere(k) {
+    const C = this.company;
+    if (!C?.props[k] || C.props.length < 2) return { ok: false, msg: 'Property unavailable.' };
+    if (k === C.ownerSite) return { ok: true, msg: 'The Owner already works here.' };
+    const source = C.props[C.ownerSite].sim, dest = C.props[k];
+    const owner = source.detachCompanyOwner();
+    if (!owner) return { ok: false, msg: 'Owner is unavailable.' };
+    dest.sim.installCompanyOwner(owner);
+    C.ownerSite = k;
+    this.autosavePaused();
+    return { ok: true, msg: `Owner now working at ${dest.name}.` };
+  },
   tierInfo() { return portfolioCareer(this.company ? this.company.props : [{ sim: this.sim }]); },
   syncTier() { // Once an hour, from the completed company minute; tiers never go down.
     const ti = this.tierInfo();
@@ -92,7 +132,9 @@ const game = {
       s.companyGoalPartner = true;
       for (const asset of [...sim.objs('gate'), ...sim.objs('light')]) asset.cond = 1;
     }
-    return this.alignAcquired(sim, src);
+    this.alignAcquired(sim, src);
+    sim.detachCompanyOwner();
+    return sim;
   },
   alignAcquired(sim, src) { // align a newly created property to the company clock
     const t = src.s.t, d = src.day, s = sim.s, dt = t - s.t;
@@ -120,14 +162,17 @@ const game = {
     const of = this.offers().find((o) => o.kind === kind && o.market === market); if (!of) return { ok: false, msg: 'Offer not available' };
     if (src.s.cash < of.price) return { ok: false, msg: 'Not enough cash at this property' };
     let sim, name;
-    if (kind === 'parcel') { sim = this.alignAcquired(makeSandbox({ market, cash: 0, plain: true }), src); name = { blank: 'Suburban Lot', urban: 'Urban Lot', rural: 'Highway Lot' }[market] + ' ' + (C.props.length + 1); }
+    if (kind === 'parcel') { sim = this.alignAcquired(makeSandbox({ market, cash: 0, plain: true }), src); sim.detachCompanyOwner(); name = { blank: 'Suburban Lot', urban: 'Urban Lot', rural: 'Highway Lot' }[market] + ' ' + (C.props.length + 1); }
     else { sim = this.buildFacility(src, C.props, market === 'partner'); name = of.fac; }
     src.money(-of.price, 'capex', 'Acquisition: ' + name);
     sim.money(WORKING_FLOAT, 'other', 'Opening working cash from ' + C.props[C.active].name);
-    C.props.push({ name, sim }); if (this.ui) this.ui.setMeta(this.metaName(), modeLabel(src.s));
+    C.props.push({ name, sim });
+    C.ownerSite ??= C.active;
+    this.linkCompanyOwner(C);
+    if (this.ui) this.ui.setMeta(this.metaName(), modeLabel(src.s));
     this.note(C.active, `Acquired ${name} for $${of.price.toLocaleString()}`);
     this.autosavePaused();
-    return { ok: true, msg: `Acquired ${name}. Open the Portfolio to switch to it and send it cash.` };
+    return { ok: true, msg: `Acquired ${name}. Open the Portfolio to view it or move the Owner there.` };
   },
   transfer(from, to, amt) {
     const C = this.company; const A = C && C.props[from], B = C && C.props[to]; if (!A || !B || from === to || !Number.isFinite(amt) || amt <= 0) return { ok: false, msg: 'Invalid transfer' };
@@ -181,7 +226,7 @@ const game = {
     if (view != null && this.rend.camState && !transient) this.lastCam = this.rend.camState();
     const cam = view != null ? this.lastCam || null : null;
     const own = (s) => view == null || s !== this.sim.s ? s : cam ? { ...s, uiView: view, uiCam: cam } : { ...s, uiView: view };
-    return C && C.props.length > 0 ? JSON.stringify({ company: 1, saveGeneration: Sim.saveGeneration, active: C.active, feed: C.feed, props: C.props.map((p) => ({ name: p.name, s: own(p.sim.s) })) }) : JSON.stringify(own(this.sim.s));
+    return C && C.props.length > 0 ? JSON.stringify({ company: 1, saveGeneration: Sim.saveGeneration, active: C.active, ownerSite: C.ownerSite, feed: C.feed, props: C.props.map((p) => ({ name: p.name, s: own(p.sim.s) })) }) : JSON.stringify(own(this.sim.s));
   },
   rawSaveCode(json) { return 'SST0.' + btoa(unescape(encodeURIComponent(json))); },
   async saveCode(json = this.saveJSON()) {
@@ -213,6 +258,8 @@ const game = {
         view = st.props[st.active ?? 0].s.uiView; cam = validCam(st.props[st.active ?? 0].s); for (const p of st.props) { delete p.s.uiView; delete p.s.uiCam; }
         const props = st.props.map((p) => ({ name: p.name, sim: new Sim(p.s) })); for (const p of props) p.sim.s.speed = 0;
         company = { props, active: st.active ?? 0, feed: st.feed || [] };
+        if (st.ownerSite != null && (!Number.isInteger(st.ownerSite) || !props[st.ownerSite])) return { ok: false, msg: 'Invalid Owner property' };
+        this.restoreCompanyOwner(company, st.ownerSite);
       } else {
         if (!validState(st)) return { ok: false, msg: 'Invalid save' };
         view = st.uiView; cam = validCam(st); delete st.uiView; delete st.uiCam;
@@ -422,16 +469,13 @@ function stepTicks(n) {
     // Review between minutes, not just between frames: 4x can batch many ticks.
     if (!game.ui.title && sim.s.convos.length) game.ui.renderFeed();
     if (!game.ui.title && sim.s.speed === 0) break;
-    if (game.ui.reserveWait?.active && others.some(({p})=>p.sim.s.convos.some(c=>!c.staffHandling))) {
-      game.ui.reserveWait.interrupt('Another property has an owner decision.'); break;
-    }
+    if (C?.ownerSite != null) for (const { sim: property } of C.props) property.flushAdminWork();
     const eventStart=sim.events.length;
     sim.step(); const minuteEvents=sim.events.slice(eventStart);
     if (sim.events.length > 400) game.drain();
     let goalsChanged = minuteEvents.some(e => ['lease','complete','access_restored','repaired'].includes(e.type));
     for (const { p, k } of others) {
       p.sim.step();
-      if(game.ui.reserveWait?.active&&p.sim.s.convos.some(c=>!c.staffHandling))game.ui.reserveWait.interrupt('Another property has an owner decision.');
       if(game.ui.reserveWait?.active&&p.sim.events.some(e=>['access_lost','power_shed'].includes(e.type)||e.type==='fault'&&e.sev==='critical'))game.ui.reserveWait.interrupt('Another property needs attention.');
       for (const e of p.sim.events) { const f = BG_EVENTS[e.type]; const msg = f && f(e, p.sim); if (msg) { game.note(k, msg); if (e.type !== 'lease' && e.type !== 'moveout') game.ui.toast(`${p.name}: ${msg}`, 'bad'); } }
       goalsChanged ||= p.sim.events.some(e => ['lease','complete','access_restored','repaired'].includes(e.type));

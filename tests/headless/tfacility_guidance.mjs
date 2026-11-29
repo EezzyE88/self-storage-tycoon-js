@@ -44,7 +44,7 @@ test('facility row shows preview facts, a covering existing loan preset with its
   const f=fixture(60000);const before=snap(f);const html=f.ui.portfolioHtml(),row=facilityRow(html);
   const pv=f.g.facilityPreview(),offer=f.g.offers().find(o=>o.kind==='facility');
   assert.equal(snap(f),before);
-  for(const t of ['What comes with it',`${pv.leased} of ${pv.units}`,'$'+pv.roll.toLocaleString()+'/mo','Owner only','not guaranteed','before repairs, staff and loan payments'])assert.ok(row.includes(t),t);
+  for(const t of ['What comes with it',`${pv.leased} of ${pv.units}`,'$'+pv.roll.toLocaleString()+'/mo','Staff included</span><b>None','not guaranteed','before repairs, staff and loan payments'])assert.ok(row.includes(t),t);
   const lim=f.sim.loanLimit(),loan=[10000,25000,50000,100000].filter(v=>v<=lim).find(v=>f.sim.s.cash+v>=offer.price);assert.ok(loan,'fixture must allow a covering preset');
   const {rate,months}=f.sim.loanTerms(),pmt=f.sim.loanPmt(loan,rate,months),pos=f.sim.financialPosition({spend:offer.price-loan});
   for(const t of ['If you borrow:','$'+loan.toLocaleString()+' expansion loan',`$${pmt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}/mo`,`${months} months`,`${(rate*100).toFixed(1)}%`,`first payment Day ${f.sim.day+BILLING_CYCLE_DAYS}`,`cash $${pos.cash.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`,'The 14-day reserve does not include the first loan payment'])assert.ok(row.includes(t),t);

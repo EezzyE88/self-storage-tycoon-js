@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { Sim, fmtTime } from '../../js/sim.js';
+import { makeMaple } from '../../js/maple.js';
+import { makeSandbox, modeLabel, sandboxName } from '../../js/scenarios.js';
+import { MARKETS, ROLES, MIN_PER_DAY } from '../../js/data.js';
+import { FINANCIAL_MINUTE } from '../../js/finance.js';
+import { portfolioCareer } from '../../js/career.js';
+import { adminRecord, adminToday } from '../../js/adminwork.js';
+import { fromMin, toMin } from '../../js/worktime.js';
+import { staffLedger, staffWorkCategories } from '../../js/economics.js';
+
+const src = readFileSync('js/main.js', 'utf8');
+function fixture(seed = 42) {
+  const ctx = vm.createContext({ Sim, fmtTime, makeMaple, makeSandbox, modeLabel, sandboxName,
+    MARKETS, ROLES, MIN_PER_DAY, FINANCIAL_MINUTE, portfolioCareer, Audio: class {}, localsave: {}, savearchive: {}, cloud: {}, console,
+    CompressionStream, DecompressionStream, Response, Blob, btoa, atob, escape, unescape });
+  vm.runInContext(src.slice(src.indexOf('const game = {'), src.indexOf('// initial world')) +
+    src.slice(src.indexOf('const WORKING_FLOAT'), src.indexOf('// Save codes')) +
+    src.slice(src.indexOf('function validState('), src.indexOf('game.rend = createStartupRenderer')) +
+    src.slice(src.indexOf('const BG_EVENTS ='), src.indexOf('let last = performance.now()')) +
+    '\nglobalThis.game = game; globalThis.step = stepTicks;', ctx);
+  const g = ctx.game, a = makeMaple(seed);
+  a.s.tut.done = true; a.s.tut.on = false; a.s.mode = 'sandbox'; a.s.cash = 250000; a.s.speed = 0;
+  g.sim = a; g.company = { props: [{ name: 'Maple', sim: a }], active: 0, feed: [] };
+  g.autosavePaused = () => {};
+  g.attach = sim => { g.sim = sim; };
+  g.drain = () => { g.sim.events.length = 0; };
+  assert.ok(g.acquire('facility', 'maple').ok);
+  g.ui = { title: false, renderFeed() {}, toast() {}, setMeta() {} };
+  return { g, a, b: g.company.props[1].sim, tick: ctx.step };
+}
+const owner = sim => sim.s.staff.find(st => st.role === 'owner');
+const ownerAgent = sim => sim.s.agents.find(a => a.kind === 'staff' && a.role === 'owner');
+const used = sim => toMin(owner(sim)?.workUsed);
+const json = x => JSON.parse(JSON.stringify(x));
+
+{
+  const { g, a, b } = fixture();
+  const initial = [a.s.cash, b.s.cash, a.s.t, b.s.t, a.s.seed, b.s.seed];
+  assert.ok(owner(a) && ownerAgent(a));
+  assert.ok(!owner(b) && !ownerAgent(b));
+  assert.deepEqual([...g.facilityPreview().staff], []);
+  g.switchProperty(1);
+  assert.equal(g.sim, b);
+  assert.equal(g.company.ownerSite, 0);
+  assert.match(b.act_ownerTask({ task: b.ensureRepairTask(b.objs('gate')[0]).id }).msg, /Work Here/);
+  a.syncStaffWork(owner(a)); owner(a).workUsed = fromMin(470);
+  for (const k of [1, 0, 1, 0, 1]) {
+    assert.ok(g.workHere(k).ok);
+    const on = k ? b : a, off = k ? a : b;
+    assert.equal(used(on), 470);
+    assert.equal(on.workRemaining(owner(on)), fromMin(10));
+    assert.ok(ownerAgent(on) && !owner(off) && !ownerAgent(off));
+    assert.equal(g.sim, b);
+  }
+  assert.deepEqual([a.s.cash, b.s.cash, a.s.t, b.s.t, a.s.seed, b.s.seed], initial);
+  assert.equal(a.s.speed, 0); assert.equal(b.s.speed, 0);
+  assert.ok(g.acquire('parcel', 'blank').ok === false, 'opening cash alone cannot buy a third lot');
+  a.s.cash = 250000; g.switchProperty(0);
+  assert.ok(g.acquire('parcel', 'blank').ok);
+  const c = g.company.props[2].sim;
+  assert.ok(g.workHere(2).ok);
+  assert.ok(owner(c) && !ownerAgent(c) && !owner(b));
+  assert.equal(used(c), 470);
+  console.log('PASS view independence, operating versus empty acquisitions, repeat moves and one exact 480-minute day');
+}
+{
+  const { g, a, b, tick } = fixture();
+  a.s.t = b.s.t = 1439;
+  a.syncStaffWork(owner(a)); owner(a).workUsed = fromMin(478);
+  adminRecord(b, 'remote-fixture', 'notice', 5);
+  assert.equal(used(a), 478);
+  a.s.speed = 1;
+  tick(1);
+  assert.equal(a.s.t, 1440); assert.equal(b.s.t, 1440);
+  const r = b.s.adminWork.recs['remote-fixture'];
+  assert.equal(r.used, 2); assert.equal(r.over, 3); assert.equal(r.at, 1439);
+  assert.equal(used(a), 0);
+  adminRecord(b, 'next-day-fixture', 'notice', 10);
+  tick(2);
+  assert.equal(used(a), 10);
+  assert.equal(adminToday(b).owner, 10);
+  assert.equal(g.company.ownerSite, 0);
+  console.log('PASS paused remote admin is charged once against the company day with legitimate after-hours and correct midnight rollover');
+}
+{
+  const { g, a, b } = fixture();
+  const st = owner(a), ag = ownerAgent(a);
+  const t = a.ensureRepairTask(a.objs('gate')[0]);
+  assert.ok(a.reserveTaskWork(st, t));
+  ag.task = t.id; t.assigned = st.id; t.prog = 8 / t.total;
+  const queued = a.addTask({ type: 'clean', need: 'clean', f: 0, x: 10, y: 12, work: 30 });
+  assert.ok(a.reserveTaskWork(st, queued)); queued.assigned = st.id; queued.queued = true; ag.queue = [queued.id];
+  assert.ok(g.workHere(1).ok);
+  assert.equal(used(b), 8);
+  assert.equal(t.assigned, null); assert.equal(t.workBooked, null); assert.equal(t.prog, 8 / t.total);
+  assert.equal(queued.assigned, null); assert.equal(queued.workBooked, null);
+  assert.ok(g.workHere(0).ok);
+  assert.ok(a.reserveTaskWork(owner(a), t));
+  t.assigned = owner(a).id; ownerAgent(a).task = t.id; t.prog = 12 / t.total;
+  assert.equal(staffLedger(a, owner(a)).used, 12);
+  assert.ok(g.workHere(1).ok);
+  assert.equal(used(b), 12);
+  assert.equal(staffWorkCategories(a).owner.repairs, 12);
+  console.log('PASS partial and queued job interruption keeps progress and charges worked minutes on repeated handoffs');
+}
+{
+  const { g, a, b } = fixture();
+  const customer = { id: a.id(), kind: 'cust', vt: 'prospect', st: 'office', serveT: 0 };
+  a.s.agents.push(customer); a.s.officeQ.push(customer.id);
+  a.serveOffice();
+  assert.equal(customer.serveBy, owner(a).id);
+  assert.equal(customer.serveT, 25);
+  customer.serveT = 19;
+  assert.ok(g.workHere(1).ok);
+  assert.equal(used(b), 6); assert.equal(customer.serveT, 0); assert.equal(customer.serveResume, 19);
+  a.serveOffice(); assert.equal(customer.serveT, 0);
+  assert.ok(g.workHere(0).ok);
+  a.serveOffice(); a.serveOffice();
+  assert.equal(customer.serveBy, owner(a).id); assert.equal(customer.serveT, 19); assert.equal(used(a), 25);
+  console.log('PASS a partially served customer waits locally and resumes without repeating the full booking');
+}
+{
+  const { g, a, b, tick } = fixture();
+  g.switchProperty(1);
+  a.convo({ key: 'background-only', text: 'Background request', actions: [{ label: 'OK' }] });
+  b.s.speed = 1;
+  const t = a.s.t;
+  tick(3);
+  assert.equal(a.s.t, t + 3); assert.equal(b.s.t, t + 3); assert.equal(a.s.convos[0].key, 'background-only');
+  b.s.speed = 0; tick(3); assert.equal(b.s.t, t + 3); assert.equal(a.s.t, t + 3);
+  console.log('PASS background cards stay local while both properties tick and manual Pause stops both');
+}
+{
+  const { g, a, b } = fixture();
+  g.switchProperty(1);
+  a.syncStaffWork(owner(a)); owner(a).workUsed = fromMin(94);
+  const prep = await g.prepareLoad(await g.saveCode());
+  assert.ok(prep.ok, prep.msg);
+  assert.equal(prep.company.active, 1); assert.equal(prep.company.ownerSite, 0);
+  assert.equal(used(prep.company.props[0].sim), 94);
+  assert.ok(!owner(prep.company.props[1].sim));
+  const newSave = JSON.parse(g.saveJSON());
+  const old = json(newSave); delete old.ownerSite;
+  b.installCompanyOwner(owner(a));
+  owner(b).workUsed = fromMin(450);
+  old.props[1].s = json(b.s);
+  const migrated = await g.prepareLoad(JSON.stringify(old));
+  assert.ok(migrated.ok, migrated.msg);
+  assert.equal(migrated.company.ownerSite, 1);
+  assert.ok(!owner(migrated.company.props[0].sim));
+  assert.equal(used(migrated.company.props[1].sim), 480);
+  for (const [k, p] of migrated.company.props.entries()) {
+    assert.equal(p.sim.s.cash, old.props[k].s.cash);
+    assert.deepEqual(json(p.sim.s.leases), old.props[k].s.leases);
+    assert.equal(p.sim.s.speed, 0);
+  }
+  console.log('PASS current save keeps independent Owner location and legacy duplicate-shift migration keeps money and leases');
+}
+console.log('ALL PASS: 6 OCS-07D1 relocation groups');

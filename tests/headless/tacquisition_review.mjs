@@ -60,11 +60,17 @@ test('Back restores full saved state and original speed; stale confirmation afte
     assert.deepEqual(f.g.rend,camera);assert.equal(f.ui.acquisitionReview,null);
   }
 });
-test('confirmed purchases match the exact parent acquisition state, ledger, portfolio and clock for every offer',()=>{
+test('confirmed purchases match the parent economics and state for each offer with one company Owner',()=>{
   for(const speed of [0,1,2,4])for(const [kind,market] of options) {
     const f=fixture(speed),expected=fixture(speed,parent,ParentUI),camera=structuredClone(f.g.rend);
     const price=expected.g.offers().find(o=>o.kind===kind&&o.market===market).price,openingCash=f.ui.acquisitionQuote(kind,market).workingCash;
-    assert.ok(expected.g.acquire(kind,market).ok);review(f,kind,market);click(f,'acquisitionConfirm');assertSame(f,expected);
+    assert.ok(expected.g.acquire(kind,market).ok);review(f,kind,market);click(f,'acquisitionConfirm');
+    const baseline=JSON.parse(snap(expected)), actual=JSON.parse(snap(f));
+    baseline.ownerSite=0;
+    const acquired=baseline.props[1].s;
+    acquired.staff=acquired.staff.filter(st=>st.role!=='owner');
+    acquired.agents=acquired.agents.filter(ag=>ag.role!=='owner');
+    assert.deepEqual(actual,baseline);
     assert.equal(f.sim.s.cash,250000-price);assert.equal(f.g.company.props[1].sim.s.cash,openingCash);
     assert.equal(f.g.company.props[1].sim.s.t,f.sim.s.t);assert.deepEqual(f.g.rend,camera);
   }

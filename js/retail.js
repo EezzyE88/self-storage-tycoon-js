@@ -472,7 +472,8 @@ function orderCaller(sim) {
     const st = availableDelegate(sim, 'manager', RETAIL.work.orderCall);
     return st ? { role: 'manager', st } : null;
   }
-  const st = s.staff.find((x) => x.role === 'owner'); if (!st) return { role: null }; // no Owner on record: no time accounting
+  const st = s.staff.find((x) => x.role === 'owner');
+  if (!st) return sim.companyOwner ? null : { role: null };
   return toMin(sim.workRemaining(st)) >= RETAIL.work.orderCall ? { role: 'owner', st } : null;
 }
 function chargeOrderCall(sim, who, key) {
@@ -580,7 +581,7 @@ export function retailTaskCell(sim, t) {
 // Called from Sim.finishTask for a completed retail job.
 export function finishRetailTask(sim, t, ag) {
   const sh = sim.s.shop; if (!sh) return false;
-  recordRetailWork(sim, ag?.role, t.type === 'retail_receive' ? 'receive' : 'restock', t.total);
+  recordRetailWork(sim, ag?.role, t.type === 'retail_receive' ? 'receive' : 'restock', t.resumeRemainder ? toMin(t.workHours) : t.total);
   if (t.type === 'retail_receive') {
     const i = sh.dock.findIndex((d) => d.order === t.order); if (i < 0) return false;
     const d = sh.dock[i]; sh.dock.splice(i, 1);

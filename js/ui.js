@@ -124,7 +124,7 @@ function facilityGuidance(sim, pv, price, careerOk) {
 function facilityGuidanceHtml(fg, serviced = false) {
   if (!fg) return '';
   const p = fg.pv, c = fg.career, opex = Math.round(p.opexDay * 100) / 100;
-  let h = `<div class="kv facility-guidance"><span>Units leased</span><b>${p.leased} of ${p.units}</b><span>Monthly lease rent</span><b>${money(p.roll)}/mo</b><span>Operating costs today</span><b>${money(opex, true)}/day (~${money(Math.round(opex * 30))} per 30 days)</b><span>Staff included</span><b>${p.staff.length === 1 && p.staff[0] === 'owner' ? 'Owner only' : p.staff.map(esc).join(', ')}</b></div>`;
+  let h = `<div class="kv facility-guidance"><span>Units leased</span><b>${p.leased} of ${p.units}</b><span>Monthly lease rent</span><b>${money(p.roll)}/mo</b><span>Operating costs today</span><b>${money(opex, true)}/day (~${money(Math.round(opex * 30))} per 30 days)</b><span>Staff included</span><b>${p.staff.length ? p.staff.map(esc).join(', ') : 'None'}</b></div>`;
   h += `<p class="note">Contracted rent is not guaranteed: tenants can move out or pay late. Costs shown are before repairs, staff and loan payments. ${serviced ? 'The gate and lights were serviced before listing.' : 'Some equipment needs maintenance.'}</p>`;
   if (fg.short) h += fg.loan ? `<p class="note facility-loan"><b>If you borrow:</b> a ${money(fg.loan)} expansion loan from Financing would cost ${money(fg.pmt, true)}/mo for ${fg.months} months at ${(fg.rate * 100).toFixed(1)}%, first payment Day ${fg.firstDay}. After borrowing and buying: cash ${money(fg.cashAfter, true)} here · available after bills &amp; reserve <span class="${fg.available < 0 ? 'neg' : ''}">${money(fg.available, true)}</span>. The 14-day reserve does not include the first loan payment.</p>` : `<p class="note facility-loan">No current loan option covers this price.</p>`;
   else if (fg.debt) h += `<p class="note facility-loan">Term-loan payments ${money(fg.debt.monthly, true)}/mo · next payment Day ${fg.debt.next}.</p>`;
@@ -456,6 +456,12 @@ export class UI {
       case 'sbSet': this.do({ type: 'sbSet', k: el.dataset.k, v: JSON.parse(v) }, true); this.setMeta(this.g.metaName(), this.g.modeLabel(this.sim.s)); this.renderSheet(true); break;
       case 'sbStart': { const sb = { ...this.sb }; this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
       case 'switchProp': this.g.switchProperty(+v); this.sfx('tab'); break;
+      case 'ownerWorkHere': {
+        const result = this.g.workHere(+v);
+        this.toast(result.msg, result.ok ? 'good' : 'bad');
+        this.renderSheet(true);
+        break;
+      }
       case 'acquire': this.showAcquisitionReview(v, el.dataset.m); break;
       case 'acquisitionFinancing': this.fundingContext=null; this.setTab('business',true); this.jumpSection('Financing'); break;
       case 'seeAcquisitions': this.jumpSection('Acquisitions'); break;
@@ -963,7 +969,7 @@ export class UI {
     this.creditReview=null;this.termLoanReview=null;this.transferReview=null;
     this.acquisitionReview=q.ok?{sim:this.sim,company:C,source:C.props[C.active],kind,market,quote:q}:null;
     this.requestPanel=false;this.pauseForPopup('modal');
-    this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="acquisition-title"><h2 id="acquisition-title">Review property purchase</h2>${q.ok?`<h3>${esc(q.offer.name)}</h3><p>${esc(q.offer.desc)}</p><div class="kv"><span>Purchasing property</span><b>${esc(q.sourceName)}</b><span>Total price</span><b>${money(q.offer.price)}</b><span>Included opening working cash</span><b>${money(q.workingCash)}</b><span>Purchasing property's cash after purchase</span><b>${money(q.cashAfter,true)}</b></div>${q.guidance?`<h3>What comes with it</h3>${facilityGuidanceHtml(q.guidance, market === 'partner')}`:''}${this.financialContextHtml(q.position,q.sourceName,'purchase')}<p class="note">Opening working cash is included in the total price and goes into the new property's account. The remaining cash shown stays at ${esc(q.sourceName)}. Future rent is not guaranteed.</p>`:`<p class="note">${esc(q.msg)}. Return to Acquisitions to review current offers.</p>`}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="acquisitionConfirm">Confirm ${money(q.offer.price)} purchase</button>`:''}</div></div></div>`;
+    this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="acquisition-title"><h2 id="acquisition-title">Review property purchase</h2>${q.ok?`<h3>${esc(q.offer.name)}</h3><p>${esc(q.offer.desc)}</p><div class="kv"><span>Purchasing property</span><b>${esc(q.sourceName)}</b><span>Total price</span><b>${money(q.offer.price)}</b><span>Included opening working cash</span><b>${money(q.workingCash)}</b><span>Purchasing property's cash after purchase</span><b>${money(q.cashAfter,true)}</b></div>${q.guidance?`<h3>What comes with it</h3>${facilityGuidanceHtml(q.guidance, market === 'partner')}`:''}${this.financialContextHtml(q.position,q.sourceName,'purchase')}<p class="note">Opening working cash is included in the total price and goes into the new property's account. The remaining cash shown stays at ${esc(q.sourceName)}. The Owner stays at their current property. Future rent is not guaranteed.</p>`:`<p class="note">${esc(q.msg)}. Return to Acquisitions to review current offers.</p>`}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="acquisitionConfirm">Confirm ${money(q.offer.price)} purchase</button>`:''}</div></div></div>`;
   }
   confirmAcquisitionReview() {
     const r=this.acquisitionReview,C=this.g.company;
@@ -3006,12 +3012,22 @@ export class UI {
 
   portfolioHtml() {
     const C = this.g.company; if (!C) return '';
-    const cur = C.active; let h = `<h3>Portfolio</h3><div class="list">`;
+    const cur = C.active, ownerSite = C.ownerSite ?? 0;
+    const ownerSim = C.props[ownerSite].sim, owner = ownerSim.s.staff.find(st => st.role === 'owner');
+    let h = `<h3>Portfolio</h3>`;
+    if (C.props.length > 1 && owner) {
+      const used = owner.workDay === ownerSim.day ? owner.workUsed || 0 : 0;
+      const left = Math.max(0, ownerSim.workCapacity(owner) - used);
+      h += `<p class="note">Owner at ${esc(C.props[ownerSite].name)} · ${fmtHours(left)} left in the company workday.</p>`;
+    }
+    h += '<div class="list">';
     C.props.forEach((p, k) => {
       const sm = p.sim, o = sm.occupancy();
-      h += `<div class="item"><div class="grow"><b>${esc(p.name)}${k === cur ? ' <span class="pill b">Here</span>' : ''}</b><small>${money(sm.s.cash)} cash · ${o.occ}/${o.n} leased · ${money(sm.rentRoll())}/mo · rep ${pct(sm.reputation())}</small></div>
-        ${k !== cur ? `<button class="btn sm pri" data-a="switchProp" data-v="${k}">Go</button>` : ''}
-        ${k !== cur && this.sim.s.cash >= 10000 ? `<button class="btn sm" data-a="transfer" data-from="${cur}" data-to="${k}" data-v="10000">Review $10k transfer</button>` : ''}</div>`;
+      const waiting = k === cur ? 0 : sm.s.convos.filter(c => !c.staffHandling && !sm.reviewHeld(c)).length;
+      h += `<div class="item portfolio-property"><div class="grow"><b>${esc(p.name)}${k === cur ? ' <span class="pill b">Viewing</span>' : ''}${k === ownerSite && C.props.length > 1 ? ' <span class="pill">Owner here</span>' : ''}</b><small>${money(sm.s.cash)} cash · ${o.occ}/${o.n} leased · ${money(sm.rentRoll())}/mo · rep ${pct(sm.reputation())}</small>${waiting ? `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>` : ''}</div><div class="row wrap portfolio-actions">
+        ${k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${k}" aria-label="View ${esc(p.name)}">View</button>` : ''}
+        ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}" aria-label="Work Here at ${esc(p.name)}">Work Here</button>` : ''}
+        ${k !== cur && this.sim.s.cash >= 10000 ? `<button class="btn sm" data-a="transfer" data-from="${cur}" data-to="${k}" data-v="10000">Review $10k transfer</button>` : ''}</div></div>`;
     });
     const total = C.props.reduce((a, p) => a + p.sim.s.cash, 0), roll = C.props.reduce((a, p) => a + p.sim.rentRoll(), 0);
     h += `</div><p class="note">Company: ${C.props.length} propert${C.props.length > 1 ? 'ies' : 'y'} · ${money(total)} total cash · ${money(roll)}/mo lease rent. All properties run on the same clock; each keeps its own books.</p>`;
@@ -3020,7 +3036,7 @@ export class UI {
       const offers = this.g.offers();
       const fg = this.g.facilityPreview && offers.some((of) => of.kind === 'facility') ? facilityGuidance(this.sim, this.g.facilityPreview(), offers.find((of) => of.kind === 'facility').price, careerEligibility(this.sim.s).eligible) : null;
       h += `<h3>Acquisitions</h3><div class="list">${offers.map((of) => `<div class="item${of.kind === 'facility' && of.market === 'maple' && fg ? ' acq-facility' : ''}" data-acquisition-offer="${of.kind}:${of.market}"><div class="grow"><b>${esc(of.name)}</b><small>${esc(of.desc)}</small>${this.sim.s.cash < of.price ? `<p class="note acquisition-shortfall">Need <strong>${money(of.price-this.sim.s.cash,true)}</strong> more at this property.</p><button class="btn sm" data-a="acquisitionFinancing" aria-label="View Financing for ${esc(of.name)}">View Financing</button>` : ''}</div><button class="btn sm ${this.sim.s.cash >= of.price ? 'pri' : ''}" data-a="acquire" data-v="${of.kind}" data-m="${of.market}" ${this.sim.s.cash >= of.price ? '' : 'disabled'}>Review ${money(of.price)}</button>${of.kind === 'facility' && of.market === 'maple' && fg ? `<details class="explanation facility-details"><summary>What comes with it</summary>${facilityGuidanceHtml(fg)}</details>` : ''}</div>`).join('')}</div>
-        <p class="note">Paid from this property's cash. Prices include ${money(ACQUISITION_OPENING_CASH)} of opening working cash for the new property; send more from here to fund construction.</p>`;
+        <p class="note">Paid from this property's cash. Prices include ${money(ACQUISITION_OPENING_CASH)} of opening working cash. The Owner stays at their current property. You can move them or hire staff after purchase.</p>`;
     } else if (this.sim.s.mode === 'tutorial' && !this.sim.s.tut.done) h += `<p class="note">Finish the tutorial to unlock acquisitions and a multi-property company.</p>`;
     return h;
   }

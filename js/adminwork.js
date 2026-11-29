@@ -97,10 +97,11 @@ export function applyAdminCharges(sim) {
     const r = A.recs[key]; if (!r || !r.due) continue;
     r.due = false; r.at = sim.s.t;
     if (r.role === 'owner') {
-      const st = sim.s.staff.find((x) => x.role === 'owner');
-      if (st && sim.workCapacity(st)) {
-        sim.syncStaffWork(st);
-        const room = Math.max(0, toMin(sim.workCapacity(st)) - toMin(st.workUsed)), used = Math.min(r.min, room);
+      const host = sim.companyOwner?.() ?? { sim, staff: sim.s.staff.find(x => x.role === 'owner') };
+      const st = host.staff;
+      if (st && host.sim.workCapacity(st)) {
+        host.sim.syncStaffWork(st);
+        const room = Math.max(0, toMin(host.sim.workCapacity(st)) - toMin(st.workUsed)), used = Math.min(r.min, room);
         st.workUsed = fromMin(toMin(st.workUsed) + used); r.used = used; r.over = r.min - used;
       } else r.over = r.min;
       T.owner += r.used; T.over += r.over;

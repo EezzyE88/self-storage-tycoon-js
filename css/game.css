@@ -109,6 +109,10 @@ h3:first-child { margin-top: 2px; }
 .list { display: flex; flex-direction: column; gap: 6px; }
 .item { background: #fff; border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .item .grow { flex: 1; min-width: 0; } .item .grow b { display: block; font-size: 13.5px; } .item .grow small { color: var(--muted); font-size: 11.5px; }
+.portfolio-property { flex-wrap: wrap; }
+.portfolio-property .grow { flex: 1 0 100%; }
+.portfolio-property .grow small { display: block; }
+.portfolio-actions:empty { display: none; }
 .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--paper2); white-space: nowrap; }
 .pill.g { background: #d7eedf; color: #1d6b41; } .pill.a { background: #f8e7c4; color: #7a4d06; } .pill.r { background: #f5d6d0; color: #8e2716; } .pill.b { background: #d9e4f0; color: #1e4468; }
 .bar { height: 7px; background: var(--paper2); border-radius: 4px; overflow: hidden; flex: 1; }

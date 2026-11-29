@@ -166,7 +166,7 @@ export function commitCheckout(sim, ag) {
   const p = ag.rco; if (!p || p.done) return null;
   ag.rco = null;
   const s = sim.s; if (!s.shop) return null;
-  recordRetailWork(sim, s.staff.find((x) => x.id === ag.serveBy)?.role, 'checkout', p.minutes); // A4: measured, display only
+  recordRetailWork(sim, s.staff.find((x) => x.id === ag.serveBy)?.role, 'checkout', ag.checkoutSegment ?? p.minutes);
   const label = p.group === 'signer' ? p.note : p.group === 'walkin' ? 'walk-in' : 'tenant, ' + eventLabel(p.ev);
   const r = commitBasket(sim, p, `${label} #T${p.tx}`);
   const g = dayBy(sim, p.group), units = Object.values(r.bought).reduce((a, v) => a + v, 0);

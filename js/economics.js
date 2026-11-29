@@ -16,7 +16,9 @@ export function staffLedger(sim, owner) {
   const s = sim.s; if (!owner) return null;
   const cap = toMin(sim.workCapacity(owner)), booked = owner.workDay === sim.day ? toMin(owner.workUsed) : 0;
   const mine = s.tasks.filter((t) => t.workBooked === owner.id && t.workBookedDay === sim.day);
-  const reserved = Math.min(booked, sum(mine, (t) => Math.round(toMin(t.workHours || 0) * (1 - (t.prog || 0)))));
+  const reserved = Math.min(booked, sum(mine, t => t.workBookedProg != null ?
+    Math.max(0, toMin(t.workHours || 0) - Math.round(((t.prog || 0) - t.workBookedProg) * t.total)) :
+    Math.round(toMin(t.workHours || 0) * (1 - (t.prog || 0)))));
   const open = s.tasks.filter((t) => !t.assigned && !t.vendor && t.unreachable == null && sim.roleCan(owner.role, t));
   const left = (t) => Math.round((t.total || t.work || 0) * (1 - (t.prog || 0)));
   return { cap, used: booked - reserved, reserved, available: Math.max(0, cap - booked),
