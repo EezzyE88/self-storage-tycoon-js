@@ -17,6 +17,10 @@ export function lineRow(s) {
   if (Number.isInteger(s.secLine)) return s.secLine;
   return hasGate(s) ? s.parcel.y1 : null;
 }
+// Install the boundary recorded by the approved opening construction orders.
+export function restoreOpeningLine(s, row) {
+  s.secLine = row;
+}
 // Row carrying the gates and the street-facing fence: the line when set, else the parcel front row.
 export const fenceRow = (s) => lineRow(s) ?? s.parcel.y1;
 // Rows of the public lot ({y0, y1}) in front of a line at row L, or null when there is none.

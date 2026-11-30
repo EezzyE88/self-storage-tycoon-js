@@ -113,16 +113,20 @@ ok('Explore build at speeds 0/1/2/4: review pauses, Cancel restores speed, manua
   ok('eligibility: tutorial/lesson/Creative/Comeback/stand-alone sandbox/inactive excluded; unopened parcel excluded, opened parcel eligible, empty parcel no offer');
 }
 
-// 7. Production game: acquired operating facility (both layouts), property switching and save/reload.
+// 7. Production game: acquired operating facilities (distinct layouts), property switching and save/reload.
 const main=readFileSync('js/main.js','utf8');
 const ctx=vm.createContext({portfolioCareer,Sim,fmtTime,makeScenario,makeSandbox,makeMaple,SCENARIOS,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,TIERS,FINANCIAL_MINUTE,installTutorial,localsave,savearchive,Audio:class{},performance,console,BUILD:{name:'cbo-test'},cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent});
 vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('const WORKING_FLOAT'),main.indexOf('// Save codes'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+'function makeMapleSeedPrice(day){return 95000+(day%7)*1500;}globalThis.game=game;',ctx);
 const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui={title:false,setMeta(){},renderFeed(){},toast(){}};g.drain=()=>{};g.autosavePaused=()=>{};
 {
   const home=new Sim(structuredClone(maple.s));home.ensure();home.s.cash=500000;g.sim=home;g.company={props:[{name:'Maple Street Storage',sim:home}],active:0,feed:[]};
-  for(const k of [1,2]){const fac=g.buildFacility(home,g.company.props);g.company.props.push({name:'Facility '+k,sim:fac});}
-  const mirrors=g.company.props.slice(1).map(p=>p.sim.s.mirror);assert.deepEqual([...mirrors].sort(),[false,true],'both facility layouts');
-  for(const k of [1,2])assert.equal(careerDriveEligible(g.company.props[k].sim,{...g.company,active:k}),true,`acquired facility mirror=${mirrors[k-1]} eligible`);
+  for(const name of ['Oak Ridge Storage','Cedar Point Storage']){
+    const fac=g.buildFacility(home,g.company.props,false,false,name);
+    g.company.props.push({name,sim:fac});
+  }
+  const layouts=g.company.props.slice(1).map(p=>p.sim.s.lc01);
+  assert.deepEqual([...layouts],['ordinary','cedarpoint'],'distinct acquisition layouts');
+  for(const k of [1,2])assert.equal(careerDriveEligible(g.company.props[k].sim,{...g.company,active:k}),true,`acquired facility layout=${layouts[k-1]} eligible`);
   assert.equal(careerDriveOpportunity(home,g.company)?.size,offer.size,'Maple offer while Maple is active');
   for(const k of [1,2]){const fac=g.company.props[k].sim;assert.equal(careerDriveOpportunity(fac,g.company),null,'inactive facility never offers');}
   home.s.speed=2;g.switchProperty(1);assert.equal(g.sim,g.company.props[1].sim);assert.equal(careerDriveOpportunity(home,g.company),null,'switched away: old property offers nothing');
@@ -139,7 +143,7 @@ const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui=
     assert.deepEqual(again.args,ref.args);assert.equal(again.plan.cost,ref.plan.cost);assert.equal(again.daily,ref.daily);
     assert.equal(g.sim._careerDriveFrontage?.structV,g.sim.s.structV,'transient cache rebuilt per Sim instance');
   }
-  ok(`acquired facilities (mirror true/false) eligible; switching isolates offers; raw+compressed save/reload reproduce the same offer, nothing persisted${facOffer?' (facility offer '+facOffer.size+')':' (no facility offer at acquisition: no evidence window yet)'}`);
+  ok(`acquired facilities (Oak Ridge and Cedar Point) eligible; switching isolates offers; raw+compressed save/reload reproduce the same offer, nothing persisted${facOffer?' (facility offer '+facOffer.size+')':' (no facility offer at acquisition: no evidence window yet)'}`);
 }
 
 // 8. Economy/RNG parity: refreshing Growth every in-game 15 minutes for 10 days changes nothing.

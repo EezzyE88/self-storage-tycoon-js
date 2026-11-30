@@ -1,5 +1,6 @@
 import { Sim } from './sim.js';
 import { G } from './data.js';
+import { restoreOpeningLine } from './securityline.js';
 import { facilityGeometry } from './lc01geometry.js';
 
 // Retain the seeded business and its IDs while replacing the opening parcel.
@@ -40,7 +41,7 @@ export function redevelopFacility(stock,id){
  model.objects=objs;
  model.ground=[...prototype.ground];
  model.hall=structuredClone(prototype.hall);
- model.secLine=prototype.secLine;
+ restoreOpeningLine(model,prototype.boundaryRow);
  delete model.layout;
  delete model.mirror;
  delete model.gateAccess;

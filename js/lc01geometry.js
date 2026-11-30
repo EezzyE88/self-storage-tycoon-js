@@ -1,7 +1,7 @@
 // Opening geometry captured from accepted construction orders.
 export const facilityGeometry = {
   maple: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":10,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":14,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":14,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -150,7 +150,7 @@ export const facilityGeometry = {
     ],
   },
   comeback: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":7,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":10,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":10,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -288,7 +288,7 @@ export const facilityGeometry = {
     ],
   },
   turnaround: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":31,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":20,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":20,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -437,7 +437,7 @@ export const facilityGeometry = {
     ],
   },
   vertical: {
-    W: 36, H: 28, secLine: 16,
+    W: 36, H: 28, boundaryRow: 16,
     objects: {
       2: {"id":2,"type":"gate","x":15,"y":16,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":4,"y":17,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":4,"y":21,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -536,7 +536,7 @@ export const facilityGeometry = {
     ],
   },
   climate: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":30,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":19,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":19,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -653,7 +653,7 @@ export const facilityGeometry = {
     ],
   },
   ratereset: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":34,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":23,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":23,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -819,7 +819,7 @@ export const facilityGeometry = {
     ],
   },
   freightlift: {
-    W: 36, H: 28, secLine: 16,
+    W: 36, H: 28, boundaryRow: 16,
     objects: {
       2: {"id":2,"type":"gate","x":25,"y":16,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":16,"y":17,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":16,"y":21,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -1023,7 +1023,7 @@ export const facilityGeometry = {
     ],
   },
   campus: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":20,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":11,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":11,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -1188,7 +1188,7 @@ export const facilityGeometry = {
     ],
   },
   grandopening: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":15,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":4,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":4,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -1365,7 +1365,7 @@ export const facilityGeometry = {
     ],
   },
   stormseason: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":10,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":14,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":14,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -1528,7 +1528,7 @@ export const facilityGeometry = {
     ],
   },
   chainnextdoor: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":25,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":14,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":14,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -1730,7 +1730,7 @@ export const facilityGeometry = {
     ],
   },
   starter: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":29,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":18,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":18,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -1879,7 +1879,7 @@ export const facilityGeometry = {
     ],
   },
   ordinary: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":24,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":12,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":12,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -2028,7 +2028,7 @@ export const facilityGeometry = {
     ],
   },
   cedarpoint: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":11,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":23,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":23,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -2177,7 +2177,7 @@ export const facilityGeometry = {
     ],
   },
   willowcreek: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":13,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":3,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":3,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -2326,7 +2326,7 @@ export const facilityGeometry = {
     ],
   },
   pinehollow: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":34,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":22,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":22,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -2475,7 +2475,7 @@ export const facilityGeometry = {
     ],
   },
   juniper: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":19,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":8,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":8,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
@@ -2624,7 +2624,7 @@ export const facilityGeometry = {
     ],
   },
   partner: {
-    W: 44, H: 34, secLine: 22,
+    W: 44, H: 34, boundaryRow: 22,
     objects: {
       2: {"id":2,"type":"gate","x":10,"y":22,"f":0,"cond":1,"cstate":"operating","order":1,"open":0,"unpowered":false},
       9: {"id":9,"type":"office","x":15,"y":23,"w":5,"h":4,"f":0,"generalPlacement":true,"door":{"x":15,"y":27,"dir":[0,1]},"cstate":"operating","order":8,"cond":1,"unpowered":false},
