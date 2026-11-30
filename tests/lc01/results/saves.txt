@@ -2,3 +2,8 @@ PASS maple stock raw and compressed loader, Pause
 PASS maple replacement raw and compressed loader, Pause
 PASS comeback stock raw and compressed loader, Pause
 PASS comeback replacement raw and compressed loader, Pause
+PASS ratereset stock raw and compressed loader, Pause, paid project resumed to completion
+PASS ratereset replacement raw and compressed loader, Pause, paid project resumed to completion
+PASS chainnextdoor stock raw and compressed loader, Pause, paid project resumed to completion
+PASS chainnextdoor replacement raw and compressed loader, Pause, paid project resumed to completion
+PASS Cedar rejects mismatched target geometry

@@ -1,0 +1,20 @@
+# LC-01 isolated scenario binding replay
+
+Base commit 077a96262a6b896d1f1941558044acf569f797f9 and tree c52cb5ce4586b410aa67d25638b989cddc3eee20. The stock constructors are the control. The fixture overlays the four retained LC-01 construction-validated parcels from LC-01_Prototype_Evidence.zip and keeps the seeded unit identities, leases, rent roll, scenario goals and schedule. Only fixture-loaded games opt in. Production new-game routes and prior saves still use the released maps.
+
+## Reproduce from repository root
+
+- `node tests/lc01/maple.mjs` drives both maps from takeover to graduation using normal commands and relocated guide placements. It supplies tutorial navigation flags, not simulated taps for the whole campaign.
+- `node tests/lc01/matched.mjs comeback ratereset chainnextdoor` plays all 32 scenario runs. `LC01_APPROACH` can isolate an individual strategy. The daily decision schedule is fixed across a pair. It does not force leases, goals, money or construction during the run. The Harborview investment policy uses a normal term-loan action.
+- `node tests/lc01/saves.mjs` exercises raw/compressed saves through the production coder and loader in a Node VM with runtime dependencies stubbed as in the current tests. It checks Pause, the original and replacement goal records, resume of paid projects, and refusal of malformed Cedar target geometry.
+- Set `LC01_MAPLE_CHECKPOINT` to a scratch JSON path and rerun `maple.mjs` for the replacement’s Act IV F2 checkpoint. Serve the repository root on localhost:8766 and run `node tests/lc01/mobile.cjs` with that env var, `LC01_CHROME` pointing to Chromium and `CODEX_PRIMARY_RUNTIME_NODE_MODULES` pointing to Playwright’s parent. This covers one staged route in mobile Chromium, including visible taps. The full tutorial was driven headlessly.
+- `results/` contains matched runs, save checks and mobile evidence.
+
+## Compared strategies
+
+- Cedar seeds 99 and 4401. The same player pays to pave both damaged aprons, then uses owner alone, hires a Porter or uses the owner plus one vendor call for the longest job. Win needs all six restored, three leased and $2,150 net liquid. Owner alone restored five by day 61 on both maps on both seeds. Porter and hybrid won all paired runs. The replacement changed win dates by -2 to +8 days, depending on seed and approach.
+- Harborview seeds 11–13. Raise rents, with or without borrowing for bays and taking related decisions. Every run won. The replacement completed four operating bays in all three investment runs. In seed 11 the bay route won on day 73 versus day 95 on the original. The rent-only route in seed 13 took six extra days. This sample shows consequences for choosing bays but does not establish that borrowing beats rent-only.
+- Chain seeds 1 and 8. Service/loyalty plus local ads, repairs, market-relative offers and the security project won day 133 on both layouts on both seeds. The price-cutting policy lost on both versions on seed 1. On seed 8 the same policy won day 134 on the original and lost day 180 on the replacement. At the two finishes the old/new occupancy was 93.2%/64.4% and paying rent was 92.1%/62.2% of starting rent. Those are different finish days. The recorded day-130 checkpoint provides the same-day comparison. Gameplay parity is unverified.
+- Maple seeds 20261101 and 20260929. Both maps graduate on days 18 and 17, respectively, with 33 units and one operating upper unit. Replacement closing cash was about $335–$707 higher. The different parcel changes build costs and how customers and workers move. The tutorial work tested the guided route and did not prove parity under every player choice.
+
+Project instalments use released construction validation, the original kit price and duration, and disposable simulation state to preclude partial placement. The geometry fixture still models Cedar’s authored damage as initial conditions. No physical iPhone/Safari run was performed. This is a playtest prototype, not a release or an accepted replacement.

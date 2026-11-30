@@ -1,3 +1,4 @@
+import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {stock,replacement} from './fixture.mjs';
 import {curBeat,tutorialTick,lessonTick} from '../../js/tutorial.js';
@@ -39,6 +40,7 @@ function play(create, seed) {
   const sh = sim.objs('shell')[0], q = () => sim.verticalPlan(sh.id, { fitout: false }), idle = () => !s.orders.some((o) => o.st === 'construction');
   s.speed = 4; until(() => s.cash >= q().cost + 600, 1440 * 120);
   assert.equal(d({ type: 'verticalUpgrade', shell: sh.id, fitout: false, stairs: false, stamp: q().stamp }).ok, true); until(idle, 1440 * 8);
+  if(s.lc01 && process.env.LC01_MAPLE_CHECKPOINT)writeFileSync(process.env.LC01_MAPLE_CHECKPOINT,JSON.stringify(s));
   for(const tool of ['hall','light','iu5x10']) { useGuide(tool,1); until(idle); } beat('vertical');
   // Act IV Beat 14 (campaign Unit 7b, as tact4b): one real returned payment, then the collections lesson's Got it.
   assert.equal(curBeat(sim).id, 'collections'); until(() => s.tut.flags.act4Account != null, 1440 * 40);

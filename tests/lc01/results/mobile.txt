@@ -1,0 +1,14 @@
+{
+  root: '',
+  card: 'tut lc01-placement min ',
+  bar: true,
+  step: 'Tap <b>F2</b>, then drag a short hallway from the elevator'
+}
+PASS 375x667 F2 suggestion, validation, visible Confirm and manual Pause
+{
+  root: '',
+  card: 'tut lc01-placement min ',
+  bar: true,
+  step: 'Tap <b>F2</b>, then drag a short hallway from the elevator'
+}
+PASS 390x844 F2 suggestion, validation, visible Confirm and manual Pause

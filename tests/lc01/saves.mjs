@@ -33,7 +33,7 @@ for (const id of ['maple','comeback','ratereset','chainnextdoor']) for(const cre
     assert.equal(loaded.s.lc01,sim.s.lc01);
     assert.equal(loaded.s.secLine,sim.s.secLine);
     assert.equal(loaded.s.scenario?.status,sim.s.scenario?.status);
-    assert.deepEqual(loaded.s.scenario?.goals,sim.s.scenario?.goals);
+    assert.equal(JSON.stringify(loaded.s.scenario?.goals),JSON.stringify(sim.s.scenario?.goals));
     assert.equal(loaded.rentRoll(),sim.rentRoll());
     if(p){
       const q=loaded.s.scenario.kit.projects.find(x=>x.id===p.id);

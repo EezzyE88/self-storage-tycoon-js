@@ -1493,3 +1493,8 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 /* OCS-07B: factual, non-interactive inspection feedback, separate from the toast queue. */
 #ui #inspectionNotice { width:fit-content; max-width:100%; box-sizing:border-box; padding:6px 10px; border-radius:8px; background:#203740f2; color:#f5f4ec; border-left:3px solid #f3c66b; font-size:13px; line-height:1.35; font-weight:600; pointer-events:none; order:2; }
 #ui #inspectionNotice[hidden], #ui.has-sheet #inspectionNotice { display:none; }
+
+/* Isolated LC-01 map: keep the suggested placement reachable before the review. */
+#ui:has(.actionbar) .tut.lc01-placement .tut-actions { display:flex; }
+#ui:has(.actionbar) .tut.lc01-placement .tut-actions > :not([data-a="suggestPlacement"]) { display:none; }
+#ui:has(.actionbar) .tut.lc01-placement .tut-actions > [data-a="suggestPlacement"] { display:inline-flex; }

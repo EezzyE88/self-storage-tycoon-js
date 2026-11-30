@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {Sim} from '../../js/sim.js';
 import {makeScenario} from '../../js/scenarios.js';
 import {makePublicMaple} from '../../js/maple.js';
