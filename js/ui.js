@@ -2991,9 +2991,11 @@ export class UI {
   // Cedar Damaged Driveway (the authored apron): the two cells in front of a rear unit's door, while that unit still
   // lacks frontage. Read-only: the quote comes from the ordinary build planner, so cost and rules stay the planner's.
   cedarDriveway(k) {
-    const s = this.sim.s, t = s.scenario?.v === 2 ? s.scenario.targets?.[k] : null, cells = CEDAR_TARGETS[k]?.apron;
-    if (!t || !cells?.length || s.scenario.status === 'unavailable') return null;
+    const s = this.sim.s, t = s.scenario?.v === 2 ? s.scenario.targets?.[k] : null;
+    const authored = CEDAR_TARGETS[k]?.apron;
+    if (!t || !authored?.length || s.scenario.status === 'unavailable') return null;
     const u = targetUnits(s, t)[0]; if (!u?.missing?.length) return null;
+    const cells = s.lc01 === 'comeback' ? this.sim.unitFront(u).map(c => [c.x,c.y]) : authored;
     const xs = cells.map(c => c[0]), y = cells[0][1], a = { x: Math.min(...xs), y }, b = { x: Math.max(...xs), y };
     const building = (s.orders || []).some(o => o.st === 'construction' && o.cells?.some(c => (c.f || 0) === 0 && cells.some(([x, yy]) => c.x === x && c.y === yy)));
     const plan = building ? null : this.sim.plan({ tool: 'aisle', a, b, f: 0 });

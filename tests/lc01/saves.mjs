@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {UI} from '../../js/ui.js';
 import {stock,replacement} from './fixture.mjs';
 import {Sim,fmtTime} from '../../js/sim.js';
 import {SCENARIOS,modeLabel,sandboxName} from '../../js/scenarios.js';
@@ -51,3 +52,18 @@ const malformed=replacement('comeback',11);
 malformed.s.scenario.targets[0].x++;
 assert.equal((await reload(malformed)).s.scenario.status,'unavailable');
 console.log('PASS Cedar rejects mismatched target geometry');
+
+const cedar=replacement('comeback',11);
+const ui=Object.create(UI.prototype);
+ui.g={sim:cedar};
+for(const k of [1,4]){
+  const u=cedar.obj(cedar.s.scenario.targets[k].id);
+  const quote=ui.cedarDriveway(k);
+  assert(quote?.cost>0);
+  assert.deepEqual([quote.a,quote.b],cedar.unitFront(u));
+  const ordered=cedar.dispatch({type:'build',tool:'aisle',a:quote.a,b:quote.b,f:0});
+  assert(ordered.ok);
+  cedar.completeOrder(cedar.s.orders.find(o=>o.id===ordered.order));
+  assert.equal(ui.cedarDriveway(k),null);
+}
+console.log('PASS Cedar driveway cards quote and repair the two relocated aprons');
