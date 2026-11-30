@@ -45,11 +45,11 @@ const game = {
   newGame(kind, opts) {
     this.beginSaveSession();
     let sim, name;
-    if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = SCENARIOS[id]?.perRun ? makeScenario(id, freshScenarioSeed(), true) : makeScenario(id, undefined, true); name = SCENARIOS[id].name; }
+    if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = SCENARIOS[id]?.perRun ? makeScenario(id, freshScenarioSeed()) : makeScenario(id); name = SCENARIOS[id].name; }
     else if (kind === 'custom') { sim = makeSandbox({ ...opts, redevelop: true }); name = sandboxName(sim.s); }
     else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
-    else if (kind === 'maple-public') { sim = makePublicMaple(undefined, true); name = 'Maple Street Storage'; }
-    else if (kind === 'maple') { sim = makeMaple(undefined, { layout: 'maple' }); name = 'Maple Street Storage'; }
+    else if (kind === 'maple-public') { sim = makePublicMaple(); name = 'Maple Street Storage'; }
+    else if (kind === 'maple') { sim = makeMaple(); name = 'Maple Street Storage'; }
     else { sim = makeEmptyLot({ creative: kind === 'creative' }); name = kind === 'creative' ? 'Creative Lot' : 'Empty Lot'; }
     this.company = { props: [{ name, sim }], active: 0, feed: [] };
     this.attach(sim, kind);
