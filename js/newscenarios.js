@@ -171,7 +171,7 @@ const cashGoal = (n) => trialGoal('trialNetCash', n, `At least $${n.toLocaleStri
 
 export const TRIAL_SCENARIOS = {
   rail: {
-    name: 'Railspur Trade Yard', demand: 0.5, cash: 8000, deadline: 70, mix: { '10x20': 7, '10x10': 2 },
+    name: 'Railspur Trade Yard', demand: 0.35, cash: 8000, deadline: 70, mix: { '10x20': 7, '10x10': 2 },
     blurb: 'Lease the original large drive-ups at rates that keep the trade yard profitable.',
     goals: [trialGoal('trialLarge', 15, 'Lease 15 original 10×20 units'),
       trialGoal('trialOp30', 2400, 'At least $2,400 operating result over 30 days', 'money'), cashGoal(3000)],
