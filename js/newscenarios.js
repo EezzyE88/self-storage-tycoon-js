@@ -214,10 +214,12 @@ function buildTrialProperty(sim, layout) {
     }
   }
   for (const order of layout.work) build(...order);
-  build('aisle', ox + 1, front - 1, ox + 3, front);
-  build('parking', ox + 1, front - 1, ox + 3, front - 1);
-  build('walk', ox + 1, gy + 1, ox + 4, gy + 1);
-  build('walk', ox + 4, gy + 2, ox + 4, front);
+  // Six columns give three two-cell-wide bays. One marked tile per bay is
+  // the simulator's parking destination. The shared apron and walk stay clear.
+  build('aisle', ox, gy + 2, ox + 5, front);
+  for (const offset of [0, 2, 4]) build('parking', ox + offset, gy + 2);
+  build('walk', ox, gy + 1, ox + 6, gy + 1);
+  build('walk', ox + 6, gy + 2, ox + 6, front);
   for (let x = ox; x <= ox + 3; x++) {
     if (sim.groundAt(sim.idx(x, oy - 1)) === 0) build('walk', x, oy - 1);
   }
@@ -227,7 +229,7 @@ function buildTrialProperty(sim, layout) {
 
 export function makeTrialScenario(id, seed = 4401) {
   const layout = TRIAL_LAYOUTS.find((layout) => layout.id === id), def = TRIAL_SCENARIOS[id];
-  const sim = start(layout.market, seed), s = sim.s, rnd = lcg(seed ^ 0x35a1);
+  const sim = start(layout.market, seed, { W: layout.W, H: layout.H }), s = sim.s, rnd = lcg(seed ^ 0x35a1);
   s.cash = 200000;
   // Start() spawns the owner before buildings exist. Move the opening spawn to the completed office.
   s.agents = [];
