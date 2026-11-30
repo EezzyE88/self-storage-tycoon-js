@@ -170,9 +170,23 @@ const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui=
   assert.deepEqual(seen.career,[true,true],'graduated Maple company: acquired parcel and facility eligible');
   for(const k of ['business','starter','free','comeback','comebackWon'])assert.deepEqual(seen[k],[false,false],k+' company: acquisitions excluded');
   // Same naturally-run acquired facility: an offer under a Career company, none under a sandbox company.
-  const fac=g.buildFacility(maple,[{name:'Maple Street Storage',sim:maple}]);
-  const career={props:[{sim:maple},{sim:fac}],active:1},sandbox={props:[{sim:roots.business},{sim:fac}],active:1};
-  let yes=null,days=0;for(;days<90&&!yes;days++){run(fac,1);yes=careerDriveOpportunity(fac,career);}assert.ok(yes,'natural facility offer under Career company');assert.equal(fac.plan(yes.args).status,'valid');
+  maple.s.cash=500000;
+  g.sim=maple;
+  g.company={props:[{name:'Maple Street Storage',sim:maple}],active:0,feed:[]};
+  assert.ok(g.acquire('facility','maple').ok);
+  const fac=g.company.props[1].sim;
+  const career={props:g.company.props,active:1},sandbox={props:[{sim:roots.business},{sim:fac}],active:1};
+  // Clear inherited vacancies through normal operations before looking for expansion demand.
+  assert.ok(fac.dispatch({type:'hire',role:'porter'}).ok);
+  assert.ok(fac.dispatch({type:'hire',role:'clerk'}).ok);
+  assert.ok(fac.dispatch({type:'ad',kind:'local'}).ok);
+  let yes=null,days=0;
+  for(;days<90&&!yes;days++){
+    run(fac,1);
+    yes=careerDriveOpportunity(fac,career);
+  }
+  assert.ok(yes,'natural facility offer under Career company');
+  assert.equal(fac.plan(yes.args).status,'valid');
   const b=JSON.stringify(fac.s);assert.equal(careerDriveOpportunity(fac,sandbox),null,'same facility under sandbox company: no offer');assert.equal(JSON.stringify(fac.s),b);
   const {u}=uiFor(fac,sandbox);u.growthSheet();assert.doesNotMatch(u.growthSheet(),/Business Opportunity/);assert.equal(u.previewCareerDriveOpportunity(),false);assert.ok(!u.tool);
   ok(`Career scope: graduated Maple acquisitions eligible; Business/starter/Free Build/Comeback company acquisitions excluded; natural facility offer (${yes.size} after ${days} days) shown only under Career`);
