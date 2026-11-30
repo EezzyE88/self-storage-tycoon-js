@@ -16,9 +16,15 @@ const main=readFileSync('js/main.js','utf8');
 const ctx=vm.createContext({Sim,makeScenario,SCENARIOS,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,BUILD:{name:'cedar-save-test'},localsave,savearchive,cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,setTimeout,console:{warn(){}}});
 vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+';globalThis.game=game;',ctx);
 const g=ctx.game;g.ui={title:false,scMin:true};g.rend={view:'ext'};g.attach=function(sim){this.sim=sim;};
-g.newGame('sc:comeback');
+const legacy = process.argv.includes('--legacy');
+if (legacy) {
+  const sim = makeScenario('comeback');
+  g.company = { props: [{ name: 'Cedar Creek Storage Yard', sim }], active: 0, feed: [] };
+  g.attach(sim);
+} else g.newGame('sc:comeback');
+const layout = legacy ? CEDAR_LAYOUT : undefined;
 assert.equal(g.sim.s.speed,0,'new Cedar game starts paused');assert.equal(g.company.props[0].name,'Cedar Creek Storage Yard');
-assert.equal(g.sim.s.layout,CEDAR_LAYOUT);assert.equal(g.sim.s.scenario.v,2);assert.equal(g.sim.s.scenario.site,CEDAR_SITE);
+assert.equal(g.sim.s.layout,layout);assert.equal(g.sim.s.scenario.v,2);assert.equal(g.sim.s.scenario.site,legacy ? CEDAR_SITE : 'cedar-creek-lc01');
 // Existing behavior (not Cedar): the load sanitizer (main.js sanitize) turns ASCII apostrophes in
 // saved text into typographic ones, e.g. the shopper line "I'll keep shopping.". Each checkpoint
 // first passes the running game through one load so later loads can be compared byte for byte.
@@ -30,12 +36,17 @@ let n=0;async function roundtrip(label){
   assert.equal(g.applyLoad(prep),true);assert.equal(JSON.stringify(g.sim.s),before,label+' state');assert.equal(g.sim.s.cash,cash,label+' cash');assert.equal(g.sim.s.speed,speed,label+' pause state');
  }
  assert.ok(await g.autosave(false));const rec=localsave.get().main;assert.ok(rec);g.sim.s.cash+=7;assert.equal(await g.loadCode(rec.code),true);assert.equal(g.sim.s.cash,cash);assert.equal(JSON.stringify(g.sim.s),before,label+' Continue loader');
- assert.equal(g.sim.s.layout,CEDAR_LAYOUT,label+' layout');n++;console.log('PASS '+label+': raw, compressed, autosave and Continue loader preserve state and Pause');
+ assert.equal(g.sim.s.layout,layout,label+' layout');n++;console.log('PASS '+label+': raw, compressed, autosave and Continue loader preserve state and Pause');
 }
 await roundtrip('before work (paused)');
 const sim=()=>g.sim,s=()=>g.sim.s;
 // Both aprons ordered and a Porter on make-ready: the ordinary production commands.
-for(const t of CEDAR_TARGETS.filter(t=>t.apron)){const xs=t.apron.map(a=>a[0]);assert.ok(sim().dispatch({type:'build',tool:'aisle',a:{x:Math.min(...xs),y:t.apron[0][1]},b:{x:Math.max(...xs),y:t.apron[0][1]},f:0}).ok);}
+for (const [index, target] of CEDAR_TARGETS.entries()) {
+ if (!target.apron) continue;
+ const cells = legacy ? target.apron.map(([x, y]) => ({x, y})) :
+   sim().unitFront(sim().obj(s().scenario.targets[index].id));
+ assert.ok(sim().dispatch({type:'build',tool:'aisle',a:cells[0],b:cells.at(-1),f:0}).ok);
+}
 assert.ok(sim().dispatch({type:'hire',role:'porter'}).ok);
 for(let i=0;i<600;i++){sim().step();sim().events.length=0;}
 await roundtrip('active restoration');
