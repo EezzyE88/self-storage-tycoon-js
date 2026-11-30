@@ -64,7 +64,31 @@ export function crewSummary(s, days = 7) {
 export function scenarioMetric(sim, k) {
   const s = sim.s;
   switch (k) {
-    case 'upperRoll': return Object.values(s.leases).reduce((a, L) => { const u = s.objects[L.unit]; return a + (u && (u.f || 0) > 0 ? L.rent : 0); }, 0);
+    case 'trialOp30': {
+      const result = sim.opResult(30);
+      return result.n === 30 ? result.amt : -1;
+    }
+    case 'trialNetCash': return sim.financialPosition().netLiquid;
+    case 'trialLarge':
+    case 'trialSmall':
+    case 'trialMedium':
+    case 'trialOccupied': {
+      const size = { trialLarge: '10x20', trialSmall: '5x5', trialMedium: '5x10' }[k];
+      return (s.scenario.originalUnits ?? []).filter((id) => {
+        const unit = s.objects[id];
+        const lease = s.leases[unit?.lease];
+        return lease && lease.unit === id && (!size || unit.size === size);
+      }).length;
+    }
+    case 'trialCoverage':
+      sim.ensure();
+      return (s.scenario.originalUnits ?? []).filter((id) => {
+        const unit = s.objects[id];
+        return unit?.cstate === 'operating' && !unit.blocked && sim.unitFront(unit).some(({ x, y }) => {
+          const i = sim.idx(x, y);
+          return sim.D.vehReach[i] && sim.D.lit[0][i] >= 0.5 && sim.D.cam[0][i];
+        });
+      }).length; return Object.values(s.leases).reduce((a, L) => { const u = s.objects[L.unit]; return a + (u && (u.f || 0) > 0 ? L.rent : 0); }, 0);
     case 'elevUptime30': {
       const d = [...s.days.slice(-29), s.today].filter((x) => x && x.elevHrs);
       const hrs = d.reduce((a, x) => a + x.elevHrs, 0); if (hrs < 7 * 24) return -1; // a week of service history first (the goal card says 'needs 7 days')

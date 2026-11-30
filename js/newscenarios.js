@@ -11,6 +11,8 @@ import { paintSite } from './kitsites.js';
 import { HARBORVIEW_SITE } from './harborviewsite.js';
 import { harborviewSetup } from './harborview.js';
 import { applyMods } from './scenariokit.js';
+import { TRIAL_LAYOUTS } from './trialscenario-layouts.js';
+import { financeState } from './finance.js';
 
 const lcg = (seed) => { let r = (seed >>> 0) || 1; return () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; }; };
 const round50 = (v) => Math.round(v / 50) * 50;
@@ -158,4 +160,101 @@ export function makeCampus(def, seed = 4401) {
   wave.forEach((tn, k) => { tn.leaving = true; const L = s.leases[tn.lease]; sim.schedule({ kind: 'moveout', tenant: tn.id, unit: L.unit }, sim.randomTime(2 + Math.floor(k * 10 / wave.length), 9, 17)); });
   const rules = { ...def.rules, demandCurve: [{ from: 1, to: V.rush - 1, m: 0.3 }, { from: V.rush, to: V.rush + RUSH_DAYS - 1, m: 3 }, { from: V.rush + RUSH_DAYS, to: 9999, m: 0.25 }] };
   return finish(sim, 'campus', { ...def, rules }, rnd, { variant: V.id, variantLabel: V.label, rush: V.rush, wave: V.wave });
+}
+
+
+// Three isolated scenario trials. Opening works are complete before the player
+// takes over; every piece still goes through the normal construction planner.
+const trialGoal = (k, v, label, fmt = 'n') => ({ k, v, label, fmt });
+const profitability = trialGoal('trialOp30', 1, 'Positive operating result over 30 days', 'money');
+const cashGoal = (n) => trialGoal('trialNetCash', n, `At least $${n.toLocaleString('en-US')} after bills and debt`, 'money');
+
+export const TRIAL_SCENARIOS = {
+  rail: {
+    name: 'Railspur Trade Yard', demand: 0.5, cash: 8000, deadline: 70, mix: { '10x20': 7, '10x10': 2 },
+    blurb: 'Lease the original large drive-ups at rates that keep the trade yard profitable.',
+    goals: [trialGoal('trialLarge', 15, 'Lease 15 original 10×20 units'),
+      trialGoal('trialOp30', 2400, 'At least $2,400 operating result over 30 days', 'money'), cashGoal(3000)],
+  },
+  lantern: {
+    name: 'Lantern Lockers', demand: 0.55, cash: 6000, deadline: 75, mix: { '5x5': 8, '5x10': 5 },
+    blurb: 'Fill both sizes of indoor lockers while keeping loading and customer service moving.',
+    goals: [trialGoal('trialSmall', 16, 'Lease 16 original 5×5 lockers'),
+      trialGoal('trialMedium', 16, 'Lease 16 original 5×10 lockers'), profitability],
+  },
+  night: {
+    name: 'Night Shift Yard', cash: 4500, deadline: 60, mix: { '10x10': 10, '10x20': 2 },
+    blurb: 'Improve security at the original unit doors and retain your tenants without draining cash.',
+    goals: [trialGoal('trialCoverage', 17, 'Light and camera coverage at all 17 original units'),
+      trialGoal('trialOccupied', 13, 'Lease 13 original units'), cashGoal(2500)],
+    night: true,
+  },
+};
+for (const trial of Object.values(TRIAL_SCENARIOS)) {
+  trial.perRun = true;
+  trial.fixedLayout = true;
+  trial.hold = 14;
+  trial.fail = { cashBelow: -1500, cashDays: 10 };
+  trial.extra = [`All goals must hold for ${trial.hold} consecutive ${trial.night ? '8:00 PM' : '7:00 AM'} checks`];
+}
+
+function buildTrialProperty(sim, layout) {
+  const s = sim.s;
+  const [gx, gy] = layout.gate, [ox, oy] = layout.of, front = s.parcel.y1;
+  const build = (tool, x, y, endX = x, endY = y, options = {}) => {
+    const result = sim.dispatch({ type: 'build', tool, f: 0, a: { x, y }, b: { x: endX, y: endY }, ...options });
+    if (!result.ok) throw new Error(`${layout.name} ${tool} (${x}, ${y}): ${result.msg}`);
+    sim.completeOrder(s.orders.find((o) => o.id === result.order));
+    sim.ensure();
+  };
+  build('gate', gx, gy);
+  for (let y = gy + 1; y <= front; y++) {
+    for (let x = gx - 1; x <= gx + 1; x++) {
+      if (sim.groundAt(sim.idx(x, y)) === 0) build('aisle', x, y);
+    }
+  }
+  for (const order of layout.work) build(...order);
+  build('aisle', ox + 1, front - 1, ox + 3, front);
+  build('parking', ox + 1, front - 1, ox + 3, front - 1);
+  build('walk', ox + 1, gy + 1, ox + 4, gy + 1);
+  build('walk', ox + 4, gy + 2, ox + 4, front);
+  for (let x = ox; x <= ox + 3; x++) {
+    if (sim.groundAt(sim.idx(x, oy - 1)) === 0) build('walk', x, oy - 1);
+  }
+  build('office', ox, oy, ox, oy, { rotation: 2 });
+  sim.act_commission({ all: true, automatic: true });
+}
+
+export function makeTrialScenario(id, seed = 4401) {
+  const layout = TRIAL_LAYOUTS.find((layout) => layout.id === id), def = TRIAL_SCENARIOS[id];
+  const sim = start(layout.market, seed), s = sim.s, rnd = lcg(seed ^ 0x35a1);
+  s.cash = 200000;
+  // Start() spawns the owner before buildings exist. Move the opening spawn to the completed office.
+  s.agents = [];
+  buildTrialProperty(sim, layout);
+  if (id === 'lantern') {
+    const result = sim.dispatch({ type: 'buyCarts', corral: sim.objs('corral')[0].id, n: 2 });
+    if (!result.ok) throw new Error(`${def.name} initial carts: ${result.msg}`);
+  }
+  const units = sim.objs('unit');
+  const issues = sim.openingIssues();
+  if (issues.length || units.some((u) => u.cstate !== 'operating' || u.blocked)) {
+    throw new Error(`${def.name} failed opening validation: ${issues.join(', ')}`);
+  }
+  for (const [size, count] of Object.entries(def.mix)) {
+    const available = units.filter((u) => u.size === size);
+    for (let k = available.length - 1; k > 0; k--) {
+      const j = Math.floor(rnd() * (k + 1));
+      [available[k], available[j]] = [available[j], available[k]];
+    }
+    seedTenants(sim, available.slice(0, count), rnd, () => 0.94 + rnd() * 0.08,
+      { ageLo: 60, ageHi: 240, satLo: 0.75 });
+  }
+  s.open = true;
+  s.cash = def.cash;
+  s.finance = financeState();
+  s.orders = [];
+  if (def.demand) s.opts = { demand: def.demand };
+  return finish(sim, id, { ...def, rules: { kind: 'openingTrial', nightCheck: !!def.night } }, rnd,
+    { originalUnits: units.map((unit) => unit.id) });
 }

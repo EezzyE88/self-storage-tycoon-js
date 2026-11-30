@@ -6,7 +6,7 @@ import { FINANCIAL_MINUTE } from './finance.js';
 import { Sim, fmtTime } from './sim.js';
 import { TICKS_PER_SEC_1X, TIERS } from './data.js';
 import { makeMaple, makePublicMaple, makeEmptyLot } from './maple.js';
-import { makeScenario, makeSandbox, SCENARIOS, modeLabel, sandboxName } from './scenarios.js';
+import { makeScenario, makeSandbox, SCENARIO_CATALOGUE as SCENARIOS, modeLabel, sandboxName } from './scenarios.js';
 // Per-run seed for scenarios marked perRun (the Nov 22 prototypes only); older scenarios keep their fixed starts.
 const freshScenarioSeed = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] || 1; } catch { return (Date.now() >>> 0) || 1; } };
 export { modeLabel };

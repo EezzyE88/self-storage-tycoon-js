@@ -1889,6 +1889,7 @@ export class Sim {
     if (this.onTick) this.onTick(this);
     if (this.dirty) this.rebuild();
     this.autoOpenReadyUnits(true);
+    if (mod === 20 * 60 && s.scenario?.status === 'active' && s.scenario.rules?.nightCheck) this.scenarioCheck(this.day);
     checkComeback(this);
     reconcileProject(this);
     updateYardLoop(this);
@@ -1972,7 +1973,7 @@ export class Sim {
     }
     this.debtService(day);
     if (!this.unlimited()) this.cashCheck(ox + pay);
-    if (s.scenario && s.scenario.status === 'active') this.scenarioCheck(day);
+    if (s.scenario?.status === 'active' && !s.scenario.rules?.nightCheck) this.scenarioCheck(day);
     this.emit('financial_day', { day });
     return true;
   }
@@ -2020,7 +2021,7 @@ export class Sim {
     const s = this.s, sc = s.scenario;
     if (isComeback(s)) { checkComeback(this); return; }
     if (isKit(s)) { kitCheck(this, day); return; } // SK-01 scenarios: held goals, decisions, checkpoints
-    // The deadline day's 7:00 batch is the final eligible goal checkpoint.
+    // The deadline day's scheduled checkpoint is the final eligible check.
     if (day > sc.deadline) { sc.status = 'lost'; sc.endDay = day; sc.why = `Day ${sc.deadline} deadline passed`; this.emit('scenario_end', { won: false }); return; }
     const f = sc.fail; let failing = false;
     if (f && f.cashBelow != null && this.financialPosition().netLiquid < f.cashBelow) failing = true;
