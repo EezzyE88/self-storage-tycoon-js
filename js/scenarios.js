@@ -1,3 +1,4 @@
+import { redevelopFacility } from './lc01facility.js';
 // Authored scenarios (GDD §44) and configurable sandbox starts (GDD §45).
 // Every scenario shows its goals and fail condition from the first minute.
 import { newState, Sim } from './sim.js';
@@ -71,7 +72,12 @@ function prebuild(sim, list) {
 }
 function freshBooks(s) { s.today = { day: 1, rent: 0, other: 0, opex: 0, payroll: 0, capex: 0, leases: 0, moveouts: 0, prospects: 0, lost: 0 }; s.days = []; s.milestones = {}; }
 
-export function makeScenario(id, seed) { // seed: Cedar Creek defaults to 4401 as before; kit scenarios pick a fresh run seed
+export function makeScenario(id, seed, redevelop = false) {
+  const sim = makeOriginalScenario(id, seed);
+  return sim && redevelop ? redevelopFacility(sim, id) : sim;
+}
+
+function makeOriginalScenario(id, seed) { // seed: Cedar Creek defaults to 4401 as before; kit scenarios pick a fresh run seed
   if (KIT_SCENARIOS[id]) return makeKitScenario(id, seed);
   if (id === 'comeback') return makeCedarCreek(seed);
   if (id === 'ratereset') return makeRateReset(HARBORVIEW_KIT, seed);
@@ -240,7 +246,7 @@ export function makeSandbox(o = {}) {
   const c = { ...sbDefaults(o.kind), ...o };
   let sim, s;
   if (c.start === 'starter') { // the Maple Street layout: 23 units, existing tenants and some wear
-    sim = makeMaple(5150 + Math.round(c.cash / 1000)); s = sim.s;
+    sim = makeMaple(5150 + Math.round(c.cash / 1000), { layout: c.redevelop ? 'starter' : undefined }); s = sim.s;
     s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.lesson = null;
   } else {
     s = newState({ mode: 'sandbox', seed: 777 + Math.round(c.cash / 1000), market: c.market });

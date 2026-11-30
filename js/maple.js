@@ -1,3 +1,4 @@
+import { redevelopFacility } from './lc01facility.js';
 import { MAPLE_PUBLIC } from './mapleaccess.js';
 // Authored starting properties (GDD §5 Maple Street, §4 Empty Lot). Builds plain state directly.
 import { newState, Sim, productKey } from './sim.js';
@@ -18,13 +19,15 @@ function span(x0, x1) { return MX ? [mx(x1), mx(x0)] : [x0, x1]; }
 function paint(s, x0, y0, x1, y1, g) { [x0, x1] = span(x0, x1); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) s.ground[y * s.W + x] = g; }
 function hall(s, f, x0, y0, x1, y1) { [x0, x1] = span(x0, x1); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) s.hall[f][y * s.W + x] = 1; }
 
-export function makeMaple(seed = 20260929, { mirror = false, distressed = false } = {}) {
+export function makeMaple(seed = 20260929, { mirror = false, distressed = false, layout } = {}) {
+  if (layout) return redevelopFacility(makeMaple(seed, { distressed }), layout);
   const s = newState({ mode: 'tutorial', seed, market: 'maple' });
   if (distressed) { s.layout = MAPLE_PUBLIC; return buildMaple(s, seed, true); }
   MX = mirror ? s.W : 0; if (mirror) s.mirror = true;
   try { return buildMaple(s, seed); } finally { MX = 0; }
 }
-export function makePublicMaple(seed = 20260929) {
+export function makePublicMaple(seed = 20260929, redevelop = false) {
+  if (redevelop) return redevelopFacility(makePublicMaple(seed), 'maple');
   const s = newState({ mode: 'tutorial', seed, market: 'maple' });
   s.layout = MAPLE_PUBLIC;
   return buildMaple(s,seed);

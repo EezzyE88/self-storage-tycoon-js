@@ -45,11 +45,11 @@ const game = {
   newGame(kind, opts) {
     this.beginSaveSession();
     let sim, name;
-    if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = SCENARIOS[id]?.perRun ? makeScenario(id, freshScenarioSeed()) : makeScenario(id); name = SCENARIOS[id].name; }
-    else if (kind === 'custom') { sim = makeSandbox(opts); name = sandboxName(sim.s); }
+    if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = SCENARIOS[id]?.perRun ? makeScenario(id, freshScenarioSeed(), true) : makeScenario(id, undefined, true); name = SCENARIOS[id].name; }
+    else if (kind === 'custom') { sim = makeSandbox({ ...opts, redevelop: true }); name = sandboxName(sim.s); }
     else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
-    else if (kind === 'maple-public') { sim = makePublicMaple(); name = 'Maple Street Storage'; }
-    else if (kind === 'maple') { sim = makeMaple(); name = 'Maple Street Storage'; }
+    else if (kind === 'maple-public') { sim = makePublicMaple(undefined, true); name = 'Maple Street Storage'; }
+    else if (kind === 'maple') { sim = makeMaple(undefined, { layout: 'maple' }); name = 'Maple Street Storage'; }
     else { sim = makeEmptyLot({ creative: kind === 'creative' }); name = kind === 'creative' ? 'Creative Lot' : 'Empty Lot'; }
     this.company = { props: [{ name, sim }], active: 0, feed: [] };
     this.attach(sim, kind);
@@ -128,10 +128,12 @@ const game = {
   },
   // The operating facility an acquisition from `src` would create. Shared by acquire() and the read-only purchase preview:
   // it only reads src.s.t, src.day and the property list, and returns a new Sim. It never charges, adds or saves anything.
-  buildFacility(src, props, partner = false, distressed = false) {
-    const k = props.filter((p) => p.sim.s.mirror != null || FACILITY_NAMES.includes(p.name)).length;
-    const sim = makeMaple(1000 + props.length * 77, { mirror: k % 2 === 0, distressed }); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
-    if (!s.mirror) s.mirror = false;
+  buildFacility(src, props, partner = false, distressed = false, facilityName) {
+    const name = facilityName ?? FACILITY_NAMES.find(n => !props.some(p => p.name === n));
+    const layout = distressed ? 'juniper' : partner ? 'partner' :
+      FACILITY_LAYOUTS[FACILITY_NAMES.indexOf(name)] ?? FACILITY_LAYOUTS[0];
+    const sim = makeMaple(1000 + props.length * 77, { distressed, layout });
+    const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
     for (const g of sim.objs('gate')) g.cond = 0.55 + ((props.length * 13) % 20) / 100;
     for (const o of sim.objs('light')) o.cond = 0.5 + ((o.id * 37) % 40) / 100;
     if (distressed) {
@@ -165,7 +167,7 @@ const game = {
   facilityPreview(market = 'maple') { // read-only: what the operating-facility offer would add, from the same constructor acquire() uses
     const C = this.company; if (!C || C.props.length >= 5) return null;
     const of = this.offers().find((o) => o.kind === 'facility' && o.market === market); if (!of) return null;
-    const sim = this.buildFacility(this.sim, C.props, market === 'partner', market === 'distressed'), o = sim.occupancy();
+    const sim = this.buildFacility(this.sim, C.props, market === 'partner', market === 'distressed', of.fac), o = sim.occupancy();
     const career = portfolioCareer([...C.props, { name: of.fac, sim }]);
     return { name: of.fac, price: of.price, units: o.n, leased: o.occ, ...this.facilityOperatingTerms(sim), staff: sim.s.staff.map((st) => st.role),
       ...(market === 'distressed' ? { turnaround: { ready: sim.objs('unit').filter(u => !u.lease && u.commercial === 'ready').length, prepare: sim.s.tasks.filter(t => t.type === 'makeready').length, repairs: sim.s.tasks.filter(t => t.type === 'repair').length, gateCondition: Math.round(sim.objs('gate')[0].cond * 100) } } : {}),
@@ -178,7 +180,7 @@ const game = {
     if (src.s.cash < of.price) return { ok: false, msg: 'Not enough cash at this property' };
     let sim, name;
     if (kind === 'parcel') { sim = this.alignAcquired(makeSandbox({ market, cash: 0, plain: true }), src); sim.detachCompanyOwner(); name = { blank: 'Suburban Lot', urban: 'Urban Lot', rural: 'Highway Lot' }[market] + ' ' + (C.props.length + 1); }
-    else { sim = this.buildFacility(src, C.props, market === 'partner', market === 'distressed'); name = of.fac; }
+    else { sim = this.buildFacility(src, C.props, market === 'partner', market === 'distressed', of.fac); name = of.fac; }
     src.money(-of.price, 'capex', 'Acquisition: ' + name);
     sim.money(WORKING_FLOAT, 'other', 'Opening working cash from ' + C.props[C.active].name);
     if (kind === 'facility') {
@@ -417,6 +419,7 @@ function makeDemo() {
 game.sim = game.demo = makeDemo();
 game.company = { props: [{ name: 'Maple Street Storage', sim: game.sim }], active: 0, feed: [] };
 const WORKING_FLOAT = 5000;
+const FACILITY_LAYOUTS = ['ordinary', 'cedarpoint', 'willowcreek', 'pinehollow'];
 const FACILITY_NAMES = ['Oak Ridge Storage', 'Cedar Point Storage', 'Willow Creek Storage', 'Pine Hollow Storage'];
 // Save codes are user-supplied: neutralise markup characters in every string and drop prototype keys,
 // so a crafted save cannot inject HTML into the UI (strings are rendered via template literals).
