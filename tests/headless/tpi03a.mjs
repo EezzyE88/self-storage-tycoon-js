@@ -50,14 +50,14 @@ export function review(game,index=1,receiver=0) {
 }
 const clone = value => JSON.parse(JSON.stringify(value));
 const sampleDays = (n,r=200,e=150) => Array.from({length:n},(_,i)=>({day:i+1,revenue:r,expense:e}));
-const value = (overrides={}) => calculateSale({price:85000,workingCash:5000,improvements:0,currentCondition:.65,acquisitionCondition:.65,cash:5000,days:[],...overrides});
+const value = (overrides={}) => calculateSale({price:85000,workingCash:5000,improvements:0,currentCondition:.65,acquisitionCondition:.65,cash:5000,days:[],market:'distressed',closedDays:0,...overrides});
 let passed = 0;
 async function test(label,run) { await run(); passed++; console.log('PASS '+label); }
 
 async function run() {
   await test('Q02 independent worked examples and cent rounding',()=>{
     const x=value(); assert.deepEqual([x.basis,x.gross,x.fee,x.net,x.cash,x.received,x.saleGain],[80000,80000,4000,76000,5000,81000,-4000]);
-    const y=value({improvements:8000,currentCondition:.85,cash:6000,days:sampleDays(90)});
+    const y=value({improvements:8000,currentCondition:.85,cash:6000,days:sampleDays(90),closedDays:270});
     assert.deepEqual([y.assetValue,y.noi,y.incomeValue,y.gross,y.fee,y.net,y.received,y.saleGain],[86000,1500,144000,115000,5750,109250,115250,21250]);
     const z=value({price:85000.01,cash:4.85});
     assert.deepEqual([z.gross,z.fee,z.net,z.received],[80000.01,4000,76000.01,76004.86]);
@@ -77,10 +77,18 @@ async function run() {
     assert.equal(value({currentCondition:1}).gross,80000);
     assert.equal(value({currentCondition:0}).gross,62569.83);
   });
-  await test('Q05 exact day-89/90/91 ceiling and consecutive rolling observations',()=>{
-    assert.equal(value({days:sampleDays(89)}).gross,80000);
-    assert.equal(value({days:sampleDays(90)}).gross,112000);
-    assert.equal(value({days:[{day:0,revenue:99999,expense:0},...sampleDays(90)]}).gross,112000);
+  await test('Q05 premium milestones and consecutive rolling observations',()=>{
+    for (const [age, juniper, ordinary] of [[89,80000,80000],[90,80000,80000],[91,80177.78,80080],
+      [180,96000,87200],[270,112000,94400]]) {
+      const terms = { days:sampleDays(Math.min(90,age)), closedDays:age };
+      assert.equal(value(terms).gross,juniper);
+      assert.equal(value({...terms,market:'maple',openingNOI:1200}).gross,ordinary);
+    }
+    const terms = { days:[{day:0,revenue:99999,expense:0},...sampleDays(90)], closedDays:270, market:'maple' };
+    assert.equal(value({...terms,openingNOI:1200}).gross,94400);
+    assert.equal(value({...terms,openingNOI:1500}).gross,80000);
+    assert.equal(value({...terms,openingNOI:1600}).gross,80000);
+    assert.equal(value({...terms,openingNOI:1200,currentCondition:0,days:sampleDays(90,150,150)}).gross,31284.92);
     const {site}=acquired();
     for(let day=1;day<=94;day++)closeInvestmentDay(site.s,{day,rent:day,opex:1});
     closeInvestmentDay(site.s,{day:94,rent:99999});
@@ -202,6 +210,33 @@ async function run() {
     game.applyLoad(b);assert.equal(game.sellProperty(review(game)).ok,false);
     const legacy=JSON.parse(pre);delete legacy.propertySales;delete legacy.props[1].s.propertyInvestment;
     const c=await game.prepareLoad(JSON.stringify(legacy));assert.equal(c.ok,true);assert.match(saleBlock(c.company,1),/acquisition/);
+  });
+  await test('Purchase baseline survives save/load and legacy ordinary sales remain available',async()=>{
+    const {game}=fixture();
+    const preview=game.facilityPreview();
+    const expected=Math.round((preview.roll-30*(preview.opexDay+preview.payroll))*100)/100;
+    assert.equal(game.acquire('facility','maple').ok,true);
+    const site=game.company.props[1].sim;
+    const inv=site.s.propertyInvestment;
+    assert.equal(inv.openingNOI,expected);
+    for(let day=inv.firstDay;day<inv.firstDay+270;day++)closeInvestmentDay(site.s,{day,rent:500,opex:50});
+    const original=review(game).quote;
+    assert.equal(original.ok,true);
+    assert.ok(original.valuation.gross>original.valuation.basis);
+    const saved=game.saveJSON();
+    const loaded=await game.prepareLoad(saved);
+    assert.equal(loaded.ok,true);
+    game.applyLoad(loaded);
+    assert.equal(game.company.props[1].sim.s.propertyInvestment.openingNOI,expected);
+    assert.deepEqual(review(game).quote,original);
+    const legacy=JSON.parse(saved);
+    delete legacy.props[1].s.propertyInvestment.openingNOI;
+    const old=await game.prepareLoad(JSON.stringify(legacy));
+    assert.equal(old.ok,true);
+    game.applyLoad(old);
+    const quote=review(game).quote;
+    assert.equal(quote.ok,true);
+    assert.equal(quote.valuation.gross,quote.valuation.basis);
   });
   await test('Q16 archive preserves durable acquisition details and distinct repeatable investments',()=>{
     const {game}=acquired();const id=game.company.props[1].sim.s.propertyInvestment.id;

@@ -158,13 +158,16 @@ const game = {
     s.milestones = {}; s.speed = 0; sim.markDirty(); sim.rebuild();
     return sim;
   },
+  facilityOperatingTerms(sim) {
+    return { roll: sim.rentRoll(), opexDay: sim.dailyOpex().total,
+      payroll: sim.s.staff.reduce((total, staff) => total + staff.wage, 0) };
+  },
   facilityPreview(market = 'maple') { // read-only: what the operating-facility offer would add, from the same constructor acquire() uses
     const C = this.company; if (!C || C.props.length >= 5) return null;
     const of = this.offers().find((o) => o.kind === 'facility' && o.market === market); if (!of) return null;
     const sim = this.buildFacility(this.sim, C.props, market === 'partner', market === 'distressed'), o = sim.occupancy();
     const career = portfolioCareer([...C.props, { name: of.fac, sim }]);
-    return { name: of.fac, price: of.price, units: o.n, leased: o.occ, roll: sim.rentRoll(), opexDay: sim.dailyOpex().total,
-      payroll: sim.s.staff.reduce((a, st) => a + st.wage, 0), staff: sim.s.staff.map((st) => st.role),
+    return { name: of.fac, price: of.price, units: o.n, leased: o.occ, ...this.facilityOperatingTerms(sim), staff: sim.s.staff.map((st) => st.role),
       ...(market === 'distressed' ? { turnaround: { ready: sim.objs('unit').filter(u => !u.lease && u.commercial === 'ready').length, prepare: sim.s.tasks.filter(t => t.type === 'makeready').length, repairs: sim.s.tasks.filter(t => t.type === 'repair').length, gateCondition: Math.round(sim.objs('gate')[0].cond * 100) } } : {}),
       career: { roll: career.roll, n: career.n, cur: career.cur && career.cur.name, next: career.next && { name: career.next.name, roll: career.next.roll, props: career.next.props }, qualified: career.qualified && career.qualified.name } };
   },
@@ -180,7 +183,9 @@ const game = {
     sim.money(WORKING_FLOAT, 'other', 'Opening working cash from ' + C.props[C.active].name);
     if (kind === 'facility') {
       const book = C.propertySales ??= { archive: [], nextId: 1 };
-      sim.recordPropertyAcquisition(book.nextId++, market, of.price, WORKING_FLOAT);
+      const { roll, opexDay, payroll } = this.facilityOperatingTerms(sim);
+      const openingNOI = market === 'distressed' ? null : roll - 30 * (opexDay + payroll);
+      sim.recordPropertyAcquisition(book.nextId++, market, of.price, WORKING_FLOAT, openingNOI);
       if (market === 'distressed') book.juniperAcquired = true;
     }
     if (C.propertySales?.nextSlot != null) sim.s.propertyGoalSlot = C.propertySales.nextSlot++;

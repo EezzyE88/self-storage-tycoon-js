@@ -3,6 +3,8 @@ import { cents, committed } from './finance.js';
 import { adminToday } from './adminwork.js';
 
 const HISTORY = 90;
+const PREMIUM_PHASE_IN = 180;
+const INCOME_MULTIPLE = 12 / 0.125;
 const CONDITION = [
   ['unit'],
   ['gate', 'door', 'stairs'],
@@ -23,11 +25,12 @@ export function propertyCondition(s) {
   return means.length ? means.reduce((sum, value) => sum + value, 0) / means.length : null;
 }
 
-export function recordAcquiredFacility(sim, id, market, price, workingCash) {
+export function recordAcquiredFacility(sim, id, market, price, workingCash, openingNOI) {
   const condition = propertyCondition(sim.s);
   if (condition == null) return;
   sim.s.propertyInvestment = { id, market, price, workingCash, condition, day: sim.day,
     firstDay: sim.day + (sim.mod === 0 ? 0 : 1), lastDay: null, days: [], improvements: [] };
+  if (Number.isFinite(openingNOI)) sim.s.propertyInvestment.openingNOI = cents(openingNOI);
 }
 
 export function closeInvestmentDay(s, day) {
@@ -104,18 +107,22 @@ export function eligibleImprovementCost(s) {
   }, 0));
 }
 
-export function calculateSale({ price, workingCash, improvements, currentCondition, acquisitionCondition, days, cash }) {
+export function calculateSale({ price, workingCash, improvements, currentCondition, acquisitionCondition, days, cash, closedDays, market, openingNOI }) {
   const basis = cents(price - workingCash);
   const limit = basis + 0.75 * improvements;
   const factor = q => 0.70 + 0.30 * q;
   const assetValue = Math.min(limit, limit * factor(currentCondition) / factor(acquisitionCondition));
   const n = Math.min(HISTORY, days.length);
   const noi = n ? (30 / n) * days.slice(-n).reduce((sum, d) => sum + d.revenue - d.expense, 0) : 0;
-  const incomeValue = Math.max(0, 12 * noi / 0.125);
+  const incomeValue = Math.max(0, INCOME_MULTIPLE * noi);
   const weight = 0.50 * n / HISTORY;
   const weightedValue = (1 - weight) * assetValue + weight * incomeValue;
-  // The adopted calculator uses days < 90. Day 90 itself is uncapped.
-  const gross = cents(n < HISTORY ? Math.min(weightedValue, limit) : weightedValue);
+  const share = Math.max(0, Math.min(1, (closedDays - HISTORY) / PREMIUM_PHASE_IN));
+  const premium = Math.max(0, weightedValue - limit);
+  // Older ordinary acquisitions lack a verified opening estimate and receive no premium.
+  const improvementPremium = Number.isFinite(openingNOI) ? weight * INCOME_MULTIPLE * Math.max(0, noi - openingNOI) : 0;
+  const vestedPremium = market === 'distressed' ? premium : Math.min(premium, improvementPremium);
+  const gross = cents(Math.min(weightedValue, limit) + share * vestedPremium);
   const fee = cents(0.05 * gross);
   const net = cents(gross - fee);
   return { basis, improvements, improvementCredit: cents(0.75 * improvements),
@@ -152,6 +159,8 @@ export function investmentSummary(company, index) {
   const inv = s.propertyInvestment;
   const currentCondition = propertyCondition(s);
   const valuation = inv && currentCondition != null ? calculateSale({
+    closedDays: inv.lastDay == null ? 0 : inv.lastDay - inv.firstDay + 1,
+    market: inv.market, openingNOI: inv.openingNOI,
     price: inv.price, workingCash: inv.workingCash, acquisitionCondition: inv.condition,
     currentCondition, improvements: eligibleImprovementCost(s), days: inv.days, cash: s.cash,
   }) : null;
@@ -224,6 +233,7 @@ export function validPropertySales(book, props) {
   const validAcquisition = inv => inv && validId(inv.id) && Number.isInteger(inv.day) &&
     Number.isInteger(inv.firstDay) && (inv.lastDay == null || Number.isInteger(inv.lastDay)) &&
     Number.isFinite(inv.price) && Number.isFinite(inv.workingCash) && inv.price > inv.workingCash && inv.workingCash >= 0 &&
+    (inv.openingNOI === undefined || Number.isFinite(inv.openingNOI)) &&
     Number.isFinite(inv.condition) && inv.condition >= 0 && inv.condition <= 1 &&
     Array.isArray(inv.days) && inv.days.length <= HISTORY && inv.days.every((d, index) => d &&
       Number.isInteger(d.day) && d.day === inv.lastDay - inv.days.length + 1 + index &&
