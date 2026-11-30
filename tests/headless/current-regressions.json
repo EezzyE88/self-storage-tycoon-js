@@ -519,8 +519,8 @@
           "@node",
           "tests/headless/tgestures.mjs"
         ],
-        "completion": "13\\ executed\\ checks\\ passed;\\ physical\\ Safari\\ acceptance\\ pending",
-        "minimum_pass_lines": 13,
+        "completion": "16\\ executed\\ checks\\ passed;\\ physical\\ Safari\\ acceptance\\ pending",
+        "minimum_pass_lines": 16,
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
       },

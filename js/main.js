@@ -759,13 +759,17 @@ canvas.addEventListener('pointermove', (e) => {
     if (pinch.d > 0) game.rend.zoomBy(d / pinch.d); game.rend.pan(cx - pinch.cx, cy - pinch.cy); pinch = { d, cx, cy }; return;
   }
   if (!drag) return;
-  const dist = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
-  if (dist > 7) { drag.moved = true; cancelMapTap(); }
+  const fromStartX = e.clientX - p.x0, fromStartY = e.clientY - p.y0;
+  const startedMoving = !drag.moved && Math.hypot(fromStartX, fromStartY) > 7;
+  if (startedMoving) { drag.moved = true; cancelMapTap(); }
   if (drag.mode === 'buildPending') {
-    if (drag.moved) { cancelBuildHold(); drag.mode = 'pan'; game.rend.pan(dx, dy); }
-    return;
+    if (!startedMoving) return;
+    cancelBuildHold();
+    drag.mode = 'pan';
   }
-  if (drag.mode === 'pan') { if (drag.moved) game.rend.pan(dx, dy); }
+  if (drag.mode === 'pan') {
+    if (drag.moved) game.rend.pan(startedMoving ? fromStartX : dx, startedMoving ? fromStartY : dy);
+  }
   else game.ui.placeMove(game.rend.cellAt(e.clientX, e.clientY));
 });
 function up(e) {
@@ -774,7 +778,16 @@ function up(e) {
   if (cancelled) cancelMapTap();
   const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
   if (ptrs.size === 0) { game.ui.pointerBusy = false; if (cancelled) game.ui.cancelPlacement(); else game.ui.finishPlacement(); }
-  if (pinch) { if (ptrs.size < 2) pinch = null; cancelBuildHold(); drag = null; return; }
+  if (pinch) {
+    if (ptrs.size < 2) pinch = null;
+    cancelBuildHold();
+    // If one finger remains after a normal lift, it can keep moving the map.
+    // This continuation is already a drag, so lifting it cannot select or build.
+    drag = !cancelled && ptrs.size === 1
+      ? { mode: 'pan', moved: true, pointerId: ptrs.keys().next().value, navigation: false }
+      : null;
+    return;
+  }
   // A hitch can fire the hold timer before a short tap's pointerup is handled. Judge the
   // finger's real contact time, and put a tap back so double-tap can still zoom.
   if (drag && drag.pointerId === e.pointerId && drag.holdArmed && drag.mode === 'build' && e.type === 'pointerup') {

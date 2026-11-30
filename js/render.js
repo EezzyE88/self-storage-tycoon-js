@@ -546,7 +546,9 @@ export class Renderer {
     return true;
   }
   doubleTapZoom(cx, cy, rect) {
-    if (!this.tapZoom || this.tapZoom.sim !== this.sim) this.fitProperty(rect);
+    if (!this.tapZoom || this.tapZoom.sim !== this.sim) {
+      this.tapZoom = { sim: this.sim, step: this.zoom >= 4.2 ? 3 : 0, base: this.zoom };
+    }
     const cycle = this.tapZoom;
     if (cycle.step === 3) { this.fitProperty(rect || cycle.rect); return; }
     cycle.step++;
@@ -576,7 +578,7 @@ export class Renderer {
   lookAt(x, y) { this.center.set(x + 0.5, 0, y + 0.5); this.updateCamera(); }
   // Player camera beside (not inside) the save: settled quarter rotation, never a mid-turn angle or tilt.
   camState() { return { v: 1, x: this.center.x, z: this.center.z, zoom: this.zoom, rot: this.rot }; }
-  applyCamState(c) { this.center.set(c.x, 0, c.z); this.zoom = c.zoom; this.rot = c.rot; this.azimuth = this.targetAz = Math.PI / 4 + c.rot * Math.PI / 2; this.updateCamera(); }
+  applyCamState(c) { this.tapZoom = null; this.center.set(c.x, 0, c.z); this.zoom = c.zoom; this.rot = c.rot; this.azimuth = this.targetAz = Math.PI / 4 + c.rot * Math.PI / 2; this.updateCamera(); }
   floorY() { return Number.isInteger(this.view) ? this.view*FLOOR_H : 0; }
   cellAt(cx, cy) {
     const rect = this.canvas.getBoundingClientRect();
