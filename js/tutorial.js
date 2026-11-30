@@ -27,7 +27,7 @@ const toolIs = (ui, k) => ui && ui.tool === k;
 const catIs = (ui, c) => ui && ui.tab === 'build' && ui.cat === c;
 const planOk = (ui, k) => ui && ui.tool === k && ui.plan && ui.plan.status === 'valid';
 const running = (sim) => sim.s.speed > 0;
-const hallLight = (sim) => sim.objs('light').find((l) => l.x === 20 && l.y === 8);
+const hallLight = (sim) => sim.objs('light').find((l) => (sim.s.lc01 === 'maple' ? l.x === 21 && l.y === 5 : l.x === 20 && l.y === 8));
 const repairTask = (sim, o) => o && sim.s.tasks.find((t) => t.obj === o.id && t.type !== 'makeready');
 const TAB = (v) => `#tabs [data-v="${v}"]`, CAT = (v) => `.cats [data-v="${v}"]`, TOOL = (v) => `[data-a="tool"][data-v="${v}"]`;
 const CONFIRM = '#abar [data-a="confirm"]', PLAY = '#speed [data-v="1"]', FAST = '#speed [data-v="4"]';
@@ -83,7 +83,7 @@ const securityImproved = (sim) => tutBuiltEver(sim, ['camera', 'light']);
 const securityArmed = (ui) => !!ui && (ui.tool === 'camera' || ui.tool === 'light');
 const securityImprovementDone = (sim) => { const ids = (sim.s.tut.built || []).filter((b) => ['camera', 'light'].includes(b.tool)).map((b) => b.id); return ids.length > 0 && !sim.s.orders.some((o) => ids.includes(o.id) && o.st === 'construction'); };
 const hvacPresent = (sim) => sim.objs('hvac').some((o) => o.cstate === 'operating') || (sim.s.tut.built || []).some((b) => b.tool === 'hvac');
-const westLightPresent = (sim) => sim.objs('light').some((o) => (o.f || 0) === 0 && o.x === 17 && o.y === 8 && o.cstate === 'operating') || (sim.s.tut.built || []).some((b) => b.tool === 'light' && b.f === 0 && b.id >= (sim.s.tut.act3Mark || 0));
+const westLightPresent = (sim) => sim.objs('light').some((o) => (o.f || 0) === 0 && (sim.s.lc01 === 'maple' ? o.x === 24 && o.y === 6 : o.x === 17 && o.y === 8) && o.cstate === 'operating') || (sim.s.tut.built || []).some((b) => b.tool === 'light' && b.f === 0 && b.id >= (sim.s.tut.act3Mark || 0));
 const climatePresent = (sim) => sim.objs('unit').some((u) => u.env === 'climate') || (sim.s.tut.built || []).some((b) => b.tool === 'iu5x5');
 const climateDemandLine = (sim) => { const n = sim.lostRecent(14).noClimate || 0; return n > 0 ? `<b>${n}</b> shopper${n === 1 ? '' : 's'} left in the last 14 days because climate control was unavailable.` : 'Some shoppers specifically ask for climate control. Maple Street does not serve that demand yet.'; };
 // Climate units need the HVAC Plant and light ordered in this beat/lesson to be finished first. While one is still under
@@ -115,7 +115,7 @@ const lightF2 = (sim) => sim.objs('light').some((l) => (l.f || 0) >= 1);
 const UP_FRONT = { x: 17, y: 5 };
 const upHallTargets = (sim) => {
   const h = sim.s.hall && sim.s.hall[1]; if (!h) return [];
-  const i = sim.idx(UP_FRONT.x, UP_FRONT.y); if (h[i]) return [i];
+  const i = sim.s.lc01 === 'maple' ? sim.idx(21,4) : sim.idx(UP_FRONT.x, UP_FRONT.y); if (h[i]) return [i];
   const out = []; for (let k = 0; k < h.length; k++) if (h[k] === 1) out.push(k); return out;
 };
 const hallLitF2 = (sim) => { const lit = sim.D && sim.D.lit && sim.D.lit[1]; return !!lit && upHallTargets(sim).some((i) => lit[i] >= 0.5); };
@@ -346,7 +346,7 @@ export const BEATS = [
   { id: 'hire', act: 'II', chapter: 'Stabilize', title: 'The Owner is the bottleneck',
     body: 'Unit 203 just moved out and the loading area is dirty. Two jobs, and the Owner can only do one at a time.',
     why: `<b>Hiring adds service capacity at an ongoing cost.</b> Each role has a daily wage and its own work: a <b>Porter</b> (${wage('porter')}) cleans and turns over units; a <b>Tech</b> (${wage('tech')}) repairs equipment; a <b>Clerk</b> (${wage('clerk')}) runs the office counter; a <b>Manager</b> (${wage('manager')}) handles routine decisions. Only the Porter is needed now.`,
-    enter: (sim) => { const u = unitByRole(sim, 'mapleInteriorMoveout'); if (u && u.lease) { const L = sim.s.leases[u.lease]; const tn = sim.s.tenants[L.tenant]; tn.leaving = true; sim.schedule({ kind: 'moveout', tenant: tn.id, unit: u.id }, sim.s.t + 20); } for (let x = 18; x <= 21; x++) sim.s.dirt[0][15 * sim.s.W + x] = 0.7; },
+    enter: (sim) => { const u = unitByRole(sim, 'mapleInteriorMoveout'); if (u && u.lease) { const L = sim.s.leases[u.lease]; const tn = sim.s.tenants[L.tenant]; tn.leaving = true; sim.schedule({ kind: 'moveout', tenant: tn.id, unit: u.id }, sim.s.t + 20); } const replacement = sim.s.lc01 === 'maple'; for (let x = replacement ? 20 : 18; x <= (replacement ? 22 : 21); x++) sim.s.dirt[0][(replacement ? 12 : 15) * sim.s.W + x] = 0.7; },
     focus: () => ({ tab: 'operate' }),
     steps: [
       { t: 'Open <b>Operate</b>', d: 'Tap <b>Operate</b> in the bottom bar (the person icon; the red badge counts waiting jobs).', sel: TAB('operate'), done: (sim, ui) => tabIs(ui, 'operate') || sim.s.staff.some((x) => x.role === 'porter') },
@@ -691,10 +691,34 @@ export function tutorialText(sim, value, live = {}) { // `live`: per-card cache,
     return u ? `Unit ${u.num}` : 'the tutorial unit';
   }) : value;
 }
+const lcExpansion = {
+  cell:{x:13,y:16}, end:{x:13,y:19}, axis:'y', rotation:3,
+  place:'Place two <b>Drive-Up 10x10 units</b> beside the main aisle',
+  placeD:'Follow the highlighted strip south. Point the doors toward the aisle to the west.'
+};
+const lcMaplePlacement = {
+  hvac: [27,6], 'light:0': [24,6], 'light:1': [21,5],
+  iu5x5: [25,3,25,9,3], hall: [21,4,21,5], iu5x10: [22,4,22,4,3], camera: [21,12],
+};
+function lcMapleStep(st) {
+  const p = st.placement;
+  const location = p && lcMaplePlacement[p.tool === 'light' ? 'light:'+p.f : p.tool];
+  if (!location) return st;
+  const [x,y,xx=x,yy=y,rotation] = location;
+  const a = {x,y}, b = {x:xx,y:yy};
+  const facing = text => typeof text === 'string' ? text.replace(/west corridor/g,'east corridor')
+    .replace(/west of the interior building/g,'east of the interior building')
+    .replace(/west side of the corridor/g,'east side of the corridor') : text;
+  return {...st, t:facing(st.t), d:facing(st.d), cell:a, placement:{...p,a,b,...(rotation==null?{}:{rotation})}};
+}
 export function curBeat(sim) {
   let b=sim.s.lesson ? lessonById(sim.s.lesson.id) : sim.s.tut.on ? BEATS[tutBeatIndex(sim.s)] : null;
   if(b?.id==='expand' && sim.s.layout===MAPLE_PUBLIC) b={...b,body:'Every unit is leased and prospects are still asking. Build two north-facing drive-up units on the highlighted grass inside the yard.',focus:()=>({tool:'du10x10',cell:publicExpansion.cell}),steps:publicExpansionSteps};
   if(!b)return null;
+  if(sim.s.lc01 === 'maple') {
+    if(b.id === 'expand') b={...b,focus:()=>({tool:'du10x10',cell:lcExpansion.cell}),steps:expansionSteps(lcExpansion).concat([waitBuild('Let construction finish and the units open', sim=>!!sim.s.milestones.first_expansion)])};
+    else b={...b,steps:b.steps?.map(lcMapleStep)};
+  }
   const live = {}, text = value => tutorialText(sim, value, live);
   return {...b,title:text(b.title),body:text(typeof b.body === 'function' ? b.body(sim) : b.body)+(b.progress ? b.progress(sim) : ''),steps:b.steps?.map(st=>({...st,t:text(st.t),d:text(st.d)}))};
 }

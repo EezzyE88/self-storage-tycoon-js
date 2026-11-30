@@ -103,6 +103,11 @@ export const CEDAR = frontageOf(CEDAR_LAYOUT);
 export const cedarTargetShape = (t) => [t.x, t.y, t.w, t.h, t.f, t.dir[0], t.dir[1]].join(',');
 export function cedarSiteOk(s) {
   const c = s.scenario;
+  if (s.lc01 === 'comeback' && !s.layout && c?.site === 'cedar-creek-lc01') {
+    const shapes = [12,14,16,18,20,22].map(x => [x,14,2,2,0,0,1].join(','));
+    return Array.isArray(c.targets) && c.targets.length === shapes.length &&
+      c.targets.every((t,k) => t && Array.isArray(t.dir) && cedarTargetShape(t) === shapes[k]);
+  }
   return s.layout === CEDAR_LAYOUT && c?.site === CEDAR_SITE && Array.isArray(c.targets) && c.targets.length === CEDAR_TARGETS.length &&
     c.targets.every((t, k) => t && Array.isArray(t.dir) && cedarTargetShape(t) === cedarTargetShape(CEDAR_TARGETS[k]));
 }

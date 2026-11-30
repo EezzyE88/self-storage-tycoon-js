@@ -1,3 +1,4 @@
+import { finishLC01Project } from './lc01projects.js';
 // Scenario kit (SK-01): shared, additive rules for the newer authored scenarios.
 // Active only when s.scenario.kit exists. Older scenarios (Cedar Creek, Maple Turnaround, Go Vertical,
 // Climate Boom) never create kit state, so none of this code runs for them or for their saves.
@@ -108,7 +109,15 @@ export function kitProject(sim, a) {
   if (!p.days) finishProject(sim, p);
   return { ok: true, msg: `${p.name}: ${p.days ? 'ready on Day ' + p.doneDay : 'done'}` };
 }
-function finishProject(sim, p) { p.state = 'done'; const def = kitDef(sim.s); def.projectDone && def.projectDone(sim, p.id); kitLog(sim, `${p.name} finished`, 'good'); sim.emit('scn_project', { id: p.id }); }
+function finishProject(sim, p) {
+  const bound = finishLC01Project(sim,p.id);
+  if(bound && !bound.ok){
+    p.state='failed'; p.failure=bound.msg;
+    sim.money(p.cost,'capex',p.name+' refund');
+    kitLog(sim,p.name+' blocked and refunded: '+bound.msg,'bad');
+    return;
+  }
+  p.state = 'done'; const def = kitDef(sim.s); if(!bound)def.projectDone && def.projectDone(sim, p.id); kitLog(sim, `${p.name} finished`, 'good'); sim.emit('scn_project', { id: p.id }); }
 export function projectDone(s, id) { const p = s.scenario.kit.projects.find((x) => x.id === id); return !!p && p.state === 'done'; }
 
 // ---------------------------------------------------------------- daily check (from Sim.scenarioCheck at the 7:00 batch)
