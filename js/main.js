@@ -763,8 +763,15 @@ canvas.addEventListener('pointermove', (e) => {
   if (!drag) return;
   const dist = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
   if (dist > 7) { drag.moved = true; cancelMapTap(); }
+  // A queued move can arrive after the hold timer despite an early swipe.
+  // Use the contact timestamp before letting it update the placement preview.
+  if (drag.holdArmed && drag.moved && stamp(e) - drag.downStamp < BUILD_HOLD_MS) {
+    game.ui.cancelPlacement();
+    drag.holdArmed = false;
+    drag.mode = 'buildPending';
+  }
   if (drag.mode === 'buildPending') {
-    if (drag.moved) { cancelBuildHold(); drag.mode = 'pan'; game.rend.pan(dx, dy); }
+    if (drag.moved) { cancelBuildHold(); drag.mode = 'pan'; game.rend.pan(p.x - p.x0, p.y - p.y0); }
     return;
   }
   if (drag.mode === 'pan') { if (drag.moved) game.rend.pan(dx, dy); }
@@ -774,8 +781,7 @@ function up(e) {
   if (!ptrs.has(e.pointerId)) return; // implicit capture release after a completed tap is harmless
   const cancelled = e.type === 'pointercancel' || e.type === 'lostpointercapture';
   if (cancelled) cancelMapTap();
-  const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
-  if (ptrs.size === 0) { game.ui.pointerBusy = false; if (cancelled) game.ui.cancelPlacement(); else game.ui.finishPlacement(); }
+  ptrs.delete(e.pointerId);
   if (pinch) { if (ptrs.size < 2) pinch = null; cancelBuildHold(); drag = null; return; }
   // A hitch can fire the hold timer before a short tap's pointerup is handled. Judge the
   // finger's real contact time, and put a tap back so double-tap can still zoom.
@@ -787,6 +793,7 @@ function up(e) {
       drag.holdArmed = false;
     }
   }
+  if (ptrs.size === 0) { game.ui.pointerBusy = false; if (cancelled) game.ui.cancelPlacement(); else game.ui.finishPlacement(); }
   // A completed touch/pen hold that left a review open arms the one-click release guard.
   if (!cancelled && e.type === 'pointerup' && (e.pointerType === 'touch' || e.pointerType === 'pen') && drag && drag.pointerId === e.pointerId && drag.holdArmed && drag.mode === 'build' && game.ui.tool && game.ui.plan && !game.ui.buildPlacing) game.releaseGuard?.arm(e.clientX, e.clientY, e.pointerId, e.pointerType);
   if (drag && drag.pointerId === e.pointerId && drag.mode === 'buildPending') cancelBuildHold();

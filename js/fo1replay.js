@@ -27,7 +27,12 @@ export function replayFacility(source, plan) {
       }
     }
   };
-  const ground = (x,y) => s.ground[source.idx(x,y)];
+  const includes = (rects,x,y) => rects?.some(([x0,y0,x1,y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+  const ground = (x,y) => {
+    if (includes(plan.walks,x,y)) return G.CONCRETE;
+    if (includes(plan.parking,x,y)) return G.PARKING;
+    return s.ground[source.idx(x,y)];
+  };
   paint('walk', (x,y) => ground(x,y) === G.CONCRETE);
   paint('aisle', (x,y) => [G.ASPHALT,G.LOADING,G.PARKING].includes(ground(x,y)));
   paint('loading', (x,y) => ground(x,y) === G.LOADING);

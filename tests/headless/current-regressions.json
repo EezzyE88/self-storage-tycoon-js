@@ -37,6 +37,10 @@
         "minimum_pass_lines": 4,
         "timeout": 180,
         "required_objects": [
+          "ca9c6de2ab4200880b25f5f0bdbf3e00475aef41",
+          "d4d454129a030d68890bf11caf5ab6a93d3d30ad",
+          "064d3ede427a017fa86f092de8f0494c2a33d92b",
+          "f63d15d5e7fc13e8150098ea49c4a34fec6e2f13",
           "827cc8adb0d02e44b91be5fc4821942bb38b110c",
           "0dd93cb67946a7400dcfe898e5a49c1ba54b1aa0",
           "f5c88fae3cacdda5a2618dd2e3c7e78a087bde6d",

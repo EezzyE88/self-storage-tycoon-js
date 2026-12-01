@@ -77,6 +77,10 @@ for (const [id, dayOne] of Object.entries(expected)) {
   assert.deepEqual(sim.openingIssues(),[],id);
   assert.ok(sim.objs('unit').every(u=>!u.blocked),id);
   assert.ok(validSecurity(sim.s),id);
+  const [office] = sim.objs('office');
+  assert.equal(sim.publicOffice(),office,id+' public office landing');
+  assert.ok(sim.publicVisitorBays(office).length,id+' customer parking approach');
+  assert.equal(sim.s.speed,0,id+' opening stays paused');
   game.sim = sim; game.company = {active:0,props:[{name,sim}],feed:[]};
   if (id==='starter') game.company.props.push({name:'Oak Ridge Storage',sim:foOakRidge(1077)});
   const saved = await game.saveCode();

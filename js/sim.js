@@ -1,4 +1,4 @@
-import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, laneNear, accessNotices } from './security.js';
+import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, opposingGateRoute, laneNear, accessNotices } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
 import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
@@ -1563,6 +1563,17 @@ export class Sim {
     return [...access].filter(([j])=>D.publicDrive.has(j) && s.ground[j]===G.PARKING)
       .sort((a,b)=>a[1]-b[1]).map(([j])=>j);
   }
+  publicBayForTrip(office, start, taken) {
+    const neighbors = n => this.vehNbr(n,publicDrive).filter(j => !taken.has(j));
+    const open = this.distField([start],neighbors);
+    return this.publicVisitorBays(office).find(bay => {
+      if (taken.has(bay) || !open.has(bay)) return false;
+      // A visitor may park at the end of a single bay aisle. Keep a route
+      // around that vehicle for every visitor already parked or bound there.
+      const after = this.distField([start],n => neighbors(n).filter(j => j !== bay));
+      return [...taken].every(reserved => this.vehNbr(reserved,publicDrive).some(n => after.has(n)));
+    });
+  }
   staffRouteLost(solids) {
     const office = this.objs('office').find(o => o.cstate === 'operating');
     if (!office?.door || !this.s.agents.some(a => a.kind === 'staff' && !a.hidden)) return null;
@@ -2996,12 +3007,17 @@ export class Sim {
     const fromEast = R() < 0.5; const p = s.parcel;
     const sx = fromEast ? s.W - 1 : 0, sy = fromEast ? p.y1 + 2 : p.y1 + 3;
     const gateId = publicVisit ? null : this.selectGateForTrip(this.idx(sx, sy), v);
-    let publicDest;
+    let publicDest, publicTaken;
     if (publicOffice) {
+      if (s.secure && s.agents.some(a => a.publicVisit && (a.st === 'drive' || a.st === 'leave' && this.vehAt(a.veh)?.y < p.y1 + 2))) {
+        this.schedule(v,s.t+5); return;
+      }
       // SL-1 C1: park on the free public bay nearest the door by walking distance.
       const taken=new Set(s.vehicles.filter(car=>car.dest!=null).map(car=>car.dest));
-      const bays = s.secure ? this.publicVisitorBays(publicOffice) : publicOfficeBays(this,publicOffice).bays;
-      publicDest=bays.find(i=>!taken.has(i));
+      if (s.secure) {
+        publicTaken = new Set(s.vehicles.filter(car => car.dest != null && !s.secure[car.dest]).map(car => car.dest));
+        publicDest = this.publicBayForTrip(publicOffice,this.idx(sx,sy),publicTaken);
+      } else publicDest = publicOfficeBays(this,publicOffice).bays.find(i => !taken.has(i));
       if (publicDest==null) { if (shopTrip) parkingFull(this, v); else this.schedule(v,s.t+5); return; }
     } else if (publicVisit) {
       const taken=new Set(s.vehicles.filter(car=>car.dest!=null).map(car=>K.bay(car.dest%s.W, Math.floor(car.dest/s.W))));
@@ -3035,11 +3051,19 @@ export class Sim {
     s.vehicles.push(veh); s.agents.push(ag);
     if(publicVisit){ ag.publicVisit=true; ag.st='drive'; veh.dest=publicDest; veh.moving=true; }
     const goal = publicVisit ? publicDest : this.gateApproach(s.objects[gateId]);
-    const path = this.bfs([this.idx(sx, sy)], n=>n===goal, n=>this.vehNbr(n,publicVisit ? publicDrive : sMode(this,'in',gateId)));
+    const path = this.bfs([this.idx(sx, sy)], n=>n===goal, n=>{
+      const next = this.vehNbr(n,publicVisit ? publicDrive : sMode(this,'in',gateId));
+      return publicTaken ? next.filter(j => !publicTaken.has(j)) : next;
+    });
     if (!path && (s.secure || K || publicOffice)) {
       s.vehicles.pop(); s.agents.pop(); this.schedule(v,s.t+5); return;
     }
-    if (s.secure) veh.approachPath = path;
+    if (s.secure) {
+      if (this.opposedAtGate(path.concat(this.plannedInboundRoute(ag,veh)),veh)) {
+        s.vehicles.pop(); s.agents.pop(); this.schedule(v,s.t+5); return;
+      }
+      veh.approachPath = path;
+    }
     if (queueSlot != null) {
       const slotIndex = path.indexOf(queueSlot);
       if (slotIndex < 1) {
@@ -3049,6 +3073,27 @@ export class Sim {
       this.setVehPath(veh,path.slice(0,slotIndex+1));
     } else this.setVehPath(veh, path);
     this.emit('arrive', { ag: ag.id });
+  }
+  plannedInboundRoute(ag, veh) {
+    if (ag.publicVisit || !['arrive','gatehold','gateq','gateroute'].includes(ag.st)) return [];
+    const gate = this.obj(ag.gateId);
+    const start = gate && this.gateApproach(gate);
+    if (start == null || gate.obstructed) return [];
+    // A route preview must not record loading walks or emit customer feedback.
+    const dest = this.chooseDest({...ag, exp:{...ag.exp}},veh, true);
+    return dest == null ? [] : this.bfs([start], n => n === dest,
+      n => this.vehNbr(n,{dir:'in',gate:ag.gateId})) || [];
+  }
+  opposedAtGate(path, veh) {
+    return opposingGateRoute(this,path,veh,other => {
+      const ag = this.s.agents.find(agent => agent.veh === other.id);
+      if (!ag || !['arrive','gateq','gateroute'].includes(ag.st)) return [];
+      const inbound = this.plannedInboundRoute(ag,other);
+      if (inbound.length || !this.approachingGate(ag,ag.gateId)) return inbound;
+      // A driver whose destination is unavailable may back out after keypad
+      // service. Keep the shared public approach clear until that is decided.
+      return other.approachPath?.slice().reverse() || [];
+    });
   }
   approachingGate(a, gateId) {
     if (a.gateId !== gateId) return false;
@@ -3085,6 +3130,10 @@ export class Sim {
         this.setVehPath(veh,path); veh.routeVersion=this.s.structV;
       }
       const n = veh.path[veh.pi]; const tx = (n % this.s.W) + 0.5, ty = ((n / this.s.W) | 0) + 0.5;
+      const dx = tx - veh.x, dy = ty - veh.y, d = Math.hypot(dx, dy);
+      // Floating-point residue at a waypoint must not reserve a lane or
+      // rotate the hull. Continue with the actual next movement.
+      if (this.s.secure && d < 1e-8) { veh.x = tx; veh.y = ty; veh.pi++; continue; }
       if (this.s.secure && !vehicleStepAllowed(this, veh, tx, ty, n, rem)) {
         const s = this.s;
         if (veh.lastRepath !== s.t && s.vehicles.some(v => v !== veh && v.parked === n)) {
@@ -3119,7 +3168,6 @@ export class Sim {
         if ((nx!==x || ny!==y) && K.onCrosswalk(nx,ny) &&
             this.s.agents.some(a=>!a.hidden && a.f===0 && Math.floor(a.x)===nx && Math.floor(a.y)===ny)) return false;
       }
-      const dx = tx - veh.x, dy = ty - veh.y, d = Math.hypot(dx, dy);
       if (d <= rem) { veh.x = tx; veh.y = ty; rem -= d; veh.pi++; if (d > 0.01) { veh.hx = dx / d; veh.hy = dy / d; } }
       else { veh.x += dx / d * rem; veh.y += dy / d * rem; veh.hx = dx / d; veh.hy = dy / d; rem = 0; }
     }
@@ -3502,7 +3550,7 @@ export class Sim {
     if (ag.inElev) { /* position managed by elevator */ }
   }
   custName(ag) { const tn = ag.tenant && this.s.tenants[ag.tenant]; return tn ? tn.name : ag.retail ? 'A shopper' : 'A prospect'; }
-  chooseDest(ag, veh) {
+  chooseDest(ag, veh, preview = false) {
     const s = this.s, D = this.D, u = ag.unit && s.objects[ag.unit], reach = ag.gateId != null ? this.vehicleReachForGate(ag.gateId) : D.vehReach;
     const taken = new Set(s.vehicles.filter((v) => v !== veh && (v.dest != null)).map((v) => v.dest));
     const free = (i) => !taken.has(i) && reach[i] && (!s.secure || s.secure[i] &&
@@ -3544,7 +3592,7 @@ export class Sim {
     const pk = park.filter((i) => s.ground[i] === G.PARKING).find(free);
     if (pk != null) { ag.exp.walk += 10; return pk; }
     const any = park.find(free); if (any != null) { ag.exp.walk += 10; return any; }
-    if (load.length) this.thought(ag, 'Loading bays are full.', 'bad', {location:{obj:u.id,building:D.shellAt[this.idx(u.x,u.y)]||null,x:load[0]%s.W,y:Math.floor(load[0]/s.W),f:0},loadingBays:load.length,overflowAvailable:false});
+    if (load.length && !preview) this.thought(ag, 'Loading bays are full.', 'bad', {location:{obj:u.id,building:D.shellAt[this.idx(u.x,u.y)]||null,x:load[0]%s.W,y:Math.floor(load[0]/s.W),f:0},loadingBays:load.length,overflowAvailable:false});
     return s.secure || this.frontage() ? null : load[0] ?? null;
   }
   nearestVehCell(i0, taken, reach = this.D.vehReach) {
@@ -3687,12 +3735,26 @@ export class Sim {
         return;
       }
       const mode = { dir: s.secure[start] && !ag.publicVisit ? 'out' : 'public', visitor:!!ag.publicVisit };
-      const path = this.bfs([start], n => n === goal, n => this.vehNbr(n, mode));
-      if (!path) { ag.st = 'waitForExit'; veh.moving = false; this.setVehPath(veh, null); return; }
+      const publicTaken = ag.publicVisit && new Set(s.vehicles.filter(car => car !== veh && car.dest != null && !s.secure[car.dest]).map(car => car.dest));
+      const path = this.bfs([start], n => n === goal, n => {
+        const next = this.vehNbr(n,mode);
+        return publicTaken ? next.filter(j => !publicTaken.has(j)) : next;
+      });
+      if (!path) {
+        ag.st = 'waitForExit'; veh.parked = parkedBefore; veh.dest = destBefore;
+        veh.moving = false; this.setVehPath(veh,null); return;
+      }
       const crossing = path.findIndex((n, k) => k && s.secure[n] !== s.secure[path[k-1]]);
       const lane = crossing > 0 ? boundaryLane(this.D.security,path[crossing-1],path[crossing]) : null;
       ag.exitGate = lane?.gate.id ?? null;
-      if (lane?.direction === 'two-way' && s.agents.some(a => a !== ag && this.approachingGate(a,lane.gate.id))) {
+      const laneBusy = lane?.direction === 'two-way' &&
+        s.agents.some(a => a !== ag && this.approachingGate(a,lane.gate.id));
+      const publicDriveBusy = ag.publicVisit && s.agents.some(a => {
+        if (a === ag || !a.publicVisit || !['drive','leave'].includes(a.st)) return false;
+        const car = this.vehAt(a.veh);
+        return car && (a.st === 'drive' || car.y < p.y1 + 2);
+      });
+      if (laneBusy || publicDriveBusy || this.opposedAtGate(path,veh)) {
         ag.st = 'waitForExit';
         veh.parked = parkedBefore; veh.dest = destBefore; veh.moving = false;
         this.setVehPath(veh,null); return;

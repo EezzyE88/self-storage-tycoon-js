@@ -2,7 +2,7 @@ import {fixture,click} from './transaction-fixture.mjs';
 import assert from 'node:assert/strict';
 import {makeSandbox,makeScenario} from '../../js/scenarios.js';
 import {makeMaple} from '../../js/maple.js';
-import {Sim} from '../../js/sim.js';
+import {Sim,newState} from '../../js/sim.js';
 import {TOOLS,G,SIZES} from '../../js/data.js';
 const snap=s=>JSON.stringify(s.s), covered=new Set();let groups=0;
 function test(name,fn){fn();groups++;console.log('PASS '+name);}
@@ -91,5 +91,16 @@ test('production Remove review/Cancel/Confirm preserves manual Pause and refuses
  const other=A.objs('light')[0];click(f,'removeObject',String(other.id));g.sim=f.B;const b=snap(f.B);click(f,'removeConfirm');assert.equal(snap(f.B),b);assert.ok(A.s.objects[other.id]);
  const s=fresh();build(s,args('walk',25,15));s.s.agents.push({id:999,kind:'staff',f:0,x:25.5,y:15.5,st:'idle'});deny(s,{kind:'surface',x:25,y:15,f:0,layer:'ground'},/person/);
 });
-test('all32 construction-tool entries covered without optional climate reversal or automatic reassignment',()=>{const expected=Object.keys(TOOLS).filter(k=>!['demolish','secure'].includes(k));assert.deepEqual([...covered].sort(),expected.sort());});
+test('all removable entries and the Secure Area removal mode are covered',()=>{
+ const sim = new Sim(newState({unified:true,mode:'sandbox',creative:true}));
+ build(sim,args('secure',20,15,{x:21,y:15}));
+ const before = sim.s.cash;
+ build(sim,args('secure',20,15,undefined,{paint:'remove'}));
+ assert.equal(sim.s.secure[sim.idx(20,15)],0,'selected secure cell removed');
+ assert.equal(sim.s.secure[sim.idx(21,15)],1,'adjacent cell preserved');
+ assert.equal(sim.s.cash,before,'creative mode stays free');
+ assert.equal(sim.s.speed,0,'manual Pause preserved');
+ covered.add('secure');
+ assert.deepEqual([...covered].sort(),Object.keys(TOOLS).filter(k=>k!=='demolish').sort());
+});
 console.log(`${groups} universal removal groups passed; all 32 construction tools covered`);

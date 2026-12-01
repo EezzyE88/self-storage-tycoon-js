@@ -11,7 +11,10 @@ const MAPLE = {
   gates: [{ x:19, y:23, out:[0,1], lanes:'two-way' }],
 };
 const TUTORIAL = {
-  areas: [[2,2,41,29]],
+  areas: [[2,2,41,21], [10,22,41,29]],
+  drives: [[3,29,8,29], [4,28,8,28]],
+  parking: [[4,27,4,27], [6,27,6,27], [8,27,8,27]],
+  walks: [[9,22,9,27]],
   gates: [{ x:10, y:29, out:[0,1], lanes:'two-way' }],
 };
 const HARBOR = {
@@ -21,7 +24,7 @@ const HARBOR = {
 const CHAIN = {
   areas: [[2,2,41,18], [20,19,41,29], [2,19,2,24]],
   gates: [{ x:20, y:20, out:[-1,0], lanes:'in' }, { x:20, y:25, out:[-1,0], lanes:'out' }],
-  drives: [[21,19,23,27], [24,20,24,22], [24,25,24,27]],
+  drives: [[21,19,21,21], [24,19,24,26], [21,26,23,26]],
 };
 const STARTER = {
   areas: [[2,2,41,21], [10,22,12,23]],

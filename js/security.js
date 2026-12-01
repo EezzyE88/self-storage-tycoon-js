@@ -227,11 +227,11 @@ export function planGate(sim, action, plan) {
   return plan;
 }
 
-export function laneNear(lane, x, y, depth = 2.5) {
+export function laneNear(lane, x, y, depth = 2.5, shoulder = 0) {
   const { gate, row } = lane, c = row[0];
   const along = gate.axis === 'h' ? x - c.x : y - c.y;
   const across = gate.axis === 'h' ? y - c.y - Number(gate.out[1] > 0) : x - c.x - Number(gate.out[0] > 0);
-  return along >= 0 && along <= 3 && Math.abs(across) <= depth;
+  return along >= -shoulder && along <= 3 + shoulder && Math.abs(across) <= depth;
 }
 
 export function updatePanels(sim, gate) {
@@ -248,6 +248,27 @@ export function updatePanels(sim, gate) {
   }
 }
 
+const gateTraffic = (lanes, x, y) => lanes.some(lane => laneNear(lane, x, y, 5) || laneNear(lane, x, y, 3.5, 1));
+
+// Admit opposite flows only when their remaining gate approaches do not
+// share a single lane. Reserve at the trip origin so neither driver is
+// stopped nose-to-nose in an approach with nowhere to pull aside.
+export function opposingGateRoute(sim, path, vehicle, inboundPath) {
+  const { s, D } = sim;
+  const near = i => gateTraffic(D.security.lanes, i % s.W + .5, Math.floor(i / s.W) + .5);
+  const edges = new Set();
+  for (let i = 1; i < path.length; i++) {
+    const from = path[i-1], to = path[i];
+    if (from !== to && (near(from) || near(to))) edges.add(from + '>' + to);
+  }
+  return s.vehicles.some(other => {
+    if (other === vehicle || !other.path) return false;
+    const start = index(s, Math.floor(other.x), Math.floor(other.y));
+    const remaining = other.path.slice(other.pi).concat(inboundPath(other));
+    return remaining.some((n, i) => edges.has(n + '>' + (i ? remaining[i-1] : start)));
+  });
+}
+
 export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
   const { s, D } = sim;
   const current = index(s, Math.floor(veh.x), Math.floor(veh.y));
@@ -261,6 +282,23 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
   const px = veh.x+dx*fraction, py = veh.y+dy*fraction;
   const proposed = vehicleFootprint(veh,px,py,step ? dx : veh.hx,step ? dy : veh.hy);
   const currentHull = vehicleFootprint(veh);
+  const nearGate = (x,y) => gateTraffic(D.security.lanes,x,y);
+  const movingNearGate = nearGate(veh.x,veh.y) || nearGate(px,py);
+  if (s.vehicles.some(v => {
+    if (v === veh) return false;
+    if (!movingNearGate && !nearGate(v.x,v.y)) {
+      // Preserve the gap between aligned yard vehicles before they join the
+      // protected approach. Ordinary crossing aisles keep their own routing.
+      const aheadX = v.x - veh.x, aheadY = v.y - veh.y;
+      const following = v.parked == null && s.secure[current] && s.secure[index(s,Math.floor(v.x),Math.floor(v.y))] &&
+        dx * v.hx + dy * v.hy > 0 && dx * aheadX + dy * aheadY >= 0 &&
+        Math.abs(dx * aheadY - dy * aheadX) < .05 * step;
+      if (!following) return false;
+    }
+    const other = vehicleFootprint(v), after = overlapArea(proposed,other);
+    // Clear existing intersections when a vehicle reaches the approach.
+    return after > 1e-8 && after >= overlapArea(currentHull,other) - 1e-8;
+  })) return false;
   const claiming = [];
   for (const lane of D.security.lanes) {
     const lock = lane.gate.id + ':' + lane.panel;
@@ -268,15 +306,6 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
       if (veh.laneLocks?.[lock] && !laneNear(lane,veh.x,veh.y,2.5)) delete veh.laneLocks[lock];
       continue;
     }
-    // Reserve the lane before entering it, and use the actual hull as a
-    // second check for vehicles from another lane or approaching its mouth.
-    if (s.vehicles.some(v => {
-      if (v === veh || !laneNear(lane,v.x,v.y,2.8)) return false;
-      const other = vehicleFootprint(v), after = overlapArea(proposed,other);
-      // Cars can meet in unreserved aisles. Let an already intersecting car
-      // pull away, but never create or increase an intersection at the gate.
-      return after > 1e-8 && after >= overlapArea(currentHull,other) - 1e-8;
-    })) return false;
     const direction = dx * lane.gate.out[0] + dy * lane.gate.out[1];
     if (!veh.reversing && direction && (lane.direction === 'in' && direction > 0 || lane.direction === 'out' && direction < 0)) return false;
     if (s.vehicles.some(v => v !== veh && v.laneLocks?.[lock])) return false;

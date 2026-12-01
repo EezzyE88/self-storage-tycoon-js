@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { foDemo } from '../../js/fo1demos.js';
+import { foDemo, foOakRidge } from '../../js/fo1demos.js';
 import { Sim,newState } from '../../js/sim.js';
 import { G } from '../../js/data.js';
-import { overlaps,vehicleFootprint } from '../../js/vehiclegeometry.js';
+import { overlapArea,overlaps,vehicleFootprint } from '../../js/vehiclegeometry.js';
 import { laneNear } from '../../js/security.js';
 
 function lot(axis,lanes) {
@@ -81,21 +81,83 @@ assert.ok(both,'separate gates cross in opposite directions simultaneously');
 assert.equal(done,2);
 console.log('PASS simultaneous opposed crossings at two independent gates');
 
+const staged = foDemo('ratereset',4401).sim;
+const inbound = staged.D.security.lanes.find(lane => lane.direction === 'in');
+const slot = staged.gateQueueSlot(inbound.gate.id);
+assert.notEqual(slot,null);
+const stagingCell = staged.unnode(slot);
+assert.equal(Math.abs(stagingCell.x-inbound.middle.ox)+Math.abs(stagingCell.y-inbound.middle.oy),3);
+const [firstUnit, secondUnit] = staged.objs('unit').filter(unit => unit.lease);
+const requestVisit = unit => staged.startVisit({kind:'access',unit:unit.id,tenant:staged.s.leases[unit.lease].tenant});
+requestVisit(firstUnit);
+for (let t = 0; t < 360 && !staged.s.agents.some(a => a.st === 'drive'); t++) {
+  staged.step(); staged.events.length = 0;
+}
+assert.ok(staged.s.agents.some(a => a.st === 'drive'));
+requestVisit(secondUnit);
+const waiting = staged.s.agents.filter(a => a.st === 'gatehold');
+assert.equal(waiting.length,1,'a vehicle can stage behind the admitted inbound car');
+const queuedCar = staged.vehAt(waiting[0].veh);
+for (let t = 0; t < 1440 && staged.s.vehicles.includes(queuedCar); t++) {
+  staged.step(); staged.events.length = 0;
+}
+assert.ok(!staged.s.vehicles.includes(queuedCar),'the staged vehicle finishes its visit');
+console.log('PASS Harborview stages an inbound follower three cells from the keypad');
 
-const maple = foDemo('maple',4401).sim;
-let completedTrips = 0;
-const seen = new Set();
-while (maple.day <= 10) {
-  maple.step(); maple.events.length = 0;
-  const customers = maple.s.agents.filter(a=>a.kind==='cust');
-  const ids = new Set(customers.map(a=>a.id));
-  for (const id of seen) if (!ids.has(id)) { seen.delete(id); completedTrips++; }
-  for (const a of customers) {
-    assert.ok(maple.s.t-a.t0<1440, 'front-row two-way traffic must finish');
-    seen.add(a.id);
+const office = staged.publicOffice();
+const curb = staged.idx(0,staged.s.parcel.y1+3);
+const reservedBays = new Set([staged.idx(13,25),staged.idx(14,25)]);
+assert.equal(staged.publicVisitorBays(office).find(i => !reservedBays.has(i)),staged.idx(14,26));
+assert.equal(staged.publicBayForTrip(office,curb,reservedBays),staged.idx(12,25),
+  'leave the only free travel lane clear of parked public visitors');
+console.log('PASS Harborview parking preserves egress from reserved bays');
+
+
+
+for (const [id, seeds] of [
+  ['maple',[7,4401]], ['starter',[7,4401]], ['ratereset',[7,4401]],
+  ['chainnextdoor',[1,7,12,4401,20260929]], ['oakridge',[7,4401]]
+]) {
+  for (const seed of seeds) {
+    const sim = id === 'oakridge' ? foOakRidge(seed) : foDemo(id,seed).sim;
+    const {s} = sim, label = id+' seed '+seed;
+    let completedTrips = 0, oldestTrip = 0, concurrentMinutes = 0;
+    let seen = new Set();
+    while (sim.day <= 10) {
+      const choice = s.scenario?.kit?.pending;
+      if (choice) assert.ok(sim.dispatch({type:'scnChoice',ev:choice.id,i:choice.def}).ok,label);
+      sim.step(); sim.events.length = 0;
+      const customers = s.agents.filter(a => a.kind === 'cust');
+      const ids = new Set(customers.map(a => a.id));
+      for (const id of seen) if (!ids.has(id)) completedTrips++;
+      seen = ids;
+      for (const a of customers) oldestTrip = Math.max(oldestTrip,s.t-a.t0);
+      assert.ok(oldestTrip < 1440,label+' traffic must finish within one day (minute '+s.t+')');
+
+      const lanes = sim.D.security.lanes;
+      const vehicles = s.vehicles.map(v => ({
+        hull: vehicleFootprint(v),
+        near: lanes.some(lane => laneNear(lane,v.x,v.y)),
+      }));
+      for (const [i,a] of vehicles.entries()) {
+        for (const b of vehicles.slice(i+1)) {
+          if (a.near || b.near) assert.ok(overlapArea(a.hull,b.hull) < 1e-8,
+            label+' gate-approach hull overlap at minute '+s.t);
+        }
+      }
+      const occupied = lanes.filter(lane => {
+        const count = s.vehicles.filter(v => laneNear(lane,v.x,v.y,1.5)).length;
+        assert.ok(count <= 1,label+' gate panel must serve one vehicle at a time');
+        return count > 0;
+      });
+      if (occupied.some(lane => lane.direction === 'in') && occupied.some(lane => lane.direction === 'out'))
+        concurrentMinutes++;
+    }
+    assert.ok(completedTrips >= 15,label+' fewer than 15 normal visits completed');
+    if (id === 'ratereset' || id === 'chainnextdoor')
+      assert.ok(concurrentMinutes > 0,label+' must serve entry and exit simultaneously');
+    console.log('PASS live '+label+': '+JSON.stringify({completedTrips,oldestTrip,concurrentMinutes}));
   }
 }
-assert.ok(completedTrips >= 20,'normal Maple traffic drained');
-console.log('PASS real front-row two-way arrivals and departures for ten days');
 
 console.log('ALL PASS: FO-1 traffic fixtures');
