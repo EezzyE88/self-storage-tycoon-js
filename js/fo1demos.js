@@ -1,5 +1,7 @@
-// P4 demonstration openings. The operating inventory and leases come from the
-// released scenarios; the secure boundaries and gate orders replay on that land.
+import { legacyBoundaryFields } from './securityline.js';
+import { replayFacility } from './fo1replay.js';
+// P4 demonstrations replay construction on empty terrain, then install the
+// released scenarios' commercial opening records.
 import { makeMaple, makePublicMaple } from './maple.js';
 import { makeSandbox, makeScenario, SCENARIOS } from './scenarios.js';
 import { Sim } from './sim.js';
@@ -27,35 +29,35 @@ const STARTER = {
 };
 
 export function rebuildDemonstration(source, plan) {
+  const { sim: construction, built } = replayFacility(source, plan);
   const s = structuredClone(source.s);
   const oldGates = Object.values(s.objects).filter(o => o.type === 'gate');
   for (const g of oldGates) delete s.objects[g.id];
-  for (const field of ['layout', 'mirror', 'secLine', 'gateQ']) delete s[field];
-  s.secure = Array(s.W*s.H).fill(0);
+  for (const field of legacyBoundaryFields()) delete s[field];
+  s.ground = construction.s.ground;
+  s.hall = construction.s.hall;
+  s.secure = construction.s.secure;
   s.gateAccess = { v:2, gateIds:[], queues:{}, serving:{} };
-  const flags = { creative:s.creative, open:s.open, tut:s.tut, mode:s.mode };
-  const existingTasks = s.tasks;
-  const existingStaff = s.staff;
-  const existingAgents = s.agents;
-  s.agents = []; s.staff = []; s.tasks = [];
-  s.creative = true; s.open = false; s.tut = { on:false }; s.mode = 'sandbox';
-  const sim = new Sim(s);
-  const put = (tool,[x0,y0,x1,y1],options={}) => {
-    const reply = sim.dispatch({type:'build',tool,a:{x:x0,y:y0},b:{x:x1,y:y1},...options});
-    if (!reply.ok) throw new Error(tool + ' ' + [x0,y0,x1,y1] + ': ' + reply.msg);
-  };
-  for (const rect of plan.drives || []) put('aisle',rect);
-  for (const g of plan.gates) {
-    const { x,y,out,lanes } = g;
-    put('gate',[x,y,x,y],{out,lanes,gateAxis:out[0]?'v':'h',secureBehind:false});
+  // Keep stable scenario references and leased-unit numbers. Geometry comes
+  // from the completed orders; occupancy, wear and staffing are scenario data.
+  for (const [id, installed] of built) {
+    const { order, id: _constructionId, cond, cstate, generalPlacement, ...geometry } = installed;
+    const asset = s.objects[id];
+    for (const k of ['x','y','w','h','f','dir','floors','door']) if (geometry[k] !== undefined) asset[k] = geometry[k];
+    if (asset.type === 'office') delete asset.staffDoor;
   }
-  for (const area of plan.areas) put('secure',area);
-  const gate = sim.objs('gate')[0];
-  gate.cond = oldGates[0]?.cond ?? 1;
-  for (const t of existingTasks) if (t.obj === oldGates[0]?.id) t.obj = gate.id;
-  for (const o of Object.values(s.objects)) if (o.type === 'office' && o.staffDoor) o.staffDoor = undefined;
-  s.tasks = existingTasks; s.staff = existingStaff; s.agents = existingAgents;
-  Object.assign(s,flags);
+  for (const installed of construction.objs('gate')) {
+    const id = s.nextId++;
+    const { order, ...gate } = installed;
+    s.objects[id] = { ...gate, id, cond:oldGates[0]?.cond ?? 1 };
+    s.gateAccess.gateIds.push(id);
+    if (gate.lanes !== 'out') {
+      s.gateAccess.queues[id] = [];
+      s.gateAccess.serving[id] = null;
+    }
+  }
+  for (const t of s.tasks) if (t.obj === oldGates[0]?.id) t.obj = s.gateAccess.gateIds[0];
+  const sim = new Sim(s);
   sim.markDirty(); sim.ensure(); sim.events.length = 0;
   return sim;
 }

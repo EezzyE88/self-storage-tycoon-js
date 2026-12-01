@@ -4,6 +4,8 @@ import { createContext, runInContext } from 'node:vm';
 import { Sim, newState } from '../../js/sim.js';
 import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';
 import { gateGeom, validSecurity, boundaryLane } from '../../js/security.js';
+import { replayFacility } from '../../js/fo1replay.js';
+import { makeScenario } from '../../js/scenarios.js';
 import { foDemo, foOakRidge } from '../../js/fo1demos.js';
 import { graduate } from './gradrun.mjs';
 
@@ -100,6 +102,16 @@ assert.equal(restoredPersonal.s.cash,60000);
 assert.ok(!restoredPersonal.s.secure.some(Boolean));
 console.log('PASS pending area order refunds after reconstruction without advancing time');
 
+const raw = makeScenario('chainnextdoor', 4401);
+const replay = replayFacility(raw, {areas:[],gates:[]});
+assert.equal(replay.built.size, Object.values(raw.s.objects).filter(o=>o.type!=='gate').length);
+assert.ok(replay.commands.filter(o=>o.wideFace).length === 4);
+assert.equal(replay.sim.s.speed,0);
+assert.ok(replay.sim.objs('unit').every(o=>o.cstate !== 'operating'), 'unsecured storage stays closed');
+console.log('PASS empty-ground Chain geometry replay and wide-face 10×20 doors');
+
 const tutorial=foDemo('maple',11).sim;
 assert.equal(await graduate(tutorial),true,'teaching plan completes');
 console.log('PASS unified Maple tutorial graduated on day '+tutorial.day);
+
+console.log('ALL PASS: FO-1 model, replay, saves and tutorial');

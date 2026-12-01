@@ -939,7 +939,13 @@ export class Sim {
         if (f !== 0) { failItem('Offices must be built on the ground floor.'); return R; }
         R.items = [];
         const rotated = Number.isInteger(a.rotation), turn = rotated ? ((a.rotation % 4)+4)%4 : 0;
-        const w = turn % 2 ? T.fd : T.fw, h = turn % 2 ? T.fw : T.fd, ox = rotated ? x : x - 2, oy = rotated ? y : y - 1;
+        const custom = !!s.secure && a.officeFootprint != null;
+        const w = custom ? a.officeFootprint.w : turn % 2 ? T.fd : T.fw;
+        const h = custom ? a.officeFootprint.h : turn % 2 ? T.fw : T.fd;
+        const ox = custom || rotated ? x : x - 2, oy = custom || rotated ? y : y - 1;
+        if (custom && (!Number.isInteger(w) || !Number.isInteger(h) || w < 3 || h < 3 || w > 10 || h > 10)) {
+          bad('Office footprint must be between 3 and 10 cells per side'); return R;
+        }
         for (let yy = oy; yy < oy + h; yy++) for (let xx = ox; xx < ox + w; xx++) {
           const it = { x: xx, y: yy, f: 0, ok: true }; R.items.push(it);
           if (!this.inParcel(xx, yy)) { it.ok = false; bad('Outside the property line'); continue; }
@@ -947,14 +953,15 @@ export class Sim {
           if (!this.cellFree(j) || (D.at.get(j) || []).length || (this.groundAt(j) !== G.GRASS && this.groundAt(j) !== G.CONCRETE)) { it.ok = false; bad('Blocked: office needs clear unpaved land'); }
         }
         if (this.objs('office').length) bad('This property already has an office');
-        R.cost = T.cost; R.dur = 1440; R.count = 1;
+        R.cost = custom ? Math.round(T.cost * w * h / (T.fw * T.fd)) : T.cost; R.dur = 1440; R.count = 1;
         if (R.status === 'invalid') return R;
         const K = this.frontage();
         if (K && R.items.some(c => K.lanes(c.x,c.y))) {
           bad('Keep the vehicle lanes and gate approach clear.'); return R;
         }
         const sides = [[0,-1],[1,0],[0,1],[-1,0]];
-        const facing = rotated ? [sides[turn]] : a.dir ? [a.dir] : sides;
+        const facing = custom && a.dir ? sides.filter(d => d[0] === a.dir[0] && d[1] === a.dir[1]) : rotated ? [sides[turn]] : a.dir ? [a.dir] : sides;
+        if (!facing.length) { bad('Choose a valid office entrance side'); return R; }
         const landings = dirs => dirs.flatMap(dir => {
           const [dx,dy] = dir;
           return Array.from({length: dx ? h : w}, (_, k) => ({
@@ -972,7 +979,14 @@ export class Sim {
         let reason = 'Office entrance needs a clear outdoor pedestrian landing on the selected side.';
         if (s.secure) {
           const [dx,dy] = facing[0];
-          office.door = doors.find(d => !s.secure[this.idx(d.x,d.y)]) || doors[0] || {
+          const chosen = custom ? a.officeFootprint.door : null;
+          const onSide = chosen && ((dx === 0 && chosen.y === (dy > 0 ? oy+h : oy-1) && chosen.x >= ox && chosen.x < ox+w) ||
+            (dy === 0 && chosen.x === (dx > 0 ? ox+w : ox-1) && chosen.y >= oy && chosen.y < oy+h));
+          if (chosen && (!onSide || !Number.isInteger(chosen.x) || !Number.isInteger(chosen.y) ||
+            !this.inParcel(chosen.x,chosen.y) || D.solid[this.idx(chosen.x,chosen.y)])) {
+            bad('Office door must have a clear outdoor landing on the selected wall'); return R;
+          }
+          office.door = chosen ? { x:chosen.x, y:chosen.y, dir:facing[0] } : doors.find(d => !s.secure[this.idx(d.x,d.y)]) || doors[0] || {
             x: dx ? (dx > 0 ? ox+w : ox-1) : ox+Math.floor(w/2),
             y: dy ? (dy > 0 ? oy+h : oy-1) : oy+Math.floor(h/2), dir: facing[0] };
           reason = this.inb(office.door.x,office.door.y) ? null : 'Office needs an outdoor door landing.';
@@ -1211,7 +1225,8 @@ export class Sim {
   }
   planUnits(a, R, bad, inc) {
     const s = this.s, D = this.D, T = TOOLS[a.tool], f = T.access === 'drive' ? 0 : (a.f || 0);
-    const sz = SIZES[T.size]; const dx = a.b.x - a.a.x, dy = a.b.y - a.a.y;
+    const size = SIZES[T.size];
+    const sz = s.secure && T.access === 'drive' && a.wideFace ? { ...size, w:size.d, d:size.w } : size; const dx = a.b.x - a.a.x, dy = a.b.y - a.a.y;
     const turn = Number.isInteger(a.rotation) ? ((a.rotation % 4)+4)%4 : null;
     const axisX = turn !== null ? turn % 2 === 0 : a.axis ? a.axis === 'x' : Math.abs(dx) >= Math.abs(dy);
     const len = (axisX ? Math.abs(dx) : Math.abs(dy)) + 1;
@@ -2993,9 +3008,15 @@ export class Sim {
       publicDest=(accessState(this,null,false).bays || []).find(i=>!taken.has(K.bay(i%s.W,Math.floor(i/s.W))));
       if (publicDest==null) { if (shopTrip) parkingFull(this, v); else this.schedule(v,s.t+5); return; }
     }
-    if (s.secure && !publicVisit && gateId != null && s.agents.some(a => a.gateId === gateId &&
-      (['arrive','gateq','gateroute'].includes(a.st) || a.st === 'drive' && !s.secure[this.idx(Math.floor(this.vehAt(a.veh)?.x),Math.floor(this.vehAt(a.veh)?.y))]))) {
-      this.schedule(v, s.t + 5); return;
+    let queueSlot = null;
+    if (s.secure && !publicVisit && gateId != null) {
+      const head = s.agents.find(a => this.approachingGate(a,gateId));
+      const busy = !!head;
+      const waiting = s.agents.some(a => a.gateId === gateId && a.st === 'gatehold');
+      // Stage only after the lead car has been admitted and has a destination.
+      // This keeps the approach clear if a failed keypad visit backs out.
+      if (head?.st === 'drive') queueSlot = this.gateQueueSlot(gateId);
+      if (waiting || busy && queueSlot == null) { this.schedule(v,s.t+5); return; }
     }
     if (recessed(s,s.objects[gateId]) && s.agents.some(a=>a.gateId===gateId && (['arrive','gateq','gateroute'].includes(a.st) || this.vehAt(a.veh)?.reversing))) {
       this.schedule(v,s.t+5); return;
@@ -3015,8 +3036,35 @@ export class Sim {
       s.vehicles.pop(); s.agents.pop(); this.schedule(v,s.t+5); return;
     }
     if (s.secure) veh.approachPath = path;
-    this.setVehPath(veh, path);
+    if (queueSlot != null) {
+      const slotIndex = path.indexOf(queueSlot);
+      if (slotIndex < 1) {
+        s.vehicles.pop(); s.agents.pop(); this.schedule(v,s.t+5); return;
+      }
+      ag.st = 'gatehold'; ag.queueSlot = queueSlot;
+      this.setVehPath(veh,path.slice(0,slotIndex+1));
+    } else this.setVehPath(veh, path);
     this.emit('arrive', { ag: ag.id });
+  }
+  approachingGate(a, gateId) {
+    if (a.gateId !== gateId) return false;
+    if (['arrive','gateq','gateroute'].includes(a.st)) return true;
+    const v = this.vehAt(a.veh);
+    return a.st === 'drive' && !!v && !this.s.secure[this.idx(Math.floor(v.x),Math.floor(v.y))];
+  }
+  gateQueueSlot(id) {
+    const lane = this.D.security.lanes.find(l => l.gate.id === id && l.direction === 'in');
+    if (!lane) return null;
+    const { ox,oy } = lane.middle, [dx,dy] = lane.gate.out;
+    const x=ox+dx*3, y=oy+dy*3;
+    if (!this.inParcel(x,y)) return null;
+    const slot=this.idx(x,y);
+    if (this.s.secure[slot] || !this.D.publicDrive.has(slot)) return null;
+    for (let k=1;k<=3;k++) {
+      const from=this.idx(ox+dx*k,oy+dy*k), to=this.idx(ox+dx*(k-1),oy+dy*(k-1));
+      if (!driveStep(this,from,to,{dir:'in',gate:id})) return null;
+    }
+    return slot;
   }
   setVehPath(veh, path) { veh.path = path; veh.pi = 0; }
   vehAt(id) { return this.s.vehicles.find((v) => v.id === id); }
@@ -3033,7 +3081,7 @@ export class Sim {
         this.setVehPath(veh,path); veh.routeVersion=this.s.structV;
       }
       const n = veh.path[veh.pi]; const tx = (n % this.s.W) + 0.5, ty = ((n / this.s.W) | 0) + 0.5;
-      if (this.s.secure && !vehicleStepAllowed(this, veh, tx, ty, n)) {
+      if (this.s.secure && !vehicleStepAllowed(this, veh, tx, ty, n, rem)) {
         const s = this.s;
         if (veh.lastRepath !== s.t && s.vehicles.some(v => v !== veh && v.parked === n)) {
           const ag = s.agents.find(a => a.veh === veh.id);
@@ -3233,6 +3281,19 @@ export class Sim {
     const u = ag.unit && s.objects[ag.unit];
     const VS = 0.34, WS = ag.cart ? 0.17 : 0.21;
     switch (ag.st) {
+      case 'gatehold': {
+        veh.moving = true;
+        if (!this.moveVeh(veh,VS)) break;
+        veh.moving = false;
+        if (s.agents.some(a => a !== ag && this.approachingGate(a,ag.gateId))) break;
+        const gate = s.objects[ag.gateId], i = this.idx(Math.floor(veh.x),Math.floor(veh.y));
+        const target = gate && !gate.obstructed ? this.gateApproach(gate) : null;
+        const path = target != null && this.bfs([i],n=>n===target,n=>this.vehNbr(n,{dir:'in',gate:ag.gateId}));
+        if (!path) { ag.failed = true; this.depart(ag); break; }
+        this.setVehPath(veh,path);
+        delete ag.queueSlot; ag.st = 'arrive';
+        break;
+      }
       case 'arrive': {
         veh.moving = true;
         if (this.moveVeh(veh, VS)) { veh.moving = false; ag.st = 'gateq'; enqueueGate(s, ag.gateId, ag.id); }

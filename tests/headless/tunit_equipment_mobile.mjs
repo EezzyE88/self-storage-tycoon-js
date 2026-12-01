@@ -14,7 +14,7 @@ import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { retrofitEligible, mountedOn } from '../../js/unitupgrades.js';
 import { UI } from '../../js/ui.js';
 // PI-01C: s.unitBuilds is the Investment Check-in's observational record; equivalence excludes only that key.
-const simState = (st) => JSON.stringify({ ...st, unitBuilds: undefined });
+const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined });
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tunit_equipment_mobile.mjs <export of the parent commit>');

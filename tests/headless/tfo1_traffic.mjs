@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Sim,newState } from '../../js/sim.js';
 import { G } from '../../js/data.js';
+import { overlaps,vehicleFootprint } from '../../js/vehiclegeometry.js';
 import { laneNear } from '../../js/security.js';
 
 function lot(axis,lanes) {
@@ -26,7 +27,7 @@ function launch(sim,lane,dir) {
   const {s}=sim;
   const path=line(sim,lane,dir);
   const {x,y}=sim.unnode(path[0]);
-  const v={id:sim.id(),x:x+.5,y:y+.5,pi:0,path,parked:null,hx:0,hy:0};
+  const v={id:sim.id(),type:'box',x:x+.5,y:y+.5,pi:0,path,parked:null,hx:0,hy:0};
   s.vehicles.push(v);
   s.agents.push({id:sim.id(),veh:v.id,st:dir==='in'?'drive':'leave',gateId:lane.gate.id,exitGate:lane.gate.id});
 }
@@ -51,6 +52,8 @@ for(const axis of ['h','v']) for(const kind of ['in','out','two-way','split']) {
       const vehicles=s.vehicles.filter(v=>laneNear(lane,v.x,v.y,1.5));
       assert.ok(vehicles.length<=1,`${axis}/${kind} simultaneous lane occupancy at ${t}`);
     }
+    for (let i=0;i<s.vehicles.length;i++) for (let j=i+1;j<s.vehicles.length;j++)
+      assert.equal(overlaps(vehicleFootprint(s.vehicles[i]),vehicleFootprint(s.vehicles[j])),false,`${axis}/${kind} vehicle hull overlap`);
     if(completed===500) break;
   }
   assert.equal(completed,500,`${axis}/${kind} traffic drained`);
@@ -76,3 +79,5 @@ for(let minute=0;minute<120 && done<2;minute++){
 assert.ok(both,'separate gates cross in opposite directions simultaneously');
 assert.equal(done,2);
 console.log('PASS simultaneous opposed crossings at two independent gates');
+
+console.log('ALL PASS: FO-1 traffic fixtures');

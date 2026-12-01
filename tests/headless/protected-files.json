@@ -22,7 +22,7 @@
       "protects": "loans, credit and financial calculations"
     },
     "js/data.js": {
-      "sha256": "ec3c89160a12ada6b91ffb2ea357b27f9a317f0c94fee85c8fe4ae6ec1ec3b29",
+      "sha256": "b44dd1567a9d1d00f131fbc8321cdea4680ff7a6db5ab0577ec57d01f699cbf8",
       "protects": "economy numbers: prices, rents, costs, wages"
     }
   }

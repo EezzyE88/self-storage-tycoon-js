@@ -15,7 +15,7 @@ import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { UPGRADE, retrofitEligible, mountedOn } from '../../js/unitupgrades.js';
 import { UI } from '../../js/ui.js';
 // PI-01C: s.unitBuilds is the Investment Check-in's observational record; equivalence excludes only that key.
-const simState = (st) => JSON.stringify({ ...st, unitBuilds: undefined });
+const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined });
 
 registerHooks({ resolve(specifier, context, next) { return specifier === 'three' ? { url: new URL('../../vendor/three.module.min.js', import.meta.url).href, shortCircuit: true } : next(specifier, context); } });
 const PARENT = process.argv[2];

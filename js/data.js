@@ -1,3 +1,4 @@
+export { vehicleDimensions } from './vehiclegeometry.js';
 // Static game data: catalog, market, tuning. Pure data — no DOM, no rendering.
 // Numbers are tuning values (GDD §61): they are deliberately centralized here.
 

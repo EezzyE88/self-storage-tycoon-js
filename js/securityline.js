@@ -178,3 +178,6 @@ export function cancelLineNotice(out, when) {
 export function officeDoorEnclosed(sim, L, prevL) {
   return sim.objs('office').some((o) => o.door && sideFor(sim.s, L, o.door.x, o.door.y) === 'yard' && sideFor(sim.s, prevL, o.door.x, o.door.y) !== 'yard');
 }
+
+// FO-1's isolated recipe only needs to remove or reject these legacy fields.
+export function legacyBoundaryFields() { return ['layout', 'mirror', 'secLine', 'gateQ']; }

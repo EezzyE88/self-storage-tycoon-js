@@ -5,7 +5,7 @@ import { isComeback, targetInService, targetUnits } from './comeback.js';
 // Three.js presentation layer. Reads sim.s / sim.D; never mutates simulation state.
 import * as THREE from 'three';
 import { unitStatus, UNIT_STATUS, loadingStatus } from './status.js';
-import { G, FLOOR_H, TOOLS } from './data.js';
+import { G, FLOOR_H, TOOLS, vehicleDimensions } from './data.js';
 import { OpenHousePresentation } from './openhouse.js';
 import { ShopPresentation } from './shopview.js';
 
@@ -1201,7 +1201,7 @@ export class Renderer {
 
   // ================================================================ DYNAMIC
   vehMesh(v) {
-    const dims = { sedan: [1.35, 0.62, 0.42], suv: [1.45, 0.7, 0.55], pickup: [1.6, 0.7, 0.5], van: [1.7, 0.75, 0.75], box: [2.1, 0.85, 0.95] }[v.type] || [1.4, 0.65, 0.5];
+    const dims = vehicleDimensions(v.type);
     const g = new THREE.Group(); const [L, W, Hh] = dims;
     const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.35, metalness: 0.45 });
     const body = new THREE.Mesh(this.geo.box, paint); body.scale.set(L, Hh * 0.55, W); body.position.y = 0.12 + Hh * 0.275; g.add(body);

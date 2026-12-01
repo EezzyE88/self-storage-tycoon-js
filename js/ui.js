@@ -382,6 +382,7 @@ export class UI {
       case 'upgradeRetrofit': this.beginRetrofit(Number(v)); break;
       case 'upgradeCancel': this.endRetrofit(); break;
       case 'upgradeConfirm': {const r=this.retrofitReview;if(r){const result=this.do({type:'unitRetrofit',...r.args,upgradeStamp:r.quote.upgradeStamp},true);if(result.ok){this.endRetrofit();this.renderSheet(true);}else{this.toast(result.msg,'bad');this.refreshRetrofit();}}break;}
+      case 'wideFace': this.wideFace = !this.wideFace; this.replan(); break;
       case 'climate': this.climate = !this.climate; this.replan(); break;
       case 'floorChoose': this.showFloors(); break;
       case 'verticalReview': this.showVertical(+v); break;
@@ -1315,7 +1316,7 @@ export class UI {
   replan() {
     if (!this.tool || !this.planArgs) { this.renderActionBar(); return; }
     const T = TOOLS[this.tool];
-    const a = { tool: this.tool, a: this.planArgs.a, b: T.shape === 'tap' ? this.planArgs.a : this.planArgs.b, axis:this.planArgs.axis, dir:this.planArgs.dir, rotation:this.buildRotation, f: this.toolFloor(), climate: this.climate, flip: this.flip, rush: this.canRush() && this.rush, targetId:this.planArgs.targetId };
+    const a = { tool: this.tool, a: this.planArgs.a, b: T.shape === 'tap' ? this.planArgs.a : this.planArgs.b, axis:this.planArgs.axis, dir:this.planArgs.dir, rotation:this.buildRotation, f: this.toolFloor(), climate: this.climate, wideFace: !!this.wideFace, flip: this.flip, rush: this.canRush() && this.rush, targetId:this.planArgs.targetId };
     if (['doorStd', 'doorWide', 'doorAuto', 'elevator', 'office', 'gate', 'hvac', 'keypad', 'canopy', 'aisle', 'loading', 'parking', 'walk', 'shell1', 'shell2'].includes(this.tool) || T.cat === 'site') a.f = 0;
     if (this.tool.startsWith('du')) a.f = 0;
     if (this.tool === 'demolish' && Number.isInteger(this.rend.view)) a.floorView = true;
@@ -1519,6 +1520,7 @@ export class UI {
       ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
       ${this.rotationHtml()}
       ${this.canRush() && T.cat !== 'site' && this.tool !== 'demolish' ? `<button class="btn sm ${this.rush ? 'pri' : ''}" data-a="rush" title="Rush contractors: +25% cost, twice as fast">Rush ${this.rush ? 'on' : 'off'}</button>` : ''}
+      ${this.sim.s.secure && T.access==='drive' && ['5x10','10x20'].includes(T.size) ? `<button class="btn sm ${this.wideFace ? 'pri' : ''}" data-a="wideFace">${this.wideFace ? 'Long-side door' : 'Short-side door'}</button>` : ''}
       ${isInterior ? `<button class="btn sm ${this.climate ? 'pri' : ''}" data-a="climate">Climate ${this.climate ? 'on' : 'off'}</button>` : ''}
       ${this.tool==='demolish'?'<button class="btn" data-a="cancelTool">Cancel review</button>':''}
       ${reco?'<button class="btn sm reco-details" data-a="recoDetails">Details</button>':''}

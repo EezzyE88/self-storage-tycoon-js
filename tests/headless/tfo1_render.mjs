@@ -16,3 +16,5 @@ for(const [width,height] of [[375,667],[390,844]]) {
     console.log(`PASS CPU scene ${width}×${height} ${id}, ${panels.length} panels`);
   }
 }
+
+console.log('ALL PASS: FO-1 CPU scene fixtures');

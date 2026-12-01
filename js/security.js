@@ -1,3 +1,5 @@
+import { legacyBoundaryFields } from './securityline.js';
+import { vehicleFootprint, overlaps } from './vehiclegeometry.js';
 import { G, VEH_GROUND } from './data.js';
 
 export const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -35,7 +37,7 @@ export function validGate(s, g) {
 export function validSecurity(s) {
   if (!s.parcel || !Array.isArray(s.secure) || s.secure.length !== s.W * s.H) return false;
   if (!s.secure.every((v, i) => v === 0 || (v === 1 && inParcel(s, i % s.W, Math.floor(i / s.W))))) return false;
-  if (['layout', 'mirror', 'secLine', 'gateQ'].some(k => Object.hasOwn(s, k))) return false;
+  if (legacyBoundaryFields().some(k => Object.hasOwn(s, k))) return false;
   if (s.gateAccess?.v !== 2 || !Array.isArray(s.gateAccess.gateIds) || !s.gateAccess.queues || !s.gateAccess.serving ||
       'connections' in s.gateAccess || 'migration' in s.gateAccess) return false;
   const gates = Object.values(s.objects).filter(o => o.type === 'gate');
@@ -245,7 +247,7 @@ export function updatePanels(sim, gate) {
   }
 }
 
-export function vehicleStepAllowed(sim, veh, tx, ty, next) {
+export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
   const { s, D } = sim;
   const current = index(s, Math.floor(veh.x), Math.floor(veh.y));
   if (current !== next) {
@@ -253,6 +255,10 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next) {
     if (s.secure[current] !== s.secure[next] && (!lane || lane.gate.obstructed || lane.gate.open[lane.panel] < 1)) return false;
     if (s.vehicles.some(v => v !== veh && v.parked === next)) return false;
   }
+  const dx = tx - veh.x, dy = ty - veh.y;
+  const step = Math.hypot(dx,dy), fraction = step ? Math.min(1,distance/step) : 0;
+  const px = veh.x+dx*fraction, py = veh.y+dy*fraction;
+  const proposed = vehicleFootprint(veh,px,py,step ? dx : veh.hx,step ? dy : veh.hy);
   const claiming = [];
   for (const lane of D.security.lanes) {
     const lock = lane.gate.id + ':' + lane.panel;
@@ -260,7 +266,10 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next) {
       if (veh.laneLocks?.[lock] && !laneNear(lane,veh.x,veh.y,2.5)) delete veh.laneLocks[lock];
       continue;
     }
-    const dx = tx - veh.x, dy = ty - veh.y;
+    // Reserve the lane before entering it, and use the actual hull as a
+    // second check for vehicles from another lane or approaching its mouth.
+    if (s.vehicles.some(v => v !== veh && laneNear(lane,v.x,v.y,2.8) &&
+      overlaps(proposed,vehicleFootprint(v)))) return false;
     const direction = dx * lane.gate.out[0] + dy * lane.gate.out[1];
     if (!veh.reversing && direction && (lane.direction === 'in' && direction > 0 || lane.direction === 'out' && direction < 0)) return false;
     if (s.vehicles.some(v => v !== veh && v.laneLocks?.[lock])) return false;

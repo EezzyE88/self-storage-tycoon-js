@@ -181,7 +181,7 @@ await test('Against 07A 151da2e: with instant detection (as in Creative and the 
     }
   } finally { restore(); }
   const b = Base.makeScenario('ratereset', 73), x = makeScenario('ratereset', 73); let first = null, fields = [], held = [];
-  for (let m = 0; m < 3 * MIN_PER_DAY && first == null; m++) { b.step(); x.step(); b.events.length = x.events.length = 0; const cb = JSON.stringify(b.s), cx = JSON.stringify(withoutWorkCategories(x.s)); if (cb !== cx) { first = x.s.t; const B0 = JSON.parse(cb), X0 = JSON.parse(cx); fields = Object.keys({ ...X0, ...B0 }).filter((k) => JSON.stringify(X0[k]) !== JSON.stringify(B0[k])); held = B0.tasks.filter((t) => !X0.tasks.some((u) => u.id === t.id)); } }
+  for (let m = 0; m < 3 * MIN_PER_DAY && first == null; m++) { b.step(); x.step(); b.events.length = x.events.length = 0; const cb = behaviorJSON(b.s), cx = behaviorJSON(withoutWorkCategories(x.s)); if (cb !== cx) { first = x.s.t; const B0 = JSON.parse(cb), X0 = JSON.parse(cx); fields = Object.keys({ ...X0, ...B0 }).filter((k) => JSON.stringify(X0[k]) !== JSON.stringify(B0[k])); held = B0.tasks.filter((t) => !X0.tasks.some((u) => u.id === t.id)); } }
   assert.ok(first != null);
   assert.ok(fields.every((k) => ['walk', 'walkLog', 'tasks', 'nextId', 'staff'].includes(k)), 'only detection and walk fields differ first: ' + fields.join(','));
   for (const t of held) { const o = x.s.objects[t.obj]; assert.ok(t.type === 'clean' || t.type === 'cleanroom' || (t.type === 'repair' && o && o.cond >= 0.2), 'only a degraded or dirt task is held for the walk: ' + t.label); }
