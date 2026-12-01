@@ -49,8 +49,8 @@ const game = {
     let sim, name;
     if (kind?.startsWith('fo:')) { ({ sim, name } = foDemo(kind.slice(3))); }
     else if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = SCENARIOS[id]?.perRun ? makeScenario(id, freshScenarioSeed()) : makeScenario(id); name = SCENARIOS[id].name; }
-    else if (kind === 'custom') { sim = makeSandbox(opts); name = sandboxName(sim.s); }
-    else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
+    else if (kind === 'custom') { sim = makeSandbox(opts, { unified: true }); name = sandboxName(sim.s); }
+    else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }, { unified: true }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
     else if (kind === 'maple-public') { sim = makePublicMaple(); name = 'Maple Street Storage'; }
     else if (kind === 'maple') { sim = makeMaple(); name = 'Maple Street Storage'; }
     else { sim = makeEmptyLot({ creative: kind === 'creative', unified: true }); name = kind === 'creative' ? 'Creative Lot' : 'Empty Lot'; }
@@ -181,7 +181,7 @@ const game = {
     const of = this.offers().find((o) => o.kind === kind && o.market === market); if (!of) return { ok: false, msg: 'Offer not available' };
     if (src.s.cash < of.price) return { ok: false, msg: 'Not enough cash at this property' };
     let sim, name;
-    if (kind === 'parcel') { sim = this.alignAcquired(makeSandbox({ market, cash: 0, plain: true }), src); sim.detachCompanyOwner(); name = { blank: 'Suburban Lot', urban: 'Urban Lot', rural: 'Highway Lot' }[market] + ' ' + (C.props.length + 1); }
+    if (kind === 'parcel') { sim = this.alignAcquired(makeSandbox({ market, cash: 0, plain: true }, { unified: true }), src); sim.detachCompanyOwner(); name = { blank: 'Suburban Lot', urban: 'Urban Lot', rural: 'Highway Lot' }[market] + ' ' + (C.props.length + 1); }
     else { sim = this.buildFacility(src, C.props, market === 'partner', market === 'distressed'); name = of.fac; }
     src.money(-of.price, 'capex', 'Acquisition: ' + name);
     sim.money(WORKING_FLOAT, 'other', 'Opening working cash from ' + C.props[C.active].name);

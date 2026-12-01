@@ -236,14 +236,14 @@ export function sbDefaults(kind = 'business') {
     ? { kind: 'free', start: 'empty', market: 'blank', preset: 'standard', cash: 60000, demand: 1, costs: 1, wear: 0, staff: 'owner', tiers: 'all', instant: true, goal: null }
     : { kind: 'business', start: 'empty', market: 'blank', preset: 'standard', cash: 60000, demand: 1, costs: 1, wear: 1, staff: 'owner', tiers: 'earn', instant: false, goal: null };
 }
-export function makeSandbox(o = {}) {
+export function makeSandbox(o = {}, { unified = false } = {}) {
   const c = { ...sbDefaults(o.kind), ...o };
   let sim, s;
   if (c.start === 'starter') { // the Maple Street layout: 23 units, existing tenants and some wear
     sim = makeMaple(5150 + Math.round(c.cash / 1000)); s = sim.s;
     s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.lesson = null;
   } else {
-    s = newState({ mode: 'sandbox', seed: 777 + Math.round(c.cash / 1000), market: c.market });
+    s = newState({ mode: 'sandbox', seed: 777 + Math.round(c.cash / 1000), market: c.market, unified });
     sim = new Sim(s); s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
   }
   s.cash = c.cash; s.opts = { demand: c.demand, wear: c.wear, costs: c.costs };
