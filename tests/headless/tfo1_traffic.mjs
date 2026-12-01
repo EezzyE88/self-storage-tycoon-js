@@ -3,7 +3,7 @@ import { foDemo, foOakRidge } from '../../js/fo1demos.js';
 import { Sim,newState } from '../../js/sim.js';
 import { G } from '../../js/data.js';
 import { overlapArea,overlaps,vehicleFootprint } from '../../js/vehiclegeometry.js';
-import { laneNear } from '../../js/security.js';
+import { laneNear, vehicleStepAllowed } from '../../js/security.js';
 
 function lot(axis,lanes) {
   const s=newState({unified:true,mode:'sandbox',creative:true});
@@ -159,5 +159,21 @@ for (const [id, seeds] of [
     console.log('PASS live '+label+': '+JSON.stringify({completedTrips,oldestTrip,concurrentMinutes}));
   }
 }
+
+const merge = lot('h','out');
+const perpendicular = {type:'box',x:19.5,y:16.5,hx:1,hy:0};
+const departing = {type:'box',x:19.5,y:16.7,hx:0,hy:1};
+merge.s.vehicles.push(perpendicular,departing);
+const intersection=(vehicle,y)=>overlapArea(vehicleFootprint(vehicle,vehicle.x,y),vehicleFootprint(perpendicular));
+assert.ok(intersection(departing,departing.y)>0);
+assert.ok(Math.abs(intersection(departing,17.04)-intersection(departing,departing.y))<1e-8);
+assert.equal(vehicleStepAllowed(merge,departing,19.5,17.5,merge.idx(19,17),.34),true,
+  'the leading vehicle can move away while the perpendicular overlap is temporarily level');
+assert.equal(vehicleStepAllowed(merge,departing,19.5,16.5,merge.idx(19,16),.1),false,
+  'the leading vehicle cannot move closer through the overlap');
+departing.y=18;
+assert.equal(vehicleStepAllowed(merge,departing,19.5,17.5,merge.idx(19,17),.34),false,
+  'the same rule refuses a new intersection');
+console.log('PASS perpendicular merge separates without admitting a new intersection');
 
 console.log('ALL PASS: FO-1 traffic fixtures');

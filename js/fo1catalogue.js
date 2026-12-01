@@ -13,18 +13,21 @@ const retained = {
 };
 
 const refined = {
-  vertical: {
-    areas:[[2,2,33,17],[18,18,33,23]],
-    drives:[[18,14,20,23]], gate:[18,23],
-  },
   climate: {
     areas:[[2,2,41,22],[20,23,41,29]],
     drives:[[20,17,22,29]], gate:[20,29],
   },
-  freightlift: {
-    areas:[[2,2,33,17],[18,18,33,23]],
-    drives:[[18,15,20,23]], gate:[18,23],
-  },
+};
+
+// Separate public parking from the warehouse loading approach. The west
+// entrance and east exit let traffic circulate around the court.
+const warehouseFrontage = {
+  areas:[[2,2,33,17],[8,18,10,19],[26,18,28,19]],
+  grass:[[17,15,19,23]],
+  walks:[[17,18,17,22]],
+  parking:[[12,22,16,22]],
+  drives:[[12,23,16,23],[8,14,10,23],[26,14,28,23],[11,14,25,15]],
+  gates:[{x:8,y:19,out:[0,1],lanes:'in'},{x:26,y:19,out:[0,1],lanes:'out'}],
 };
 
 export function catalogueScenario(id, seed) {
@@ -33,6 +36,7 @@ export function catalogueScenario(id, seed) {
   // approach fills the active visitor queue during the rival event.
   if (id === 'chainnextdoor') return foDemo(id,seed).sim;
   const source = makeScenario(id,seed);
+  if (id==='vertical' || id==='freightlift') return rebuildDemonstration(source,warehouseFrontage);
   const recipe = retained[id] || refined[id];
   if (!recipe) return rebuildCatalogueSite(source,id);
   const { gate:[x,y], areas, drives } = recipe;

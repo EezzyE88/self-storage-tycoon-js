@@ -296,8 +296,16 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
       if (!following) return false;
     }
     const other = vehicleFootprint(v), after = overlapArea(proposed,other);
-    // Clear existing intersections when a vehicle reaches the approach.
-    return after > 1e-8 && after >= overlapArea(currentHull,other) - 1e-8;
+    if (after <= 1e-8) return false;
+    const before = overlapArea(currentHull,other);
+    if (before <= 1e-8 || after > before + 1e-8) return true;
+    if (after < before - 1e-8) return false;
+    // At a perpendicular merge, an existing intersection can stay level
+    // until the forward vehicle is a little farther ahead. Allow that
+    // separating step without allowing a new or larger intersection.
+    const beforeDistance = (veh.x-v.x)**2 + (veh.y-v.y)**2;
+    const afterDistance = (px-v.x)**2 + (py-v.y)**2;
+    return afterDistance <= beforeDistance + 1e-8;
   })) return false;
   const claiming = [];
   for (const lane of D.security.lanes) {

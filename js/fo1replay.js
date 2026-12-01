@@ -31,6 +31,7 @@ export function replayFacility(source, plan) {
   const ground = (x,y) => {
     if (includes(plan.walks,x,y)) return G.CONCRETE;
     if (includes(plan.parking,x,y)) return G.PARKING;
+    if (includes(plan.grass,x,y)) return G.GRASS;
     return s.ground[source.idx(x,y)];
   };
   paint('walk', (x,y) => ground(x,y) === G.CONCRETE);
