@@ -11,7 +11,7 @@ import {Sim,fmtTime} from '../../js/sim.js';
 import {makeScenario,SCENARIOS,modeLabel,sandboxName} from '../../js/scenarios.js';
 import {MARKETS,ROLES,MIN_PER_DAY,FLOOR_H} from '../../js/data.js';
 import {comebackProgress} from '../../js/comeback.js';
-import {CEDAR_LAYOUT,CEDAR_SITE,CEDAR_TARGETS} from '../../js/cedarcreek.js';
+import {CEDAR_SITE,CEDAR_TARGETS} from '../../js/cedarcreek.js';
 const memory=new Map();globalThis.window={localStorage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,String(v)),removeItem:k=>memory.delete(k)}};
 const {localsave}=await import('../../js/localsave.js');const {savearchive}=await import('../../js/savearchive.js');
 const main=readFileSync('js/main.js','utf8');
@@ -20,7 +20,7 @@ vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initi
 const g=ctx.game;g.ui={title:false,scMin:true};g.rend={view:'ext'};g.attach=function(sim){this.sim=sim;};
 g.newGame('sc:comeback');
 assert.equal(g.sim.s.speed,0,'new Cedar game starts paused');assert.equal(g.company.props[0].name,'Cedar Creek Storage Yard');
-assert.equal(g.sim.s.layout,CEDAR_LAYOUT);assert.equal(g.sim.s.scenario.v,2);assert.equal(g.sim.s.scenario.site,CEDAR_SITE);
+assert.ok(validSecurity(g.sim.s));assert.equal(g.sim.s.scenario.v,2);assert.equal(g.sim.s.scenario.site,CEDAR_SITE);
 // Existing behavior (not Cedar): the load sanitizer (main.js sanitize) turns ASCII apostrophes in
 // saved text into typographic ones, e.g. the shopper line "I'll keep shopping.". Each checkpoint
 // first passes the running game through one load so later loads can be compared byte for byte.
@@ -32,7 +32,7 @@ let n=0;async function roundtrip(label){
   assert.equal(g.applyLoad(prep),true);assert.equal(JSON.stringify(g.sim.s),before,label+' state');assert.equal(g.sim.s.cash,cash,label+' cash');assert.equal(g.sim.s.speed,speed,label+' pause state');
  }
  assert.ok(await g.autosave(false));const rec=localsave.get().main;assert.ok(rec);g.sim.s.cash+=7;assert.equal(await g.loadCode(rec.code),true);assert.equal(g.sim.s.cash,cash);assert.equal(JSON.stringify(g.sim.s),before,label+' Continue loader');
- assert.equal(g.sim.s.layout,CEDAR_LAYOUT,label+' layout');n++;console.log('PASS '+label+': raw, compressed, autosave and Continue loader preserve state and Pause');
+ assert.ok(validSecurity(g.sim.s),label+' unified site');n++;console.log('PASS '+label+': raw, compressed, autosave and Continue loader preserve state and Pause');
 }
 await roundtrip('before work (paused)');
 const sim=()=>g.sim,s=()=>g.sim.s;

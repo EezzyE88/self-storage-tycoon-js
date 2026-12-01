@@ -1,3 +1,4 @@
+import { cataloguePurchase } from '../../js/fo1catalogue.js';
 // Actual production review handlers and transaction engine; no rendered-device claim.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -17,7 +18,7 @@ import {financialContextBaseline} from './financial_context_baseline.mjs';
 import {atHistoricalChainHead,readSource} from './source_reader.mjs';
 const main=readFileSync('js/main.js','utf8');
 function fixture(speed=0) {
- const ctx=vm.createContext({Sim,fmtTime,makeMaple,makeSandbox,makeScenario,SCENARIOS,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,TIERS,FINANCIAL_MINUTE,portfolioCareer,installTutorial,localsave,savearchive,cloud:{ok:false},Audio:class{},performance,console,BUILD:{name:'financial-context'},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent});
+ const ctx=vm.createContext({cataloguePurchase,Sim,fmtTime,makeMaple,makeSandbox,makeScenario,SCENARIOS,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,TIERS,FINANCIAL_MINUTE,portfolioCareer,installTutorial,localsave,savearchive,cloud:{ok:false},Audio:class{},performance,console,BUILD:{name:'financial-context'},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent});
  vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('const WORKING_FLOAT'),main.indexOf('// Save codes'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+main.match(/function makeMapleSeedPrice\(day\) \{[^\n]+/)[0]+'\nglobalThis.game=game;',ctx);
  const g=ctx.game,A=makeSandbox({start:'starter',cash:75000}),B=makeSandbox({cash:5000});A.s.speed=speed;A.s.coTier=3;A.s.tut={on:false,done:true};A.s.convos=[];
  g.sim=A;g.company={props:[{name:'Maple & Main',sim:A},{name:'Lot <Two>',sim:B}],active:0,feed:[]};

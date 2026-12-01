@@ -122,9 +122,11 @@ vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initi
 const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui={title:false,setMeta(){},renderFeed(){},toast(){}};g.drain=()=>{};g.autosavePaused=()=>{};
 {
   const home=new Sim(structuredClone(maple.s));home.ensure();home.s.cash=500000;g.sim=home;g.company={props:[{name:'Maple Street Storage',sim:home}],active:0,feed:[]};
-  for(const k of [1,2]){const fac=g.buildFacility(home,g.company.props);g.company.props.push({name:'Facility '+k,sim:fac});}
-  const mirrors=g.company.props.slice(1).map(p=>p.sim.s.mirror);assert.deepEqual([...mirrors].sort(),[false,true],'both facility layouts');
-  for(const k of [1,2])assert.equal(careerDriveEligible(g.company.props[k].sim,{...g.company,active:k}),true,`acquired facility mirror=${mirrors[k-1]} eligible`);
+  for(const k of [1,2]){const fac=g.buildFacility(home,g.company.props);g.company.props.push({name:['Oak Ridge Storage','Cedar Point Storage'][k-1],sim:fac});}
+  const [oak,cedar]=g.company.props.slice(1).map(p=>p.sim.s);
+  assert.ok(validSecurity(oak)&&validSecurity(cedar),'both unified sites');
+  assert.notDeepEqual(oak.ground,cedar.ground,'distinct site layouts');
+  for(const k of [1,2])assert.equal(careerDriveEligible(g.company.props[k].sim,{...g.company,active:k}),true,`acquired facility ${g.company.props[k].name} eligible`);
   assert.equal(careerDriveOpportunity(home,g.company)?.size,offer.size,'Maple offer while Maple is active');
   for(const k of [1,2]){const fac=g.company.props[k].sim;assert.equal(careerDriveOpportunity(fac,g.company),null,'inactive facility never offers');}
   home.s.speed=2;g.switchProperty(1);assert.equal(g.sim,g.company.props[1].sim);assert.equal(careerDriveOpportunity(home,g.company),null,'switched away: old property offers nothing');
@@ -141,7 +143,7 @@ const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui=
     assert.deepEqual(again.args,ref.args);assert.equal(again.plan.cost,ref.plan.cost);assert.equal(again.daily,ref.daily);
     assert.equal(g.sim._careerDriveFrontage?.structV,g.sim.s.structV,'transient cache rebuilt per Sim instance');
   }
-  ok(`acquired facilities (mirror true/false) eligible; switching isolates offers; raw+compressed save/reload reproduce the same offer, nothing persisted${facOffer?' (facility offer '+facOffer.size+')':' (no facility offer at acquisition: no evidence window yet)'}`);
+  ok(`acquired distinct facilities eligible; switching isolates offers; raw+compressed save/reload reproduce the same offer, nothing persisted${facOffer?' (facility offer '+facOffer.size+')':' (no facility offer at acquisition: no evidence window yet)'}`);
 }
 
 // 8. Economy/RNG parity: refreshing Growth every in-game 15 minutes for 10 days changes nothing.
@@ -170,7 +172,28 @@ const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui=
   // Same naturally-run acquired facility: an offer under a Career company, none under a sandbox company.
   const fac=g.buildFacility(maple,[{name:'Maple Street Storage',sim:maple}]);
   const career={props:[{sim:maple},{sim:fac}],active:1},sandbox={props:[{sim:roots.business},{sim:fac}],active:1};
-  let yes=null,days=0;for(;days<90&&!yes;days++){run(fac,1);yes=careerDriveOpportunity(fac,career);}assert.ok(yes,'natural facility offer under Career company');assert.equal(fac.plan(yes.args).status,'valid');
+  // Simulate working the recovered unit stock. A fully automated fixture
+  // sits on unprepared move-outs and should not recommend new construction.
+  assert.ok(fac.dispatch({type:'hire',role:'porter'}).ok);
+  for (const key of Object.keys(fac.s.market.ask)) {
+    const [size,env] = key.split('|');
+    assert.ok(fac.dispatch({type:'setRent',key,v:Math.round(fac.marketRent({size,env})*.90)}).ok);
+  }
+  let yes=null,days=0;
+  for(;days<90&&!yes;days++){
+    if (fac.s.cash>=500 && !fac.s.mkt.ad) assert.ok(fac.dispatch({type:'ad',kind:'local'}).ok);
+    for (let min=0; min<MIN_PER_DAY; min++) {
+      fac.step();
+      if (min%30===0) {
+        const task=fac.s.tasks.find(t=>!t.assigned && ['makeready','repair'].includes(t.type));
+        if (task) fac.dispatch({type:'ownerTask',task:task.id});
+      }
+      fac.events.length=0;
+    }
+    yes=careerDriveOpportunity(fac,career);
+  }
+  assert.ok(yes,'natural facility offer under Career company');
+  assert.equal(fac.plan(yes.args).status,'valid');
   const b=JSON.stringify(fac.s);assert.equal(careerDriveOpportunity(fac,sandbox),null,'same facility under sandbox company: no offer');assert.equal(JSON.stringify(fac.s),b);
   const {u}=uiFor(fac,sandbox);u.growthSheet();assert.doesNotMatch(u.growthSheet(),/Business Opportunity/);assert.equal(u.previewCareerDriveOpportunity(),false);assert.ok(!u.tool);
   ok(`Career scope: graduated Maple acquisitions eligible; Business/starter/Free Build/Comeback company acquisitions excluded; natural facility offer (${yes.size} after ${days} days) shown only under Career`);

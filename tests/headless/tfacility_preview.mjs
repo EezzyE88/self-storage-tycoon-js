@@ -67,11 +67,14 @@ test('preview state equals the property a real purchase creates (after the same 
     const ff=facts(bought);assert.deepEqual({units:info.units,leased:info.leased,roll:info.roll,opexDay:info.opexDay,staff:info.staff},ff);
     const ti=f.g.tierInfo();assert.equal(info.career.roll,ti.roll);assert.equal(info.career.n,ti.n);assert.equal(info.career.qualified,ti.qualified&&ti.qualified.name);}
 });
-test('mirror parity and seed follow the portfolio exactly as acquire() does; maple.js mirror flag is reset after preview',()=>{
+test('catalogue identity and seed follow the available offer without a mirror flag',()=>{
   const names=['Oak Ridge Storage','Cedar Point Storage','Willow Creek Storage','Pine Hollow Storage'];
-  for(const c of cases){const f=fixture(c),props=f.g.company.props;const k=props.filter(p=>p.sim.s.mirror!=null||names.includes(p.name)).length;
-    const a=f.g.buildFacility(f.sim,props);assert.equal(a.s.mirror,k%2===0);assert.equal(a.s.seed,makeMaple(1000+props.length*77).s.seed);
-    assert.ok(!makeMaple(5).s.mirror);assert.equal(JSON.stringify(makeMaple(77).s.objects),JSON.stringify(makeMaple(77).s.objects));}
+  for(const c of cases){
+    const f=fixture(c),props=f.g.company.props,k=names.findIndex(name=>!props.some(p=>p.name===name));
+    const a=f.g.buildFacility(f.sim,props),seed=1000+props.length*77;
+    assert.ok(validSecurity(a.s));assert.equal(a.s.mirror,undefined);assert.equal(a.s.seed,seed);
+    assert.deepEqual(a.s.ground,cataloguePurchase(k,seed).s.ground);
+  }
 });
 test('negative control: a divergent constructor (other seed) is detected by the equality check',()=>{
   const f=fixture();const real=f.g.buildFacility(f.sim,f.g.company.props);
