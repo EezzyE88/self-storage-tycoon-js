@@ -9,7 +9,6 @@ const retained = {
   comeback: { areas:[[2,2,41,20],[2,21,25,23],[38,21,41,23],[2,24,19,29],[38,24,41,29]], gate:[20,23] },
   grandopening: { areas:[[2,2,41,19],[2,20,13,23],[28,20,41,23],[2,24,13,29],[34,24,41,29]], gate:[28,23] },
   stormseason: { areas:[[2,2,41,21],[2,22,27,29],[41,22,41,29]], gate:[28,21] },
-  chainnextdoor: { areas:[[2,2,41,22],[2,23,2,24],[14,23,41,24],[2,25,2,29],[20,25,41,29]], gate:[14,24] },
   ratereset: { areas:[[2,2,41,21],[2,22,8,23],[21,22,41,23],[2,24,2,29],[21,24,41,29]], gate:[3,23] },
 };
 
@@ -30,6 +29,9 @@ const refined = {
 
 export function catalogueScenario(id, seed) {
   if (!SCENARIOS[id]) return null;
+  // Keep the qualified dual-gate approach. A split gate on the old
+  // approach fills the active visitor queue during the rival event.
+  if (id === 'chainnextdoor') return foDemo(id,seed).sim;
   const source = makeScenario(id,seed);
   const recipe = retained[id] || refined[id];
   if (!recipe) return rebuildCatalogueSite(source,id);
