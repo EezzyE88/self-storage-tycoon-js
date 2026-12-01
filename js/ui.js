@@ -1,4 +1,3 @@
-import { accessNotices } from './security.js';
 import { investmentSummary, quotePropertySale } from './propertysales.js';
 import { adminBacklog } from './adminwork.js';
 import { InspectionPresentation } from './inspectionpresentation.js';
@@ -3481,7 +3480,7 @@ export class UI {
     if (!this.title && this.sim.s.secure && R.overlay === 'access') {
       if (this.accessNoticeSim !== this.sim || this.accessNoticeVersion !== this.sim.s.structV) {
         this.accessNoticeSim = this.sim; this.accessNoticeVersion = this.sim.s.structV;
-        this.accessNotices = accessNotices(this.sim);
+        this.accessNotices = this.sim.accessNotices();
       }
       const accessPins = this.foPins ||= new Map(), seen = new Set();
       for (const issue of this.accessNotices.slice(0,40)) {

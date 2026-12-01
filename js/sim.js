@@ -1,4 +1,4 @@
-import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, laneNear } from './security.js';
+import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, laneNear, accessNotices } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
 import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
@@ -1532,6 +1532,7 @@ export class Sim {
     if (miss.length) { this.emit('refuse'); return { ok: false, msg: miss[0] }; }
     this.s.open = true; this.emit('opened'); if (this.hour < OFFICE_HOURS[1] - 1.5) this.genProspects(this.day, Math.max(0.35, (OFFICE_HOURS[1] - this.hour) / 10)); return { ok: true, msg: 'Open for business' };
   }
+  accessNotices() { return this.s.secure ? accessNotices(this) : []; }
   foOfficeReach(office) {
     const i = this.idx(office.door.x, office.door.y);
     if (!this.D.walk[0][i]) return false;

@@ -15,7 +15,7 @@ export const assetLabel = o => o.type==='unit' ? `Unit ${o.num || o.name || o.id
 const label = assetLabel;
 const SURFACE = {[G.ASPHALT]:'Drive aisle',[G.CONCRETE]:'Walkway',[G.LOADING]:'Loading zone',[G.PARKING]:'Parking'};
 export function idleCorralCarts(s, corralId){return s.carts.filter(c=>(c.corral===corralId||c.home===corralId)&&c.st==='corral'&&!s.agents.some(a=>a.cart===c.id)&&!s.tasks.some(a=>a.cart===c.id&&(a.assigned||a.vendor||a.prog||a.workBooked)));}
-const uses = (a,ids) => ['unit','obj','gate','gateId','elev','corral'].some(k=>ids.has(a[k]));
+const uses = (a,ids) => ['unit','obj','gate','gateId','exitGate','elev','corral'].some(k=>ids.has(a[k]));
 function idleProperty(s) {
   return !Object.keys(s.leases).length && !Object.values(s.objects).some(o=>o.type==='unit'&&occupied(o)) &&
     !s.visits.length && !s.agents.some(a=>a.kind==='cust'||a.task||a.inElev) && !s.vehicles.length &&
@@ -130,7 +130,7 @@ export function analyzeRemoval(sim,value,gateCheck,identity) {
     }
     if(lost.length)bad(`Keep required access to ${lost.length} retained unit(s), including Unit ${lost[0]}. Connect an alternative route first.`);
     if(!closeProperty&&s.open&&after.openingIssues().some(m=>/office|gate|Main gate/i.test(m)&&!sim.openingIssues().includes(m)))bad('Keep required customer access to the office and entrance. Connect an alternative first.');
-    for(const a of s.agents.filter(a=>a.path&&!uses(a,refs))){const path=a.path.slice(Math.max(0,(a.pi||0)-1));if(path.some((n,i)=>i&&sim.pedNbr(path[i-1]).includes(n)&&!after.pedNbr(path[i-1]).includes(n))){bad('A current customer or worker would lose their path. Wait or connect an alternative first.');break;}}
+    for(const a of s.agents.filter(a=>a.path&&!uses(a,refs))){const path=a.path.slice(Math.max(0,(a.pi||0)-1));if(path.some((n,i)=>i&&sim.pedNbr(path[i-1],a).includes(n)&&!after.pedNbr(path[i-1],a).includes(n))){bad('A current customer or worker would lose their path. Wait or connect an alternative first.');break;}}
     for(const v of s.vehicles){const a=s.agents.find(a=>a.veh===v.id),path=(v.path||[]).slice(Math.max(0,(v.pi||0)-1));if(path.some((n,i)=>i&&sim.vehNbr(path[i-1],a?.publicVisit?publicDrive:a?.gateId).includes(n)&&!after.vehNbr(path[i-1],a?.publicVisit?publicDrive:a?.gateId).includes(n))){bad('Wait for vehicles using this route to clear.');break;}}
     if(t.kind==='object'&&o?.type==='gate'&&!closeProperty&&gateCheck){const g=gateCheck(sim,o);g.blockers.forEach(bad);effects.push(...g.effects);}
   }

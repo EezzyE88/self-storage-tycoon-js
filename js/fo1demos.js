@@ -1,12 +1,16 @@
 // P4 demonstration openings. The operating inventory and leases come from the
 // released scenarios; the secure boundaries and gate orders replay on that land.
-import { makePublicMaple } from './maple.js';
+import { makeMaple, makePublicMaple } from './maple.js';
 import { makeSandbox, makeScenario, SCENARIOS } from './scenarios.js';
 import { Sim } from './sim.js';
 
 const MAPLE = {
   areas: [[2,2,41,19], [18,20,23,23]],
   gates: [{ x:19, y:23, out:[0,1], lanes:'two-way' }],
+};
+const TUTORIAL = {
+  areas: [[2,2,41,29]],
+  gates: [{ x:10, y:29, out:[0,1], lanes:'two-way' }],
 };
 const HARBOR = {
   areas: [[2,2,41,21], [2,22,8,23], [22,22,41,24]],
@@ -57,7 +61,7 @@ export function rebuildDemonstration(source, plan) {
 }
 
 export function foDemo(id, seed) {
-  if (id === 'maple') return { name: 'Maple Street Storage', sim: rebuildDemonstration(makePublicMaple(seed), MAPLE) };
+  if (id === 'maple') return { name: 'Maple Street Storage', sim: rebuildDemonstration(makeMaple(seed), TUTORIAL) };
   if (id === 'starter') return { name: 'Sandbox Starter', sim: rebuildDemonstration(makeSandbox({start:'starter'}), STARTER) };
   if (id === 'ratereset' || id === 'chainnextdoor') return {
     name: SCENARIOS[id].name, sim: rebuildDemonstration(makeScenario(id,seed), id === 'ratereset' ? HARBOR : CHAIN),

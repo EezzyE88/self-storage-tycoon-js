@@ -1,4 +1,3 @@
-import { gateGeom } from './security.js';
 import { inspectionFigure } from './walks.js';
 import { recessed } from './mapleaccess.js';
 import { attachmentCoverage } from './unitupgrades.js';
@@ -932,7 +931,7 @@ export class Renderer {
       }
       case 'gate': {
         if (o.axis) {
-          for (const lane of gateGeom(this.sim.s, o)) {
+          for (const lane of this.sim.D.security.gateLanes.get(o.id)) {
             const c = lane.row[0], vert = o.axis === 'v';
             const x = vert ? c.x + Number(o.out[0] > 0) : c.x + 1.5;
             const y = vert ? c.y + 1.5 : c.y + Number(o.out[1] > 0);

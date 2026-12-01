@@ -10,7 +10,7 @@ function reviewId(sim) { if (!reviewIds.has(sim)) reviewIds.set(sim, nextReviewI
 function gateRemovalAccess(sim, gate) {
   const s = sim.s, blockers = [], effects = [];
   const taskIds = new Set(s.tasks.filter(t => t.obj === gate.id).map(t => t.id));
-  if (gateQueue(s,gate.id).length || gateServing(s,gate.id) || s.agents.some(a => a.gateId === gate.id || a.gate === gate.id || a.obj === gate.id || taskIds.has(a.task)))
+  if (gateQueue(s,gate.id).length || gateServing(s,gate.id) || s.agents.some(a => a.gateId === gate.id || a.exitGate === gate.id || a.gate === gate.id || a.obj === gate.id || taskIds.has(a.task)))
     blockers.push('Wait for trips and workers using this gate to finish.');
   if (taskIds.size || s.convos.some(c => c.obj === gate.id)) blockers.push('Finish or cancel this gate’s service work and resolve its requests first.');
   if (s.visits.some(v => v.gateId === gate.id || v.gate === gate.id)) blockers.push('A scheduled trip still references this gate. Wait for it to finish.');
@@ -19,6 +19,13 @@ function gateRemovalAccess(sim, gate) {
   const state = structuredClone(s);
   unregisterGateAccess(state, gate.id); delete state.objects[gate.id];
   const after = new sim.constructor(state);
+  if (s.secure) {
+    if (s.open && after.openingIssues().some(issue => !sim.openingIssues().includes(issue)))
+      blockers.push('Keep working entry, exit and office routes before removing this gate.');
+    if (s.vehicles.some(v => Object.keys(v.laneLocks || {}).some(k => k.startsWith(gate.id+':'))))
+      blockers.push('Wait for vehicles using this lane to clear.');
+    return {blockers,effects:[`Removes Gate #${gate.id} and closes its fence crossing; paving stays.`],alternatives:after.routeGateIds()};
+  }
   const alternatives = (state.gateAccess?.gateIds || []).filter(id => {
     const g = state.objects[id], c = after.gateConnection(id), p = state.parcel;
     return after.gateStatus(id) === 'operating' && after.connectedGate(g,c) && (recessed(state,g) || g.y === (fenceRow(state))) && g.x-1 >= p.x0 && g.x+1 <= p.x1 && !!after.vehicleReachForGate(id)[after.idx(g.x,g.y)];
