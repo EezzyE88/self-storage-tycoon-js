@@ -1,5 +1,5 @@
 import { legacyBoundaryFields } from './securityline.js';
-import { vehicleFootprint, overlaps } from './vehiclegeometry.js';
+import { vehicleFootprint, overlapArea } from './vehiclegeometry.js';
 import { G, VEH_GROUND } from './data.js';
 
 export const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -192,17 +192,17 @@ export function planGate(sim, action, plan) {
           : Math.abs(center[0] - (action.a.fx ?? action.a.x + 0.5))) > 1.5) continue;
         if (!explicit && (axis === 'h' ? action.a.x < gate.x || action.a.x >= gate.x + w : action.a.y < gate.y || action.a.y >= gate.y + w)) continue;
         if (!explicit && !hasMask && (out[1] !== 1 || gate.y !== action.a.y)) continue;
-        if (!explicit && hasMask && !row.every(c => s.secure[c.inside] && !s.secure[c.outside])) continue;
+        const onBoundary = row.every(c => s.secure[c.inside] && !s.secure[c.outside]);
         if (row.some(c => D.solid[c.inside] || D.solid[c.outside] ||
           [...(D.at.get(c.inside) || []), ...(D.at.get(c.outside) || [])].some(id => s.objects[id].type === 'gate'))) continue;
-        candidates.push({ gate, row, dist });
+        candidates.push({ gate, row, dist, onBoundary });
       }
     }
   }
-  candidates.sort((a, b) => a.dist - b.dist);
+  candidates.sort((a, b) => Number(b.onBoundary) - Number(a.onBoundary) || a.dist - b.dist);
   if (!candidates.length) return invalid(plan, 'Choose a clear boundary that can fit this gate.');
   const orientations = candidates.filter((c,i) => candidates.findIndex(other => other.gate.out.join() === c.gate.out.join()) === i);
-  const { gate, row } = orientations[(action.turn ?? 0) % orientations.length];
+  const { gate, row, onBoundary } = orientations[(action.turn ?? 0) % orientations.length];
   if (!hasMask && action.secureBehind !== false) {
     for (let y = s.parcel.y0; y <= s.parcel.y1; y++) for (let x = s.parcel.x0; x <= s.parcel.x1; x++) {
       if ((x - gate.x) * gate.out[0] + (y - gate.y) * gate.out[1] <= 0)
@@ -218,7 +218,8 @@ export function planGate(sim, action, plan) {
       plan.tiles.push({ k: 'ground', i: c.outside, v: G.ASPHALT });
   }
   plan.status = 'incomplete';
-  plan.missing.push('Gate access is checked when the boundary and drive aisles are finished.');
+  plan.missing.push(onBoundary ? 'Gate access is checked when the drive aisles are finished.' :
+    'The gate can be built now. Complete its secure boundary before use.');
   plan.creates.push(gate);
   plan.cost = 4500;
   plan.dur = 480;
@@ -259,6 +260,7 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
   const step = Math.hypot(dx,dy), fraction = step ? Math.min(1,distance/step) : 0;
   const px = veh.x+dx*fraction, py = veh.y+dy*fraction;
   const proposed = vehicleFootprint(veh,px,py,step ? dx : veh.hx,step ? dy : veh.hy);
+  const currentHull = vehicleFootprint(veh);
   const claiming = [];
   for (const lane of D.security.lanes) {
     const lock = lane.gate.id + ':' + lane.panel;
@@ -268,8 +270,13 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
     }
     // Reserve the lane before entering it, and use the actual hull as a
     // second check for vehicles from another lane or approaching its mouth.
-    if (s.vehicles.some(v => v !== veh && laneNear(lane,v.x,v.y,2.8) &&
-      overlaps(proposed,vehicleFootprint(v)))) return false;
+    if (s.vehicles.some(v => {
+      if (v === veh || !laneNear(lane,v.x,v.y,2.8)) return false;
+      const other = vehicleFootprint(v), after = overlapArea(proposed,other);
+      // Cars can meet in unreserved aisles. Let an already intersecting car
+      // pull away, but never create or increase an intersection at the gate.
+      return after > 1e-8 && after >= overlapArea(currentHull,other) - 1e-8;
+    })) return false;
     const direction = dx * lane.gate.out[0] + dy * lane.gate.out[1];
     if (!veh.reversing && direction && (lane.direction === 'in' && direction > 0 || lane.direction === 'out' && direction < 0)) return false;
     if (s.vehicles.some(v => v !== veh && v.laneLocks?.[lock])) return false;
@@ -300,10 +307,8 @@ export function accessNotices(sim) {
     if (built.has(gate.id) && !gateGeom(s,gate).some(l => l.row.some(c => foot.has(c.inside)))) add('staff:'+gate.id,i,"Staff can't reach this gate to fix it.");
     for (const lane of gateGeom(s,gate)) {
       if (lane.direction === 'out') continue;
-      const [dx,dy] = gate.out;
-      const { ox,oy } = lane.middle;
-      if (!inParcel(s,ox+2*dx,oy+2*dy) || !VEH_GROUND.has(s.ground[index(s,ox+2*dx,oy+2*dy)]))
-        add('queue:'+gate.id,lane.middle.outside,'Cars will wait in the street here.');
+      if (sim.gateQueueSlot(gate.id) == null)
+        add('queue:'+gate.id,lane.middle.outside,'Cars will wait for a clear approach here.');
     }
   }
   for (const u of sim.objs('unit')) if (u.missing?.some(m => /secure/.test(m)))

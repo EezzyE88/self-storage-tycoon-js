@@ -20,3 +20,8 @@ export function vehicleFootprint(v, x = v.x, y = v.y, hx = v.hx, hy = v.hy) {
 export function overlaps(a,b) {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
+
+export function overlapArea(a,b) {
+  return Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left)) *
+    Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+}
