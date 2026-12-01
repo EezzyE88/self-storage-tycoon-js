@@ -1,3 +1,5 @@
+import { cataloguePurchase } from '../../js/fo1catalogue.js';
+import { validSecurity } from '../../js/security.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -22,7 +24,7 @@ function legacy(sim=makeMaple(9711)) {
  delete s.unitNumbering;delete s.unitRoles;s.unitNo=counts;return s;
 }
 const main=readFileSync('js/main.js','utf8');
-const context=vm.createContext({Sim,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FINANCIAL_MINUTE,makeMaple,makeEmptyLot,makeScenario,makeSandbox,SCENARIOS,installTutorial,BUILD:{name:'test'},cloud:{ok:false},savearchive:{},localsave:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,console:{warn(){}}});
+const context=vm.createContext({cataloguePurchase, validSecurity, Sim,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FINANCIAL_MINUTE,makeMaple,makeEmptyLot,makeScenario,makeSandbox,SCENARIOS,installTutorial,BUILD:{name:'test'},cloud:{ok:false},savearchive:{},localsave:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,console:{warn(){}}});
 vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('const WORKING_FLOAT'),main.indexOf('// Save codes are'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+main.slice(main.indexOf('function makeMapleSeedPrice'),main.indexOf('game.rend = createStartupRenderer'))+';globalThis.game=game;',context);
 const g=context.game;g.ui=null;g.attach=function(sim){this.sim=sim;};
 let passed=0;const test=async(name,fn)=>{await fn();passed++;console.log('PASS',name);};

@@ -1,3 +1,5 @@
+import { cataloguePurchase } from '../../js/fo1catalogue.js';
+import { validSecurity } from '../../js/security.js';
 // Real game/UI save paths and localStorage; no browser/device claim.
 import assert from 'node:assert/strict';
 import {durableBaseline} from './durable_baseline.mjs';
@@ -20,7 +22,7 @@ const main=readFileSync('js/main.js','utf8');
 function fixture(speed=0){
   blocked=false;mem.clear();mem.set('sst.kept.previous','manual-preservation-sentinel');mem.set('sst.kept.archive','archive-sentinel');
   const cloud={ok:false,beacon(){},put:async()=>false};
-  const ctx=vm.createContext({Audio:class{},Sim,fmtTime,makeMaple,makeSandbox,makeScenario,SCENARIOS,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,TIERS,FINANCIAL_MINUTE,portfolioCareer,localsave,savearchive,cloud,performance,console,BUILD:{name:'test'},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent});
+  const ctx=vm.createContext({cataloguePurchase, validSecurity, Audio:class{},Sim,fmtTime,makeMaple,makeSandbox,makeScenario,SCENARIOS,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,TIERS,FINANCIAL_MINUTE,portfolioCareer,localsave,savearchive,cloud,performance,console,BUILD:{name:'test'},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent});
   vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('const WORKING_FLOAT'),main.indexOf('// Save codes'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+main.match(/function makeMapleSeedPrice\(day\) \{[^\n]+/)[0]+';globalThis.game=game;',ctx);
   const g=ctx.game,sim=makeSandbox({start:'starter',cash:250000});sim.s.speed=speed;sim.s.convos=[];
   g.sim=sim;g.company={props:[{name:'Yard',sim}],active:0,feed:[]};g.rend={view:'ext',setPreview(){}};

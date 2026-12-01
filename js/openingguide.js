@@ -10,7 +10,7 @@ const LANDING = 'Office entrance needs a clear outdoor pedestrian landing on the
 const OFF8 = 'Face the office door into the public lot, in front of the security line.';
 export const OFFICE_LANDING_HINT = 'Office door needs pavement in front of it. Face the door onto your Parking or a walkway that reaches it.';
 
-const classic = sim => !sim.frontage();
+const classic = sim => !sim.s.secure && !sim.frontage();
 const lineOf = sim => currentLine(sim);
 // Any drive aisle cell vehicles reach inside the yard.
 const yardAisle = (sim, L) => {
@@ -73,10 +73,41 @@ const lotPaving = (sim) => {
   return false;
 };
 
+function unifiedNeeds(sim) {
+  const office=sim.objs('office').find(o=>o.cstate==='operating'), out=[];
+  if (!sim.s.secure.some(Boolean)) out.push({
+    key:'secure', msg:'Mark the storage yard with Secure Area. Leave any public visitor approach outside it.',
+    short:'mark the secure yard', tool:'secure', btn:'Mark secure area',
+  });
+  if (!sim.objs('gate').length) out.push({
+    key:'gate', msg:'Place an Entrance Gate across an edge of the secure yard.',
+    short:'place an Entrance Gate', tool:'gate', btn:'Place a gate',
+  });
+  else if (!sim.routeGateIds().length) out.push({
+    key:'gateDrive', msg:'Connect the street to an entry gate along the secure boundary.',
+    short:'connect an entry gate to the street', tool:'aisle', btn:'Build an aisle',
+  });
+  if (!office) out.push({
+    key:'office', msg:'Build an operating office facing an accessible approach.',
+    short:'build the office', tool:'office', btn:'Place an office',
+  });
+  else if (!sim.foOfficeReach(office)) out.push({
+    key:'parking', msg:'Give customers a connected route to the office entrance.',
+    short:'connect the office entrance', tool:'parking', btn:'Paint parking',
+  });
+  if (!sim.objs('unit').some(u=>u.cstate==='operating' && !u.blocked)) out.push({
+    key:'units', msg:'Build at least one rent-ready unit with access inside the secure yard.',
+    short:'build an accessible storage unit', tool:'du5x10', btn:'Build units',
+  });
+  return out;
+}
+
 // Items 1-8 of SL-1 §8: what is still needed to open. Each item may carry a tool button.
 export function openNeeds(sim) {
   sim.ensure();
-  if (!classic(sim) || sim.s.open) return [];
+  if (sim.s.open) return [];
+  if (sim.s.secure) return unifiedNeeds(sim);
+  if (!classic(sim)) return [];
   const s = sim.s, p = s.parcel, L = lineOf(sim), office = sim.objs('office')[0], out = [];
   if (legacyOffice(sim, L)) return []; // legacy yard offices keep the abaf108 checklist (openingSteps)
   const split = splitAt(s, L), pubOffice = office && isPublicOffice(sim, office, L);
@@ -117,7 +148,17 @@ export function explainOfficeRefusal(sim, R) {
 // Optional full checklist for an unopened classic property. Done flags are derived from
 // openingIssues() and the shared access checks; the order is only a suggestion.
 export function openingSteps(sim) {
-  if (!classic(sim) || sim.s.open) return null;
+  if (sim.s.open) return null;
+  if (sim.s.secure) {
+    const issues=sim.openingIssues();
+    return [
+      {label:'Secure area with a connected entry gate',done:!issues.includes('Connect an entry gate to the street')},
+      {label:'Operating office with an accessible customer approach',done:!issues.includes('No operating office') && !issues.includes('Connect the office to an accessible customer approach')},
+      {label:'At least one accessible, rent-ready unit',done:!issues.includes('No operating rent-ready units')},
+      {label:'Tap Open property below',done:false},
+    ];
+  }
+  if (!classic(sim)) return null;
   const iss = sim.openingIssues(), GATE = 'Main gate is not connected to the street', UNITS = 'No operating rent-ready units';
   const office = sim.objs('office')[0], L = lineOf(sim);
   if (legacyOffice(sim, L)) {
@@ -148,6 +189,6 @@ export function openingSteps(sim) {
 }
 // Legacy yard offices keep the abaf108 checklist note; SL-1 lots say the order is free.
 export function openingStepsNote(sim) {
-  return legacyOffice(sim, lineOf(sim)) ? 'The office checks for a working gate and Parking, so build those before it. Units can go in any time.'
+  return !sim.s.secure && legacyOffice(sim, lineOf(sim)) ? 'The office checks for a working gate and Parking, so build those before it. Units can go in any time.'
     : 'These are what is still needed to open. Build them in any order; the list order is only a suggestion.';
 }

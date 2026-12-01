@@ -103,7 +103,7 @@ export const CEDAR = frontageOf(CEDAR_LAYOUT);
 export const cedarTargetShape = (t) => [t.x, t.y, t.w, t.h, t.f, t.dir[0], t.dir[1]].join(',');
 export function cedarSiteOk(s) {
   const c = s.scenario;
-  return s.layout === CEDAR_LAYOUT && c?.site === CEDAR_SITE && Array.isArray(c.targets) && c.targets.length === CEDAR_TARGETS.length &&
+  return (s.layout === CEDAR_LAYOUT || Array.isArray(s.secure)) && c?.site === CEDAR_SITE && Array.isArray(c.targets) && c.targets.length === CEDAR_TARGETS.length &&
     c.targets.every((t, k) => t && Array.isArray(t.dir) && cedarTargetShape(t) === cedarTargetShape(CEDAR_TARGETS[k]));
 }
 // The authored apron cells in front of a target, or [] (k = target order).

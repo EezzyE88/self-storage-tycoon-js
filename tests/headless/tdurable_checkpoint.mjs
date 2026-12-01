@@ -1,3 +1,5 @@
+import { cataloguePurchase, catalogueScenario, catalogueMaple, catalogueStarter } from '../../js/fo1catalogue.js';
+import { validSecurity } from '../../js/security.js';
 import assert from 'node:assert/strict';
 import { createDurableSave, indexedCheckpointStore, checkpointOrder, recoverCheckpoints } from '../../js/durablesave.js';
 import { readFileSync } from 'node:fs';
@@ -137,7 +139,7 @@ async function gameFixture() {
   memory.set('sst.kept.previous','manual sentinel'); memory.set('sst.kept.archive','archive sentinel');
   const S = store(), D = createDurableSave(S); await D.ready;
   const cloud = { ok: false, put: async () => false, beacon() {} };
-  const context = vm.createContext({ Audio:class{}, Sim, fmtTime, makeMaple, makeSandbox, makeScenario, SCENARIOS,
+  const context = vm.createContext({cataloguePurchase, catalogueScenario, catalogueMaple, catalogueStarter, validSecurity,  Audio:class{}, Sim, fmtTime, makeMaple, makeSandbox, makeScenario, SCENARIOS,
     modeLabel, sandboxName, MARKETS, ROLES, MIN_PER_DAY, TIERS, FINANCIAL_MINUTE, portfolioCareer,
     localsave, savearchive, cloud, performance, console, installTutorial, BUILD:{name:'test'}, CompressionStream, DecompressionStream,
     Response, Blob, btoa, atob, escape, unescape, encodeURIComponent, decodeURIComponent });

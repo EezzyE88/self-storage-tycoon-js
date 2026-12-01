@@ -1,3 +1,5 @@
+import { cataloguePurchase } from '../../js/fo1catalogue.js';
+import { validSecurity } from '../../js/security.js';
 // Career Business Opportunities Rev 1: derived, read-only Growth guidance for one standard drive-up unit.
 // Native Sim, real UI methods and the production save envelope. No Safari or rendered-device claim.
 import assert from 'node:assert/strict';
@@ -115,7 +117,7 @@ ok('Explore build at speeds 0/1/2/4: review pauses, Cancel restores speed, manua
 
 // 7. Production game: acquired operating facility (both layouts), property switching and save/reload.
 const main=readFileSync('js/main.js','utf8');
-const ctx=vm.createContext({portfolioCareer,Sim,fmtTime,makeScenario,makeSandbox,makeMaple,SCENARIOS,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,TIERS,FINANCIAL_MINUTE,installTutorial,localsave,savearchive,Audio:class{},performance,console,BUILD:{name:'cbo-test'},cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent});
+const ctx=vm.createContext({cataloguePurchase, validSecurity, portfolioCareer,Sim,fmtTime,makeScenario,makeSandbox,makeMaple,SCENARIOS,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,TIERS,FINANCIAL_MINUTE,installTutorial,localsave,savearchive,Audio:class{},performance,console,BUILD:{name:'cbo-test'},cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent});
 vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('const WORKING_FLOAT'),main.indexOf('// Save codes'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+'function makeMapleSeedPrice(day){return 95000+(day%7)*1500;}globalThis.game=game;',ctx);
 const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui={title:false,setMeta(){},renderFeed(){},toast(){}};g.drain=()=>{};g.autosavePaused=()=>{};
 {

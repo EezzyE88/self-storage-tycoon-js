@@ -1,3 +1,5 @@
+import { cataloguePurchase } from '../../js/fo1catalogue.js';
+import { validSecurity } from '../../js/security.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -13,7 +15,7 @@ import { operations, staffLedger, staffWorkCategories } from '../../js/economics
 
 const src = readFileSync('js/main.js', 'utf8');
 function fixture(seed = 42, acquire = true) {
-  const ctx = vm.createContext({ Sim, fmtTime, makeMaple, makeSandbox, modeLabel, sandboxName,
+  const ctx = vm.createContext({cataloguePurchase, validSecurity,  Sim, fmtTime, makeMaple, makeSandbox, modeLabel, sandboxName,
     MARKETS, ROLES, MIN_PER_DAY, FINANCIAL_MINUTE, portfolioCareer, Audio: class {}, localsave: {}, savearchive: {}, cloud: {}, console,
     CompressionStream, DecompressionStream, Response, Blob, btoa, atob, escape, unescape });
   vm.runInContext(src.slice(src.indexOf('const game = {'), src.indexOf('// initial world')) +

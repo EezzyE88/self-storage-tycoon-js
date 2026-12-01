@@ -1,4 +1,5 @@
-import { foDemo, foOakRidge } from './fo1demos.js';
+import { foDemo } from './fo1demos.js';
+import { catalogueMaple, cataloguePurchase, catalogueScenario, catalogueStarter } from './fo1catalogue.js';
 import { validSecurity } from './security.js';
 import { settlePropertySale } from './propertysales.js';
 import { companyGoals, companyGoalLevelOffer } from './companygoals.js';
@@ -7,8 +8,8 @@ import { portfolioCareer } from './career.js';
 import { FINANCIAL_MINUTE } from './finance.js';
 import { Sim, fmtTime } from './sim.js';
 import { TICKS_PER_SEC_1X, TIERS } from './data.js';
-import { makeMaple, makePublicMaple, makeEmptyLot } from './maple.js';
-import { makeScenario, makeSandbox, SCENARIOS, modeLabel, sandboxName } from './scenarios.js';
+import { makeMaple, makeEmptyLot } from './maple.js';
+import { makeSandbox, SCENARIOS, modeLabel, sandboxName } from './scenarios.js';
 // Per-run seed for scenarios marked perRun (the Nov 22 prototypes only); older scenarios keep their fixed starts.
 const freshScenarioSeed = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] || 1; } catch { return (Date.now() >>> 0) || 1; } };
 export { modeLabel };
@@ -48,11 +49,10 @@ const game = {
     this.beginSaveSession();
     let sim, name;
     if (kind?.startsWith('fo:')) { ({ sim, name } = foDemo(kind.slice(3))); }
-    else if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = SCENARIOS[id]?.perRun ? makeScenario(id, freshScenarioSeed()) : makeScenario(id); name = SCENARIOS[id].name; }
-    else if (kind === 'custom') { sim = makeSandbox(opts, { unified: true }); name = sandboxName(sim.s); }
+    else if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = catalogueScenario(id, SCENARIOS[id]?.perRun ? freshScenarioSeed() : undefined); name = SCENARIOS[id].name; }
+    else if (kind === 'custom') { sim = opts?.start==='starter' ? catalogueStarter(opts) : makeSandbox(opts, { unified: true }); name = sandboxName(sim.s); }
     else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }, { unified: true }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
-    else if (kind === 'maple-public') { sim = makePublicMaple(); name = 'Maple Street Storage'; }
-    else if (kind === 'maple') { sim = makeMaple(); name = 'Maple Street Storage'; }
+    else if (kind === 'maple-public' || kind === 'maple') { sim = catalogueMaple(); name = 'Maple Street Storage'; }
     else { sim = makeEmptyLot({ creative: kind === 'creative', unified: true }); name = kind === 'creative' ? 'Creative Lot' : 'Empty Lot'; }
     this.company = { props: [{ name, sim }], active: 0, feed: [] };
     this.attach(sim, kind);
@@ -132,10 +132,9 @@ const game = {
   // The operating facility an acquisition from `src` would create. Shared by acquire() and the read-only purchase preview:
   // it only reads src.s.t, src.day and the property list, and returns a new Sim. It never charges, adds or saves anything.
   buildFacility(src, props, partner = false, distressed = false) {
-    const k = props.filter((p) => p.sim.s.mirror != null || FACILITY_NAMES.includes(p.name)).length;
+    const k = FACILITY_NAMES.findIndex(name => !props.some(p => p.name === name));
     const seed = 1000 + props.length * 77;
-    const sim = src.s.secure && !distressed && !partner ? foOakRidge(seed) : makeMaple(seed, { mirror: k % 2 === 0, distressed }); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
-    if (!s.secure && !s.mirror) s.mirror = false;
+    const sim = cataloguePurchase(k,seed,partner,distressed); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
     for (const g of sim.objs('gate')) g.cond = 0.55 + ((props.length * 13) % 20) / 100;
     for (const o of sim.objs('light')) o.cond = 0.5 + ((o.id * 37) % 40) / 100;
     if (distressed) {

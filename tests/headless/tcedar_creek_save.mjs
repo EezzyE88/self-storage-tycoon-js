@@ -1,3 +1,5 @@
+import { cataloguePurchase, catalogueScenario, catalogueMaple, catalogueStarter } from '../../js/fo1catalogue.js';
+import { validSecurity } from '../../js/security.js';
 // Cedar Creek (Comeback record v2) through the production save paths: newGame, raw and
 // compressed save codes, prepareLoad/applyLoad, autosave and Continue's loader, under a
 // localStorage double. Manual Pause is checked at start and after every load.
@@ -13,7 +15,7 @@ import {CEDAR_LAYOUT,CEDAR_SITE,CEDAR_TARGETS} from '../../js/cedarcreek.js';
 const memory=new Map();globalThis.window={localStorage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,String(v)),removeItem:k=>memory.delete(k)}};
 const {localsave}=await import('../../js/localsave.js');const {savearchive}=await import('../../js/savearchive.js');
 const main=readFileSync('js/main.js','utf8');
-const ctx=vm.createContext({Sim,makeScenario,SCENARIOS,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,BUILD:{name:'cedar-save-test'},localsave,savearchive,cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,setTimeout,console:{warn(){}}});
+const ctx=vm.createContext({cataloguePurchase, catalogueScenario, catalogueMaple, catalogueStarter, validSecurity, Sim,makeScenario,SCENARIOS,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,BUILD:{name:'cedar-save-test'},localsave,savearchive,cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,setTimeout,console:{warn(){}}});
 vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+';globalThis.game=game;',ctx);
 const g=ctx.game;g.ui={title:false,scMin:true};g.rend={view:'ext'};g.attach=function(sim){this.sim=sim;};
 g.newGame('sc:comeback');

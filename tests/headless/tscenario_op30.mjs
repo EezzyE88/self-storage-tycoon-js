@@ -1,3 +1,5 @@
+import { cataloguePurchase } from '../../js/fo1catalogue.js';
+import { validSecurity } from '../../js/security.js';
 // PR #60 candidate repair: the scenario 30-day operating result (op30, used by Ironworks Lofts and Campus Crunch)
 // counted miscellaneous 'other' cash as operating income, so a property cash transfer or opening working cash could
 // satisfy an operating-result goal. op30 now uses exactly Sim.opResult()'s terms. Shared accounting is unchanged.
@@ -19,7 +21,7 @@ const days = (sim, d) => { for (let i = 0; i < d * 1440; i++) { sim.step(); sim.
 const toNextDay = (sim) => { const d = sim.day; while (sim.day === d) { sim.step(); sim.events.length = 0; } };
 function game(props) {
   const main = readFileSync('js/main.js', 'utf8');
-  const context = vm.createContext({ Sim, SCENARIOS, makeSandbox, Audio: class {}, fmtTime, modeLabel, sandboxName, MARKETS, ROLES, MIN_PER_DAY, FLOOR_H, BUILD: { name: 'test' }, localsave: { ok: false }, savearchive: {}, cloud: { ok: false },
+  const context = vm.createContext({cataloguePurchase, validSecurity,  Sim, SCENARIOS, makeSandbox, Audio: class {}, fmtTime, modeLabel, sandboxName, MARKETS, ROLES, MIN_PER_DAY, FLOOR_H, BUILD: { name: 'test' }, localsave: { ok: false }, savearchive: {}, cloud: { ok: false },
     FINANCIAL_MINUTE, WORKING_FLOAT: 5000, FACILITY_NAMES: ['Oak Ridge Storage'], makeMapleSeedPrice: () => 60000,
     CompressionStream, DecompressionStream, Response, Blob, btoa, atob, escape, unescape, encodeURIComponent, decodeURIComponent, performance, console: { warn() {} } });
   vm.runInContext(main.slice(main.indexOf('const game = {'), main.indexOf('// initial world')) + main.slice(main.indexOf('function validState('), main.indexOf('function makeMapleSeedPrice')) + ';globalThis.game=game;', context);

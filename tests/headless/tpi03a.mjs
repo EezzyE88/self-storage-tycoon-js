@@ -1,3 +1,5 @@
+import { cataloguePurchase } from '../../js/fo1catalogue.js';
+import { validSecurity } from '../../js/security.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -17,7 +19,7 @@ import { calculateSale,closeInvestmentDay,eligibleImprovementCost,propertyCondit
 
 const main = readFileSync(new URL('../../js/main.js', import.meta.url), 'utf8');
 export function fixture(cash = 350000) {
-  const ctx = vm.createContext({ Sim,fmtTime,makeMaple,makeSandbox,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,TIERS,
+  const ctx = vm.createContext({cataloguePurchase, validSecurity,  Sim,fmtTime,makeMaple,makeSandbox,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,TIERS,
     FINANCIAL_MINUTE,portfolioCareer,installTutorial,localsave,savearchive,settlePropertySale,cloud:{ok:false},Audio:class{},performance,console,
     BUILD:{name:'pi03a'},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent });
   vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+
