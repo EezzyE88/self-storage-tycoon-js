@@ -109,7 +109,7 @@ export function driveStep(sim, i, j, mode = {}) {
     const ix = i % s.W + .5, jx = j % s.W + .5;
     const dy = yj - yi, dx = jx - ix;
     return !D.security.lanes.some(l => {
-      if (l.direction === 'two-way' || !laneNear(l, jx, yj + .5, 1.25)) return false;
+      if (l.direction === 'two-way' || !laneNear(l, jx, yj + .5, 1.75)) return false;
       const move = l.gate.out[0] * dx + l.gate.out[1] * dy;
       return l.direction === 'in' ? move > 0 : move < 0;
     });
@@ -197,7 +197,8 @@ export function planGate(sim, action, plan) {
   }
   candidates.sort((a, b) => a.dist - b.dist);
   if (!candidates.length) return invalid(plan, 'Choose a clear boundary that can fit this gate.');
-  const { gate, row } = candidates[(action.turn ?? 0) % candidates.length];
+  const orientations = candidates.filter((c,i) => candidates.findIndex(other => other.gate.out.join() === c.gate.out.join()) === i);
+  const { gate, row } = orientations[(action.turn ?? 0) % orientations.length];
   if (!hasMask && action.secureBehind !== false) {
     for (let y = s.parcel.y0; y <= s.parcel.y1; y++) for (let x = s.parcel.x0; x <= s.parcel.x1; x++) {
       if ((x - gate.x) * gate.out[0] + (y - gate.y) * gate.out[1] <= 0)

@@ -688,7 +688,8 @@ export class Sim {
       }
       if (u.access === 'drive') {
         const ok = fronts.some((c) => { const i = this.idx(c.x, c.y); return unitAccess(i) && VEH_GROUND.has(s.ground[i]); });
-        if (!ok) miss.push('Door must face a drive aisle connected to the gate');
+        if (!ok) miss.push(s.secure && fronts.some(c => D.vehReach[this.idx(c.x,c.y)] && s.secure[this.idx(c.x,c.y)])
+          ? 'No exit gate reachable' : 'Door must face a drive aisle connected to the gate');
         u.conv = 1; u.dist = 0;
       } else {
         const f = u.f || 0;
@@ -1537,8 +1538,15 @@ export class Sim {
     const i = this.idx(office.door.x, office.door.y);
     if (!this.D.walk[0][i]) return false;
     if (this.s.secure[i]) return this.D.dAccess.has(i);
-    const { y1 } = this.s.parcel;
-    return !!this.bfs([i], n => this.D.publicDrive.has(n) || Math.floor(n / this.s.W) === y1 + 1, n => this.pedNbr(n));
+    return this.publicVisitorBays(office).length > 0;
+  }
+  publicVisitorBays(office) {
+    const {s,D}=this;
+    const i=this.idx(office.door.x,office.door.y);
+    if (!D.walk[0][i] || s.secure[i]) return [];
+    const access=this.distField([i],n=>this.pedNbr(n));
+    return [...access].filter(([j])=>D.publicDrive.has(j) && s.ground[j]===G.PARKING)
+      .sort((a,b)=>a[1]-b[1]).map(([j])=>j);
   }
   staffRouteLost(solids) {
     const office = this.objs('office').find(o => o.cstate === 'operating');
@@ -2977,9 +2985,7 @@ export class Sim {
     if (publicOffice) {
       // SL-1 C1: park on the free public bay nearest the door by walking distance.
       const taken=new Set(s.vehicles.filter(car=>car.dest!=null).map(car=>car.dest));
-      const access = s.secure ? this.distField([this.idx(publicOffice.door.x,publicOffice.door.y)], n => this.pedNbr(n)) : null;
-      const bays = s.secure ? [...access].filter(([i]) => this.D.publicDrive.has(i) && s.ground[i] === G.PARKING)
-        .sort((a,b) => a[1] - b[1]).map(([i]) => i) : publicOfficeBays(this,publicOffice).bays;
+      const bays = s.secure ? this.publicVisitorBays(publicOffice) : publicOfficeBays(this,publicOffice).bays;
       publicDest=bays.find(i=>!taken.has(i));
       if (publicDest==null) { if (shopTrip) parkingFull(this, v); else this.schedule(v,s.t+5); return; }
     } else if (publicVisit) {
