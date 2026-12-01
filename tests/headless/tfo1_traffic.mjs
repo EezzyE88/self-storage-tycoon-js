@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { foDemo } from '../../js/fo1demos.js';
 import { Sim,newState } from '../../js/sim.js';
 import { G } from '../../js/data.js';
 import { overlaps,vehicleFootprint } from '../../js/vehiclegeometry.js';
@@ -79,5 +80,22 @@ for(let minute=0;minute<120 && done<2;minute++){
 assert.ok(both,'separate gates cross in opposite directions simultaneously');
 assert.equal(done,2);
 console.log('PASS simultaneous opposed crossings at two independent gates');
+
+
+const maple = foDemo('maple',4401).sim;
+let completedTrips = 0;
+const seen = new Set();
+while (maple.day <= 10) {
+  maple.step(); maple.events.length = 0;
+  const customers = maple.s.agents.filter(a=>a.kind==='cust');
+  const ids = new Set(customers.map(a=>a.id));
+  for (const id of seen) if (!ids.has(id)) { seen.delete(id); completedTrips++; }
+  for (const a of customers) {
+    assert.ok(maple.s.t-a.t0<1440, 'front-row two-way traffic must finish');
+    seen.add(a.id);
+  }
+}
+assert.ok(completedTrips >= 20,'normal Maple traffic drained');
+console.log('PASS real front-row two-way arrivals and departures for ten days');
 
 console.log('ALL PASS: FO-1 traffic fixtures');

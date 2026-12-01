@@ -3010,6 +3010,10 @@ export class Sim {
     }
     let queueSlot = null;
     if (s.secure && !publicVisit && gateId != null) {
+      const gate = this.obj(gateId);
+      if (gate.lanes === 'two-way' && s.agents.some(a => a.exitGate === gateId && a.st === 'leave')) {
+        this.schedule(v,s.t+5); return;
+      }
       const head = s.agents.find(a => this.approachingGate(a,gateId));
       const busy = !!head;
       const waiting = s.agents.some(a => a.gateId === gateId && a.st === 'gatehold');
@@ -3662,9 +3666,13 @@ export class Sim {
       if(busy){ ag.st='waitForExit'; veh.moving=false; return; }
       veh.mapleExit=true;
     }
+    const parkedBefore = veh.parked, destBefore = veh.dest;
     veh.parked = null; veh.dest = null; veh.moving = true;
-    const p = s.parcel, toEast = (ag.retail ? retailRand(this) : this.rnd()) < 0.5;
+    const p = s.parcel;
+    const toEast = s.secure && ag.exitGoal != null ? ag.exitGoal % s.W === s.W-1 :
+      (ag.retail ? retailRand(this) : this.rnd()) < 0.5;
     const goal = this.idx(toEast ? s.W - 1 : 0, toEast ? p.y1 + 3 : p.y1 + 2);
+    if (s.secure) ag.exitGoal = goal;
     const Gt = this.frontage()?.desc.gate;
     if (recessed(s,s.objects[ag.gateId]) && ag.failed && veh.y>=Gt.approachY && veh.x>=Gt.inbound.x0 && veh.x<Gt.inbound.x1+1 && veh.path?.length) {
       // A denied arrival backs out along its actual approach before another is admitted.
@@ -3682,7 +3690,13 @@ export class Sim {
       const path = this.bfs([start], n => n === goal, n => this.vehNbr(n, mode));
       if (!path) { ag.st = 'waitForExit'; veh.moving = false; this.setVehPath(veh, null); return; }
       const crossing = path.findIndex((n, k) => k && s.secure[n] !== s.secure[path[k-1]]);
-      ag.exitGate = crossing > 0 ? boundaryLane(this.D.security, path[crossing-1], path[crossing])?.gate.id : null;
+      const lane = crossing > 0 ? boundaryLane(this.D.security,path[crossing-1],path[crossing]) : null;
+      ag.exitGate = lane?.gate.id ?? null;
+      if (lane?.direction === 'two-way' && s.agents.some(a => a !== ag && this.approachingGate(a,lane.gate.id))) {
+        ag.st = 'waitForExit';
+        veh.parked = parkedBefore; veh.dest = destBefore; veh.moving = false;
+        this.setVehPath(veh,null); return;
+      }
       this.setVehPath(veh, path);
       return;
     }
