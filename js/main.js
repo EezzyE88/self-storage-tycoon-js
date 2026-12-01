@@ -1,3 +1,5 @@
+import { foDemo, foOakRidge } from './fo1demos.js';
+import { validSecurity } from './security.js';
 import { settlePropertySale } from './propertysales.js';
 import { companyGoals, companyGoalLevelOffer } from './companygoals.js';
 import { portfolioCareer } from './career.js';
@@ -45,7 +47,8 @@ const game = {
   newGame(kind, opts) {
     this.beginSaveSession();
     let sim, name;
-    if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = SCENARIOS[id]?.perRun ? makeScenario(id, freshScenarioSeed()) : makeScenario(id); name = SCENARIOS[id].name; }
+    if (kind?.startsWith('fo:')) { ({ sim, name } = foDemo(kind.slice(3))); }
+    else if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = SCENARIOS[id]?.perRun ? makeScenario(id, freshScenarioSeed()) : makeScenario(id); name = SCENARIOS[id].name; }
     else if (kind === 'custom') { sim = makeSandbox(opts); name = sandboxName(sim.s); }
     else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
     else if (kind === 'maple-public') { sim = makePublicMaple(); name = 'Maple Street Storage'; }
@@ -130,8 +133,9 @@ const game = {
   // it only reads src.s.t, src.day and the property list, and returns a new Sim. It never charges, adds or saves anything.
   buildFacility(src, props, partner = false, distressed = false) {
     const k = props.filter((p) => p.sim.s.mirror != null || FACILITY_NAMES.includes(p.name)).length;
-    const sim = makeMaple(1000 + props.length * 77, { mirror: k % 2 === 0, distressed }); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
-    if (!s.mirror) s.mirror = false;
+    const seed = 1000 + props.length * 77;
+    const sim = src.s.secure && !distressed && !partner ? foOakRidge(seed) : makeMaple(seed, { mirror: k % 2 === 0, distressed }); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
+    if (!s.secure && !s.mirror) s.mirror = false;
     for (const g of sim.objs('gate')) g.cond = 0.55 + ((props.length * 13) % 20) / 100;
     for (const o of sim.objs('light')) o.cond = 0.5 + ((o.id * 37) % 40) / 100;
     if (distressed) {
@@ -286,7 +290,7 @@ const game = {
       const st = sanitizeSave(JSON.parse(await this.decodeSave(code)));
       if (!st || typeof st !== 'object') return { ok: false, msg: 'Not a save' };
       // Validate every property before ANY incoming constructor/migration or session replacement.
-      if (!sameSaveGeneration(st)) return { ok: false, reason: 'save-generation', msg: 'This save belongs to a different or unsupported generation. Keep it unchanged and open legacy saves in retained Build 5ce4cfa.' };
+      if (!sameSaveGeneration(st)) return { ok: false, reason: 'save-generation', msg: 'This save belongs to a different or unsupported generation. Keep it unchanged and open legacy saves in retained Build 077a962.' };
       // A property layout this build does not know would otherwise route as a classic lot. Refuse it whole.
       const layouts = st.company && Array.isArray(st.props) ? st.props.map((p) => p?.s?.layout) : [st.layout];
       if (!layouts.every((l) => Sim.knownLayout(l))) return { ok: false, reason: 'unknown-layout', msg: 'This save uses a property layout this build does not recognize. It was not loaded, and your current game is unchanged.' };
@@ -434,6 +438,7 @@ function validState(st) {
   for (const o of Object.values(st.objects)) { if (!o || typeof o !== 'object' || typeof o.type !== 'string' || !isInt(o.x) || !isInt(o.y) || o.x < -2 || o.y < -2 || o.x > W + 2 || o.y > H + 2) return false; }
   for(const o of Object.values(st.objects)){if(o.f!=null&&(!isInt(o.f)||o.f<0||o.f>=(st.hall?.length||2)))return false;if(o.type==='shell'&&(!isInt(o.floors)||o.floors<1||o.floors>5||o.floors>(st.hall?.length||2)))return false;if(o.servedFloors&&(!Array.isArray(o.servedFloors)||!o.servedFloors.every(f=>isInt(f)&&f>=0&&f<(st.hall?.length||2))||new Set(o.servedFloors).size!==o.servedFloors.length))return false;if(o.type==='elevator'&&o.servedFloors&&(o.q?.length!==o.servedFloors.length||!Number.isFinite(o.pos)||o.pos<0||o.pos>Math.max(...o.servedFloors)))return false;}
   for (const k of ['orders', 'carts', 'vehicles', 'agents', 'staff', 'tasks', 'ledger', 'days']) if (st[k] != null && !Array.isArray(st[k])) return false;
+  if (st.secure !== undefined && !validSecurity(st)) return false;
   // SL-1 §10: the security line row is optional; when present it lies inside the parcel with a yard row behind it.
   if (st.secLine != null && (!isInt(st.secLine) || !st.parcel || st.secLine < st.parcel.y0 + 1 || st.secLine > st.parcel.y1)) return false;
   for (const o of st.orders || []) if (o && o.prevSecLine != null && (!isInt(o.prevSecLine) || !st.parcel || o.prevSecLine < st.parcel.y0 + 1 || o.prevSecLine > st.parcel.y1)) return false;

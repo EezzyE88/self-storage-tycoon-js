@@ -1,0 +1,309 @@
+import { G, VEH_GROUND } from './data.js';
+
+export const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const key = (a, b) => a < b ? a + ',' + b : b + ',' + a;
+const index = (s, x, y) => x + y * s.W;
+const inParcel = (s, x, y) => x >= s.parcel.x0 && x <= s.parcel.x1 && y >= s.parcel.y0 && y <= s.parcel.y1;
+
+export function gateGeom(s, gate) {
+  const { x, y, axis, w, out, lanes, inSide } = gate;
+  const [dx, dy] = out;
+  const cells = Array.from({ length: w }, (_, offset) => {
+    const ix = x + (axis === 'h' ? offset : 0), iy = y + (axis === 'v' ? offset : 0);
+    return { x: ix, y: iy, ox: ix + dx, oy: iy + dy,
+      inside: index(s, ix, iy), outside: index(s, ix + dx, iy + dy) };
+  });
+  const firstIsRight = axis === 'h' ? dy < 0 : dx > 0;
+  const inbound = Number(firstIsRight !== (inSide === 'right'));
+  return Array.from({ length: w / 3 }, (_, panel) => {
+    const row = cells.slice(panel * 3, panel * 3 + 3);
+    return { gate, panel, row, middle: row[1], direction: lanes === 'split' ? (panel === inbound ? 'in' : 'out') : lanes };
+  });
+}
+
+export function validGate(s, g) {
+  if (!['h', 'v'].includes(g.axis) || !Array.isArray(g.out) || g.out.length !== 2) return false;
+  const [dx, dy] = g.out;
+  if (g.axis === 'h' ? dx !== 0 || Math.abs(dy) !== 1 : dy !== 0 || Math.abs(dx) !== 1) return false;
+  if (!['two-way', 'in', 'out', 'split'].includes(g.lanes) || g.w !== (g.lanes === 'split' ? 6 : 3)) return false;
+  if (g.lanes === 'split' && !['left', 'right'].includes(g.inSide)) return false;
+  if (!Array.isArray(g.open) || g.open.length !== g.w / 3 || !g.open.every(x => Number.isFinite(x) && x >= 0 && x <= 1)) return false;
+  return gateGeom(s, g).every(lane => lane.row.every(c => inParcel(s, c.x, c.y) &&
+    (inParcel(s, c.ox, c.oy) || c.oy === s.parcel.y1 + 1)));
+}
+
+export function validSecurity(s) {
+  if (!s.parcel || !Array.isArray(s.secure) || s.secure.length !== s.W * s.H) return false;
+  if (!s.secure.every((v, i) => v === 0 || (v === 1 && inParcel(s, i % s.W, Math.floor(i / s.W))))) return false;
+  if (['layout', 'mirror', 'secLine', 'gateQ'].some(k => Object.hasOwn(s, k))) return false;
+  if (s.gateAccess?.v !== 2 || !Array.isArray(s.gateAccess.gateIds) || !s.gateAccess.queues || !s.gateAccess.serving ||
+      'connections' in s.gateAccess || 'migration' in s.gateAccess) return false;
+  const gates = Object.values(s.objects).filter(o => o.type === 'gate');
+  if (s.gateAccess.gateIds.length !== gates.length || gates.some(g => !s.gateAccess.gateIds.includes(g.id))) return false;
+  return gates.every(g => !('serving' in g) && !('mapleCompound' in g) && validGate(s, g)) &&
+    (s.orders || []).every(order => !('prevSecLine' in order) && order.tiles.every(t => t.k !== 'secure' ||
+      (Number.isInteger(t.i) && inParcel(s, t.i % s.W, Math.floor(t.i / s.W)) && (t.v === 0 || t.v === 1))));
+}
+
+export function buildSecurity(s, solid, wall, office) {
+  const gates = Object.values(s.objects).filter(g => g.type === 'gate');
+  const edges = new Map(), lanes = [], gateLanes = new Map();
+  for (const gate of gates) {
+    const panels = gateGeom(s, gate);
+    gateLanes.set(gate.id, panels);
+    if (gate.cstate !== 'operating') continue;
+    for (const lane of panels) {
+      if (!lane.row.every(c => s.secure[c.inside] && !s.secure[c.outside] && !solid[c.inside] && !solid[c.outside])) continue;
+      lane.box = new Set(lane.row.flatMap(c => [c.inside, c.outside, index(s, c.x - gate.out[0], c.y - gate.out[1])]));
+      lanes.push(lane);
+      for (const c of lane.row) edges.set(key(c.inside, c.outside), lane);
+    }
+  }
+
+  const fences = [], zone = new Int32Array(s.secure.length);
+  const groups = new Map();
+  for (let i = 0; i < s.secure.length; i++) {
+    if (!s.secure[i]) continue;
+    const x = i % s.W, y = Math.floor(i / s.W);
+    for (const [dx, dy] of STEPS) {
+      const j = index(s, x + dx, y + dy);
+      if (s.secure[j] || wall[i] || office[j] || edges.has(key(i, j))) continue;
+      fences.push({ axis: dx ? 'v' : 'h', line: dx ? x + Number(dx > 0) : y + Number(dy > 0), from: dx ? y : x });
+    }
+    if (zone[i]) continue;
+    const id = i + 1, q = [i];
+    zone[i] = id;
+    for (let k = 0; k < q.length; k++) {
+      const n = q[k];
+      for (const [dx, dy] of STEPS) {
+        const j = n + dx + dy * s.W;
+        if (s.secure[j] && !zone[j]) { zone[j] = id; q.push(j); }
+      }
+    }
+    groups.set(id, q);
+  }
+  fences.sort((a, b) => a.axis.localeCompare(b.axis) || a.line - b.line || a.from - b.from);
+  const fenceRuns = [];
+  for (const edge of fences) {
+    const last = fenceRuns.at(-1);
+    if (last?.axis === edge.axis && last.line === edge.line && last.to === edge.from) last.to++;
+    else fenceRuns.push({ ...edge, to: edge.from + 1 });
+  }
+  return { edges, lanes, gateLanes, fences, fenceRuns, zone, groups };
+}
+
+export function driveStep(sim, i, j, mode = {}) {
+  const { s, D } = sim;
+  if (mode.reverse) [i, j] = [j, i];
+  const yi = Math.floor(i / s.W), yj = Math.floor(j / s.W);
+  const apron = s.parcel.y1 + 1;
+  const road = n => VEH_GROUND.has(s.ground[n]) && !D.solid[n];
+  if (!road(i) || !road(j)) {
+    if (Math.abs(i - j) !== s.W || (yi !== apron && yj !== apron)) return false;
+    const outside = yi === apron ? i : j, land = outside - s.W;
+    if (s.ground[outside] !== G.SIDEWALK || !road(land) || !road(yi === apron ? j : i)) return false;
+  }
+  if (mode.dir === 'public' && (s.secure[i] || s.secure[j])) return false;
+  if (s.secure[i] === s.secure[j]) {
+    if (mode.dir === 'public') return true;
+    const ix = i % s.W + .5, jx = j % s.W + .5;
+    const dy = yj - yi, dx = jx - ix;
+    return !D.security.lanes.some(l => {
+      if (l.direction === 'two-way' || !laneNear(l, jx, yj + .5, 1.25)) return false;
+      const move = l.gate.out[0] * dx + l.gate.out[1] * dy;
+      return l.direction === 'in' ? move > 0 : move < 0;
+    });
+  }
+  const lane = D.security.edges.get(key(i, j));
+  if (!lane || lane.gate.obstructed || (mode.gate != null && lane.gate.id !== mode.gate)) return false;
+  if (![i,j].includes(lane.middle.inside) || ![i,j].includes(lane.middle.outside)) return false;
+  const dir = s.secure[i] ? 'out' : 'in';
+  return (!mode.dir || dir === mode.dir) && (lane.direction === dir || lane.direction === 'two-way');
+}
+
+export const boundaryLane = (security, i, j) => security.edges.get(key(i, j));
+
+export function planArea(sim, action, plan) {
+  const { s, D } = sim;
+  const { a, b } = action;
+  const mask = s.secure.slice();
+  const bounds = s.parcel;
+  const spans = action.area === 'whole' || action.area === 'clear' || action.area === 'setback'
+    ? { ...bounds, y1: bounds.y1 - (action.area === 'setback' ? Math.max(0, Math.min(bounds.y1 - bounds.y0, action.setback ?? 6)) : 0) }
+    : { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
+  if (spans.x0 === bounds.x0 + 1) spans.x0--;
+  if (spans.x1 === bounds.x1 - 1) spans.x1++;
+  if (spans.y0 === bounds.y0 + 1) spans.y0--;
+  if (spans.y1 === bounds.y1 - 1 && action.area !== 'setback') spans.y1++;
+  const value = Number(action.paint !== 'remove' && action.area !== 'clear');
+  const occupied = new Set([...s.agents.filter(a => !a.hidden && a.f === 0), ...s.vehicles].map(o => index(s, Math.floor(o.x), Math.floor(o.y))));
+  const pending = new Set(s.orders.filter(o => o.st === 'construction').flatMap(o => o.tiles.filter(t => t.k === 'secure').map(t => t.i)));
+  for (let y = spans.y0; y <= spans.y1; y++) for (let x = spans.x0; x <= spans.x1; x++) {
+    if (!inParcel(s, x, y)) return invalid(plan, 'Outside the property line.');
+    const i = index(s, x, y);
+    if (pending.has(i)) return invalid(plan, 'Finish the pending Secure Area order here first.');
+    if (mask[i] === value) continue;
+    if (occupied.has(i)) return invalid(plan, 'Wait for people and vehicles to clear the changed area.');
+    plan.items.push({ x, y, f: 0, ok: true });
+    plan.tiles.push({ k: 'secure', i, v: value });
+    mask[i] = value;
+  }
+  if (!plan.tiles.length) return invalid(plan, 'This edit changes no secure cells.');
+  const projected = buildSecurity({ ...s, secure: mask }, D.solid, D.securityWalls, D.securityOffices);
+  const old = new Set(D.security.fences.map(fenceKey)), next = new Set(projected.fences.map(fenceKey));
+  plan.newFence = projected.fences.filter(f => !old.has(fenceKey(f)));
+  plan.removedFence = D.security.fences.filter(f => !next.has(fenceKey(f)));
+  plan.count = plan.newFence.length;
+  plan.cost = 20 * plan.count;
+  plan.dur = 60 + 6 * plan.count;
+  const reason = sim.securityImpact(plan.tiles);
+  return reason ? invalid(plan, reason) : plan;
+}
+
+function fenceKey(f) { return [f.axis, f.line, f.from].join(','); }
+
+function invalid(plan, reason) {
+  plan.status = 'invalid';
+  plan.reasons.push(reason);
+  return plan;
+}
+
+export function planGate(sim, action, plan) {
+  const { s, D } = sim, hasMask = s.secure.some(Boolean);
+  const lanes = action.lanes ?? 'two-way', w = lanes === 'split' ? 6 : 3;
+  const candidates = [];
+  const explicit = action.gateAxis && action.out;
+  for (const out of explicit ? [action.out] : [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    const axis = out[0] ? 'v' : 'h';
+    for (let dy = explicit ? 0 : -w; dy <= (explicit ? 0 : 1); dy++) {
+      for (let dx = explicit ? 0 : -w; dx <= (explicit ? 0 : 1); dx++) {
+        const gate = { type: 'gate', f: 0, x: action.a.x + dx, y: action.a.y + dy,
+          axis, out, lanes, w, inSide: action.inSide ?? 'right', open: Array(w / 3).fill(0) };
+        if (!validGate(s, gate)) continue;
+        const row = gateGeom(s, gate).flatMap(l => l.row);
+        const center = axis === 'h' ? [gate.x + w / 2, gate.y + Number(out[1] > 0)]
+          : [gate.x + Number(out[0] > 0), gate.y + w / 2];
+        const dist = Math.hypot(center[0] - (action.a.fx ?? action.a.x + 0.5), center[1] - (action.a.fy ?? action.a.y + 0.5));
+        if (!explicit && (axis === 'h' ? Math.abs(center[1] - (action.a.fy ?? action.a.y + 0.5))
+          : Math.abs(center[0] - (action.a.fx ?? action.a.x + 0.5))) > 1.5) continue;
+        if (!explicit && (axis === 'h' ? action.a.x < gate.x || action.a.x >= gate.x + w : action.a.y < gate.y || action.a.y >= gate.y + w)) continue;
+        if (!explicit && !hasMask && (out[1] !== 1 || gate.y !== action.a.y)) continue;
+        if (!explicit && hasMask && !row.every(c => s.secure[c.inside] && !s.secure[c.outside])) continue;
+        if (row.some(c => D.solid[c.inside] || D.solid[c.outside] ||
+          [...(D.at.get(c.inside) || []), ...(D.at.get(c.outside) || [])].some(id => s.objects[id].type === 'gate'))) continue;
+        candidates.push({ gate, row, dist });
+      }
+    }
+  }
+  candidates.sort((a, b) => a.dist - b.dist);
+  if (!candidates.length) return invalid(plan, 'Choose a clear boundary that can fit this gate.');
+  const { gate, row } = candidates[(action.turn ?? 0) % candidates.length];
+  if (!hasMask && action.secureBehind !== false) {
+    for (let y = s.parcel.y0; y <= s.parcel.y1; y++) for (let x = s.parcel.x0; x <= s.parcel.x1; x++) {
+      if ((x - gate.x) * gate.out[0] + (y - gate.y) * gate.out[1] <= 0)
+        plan.tiles.push({ k: 'secure', i: index(s, x, y), v: 1 });
+    }
+    const reason = sim.securityImpact(plan.tiles);
+    if (reason) return invalid(plan, reason);
+  }
+  for (const c of row) {
+    plan.items.push({ x: c.x, y: c.y, f: 0, ok: true });
+    if (!VEH_GROUND.has(sim.groundAt(c.inside))) plan.tiles.push({ k: 'ground', i: c.inside, v: G.ASPHALT });
+    if (inParcel(s, c.ox, c.oy) && !VEH_GROUND.has(sim.groundAt(c.outside)))
+      plan.tiles.push({ k: 'ground', i: c.outside, v: G.ASPHALT });
+  }
+  plan.status = 'incomplete';
+  plan.missing.push('Gate access is checked when the boundary and drive aisles are finished.');
+  plan.creates.push(gate);
+  plan.cost = 4500;
+  plan.dur = 480;
+  plan.count = 1;
+  return plan;
+}
+
+export function laneNear(lane, x, y, depth = 2.5) {
+  const { gate, row } = lane, c = row[0];
+  const along = gate.axis === 'h' ? x - c.x : y - c.y;
+  const across = gate.axis === 'h' ? y - c.y - Number(gate.out[1] > 0) : x - c.x - Number(gate.out[0] > 0);
+  return along >= 0 && along <= 3 && Math.abs(across) <= depth;
+}
+
+export function updatePanels(sim, gate) {
+  for (const lane of sim.D.security.lanes.filter(l => l.gate === gate)) {
+    const target = !gate.obstructed && sim.s.agents.some(a => {
+      const v = sim.vehAt(a.veh);
+      return v && laneNear(lane, v.x, v.y) && (
+        a.st === 'drive' && a.gateId === gate.id && lane.direction !== 'out' ||
+        a.st === 'leave' && a.exitGate === gate.id && lane.direction !== 'in');
+    });
+    const n = lane.panel;
+    if (target && gate.open[n] === 0) sim.emit('gate', { x: gate.x, y: gate.y });
+    gate.open[n] = Math.max(0, Math.min(1, gate.open[n] + (target ? 0.25 : -0.2)));
+  }
+}
+
+export function vehicleStepAllowed(sim, veh, tx, ty, next) {
+  const { s, D } = sim;
+  const current = index(s, Math.floor(veh.x), Math.floor(veh.y));
+  if (current !== next) {
+    const lane = boundaryLane(D.security, current, next);
+    if (s.secure[current] !== s.secure[next] && (!lane || lane.gate.obstructed || lane.gate.open[lane.panel] < 1)) return false;
+    if (s.vehicles.some(v => v !== veh && v.parked === next)) return false;
+  }
+  const claiming = [];
+  for (const lane of D.security.lanes) {
+    const lock = lane.gate.id + ':' + lane.panel;
+    if (!laneNear(lane,tx,ty,1.75)) {
+      if (veh.laneLocks?.[lock] && !laneNear(lane,veh.x,veh.y,2.5)) delete veh.laneLocks[lock];
+      continue;
+    }
+    const dx = tx - veh.x, dy = ty - veh.y;
+    const direction = dx * lane.gate.out[0] + dy * lane.gate.out[1];
+    if (!veh.reversing && direction && (lane.direction === 'in' && direction > 0 || lane.direction === 'out' && direction < 0)) return false;
+    if (s.vehicles.some(v => v !== veh && v.laneLocks?.[lock])) return false;
+    claiming.push(lock);
+  }
+  for (const lock of claiming) (veh.laneLocks ??= {})[lock] = true;
+  return true;
+}
+
+export function accessNotices(sim) {
+  const { s, D } = sim, notices = [];
+  const add = (key, i, text) => notices.push({key, x:i%s.W, y:Math.floor(i/s.W), text});
+  for (const [id, cells] of D.security.groups) {
+    const lanes = D.security.lanes.filter(l => D.security.zone[l.middle.inside] === id && !l.gate.obstructed);
+    const entry = lanes.some(l => l.direction !== 'out' && D.publicDrive.has(l.middle.outside));
+    const exit = lanes.some(l => l.direction !== 'in' && D.publicDrive.has(l.middle.outside));
+    const i = cells.find(i => VEH_GROUND.has(s.ground[i])) ?? cells[0];
+    if (!lanes.length) add('ungated:'+id,i,"This yard has no gate, so its units can't open.");
+    else if (entry && !exit) add('exit:'+id,i,'Cars can get in here but have no way out.');
+    else if (exit && !entry) add('entry:'+id,i,'This yard has an exit but no entry.');
+  }
+  const built = new Set(D.security.lanes.map(l => l.gate.id));
+  const office = sim.objs('office').find(o => o.cstate === 'operating' && o.door);
+  const foot = office ? sim.distField([index(s,office.door.x,office.door.y)], n => sim.pedNbr(n,{kind:'staff'})) : new Map();
+  for (const gate of sim.objs('gate')) {
+    const i = index(s,gate.x,gate.y);
+    if (gate.cstate === 'operating' && !built.has(gate.id)) add('off:'+gate.id,i,"This gate isn't on the fence line.");
+    if (built.has(gate.id) && !gateGeom(s,gate).some(l => l.row.some(c => foot.has(c.inside)))) add('staff:'+gate.id,i,"Staff can't reach this gate to fix it.");
+    for (const lane of gateGeom(s,gate)) {
+      if (lane.direction === 'out') continue;
+      const [dx,dy] = gate.out;
+      const { ox,oy } = lane.middle;
+      if (!inParcel(s,ox+2*dx,oy+2*dy) || !VEH_GROUND.has(s.ground[index(s,ox+2*dx,oy+2*dy)]))
+        add('queue:'+gate.id,lane.middle.outside,'Cars will wait in the street here.');
+    }
+  }
+  for (const u of sim.objs('unit')) if (u.missing?.some(m => /secure/.test(m)))
+    add('unit:'+u.id,index(s,u.x,u.y),(u.name || 'Unit '+u.id)+' is outside the secure area.');
+  const sidewalk = Array.from({length:s.W},(_,x) => index(s,x,s.parcel.y1+1));
+  const publicWalk = sim.distField(sidewalk,n => sim.pedNbr(n));
+  const dead = new Set(s.ground.keys());
+  for (const i of dead) {
+    if (s.secure[i] || !D.walk[0][i] || publicWalk.has(i) || D.publicDrive.has(i)) continue;
+    const pocket = sim.distField([i],n => sim.pedNbr(n).filter(j => j < s.W*s.H));
+    for (const j of pocket.keys()) if (i !== j) dead.delete(j);
+    add('public:'+i,i,"This public area can't be reached from the street.");
+  }
+  return notices;
+}

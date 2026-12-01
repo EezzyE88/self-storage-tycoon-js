@@ -1,3 +1,4 @@
+import { accessNotices } from './security.js';
 import { investmentSummary, quotePropertySale } from './propertysales.js';
 import { adminBacklog } from './adminwork.js';
 import { InspectionPresentation } from './inspectionpresentation.js';
@@ -442,6 +443,19 @@ export class UI {
       case 'handbook': this.showHandbook(); this.sfx('click'); break;
       case 'modalClose': this.closeModal(); break;
       case 'tabFromModal': this.closeModal(); this.setTab(v); break;
+      case 'secureMode': this.securePaint = v; this.secureArea = null; this.replan(); break;
+      case 'secureShortcut': {
+        if (v === 'shallower' || v === 'deeper') this.secureSetback = Math.max(0, Math.min(this.sim.s.parcel.y1-this.sim.s.parcel.y0,(this.secureSetback ?? 6)+(v==='deeper'?1:-1)));
+        this.secureArea = ['shallower','deeper'].includes(v) ? 'setback' : v;
+        const {x0,y0}=this.sim.s.parcel;
+        this.planArgs={a:{x:x0,y:y0},b:{x:x0,y:y0}}; this.replan(); break;
+      }
+      case 'secureGateType': this.secureLanes=v; this.secureTurn=0; this.replan(); break;
+      case 'secureGateTurn': this.secureTurn=(this.secureTurn || 0)+1; this.replan(); break;
+      case 'secureGateSwap': this.secureSide=this.secureSide==='left'?'right':'left'; this.replan(); break;
+      case 'secureFirstGate': this.secureBehind=this.secureBehind===false; this.replan(); break;
+      case 'secureReviewBack': this.cancelPlacement(); break;
+      case 'secureStatus': this.toast(el.dataset.note); break;
       case 'new': this.guardNew(() => { this.closeModal(); this.g.newGame(v); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break;
       case 'replaceYes': { const run = this.pendingNew; this.pendingNew = null; if (run) this.g.keepCurrent(this.contSave).then((r) => { if (stored(r) || !this.g.localsave.ok) run(); else this.toast(storeFailText(r, 'no new game was started'), 'bad'); }); break; }
       case 'replaceNo': this.pendingNew = null; if (this.title) this.showTitle(); else this.closeModal(); break;
@@ -1264,7 +1278,7 @@ export class UI {
   }
   rotationHtml() {
     const T=TOOLS[this.tool];
-    if(!T || !(T.unit || T.shape==='rect' || this.tool==='office'))return '';
+    if(!T || this.tool==='secure' || !(T.unit || T.shape==='rect' || this.tool==='office'))return '';
     const d=this.plan?.units?.[0]?.dir || this.plan?.creates?.find(c=>c.type==='office')?.door?.dir;
     const side=d? d[0]>0?'East':d[0]<0?'West':d[1]>0?'South':'North':Number.isInteger(this.buildRotation)?['North','East','South','West'][this.buildRotation]:null;
     return `<button class="btn sm build-rotate" data-a="rotateBuild" aria-label="Rotate placement clockwise">↻ Rotate${side?' · '+side:''}</button>`;
@@ -1282,6 +1296,7 @@ export class UI {
   }
   placeStart(cell) {
     if (!this.tool || !cell) return;
+    if (this.tool === 'secure') this.secureArea = null;
     const door = this.lessonDoorTarget(cell), target = door?.a || cell;
     this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]};
     this.buildPlacing = true; this.root?.classList.add('is-placing');
@@ -1305,6 +1320,8 @@ export class UI {
     if (['doorStd', 'doorWide', 'doorAuto', 'elevator', 'office', 'gate', 'hvac', 'keypad', 'canopy', 'aisle', 'loading', 'parking', 'walk', 'shell1', 'shell2'].includes(this.tool) || T.cat === 'site') a.f = 0;
     if (this.tool.startsWith('du')) a.f = 0;
     if (this.tool === 'demolish' && Number.isInteger(this.rend.view)) a.floorView = true;
+    if (this.sim.s.secure && this.tool === 'secure') Object.assign(a,{paint:this.securePaint,area:this.secureArea,setback:this.secureSetback});
+    if (this.sim.s.secure && this.tool === 'gate') Object.assign(a,{lanes:this.secureLanes,turn:this.secureTurn,inSide:this.secureSide,secureBehind:this.secureBehind});
     Object.assign(a,this.upgradeOptions||{});
     this.plan = this.sim.plan(a); a.upgradeStamp=this.plan.upgradeStamp;
     if (this.tool === 'demolish' && this.plan.operation) { a.targetId = this.plan.target; a.quoteStamp = this.plan.operation?.stamp; a.removalTarget = this.plan.operation?.descriptor; }
@@ -1400,6 +1417,21 @@ export class UI {
     const c=U?.counts||{},parts=[['unitLight','interior'],['light','wall'],['camera','camera']].filter(([t])=>U?.asked?.[t]).map(([t,l])=>`${c[t]||0} ${l}${t==='camera'&&c[t]!==1?'s':''}`);
     return `${mode==='none'?'Cameras':names[mode]+(a.outsideCameras?' + cameras':'')} · ${parts.join(' · ')} · ${money(U?.cost||0)}`;
   }
+  secureControls() {
+    const button=(action,value,label,selected=false)=>`<button class="btn sm ${selected?'pri':''}" data-a="${action}" data-v="${value}">${label}</button>`;
+    if (!this.sim.s.secure) return '';
+    if (this.tool === 'secure') return '<div class="row wrap fo-tools">'+
+      button('secureMode','add','Add',this.securePaint!=='remove')+button('secureMode','remove','Remove',this.securePaint==='remove')+
+      button('secureShortcut','whole','Secure whole lot')+button('secureShortcut','shallower','−')+
+      button('secureShortcut','setback','Front setback '+(this.secureSetback ?? 6))+button('secureShortcut','deeper','+')+
+      button('secureShortcut','clear','Clear all')+'</div>';
+    if (this.tool !== 'gate') return '';
+    const options=[['two-way','Standard'],['split','Dual'],['in','Entry'],['out','Exit']];
+    return '<div class="row wrap fo-tools">'+options.map(([v,label])=>button('secureGateType',v,label,(this.secureLanes || 'two-way')===v)).join('')+
+      (this.plan ? button('secureGateTurn','turn','Turn') : '')+
+      (this.plan && this.secureLanes==='split'?button('secureGateSwap','swap','Swap lanes'):'')+
+      (this.plan && !this.sim.s.secure.some(Boolean)?button('secureFirstGate','toggle','Secure behind gate',this.secureBehind!==false):'')+'</div>';
+  }
   renderActionBar() {
     this.rend?.setBuildMode?.(!!this.tool || this.tab === 'build');
     if(this.retrofitReview){const r=this.retrofitReview;if(r.sim!==this.sim){this.retrofitReview=null;this.rend.setPreview(null);this.resumePopup('review');}else{
@@ -1412,8 +1444,14 @@ export class UI {
       this.$('abar').innerHTML=`<div class="actionbar unit-review retrofit-review"><div class="top"><div class="nm">${esc(u?this.sim.objName(u):'Unit')} · equipment<small>${R.occupied?'Occupied unit · outside only':'Vacant-unit retrofit'}</small><div class="cost">${money(R.cost)}<small>${R.creates.length?R.creates.length+' fixture'+(R.creates.length>1?'s':'')+' · ~'+R.dur+' min':'nothing to install'}</small></div></div></div><div class="review-body">${this.upgradeHtml(R,r.args)}</div><div class="review-commitment">${result}${cash}</div><div class="bot"><button class="btn" data-a="upgradeCancel">Cancel review</button><button class="btn pri" data-a="upgradeConfirm" ${R.status==='invalid'||(!this.sim.unlimited()&&this.sim.s.cash<R.cost)?'disabled':''}>Confirm · ${money(R.cost)}</button></div></div>`;return;}}
     if (!this.tool || !this.plan || this.buildPlacing) this.placementFrameKey = null;
     if(this.tool && this.plan && !this.buildPlacing) this.pauseForPopup('review'); else this.resumePopup('review');
+    if (this.autoAccess && !['secure','gate'].includes(this.tool)) {
+      if (this.rend.overlay === 'access') this.rend.setOverlay(null);
+      this.autoAccess = false;
+    }
     const box = this.$('abar'); if (this.verticalPreviewing && !this.tool) { const h = this.verticalBarHtml(); if (box.innerHTML !== h) box.innerHTML = h; return; } if (!this.tool) { box.innerHTML = ''; return; }
     const unitOptionsOpen = !!box.querySelector?.('.unit-options[open]');
+    const secureControls = this.secureControls();
+    if (secureControls && !this.rend.overlay) { this.rend.setOverlay('access'); this.autoAccess = true; }
     const T = TOOLS[this.tool], R0 = this.plan; const rush = this.canRush() && this.rush && R0 && R0.dur;
     const R = R0 && rush ? { ...R0, cost: Math.round(R0.cost * 1.25), dur: R0.dur * 0.5 } : R0;
     // Once a demolition review is open, retain its exact target across UI-only
@@ -1424,7 +1462,7 @@ export class UI {
       return;
     }
     const mm=curBeat(this.sim)?this.placementMismatch(curBeat(this.sim).steps[stepState(this.sim,this).cur]):null;
-    if(!R) { const step=this.tool==='office'&&!mm?openNeeds(this.sim).find(n=>n.key==='frontRow'):null; box.innerHTML=`<div class="actionbar idle-strip${mm?' mismatch':''}"><b>${T.name}</b><span>${step?`${esc(step.msg)}`:`${this.currentBlueprintPlan() ? '<button class="btn sm" data-a="suggestPlacement">Use suggested placement</button> ' : ''}${mm?`Hold places another ${T.name} on F${this.toolFloor()+1} · lesson needs ${TOOLS[mm.want.tool].name} on F${(mm.want.f||0)+1}`:`Hold to place · double-tap zooms${this.toolFloor()?` · F${this.toolFloor()+1}`:''}`}`}</span>${this.rotationHtml()}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div>`; return; }
+    if(!R) { const step=this.tool==='office'&&!mm?openNeeds(this.sim).find(n=>n.key==='frontRow'):null; box.innerHTML=`<div class="actionbar ${secureControls?'fo-action':'idle-strip'}${mm?' mismatch':''}"><b>${T.name}</b><span>${step?`${esc(step.msg)}`:`${this.currentBlueprintPlan() ? '<button class="btn sm" data-a="suggestPlacement">Use suggested placement</button> ' : ''}${mm?`Hold places another ${T.name} on F${this.toolFloor()+1} · lesson needs ${TOOLS[mm.want.tool].name} on F${(mm.want.f||0)+1}`:`Hold to place · double-tap zooms${this.toolFloor()?` · F${this.toolFloor()+1}`:''}`}`}</span>${this.rotationHtml()}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button>${secureControls}</div>`; return; }
     let status = `<div class="status idle"><span class="ic">i</span><span>${T.shape === 'tap' ? 'Press and hold the map to place. Double-tap still zooms.' : 'Press and hold, then drag to size it. A quick drag pans. Double-tap still zooms. Two fingers also pan and zoom.'}${this.toolFloor() ? ` Placing on Floor ${this.toolFloor()+1}.` : ''}</span></div>`;
     let demandSummary = '';
     if (R) {
@@ -1477,8 +1515,9 @@ export class UI {
       return;
     }
     const reco = !!this.recoCompact;
-    box.innerHTML = `<div class="actionbar${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${T.name}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
+    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${T.name}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${secureControls}${status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
       ${commitment}<div class="bot">
+      ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
       ${this.rotationHtml()}
       ${this.canRush() && T.cat !== 'site' && this.tool !== 'demolish' ? `<button class="btn sm ${this.rush ? 'pri' : ''}" data-a="rush" title="Rush contractors: +25% cost, twice as fast">Rush ${this.rush ? 'on' : 'off'}</button>` : ''}
       ${isInterior ? `<button class="btn sm ${this.climate ? 'pri' : ''}" data-a="climate">Climate ${this.climate ? 'on' : 'off'}</button>` : ''}
@@ -1792,7 +1831,8 @@ export class UI {
       }
       case 'gate': {
         const q = sim.gateQueue(o.id).length;
-        return this.sheet('Entrance Gate', 'Keypad access', `${this.condBar(o.cond)}<div class="kv"><span>Vehicles in line</span><span>${q}</span><span>Access hours</span><span>6 AM - 10 PM</span></div>${this.taskActions(o)}`);
+        const status = o.axis ? (o.obstructed ? 'Physically blocked' : sim.works(o) ? o.lanes : 'Motor offline · office assistance') : 'Keypad access';
+        return this.sheet('Entrance Gate', status, `${this.condBar(o.cond)}<div class="kv"><span>Vehicles in line</span><span>${q}</span><span>Access hours</span><span>6 AM - 10 PM</span></div>${this.taskActions(o)}`);
       }
       case 'door': {
         const ord = o.keypad === 'pending' && s.orders.find(q => q.id === o.keypadOrder && q.keypadDoor === o.id && q.st === 'construction');
@@ -1970,7 +2010,7 @@ export class UI {
       <p class="note">Owner, Porters, Techs and Managers each have 8 work hours per day. Clerks work office hours and serve customers first. Each in-person office shopper costs the Owner ${OFFICE_SERVE_MIN} minutes without a Clerk. Employed at 7:00 AM: one daily wage accrues. Hire after 7:00 AM: first wage tomorrow. Letting someone go still owes today's wage already earned. Routine bills settle weekly.</p>`;
     h += `<h3>Customer requests</h3><p class="note">${s.policies.manualRequests ? 'Owner reviews every request.' : 'Clerks and Managers handle eligible requests using existing policies.'} Owner decisions pause the game.</p><button class="btn" data-a="requests" data-v="settings">Requests &amp; staff responses</button>`;
     if (sim.hasManager() || s.mgrLog.length) h += `<h3>Manager log</h3><div class="kv">${s.mgrLog.length ? s.mgrLog.slice(0, 8).map((l) => `<span>Day ${dayOf(l.t)} ${fmtTime(l.t)}</span><span>${esc(l.msg)}</span>`).join('') : '<span>No decisions yet</span><span></span>'}</div>`;
-    h += `<h3>Overlays</h3><div class="row wrap">${[['security', 'Security'], ['carts', 'Carts'], ['hvac', 'HVAC'], ['clean', 'Cleanliness'], ['power', 'Power']].map(([k, n]) => `<button class="btn sm ${this.rend.overlay === k ? 'pri' : ''}" data-a="overlay" data-v="${k}">${n}</button>`).join('')}</div>`;
+    h += `<h3>Overlays</h3><div class="row wrap">${[['security', 'Security'], ['carts', 'Carts'], ['hvac', 'HVAC'], ['clean', 'Cleanliness'], ['power', 'Power'], ...(s.secure ? [['access','Access']] : [])].map(([k, n]) => `<button class="btn sm ${this.rend.overlay === k ? 'pri' : ''}" data-a="overlay" data-v="${k}">${n}</button>`).join('')}</div>`;
     if (this.rend.overlay === 'security') h += `<p class="note legend">Each patch shows a mark as well as a color. <b>No mark</b> (green): lit and on camera. <b>Dot</b> (blue): camera only. <b>One stripe</b> (yellow): lit only. <b>Cross</b> (red): dark and unwatched.</p><p class="note legend">The bar at each unit door is what thieves check. <b>Check</b> (green): the whole door front is lit or watched. <b>Half</b> (amber): partly covered, still a target. <b>Cross</b> (red): dark door, a target.</p><p class="note legend">A built gate and building-door keypads raise the security score tenants give the property, which makes ordinary break-ins a little rarer. They never choose which unit is hit and do not protect a dark door.</p>`;
     if (this.rend.overlay === 'clean') h += `<p class="note legend"><b>No mark</b> (green): clean. <b>One stripe</b> (amber): getting dirty. <b>Cross</b> (red): dirty - customers notice.</p>`;
     if (this.rend.overlay === 'hvac') h += `<p class="note legend"><b>Blue, no mark</b>: building has climate capacity. <b>Cross</b> (red): HVAC overloaded. <b>One stripe</b> (grey): no HVAC. Outlined boxes are climate units; filled circles are HVAC plants.</p>`;
@@ -3438,6 +3478,30 @@ export class UI {
     }
     for (const q of placed) { let c = q.el.querySelector('.cnt'); if (q.n > 1) { if (!c) { c = document.createElement('span'); c.className = 'cnt'; q.el.appendChild(c); } c.textContent = q.n; q.el.dataset.n = q.n; } else if (c) { c.remove(); delete q.el.dataset.n; } }
     for (const [k, el] of pool) if (!live.has(k)) { el.remove(); pool.delete(k); }
+    if (!this.title && this.sim.s.secure && R.overlay === 'access') {
+      if (this.accessNoticeSim !== this.sim || this.accessNoticeVersion !== this.sim.s.structV) {
+        this.accessNoticeSim = this.sim; this.accessNoticeVersion = this.sim.s.structV;
+        this.accessNotices = accessNotices(this.sim);
+      }
+      const accessPins = this.foPins ||= new Map(), seen = new Set();
+      for (const issue of this.accessNotices.slice(0,40)) {
+        const p = R.project(issue.x+.5,issue.y+.5,1.7);
+        if (!p.vis || p.x<0 || p.y<0 || p.x>innerWidth || p.y>innerHeight) continue;
+        let pin = accessPins.get(issue.key);
+        if (!pin) {
+          pin = document.createElement('button');
+          pin.className='pin fo-access-pin'; pin.dataset.a='secureStatus'; pin.textContent='!';
+          root.appendChild(pin); accessPins.set(issue.key,pin);
+        }
+        pin.dataset.note=issue.text; pin.setAttribute('aria-label',issue.text);
+        pin.style.transform=`translate(${Math.round(p.x-17)}px,${Math.round(p.y-34)}px)`;
+        seen.add(issue.key);
+      }
+      for (const [key,pin] of accessPins) if (!seen.has(key)) { pin.remove(); accessPins.delete(key); }
+    } else if (this.foPins) {
+      for (const pin of this.foPins.values()) pin.remove();
+      this.foPins.clear();
+    }
     this.updateLabels(placed);
   }
   updateLabels(placed) {
@@ -3481,6 +3545,11 @@ export class UI {
     if (this.g.saveStartup) { this.$('modal').innerHTML = '<div class="title"><h1>Self Storage Tycoon</h1><p role="status">Checking saved progress…</p></div>'; return; }
     this.$('modal').innerHTML = `<div class="title">${I.logo.replace('<svg', '<svg class="logo"')}<h1>Self Storage Tycoon</h1><p>Build, operate and grow a self-storage property. Every unit, cart, door and customer is simulated.</p>
       <div class="choices">${this.contSave ? `<button class="btn go" data-a="continue">Continue <small>${esc(this.contSave.meta.name || 'Saved game')}${this.contSave.meta.mode ? ' · ' + esc(this.contSave.meta.mode) : ''} · Day ${+this.contSave.meta.day || 1} · ${money(+this.contSave.meta.cash || 0)} · ${this.ago(this.contSave.at * 1000)}</small></button>` : ''}${this.keptLabel() ? `<button class="btn" data-a="restoreKept">Restore previous game <small>${this.keptLabel()}</small></button>` : ''}${this.archiveLabel()}<button class="btn ${this.contSave ? '' : 'pri'}" data-a="new" data-v="maple-public">Maple Street <small>Tutorial · take over a small facility</small></button>
+      <details class="fo-demos"><summary>FO-1 demonstration facilities</summary>
+      <button class="btn" data-a="new" data-v="fo:maple">Maple Street tutorial</button>
+      <button class="btn" data-a="new" data-v="fo:ratereset">Harborview Rate Reset</button>
+      <button class="btn" data-a="new" data-v="fo:chainnextdoor">Chain Next Door</button>
+      <button class="btn" data-a="new" data-v="fo:starter">Sandbox Starter</button></details>
       <button class="btn" data-a="scenarios">Scenarios <small>Cedar Creek, Turnaround, Go Vertical, Climate Boom, Harborview, Ironworks, Campus Crunch, Grand Opening, Storm Season, The Chain Next Door</small></button>
       <button class="btn" data-a="sandboxSetup">Sandbox <small>Business or Free Build, on your terms</small></button>
       <button class="btn" data-a="loadOpen">Load a save <small>Paste code or open file</small></button></div>

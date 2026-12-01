@@ -116,6 +116,11 @@ export function analyzeRemoval(sim,value,gateCheck,identity) {
     if (sim.frontage() && !closeProperty && after.objs('office').length) {
       const reason=lostMapleAccess(accessState(sim),accessState(after)); if(reason) bad(reason);
     }
+    if (s.secure && !closeProperty) {
+      const reason=sim.staffReturnLost(after); if(reason) bad(reason);
+      const addedFence = Math.max(0, after.D.security.fences.length - sim.D.security.fences.length);
+      if (addedFence) charges.push({ key:'secure-fence', cost:addedFence*20 });
+    }
     const lost=[];
     if(!closeProperty)for(const u of all.filter(c=>c.type==='unit'&&!ids.has(c.id))){
       const a=after.s.objects[u.id];if(!a)continue;

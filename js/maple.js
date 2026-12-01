@@ -114,7 +114,7 @@ function buildMaple(s, seed, distressed = false) {
 }
 
 export function makeEmptyLot({ creative = false, seed = 777 } = {}) {
-  const s = newState({ mode: 'sandbox', creative, seed, market: 'blank' });
+  const s = newState({ mode: 'sandbox', creative, seed, market: 'blank', unified: true });
   s.cash = creative ? 999999 : 60000;
   const sim = new Sim(s);
   sim.s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });

@@ -28,6 +28,10 @@ function issue(list, code, detail = {}) {
 }
 
 export function normalizeGateAccess(s) {
+  if (s.secure) {
+    s.gateAccess ??= { v: 2, gateIds: [], queues: {}, serving: {} };
+    return s.gateAccess;
+  }
   const gates = gateObjects(s), ids = gates.map((g) => g.id), primary = ids[0] ?? null;
   const old = s.gateAccess && s.gateAccess.v === 1 ? s.gateAccess : null;
   const issues = Array.isArray(old?.migration?.issues) ? old.migration.issues.map((x) => ({ ...x })) : [];
@@ -80,11 +84,11 @@ export function normalizeGateAccess(s) {
 }
 
 export function registerGateAccess(s, gate) {
-  if (!s.gateAccess || s.gateAccess.v !== 1) normalizeGateAccess(s);
+  if (!s.gateAccess) normalizeGateAccess(s);
   const A = s.gateAccess, id = gate.id, k = String(id);
   if (!A.gateIds.includes(id)) A.gateIds.push(id);
   A.gateIds.sort((a, b) => a - b);
-  A.connections[k] = connectionFor(s, gate, A.connections[k]);
+  if (A.v === 1) A.connections[k] = connectionFor(s, gate, A.connections[k]);
   A.queues[k] ||= [];
   if (!Object.prototype.hasOwnProperty.call(A.serving, k)) A.serving[k] = null;
   delete gate.serving;
@@ -92,14 +96,14 @@ export function registerGateAccess(s, gate) {
 }
 
 export function unregisterGateAccess(s, id) {
-  const A = s.gateAccess; if (!A || A.v !== 1) return;
+  const A = s.gateAccess; if (!A) return;
   id = asId(id); const k = String(id);
   A.gateIds = A.gateIds.filter((x) => x !== id);
-  delete A.connections[k]; delete A.queues[k]; delete A.serving[k];
+  if (A.connections) delete A.connections[k]; delete A.queues[k]; delete A.serving[k];
   for (const ag of s.agents || []) if (ag.gateId === id) delete ag.gateId;
 }
 
-export const primaryGateId = (s) => s.gateAccess?.v === 1 ? (s.gateAccess.gateIds[0] ?? null) : null;
+export const primaryGateId = (s) => s.gateAccess?.gateIds[0] ?? null;
 export const gateConnection = (s, id) => s.gateAccess?.connections?.[String(id)] || null;
 export const gateQueue = (s, id) => s.gateAccess?.queues?.[String(id)] || [];
 export const gateServing = (s, id) => s.gateAccess?.serving?.[String(id)] ?? null;

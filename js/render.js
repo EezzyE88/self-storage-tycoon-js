@@ -1,3 +1,4 @@
+import { gateGeom } from './security.js';
 import { inspectionFigure } from './walks.js';
 import { recessed } from './mapleaccess.js';
 import { attachmentCoverage } from './unitupgrades.js';
@@ -930,6 +931,35 @@ export class Renderer {
         break;
       }
       case 'gate': {
+        if (o.axis) {
+          for (const lane of gateGeom(this.sim.s, o)) {
+            const c = lane.row[0], vert = o.axis === 'v';
+            const x = vert ? c.x + Number(o.out[0] > 0) : c.x + 1.5;
+            const y = vert ? c.y + 1.5 : c.y + Number(o.out[1] > 0);
+            if (inConst) { this.scaffold(o, x, y, vert ? .3 : 3, vert ? 3 : .3, 1.2, 0); continue; }
+            for (const step of [-1.5,1.5]) this.box(.16,1.5,.16,this.mat.darkMetal,x+(vert?0:step),.75,y+(vert?step:0),0,{obj:o.id});
+            const panel = new THREE.Group();
+            for (const h of [.12,1.18]) {
+              const rail = new THREE.Mesh(this.geo.box,this.mat.darkMetal);
+              rail.scale.set(3,.08,.06); rail.position.y=h; panel.add(rail);
+            }
+            for (let k=0;k<=12;k++) {
+              const bar = new THREE.Mesh(this.geo.box,this.mat.darkMetal);
+              bar.scale.set(.035,1.1,.035); bar.position.set(k*.25-1.5,.65,0); panel.add(bar);
+            }
+            panel.position.set(x,0,y);
+            if (vert) panel.rotation.y=Math.PI/2;
+            this.add(panel, 0, {obj:o.id});
+            this.anim.push({ k:'secureGate', mesh:panel, o, panel:lane.panel, position:vert?'z':'x', origin:vert?y:x,
+              travel:o.lanes==='split'&&lane.panel===1?2.85:-2.85 });
+            if (lane.direction !== 'out') {
+              const px=x+o.out[0]*.6-o.out[1]*1.35, py=y+o.out[1]*.6+o.out[0]*1.35;
+              this.box(.14,.9,.14,this.mat.darkMetal,px,.45,py,0,{obj:o.id});
+              this.box(.22,.3,.16,this.mat.yellow,px,1,py,0,{obj:o.id});
+            }
+          }
+          break;
+        }
         const y = o.y + 1; // fence line z
         if (inConst) { this.scaffold(o, o.x + 0.5, o.y + 0.9, 3, 0.3, 1.2, 0); break; }
         const compound = recessed(this.sim.s,o), left=compound ? this.sim.frontage().desc.gate.lanes.x0 : o.x-1, right=o.x+2;
@@ -1082,6 +1112,12 @@ export class Renderer {
     const s = this.sim.s, p = s.parcel;
     const segs = [];
     const run = (x0, z0, x1, z1) => segs.push([x0, z0, x1, z1]);
+    if (s.secure) {
+      for (const f of this.sim.D.security.fenceRuns) {
+        if (f.axis === 'v') run(f.line,f.from,f.line,f.to);
+        else run(f.from,f.line,f.to,f.line);
+      }
+    } else {
     run(p.x0, p.y0, p.x1 + 1, p.y0); run(p.x0, p.y0, p.x0, p.y1 + 1); run(p.x1 + 1, p.y0, p.x1 + 1, p.y1 + 1);
     const frontGaps = (s.gateAccess?.gateIds || []).map((id) => {
       const gate = s.objects[id], connection = s.gateAccess?.connections?.[String(id)];
@@ -1127,6 +1163,7 @@ export class Renderer {
       frontX = Math.max(frontX, x1);
     }
     if (frontX < p.x1 + 1) run(frontX, fz, p.x1 + 1, fz);
+    }
     const H = 1.2;
     for (const [x0, z0, x1, z1] of segs) {
       const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.1) continue;
@@ -1355,6 +1392,7 @@ export class Renderer {
         case 'rescueRoof': { A.mesh.material=this.comebackFinish(o,A.target)===this.mat.comebackWorn?this.mat.rescueRoofTurn:this.mat.roof;break; }
         case 'unitStatus': { A.mesh.material=this.statusMaterials[unitStatus(o)]; break; }
         case 'rollup': { A.mesh.material = this.doorFinish(o); const tgt = o.doorOpen ? 0.12 : 1; const cur = A.mesh.scale.y / (A.H * 0.74); const n = cur + (tgt - cur) * Math.min(1, dt * 5); A.mesh.scale.y = A.H * 0.74 * n; A.mesh.position.y = (o.f || 0) * FLOOR_H + A.H * 0.74 - A.H * 0.74 * n / 2; break; }
+        case 'secureGate': { A.mesh.position[A.position] = A.origin + o.open[A.panel] * A.travel; break; }
         case 'gate': { A.mesh.position.x = A.x0 - (o.open || 0) * A.travel; break; }
         case 'keypadLed': { A.mesh.material = o.cond < 0.2 ? this.mat.cartDmg : this.mat.yellow; break; }
         case 'door': { const open = o.openT != null && s.t - o.openT < 3; A.cur = (A.cur || 0) + ((open ? 1 : 0) - (A.cur || 0)) * Math.min(1, dt * 8); const side = o.dir[1] ? [1, 0] : [0, 1]; A.mesh.position.x = A.cx + o.dir[0] * 0.09 + side[0] * A.cur * A.w * 0.8; A.mesh.position.z = A.cz + o.dir[1] * 0.09 + side[1] * A.cur * A.w * 0.8; break; }
@@ -1456,6 +1494,14 @@ export class Renderer {
       m.position.set(it.x + 0.5, (it.f || 0) * FLOOR_H + 0.06, it.y + 0.5); m.renderOrder = 30; this.previewG.add(m);
     }
     const ghost = new THREE.MeshStandardMaterial({ color: col, transparent: true, opacity: 0.35, depthWrite: false });
+    for (const [edges, color] of [[R.newFence || [], 0xc6ffda], [R.removedFence || [], 0xff5548]]) {
+      for (const e of edges) {
+        const m = new THREE.Mesh(this.geo.box, new THREE.MeshBasicMaterial({color, transparent:true, opacity:.8, depthWrite:false}));
+        m.scale.set(e.axis === 'h' ? .9 : .06, 1.05, e.axis === 'v' ? .9 : .06);
+        m.position.set(e.axis === 'h' ? e.from+.5 : e.line, .53, e.axis === 'v' ? e.from+.5 : e.line);
+        this.previewG.add(m);
+      }
+    }
     if (Number.isInteger(R.proposedLine) && !this.sim.frontage()) {
       // SL-1 §7 F4: ghost fence across the lot at the proposed row, public lot tinted in front of it.
       const p = this.sim.s.parcel, [[x0, z], [x1]] = this.sim.lineGeometry(R.proposedLine), r = this.sim.publicLotRows(R.proposedLine);
@@ -1580,6 +1626,12 @@ export class Renderer {
       // SL-1 §7 F5: the security line, bold.
       const ln = f === 0 ? sim.lineGeometry() : null;
       if (ln) { const [[x0, z], [x1]] = ln; g.fillStyle = 'rgba(20,24,30,0.9)'; g.fillRect(x0 * C, z * C - 3, (x1 - x0) * C, 6); g.fillStyle = 'rgba(255,240,200,0.95)'; g.fillRect(x0 * C, z * C - 1, (x1 - x0) * C, 2); }
+    } else if (this.overlay === 'access' && s.secure && f === 0) {
+      for (let y=s.parcel.y0;y<=s.parcel.y1;y++) for (let x=s.parcel.x0;x<=s.parcel.x1;x++) {
+        const i=y*W+x;
+        if (s.secure[i]) cellM(i, D.exitReach.has(i)&&D.vehReach[i] ? 'rgba(64,170,110,.40)' : 'rgba(90,90,105,.44)', '/');
+        else cellM(i, 'rgba(70,130,220,.32)', '.');
+      }
     } else if (this.overlay === 'clean') {
       for (let i = 0; i < W * s.H; i++) { if (!D.walk[f][i]) continue; const d = s.dirt[f][i]; if (d > 0.55) cellM(i, 'rgba(200,60,50,0.6)', 'x'); else if (d > 0.25) cellM(i, 'rgba(230,170,50,0.5)', '/'); else cell(i, 'rgba(64,170,110,0.35)'); }
     } else if (this.overlay === 'hvac') {

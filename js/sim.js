@@ -1,3 +1,4 @@
+import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, laneNear } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
 import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
@@ -44,6 +45,7 @@ import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdm
 import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const sMode = (sim, dir, gate = null) => sim.s.secure ? { dir, gate } : gate;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const productKey = (size, env) => `${size}|${env}`;
 export const fmtTime = (t) => {
@@ -54,7 +56,7 @@ export const fmtTime = (t) => {
 export const dayOf = (t) => Math.floor(t / MIN_PER_DAY) + 1;
 
 // ---------------------------------------------------------------- state factory
-export function newState({ mode = 'tutorial', creative = false, seed = 1234, market = 'maple', W = 44, H = 34 } = {}) {
+export function newState({ mode = 'tutorial', creative = false, seed = 1234, market = 'maple', W = 44, H = 34, unified = false } = {}) {
   const WH = W * H;
   const s = {
     v: 1, saveGeneration: SAVE_GENERATION, mode, creative, seed, rngS: seed >>> 0, W, H,
@@ -77,6 +79,10 @@ export function newState({ mode = 'tutorial', creative = false, seed = 1234, mar
     weather: 'fair', nextId: 1, structV: 1, unitNumbering: freshNumbering(), unitRoles: {},
     lastCommit: null,
   };
+  if (unified) {
+    s.secure = Array(WH).fill(0);
+    s.gateAccess = { v: 2, gateIds: [], queues: {}, serving: {} };
+  }
   const M = MARKETS[market];
   for (const sz of Object.keys(M.rent)) {
     s.market.ask[productKey(sz, 'std')] = M.rent[sz];
@@ -184,7 +190,7 @@ export class Sim {
   secureSide(x, y) { return secureSide(this, x, y); }
   yardLanding(office) { return yardLanding(this, office); }
   // Classic office whose door landing is in the public lot (customers never enter the yard).
-  publicOffice() { if (this.frontage()) return null; const o = this.objs('office')[0]; return o && o.cstate === 'operating' && o.generalPlacement && isPublicOffice(this, o) ? o : null; }
+  publicOffice() { if (this.s.secure) return this.objs('office').find(o => o.cstate === 'operating' && o.door && !this.s.secure[this.idx(o.door.x,o.door.y)]) || null; if (this.frontage()) return null; const o = this.objs('office')[0]; return o && o.cstate === 'operating' && o.generalPlacement && isPublicOffice(this, o) ? o : null; }
   // Opening issues for a classic general-placement office (SL-1 §5 items 3 and 4).
   classicOfficeIssues(office, solids) {
     const side = isPublicOffice(this, office) ? 'public' : secureSide(this, office.door.x, office.door.y);
@@ -201,9 +207,15 @@ export class Sim {
   connectedGate(g,c) {
     return recessed(this.s,g) ? c?.kind==='maple-yard' : c?.kind==='front-street' && c.boundary==='front';
   }
-  gateApproach(g) { return this.idx(g.x, recessed(this.s,g) ? g.y+1 : (this.frontage() ? this.s.parcel.y1 : fenceRow(this.s))+1); }
+  gateApproach(g) { if (this.s.secure) return this.D.security.gateLanes.get(g.id).find(l => l.direction !== 'out')?.middle.outside; return this.idx(g.x, recessed(this.s,g) ? g.y+1 : (this.frontage() ? this.s.parcel.y1 : fenceRow(this.s))+1); }
   routeGateIds() {
     const s = this.s, ids = s.gateAccess?.gateIds || [];
+    if (s.secure) {
+      const connected = [...new Set(this.D.security.lanes.filter(l => l.direction !== 'out' && !l.gate.obstructed &&
+        this.D.publicDrive.has(l.middle.outside)).map(l => l.gate.id))];
+      const healthy = connected.filter(id => this.works(this.obj(id)));
+      return healthy.length ? healthy : connected;
+    }
     const connected = ids.filter((id) => {
       const g = s.objects[id], c = gateConnection(s, id);
       return !!g && g.type === 'gate' && g.cstate === 'operating' && this.connectedGate(g,c);
@@ -218,7 +230,7 @@ export class Sim {
     D.gateReach ||= {}; if (D.gateReach[k]) return D.gateReach[k];
     const seen = new Uint8Array(this.s.W * this.s.H), p = this.s.parcel, q = [];
     for (let x = 0; x < this.s.W; x++) { const i = this.idx(x, p.y1 + 2); seen[i] = 1; q.push(i); }
-    while (q.length) { const i = q.pop(); for (const j of this.vehNbr(i, id)) if (!seen[j]) { seen[j] = 1; q.push(j); } }
+    while (q.length) { const i = q.pop(); for (const j of this.vehNbr(i, sMode(this, 'in', id))) if (!seen[j]) { seen[j] = 1; q.push(j); } }
     return (D.gateReach[k] = seen);
   }
   gateCanServeVisit(id, visit) {
@@ -246,9 +258,10 @@ export class Sim {
   selectGateForTrip(start, visit = null) {
     const ids = this.routeGateIds(), rows = [];
     for (const id of ids) {
-      const g = this.s.objects[id], approach = this.gateApproach(g), inside = this.idx(g.x, g.y);
-      const path = this.bfs([start], (n) => n === approach, (n) => this.vehNbr(n, id));
-      if (!path || !this.vehicleReachForGate(id)[inside] || (ids.length > 1 && !this.gateCanServeVisit(id, visit))) continue;
+      const g = this.s.objects[id], approach = this.gateApproach(g);
+      const inside = this.s.secure ? this.D.security.gateLanes.get(id).find(l => l.direction !== 'out').middle.inside : this.idx(g.x, g.y);
+      const path = this.bfs([start], (n) => n === approach, (n) => this.vehNbr(n, sMode(this, 'in', id)));
+      if (!path || !this.vehicleReachForGate(id)[inside] || ((this.s.secure || ids.length > 1) && !this.gateCanServeVisit(id, visit))) continue;
       rows.push({ id, n: path.length });
     }
     rows.sort((a, b) => (a.n - b.n) || (a.id - b.id));
@@ -346,7 +359,8 @@ export class Sim {
       } else if (o.type === 'canopy') {
         for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) addAt(this.idx(x, y));
       } else if (o.type === 'gate') {
-        for (let x = recessed(s,o) ? this.frontage().desc.gate.lanes.x0 : o.x-1; x <= o.x+1; x++) addAt(this.idx(x, o.y));
+        if (s.secure) for (const { row } of gateGeom(s, o)) for (const c of row) addAt(c.inside);
+        else for (let x = recessed(s,o) ? this.frontage().desc.gate.lanes.x0 : o.x-1; x <= o.x+1; x++) addAt(this.idx(x, o.y));
       } else addAt(this.idx(o.x, o.y));
     }
     for (const o of this.objs('stairs')) { D.stairAt[this.idx(o.x, o.y)] = o.id; for (const f of served(this,o)) { const k = f * WH + this.idx(o.x, o.y); if (!D.at.has(k)) D.at.set(k, []); if (!D.at.get(k).includes(o.id)) D.at.get(k).push(o.id); } }
@@ -360,6 +374,19 @@ export class Sim {
     // pending ground from active orders (for validation + display)
     for (const ord of s.orders) if (ord.st === 'construction') for (const tl of ord.tiles) if (tl.k === 'ground') D.pendingGround.set(tl.i, tl.v);
     for (const i of previewSolids) D.solid[i] = 1;
+    if (s.secure) {
+      D.securityWalls = new Uint8Array(WH);
+      D.securityOffices = new Uint8Array(WH);
+      for (const o of [...this.objs('shell'), ...this.objs('office'), ...this.objs('unit').filter(o => o.access === 'drive')]) {
+        if (o.cstate === 'construction') continue;
+        for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) {
+          const i = this.idx(x, y);
+          D.securityWalls[i] = 1;
+          if (o.type === 'office') D.securityOffices[i] = 1;
+        }
+      }
+      D.security = buildSecurity(s, D.solid, D.securityWalls, D.securityOffices);
+    }
     // walkability
     const p = s.parcel;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -370,7 +397,30 @@ export class Sim {
         for (let f = 0; f < shell.floors; f++) if (s.hall[f][i] === 1 || (D.elevAt[i] && this.obj(D.elevAt[i]).cstate === 'operating' && served(this,this.obj(D.elevAt[i])).includes(f)) || (D.stairAt[i] && this.obj(D.stairAt[i]).cstate === 'operating' && served(this,this.obj(D.stairAt[i])).includes(f))) D.walk[f][i] = 1;
       } else if (y <= p.y1 + 1 && PED_GROUND.has(s.ground[i]) && !D.solid[i]) D.walk[0][i] = 1;
     }
-    if (this.frontage()) {
+    if (s.secure) {
+      const office = this.objs('office').find(o => o.cstate === 'operating' && o.door);
+      if (office && !s.secure[this.idx(office.door.x, office.door.y)]) {
+        const { x, y, w, h } = office;
+        const candidates = [...Array(w)].flatMap((_, k) => [[x+k, y-1, 0,-1], [x+k, y+h, 0,1]])
+          .concat([...Array(h)].flatMap((_, k) => [[x-1,y+k,-1,0], [x+w,y+k,1,0]]));
+        const rear = candidates.find(([rx,ry]) => s.secure[this.idx(rx,ry)] && D.walk[0][this.idx(rx,ry)]);
+        if (rear) {
+          const [rx, ry, dx, dy] = rear;
+          D.staffPassage = new Map();
+          D.classicPassage = { office: office.id, rear: { x: rx, y: ry, dir: [dx,dy] } };
+          let cx = office.door.x, cy = office.door.y;
+          const link = (nx,ny) => {
+            const i = this.idx(cx,cy), j = this.idx(nx,ny);
+            for (const [a,b] of [[i,j],[j,i]]) D.staffPassage.set(a, [...(D.staffPassage.get(a) || []), b]);
+            cx = nx; cy = ny;
+          };
+          link(cx - office.door.dir[0], cy - office.door.dir[1]);
+          while (cx !== rx-dx) link(cx+Math.sign(rx-dx-cx), cy);
+          while (cy !== ry-dy) link(cx, cy+Math.sign(ry-dy-cy));
+          link(rx,ry);
+        }
+      }
+    } else if (this.frontage()) {
       D.staffGate = this.objs('gate').find(g => recessed(s,g) && g.cstate === 'operating');
       const office = this.objs('office').find(o => o.staffDoor && o.cstate === 'operating');
       if (office) {
@@ -453,8 +503,12 @@ export class Sim {
     D.gate = gate && gate.cstate === 'operating' ? gate : null;
     const start = [];
     for (let x = 0; x < W; x++) start.push(this.idx(x, p.y1 + 2));
+    if (s.secure) {
+      D.publicDrive = this.distField(start, n => this.vehNbr(n, { dir: 'public' }));
+      D.exitReach = this.distField(start, n => this.vehNbr(n, { dir: 'out', reverse: true }));
+    }
     const seen = D.vehReach; const q = [...start]; for (const i of start) seen[i] = 1;
-    while (q.length) { const i = q.pop(); for (const j of this.vehNbr(i)) if (!seen[j]) { seen[j] = 1; q.push(j); } }
+    while (q.length) { const i = q.pop(); for (const j of this.vehNbr(i, sMode(this, 'in'))) if (!seen[j]) { seen[j] = 1; q.push(j); } }
     // pedestrian "exterior access" = cells reachable from any vehicle-reachable ped cell
     this.D = D;
     this.computeUnitReqs();
@@ -526,7 +580,10 @@ export class Sim {
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy; if (!this.inb(nx, ny)) continue;
       const j = this.idx(nx, ny);
-      if (K) {
+      if (s.secure) {
+        const mode = gateId === publicDrive ? { dir: 'public' } : typeof gateId === 'number' ? { gate: gateId } : gateId || {};
+        if (!driveStep(this, i, j, mode)) continue;
+      } else if (K) {
         if (!VEH_GROUND.has(s.ground[j]) || D.solid[j]) continue;
         if (!K.vehicleEdge(this,x,y,nx,ny,gateId)) continue;
       } else if (!classicVehicleEdge(this, x, y, nx, ny, gateId, publicDrive, () => this.routeGateIds())) continue; // SL-1 §4.1
@@ -547,7 +604,10 @@ export class Sim {
         out.push(j); continue;
       }
       if (!D.walk[f][j] || (staff && D.solid[i] && D.staffPassage?.has(i))) continue;
-      if (K && f===0) {
+      if (s.secure && f === 0) {
+        if (ny > s.parcel.y1 + 1 || y > s.parcel.y1 + 1) continue;
+        if (s.secure[i] !== s.secure[j] && !(actor?.kind === 'staff' && boundaryLane(D.security, i, j))) continue;
+      } else if (K && f===0) {
         if (!K.pedestrianEdge(x,y,nx,ny,staff ? !!D.staffGate : null)) continue;
       } else if (f === 0 ? !classicPedEdge(this, x, y, nx, ny, actor?.kind === 'staff') : (ny > s.parcel.y1 || y > s.parcel.y1)) continue; // fence / security line (SL-1 §4.2)
       const sa = D.shellAt[i], sb = D.shellAt[j];
@@ -593,7 +653,8 @@ export class Sim {
     const s = this.s, D = this.D, WH = s.W * s.H;
     // distance field from loading/parking/asphalt vehicle-reachable ped cells (exterior access)
     const accessStarts = [];
-    for (let i = 0; i < WH; i++) if (D.vehReach[i] && D.walk[0][i] && (s.ground[i] === G.LOADING || s.ground[i] === G.PARKING || s.ground[i] === G.ASPHALT)) accessStarts.push(i);
+    const unitAccess = i => D.vehReach[i] && (!s.secure || s.secure[i] && D.exitReach.has(i));
+    for (let i = 0; i < WH; i++) if (unitAccess(i) && D.walk[0][i] && (s.ground[i] === G.LOADING || s.ground[i] === G.PARKING || s.ground[i] === G.ASPHALT)) accessStarts.push(i);
     const loadStarts = accessStarts.filter((i) => s.ground[i] === G.LOADING);
     this.navCart = true; // units must be reachable with a cart (freight path), not just by stairs
     const dAccess = this.distField(accessStarts, (n) => this.pedNbr(n));
@@ -601,7 +662,7 @@ export class Sim {
     this.navCart = false;
     D.dAccess = dAccess;
     // an office whose door faces grass swings its entrance to a side customers can actually reach
-    for (const of of this.previewing ? [] : this.objs('office')) {
+    for (const of of this.previewing || s.secure ? [] : this.objs('office')) {
       if (of.generalPlacement || of.staffDoor || of.cstate !== 'operating' || !of.door) continue;
       const di = this.idx(of.door.x, of.door.y); if (D.vehReach[di] || dAccess.has(di)) continue;
       let best = null;
@@ -620,8 +681,13 @@ export class Sim {
     for (const u of this.objs('unit')) {
       const miss = [];
       const fronts = this.unitFront(u);
+      if (s.secure) {
+        for (let y = u.y; y < u.y + u.h; y++) for (let x = u.x; x < u.x + u.w; x++)
+          if (!s.secure[this.idx(x,y)] && !miss.length) miss.push('Storage must be inside the secure area');
+        if (fronts.some(c => !s.secure[this.idx(c.x,c.y)])) miss.push('Unit doors must face secure ground');
+      }
       if (u.access === 'drive') {
-        const ok = fronts.some((c) => { const i = this.idx(c.x, c.y); return D.vehReach[i] && VEH_GROUND.has(s.ground[i]); });
+        const ok = fronts.some((c) => { const i = this.idx(c.x, c.y); return unitAccess(i) && VEH_GROUND.has(s.ground[i]); });
         if (!ok) miss.push('Door must face a drive aisle connected to the gate');
         u.conv = 1; u.dist = 0;
       } else {
@@ -697,7 +763,10 @@ export class Sim {
   doorExposed(u) { return this.doorCover(u).state !== 'full'; }
   unitSecurity(u) {
     const fc = this.unitFront(u)[0]; const f = u.f || 0; const i = fc ? this.idx(fc.x, fc.y) : this.idx(u.x, u.y);
-    let sc = 0.35 + (this.D.gate ? 0.15 : 0) + (this.D.cam[f][i] ? 0.3 : 0) + Math.min(1, this.unitLit(u)) * 0.12;
+    const zone = this.D.security?.zone[i];
+    const secureGate = this.s.secure ? zone && this.D.security.lanes.some(l => l.direction !== 'out' &&
+      this.works(l.gate) && !l.gate.obstructed && this.D.publicDrive.has(l.middle.outside) && this.D.security.zone[l.middle.inside] === zone) : this.D.gate;
+    let sc = 0.35 + (secureGate ? 0.15 : 0) + (this.D.cam[f][i] ? 0.3 : 0) + Math.min(1, this.unitLit(u)) * 0.12;
     if (u.access === 'interior') { const sh = this.D.shellAt[this.idx(u.x, u.y)]; if (this.objs('door').some((d) => d.keypad && this.D.shellAt[this.idx(d.x, d.y)] === sh)) sc += 0.1; }
     return clamp(sc, 0, 1);
   }
@@ -724,6 +793,12 @@ export class Sim {
       }
     }
     const accessReasons = [];
+    if (this.s.secure && solids.length) {
+      for (const g of this.objs('gate')) if (gateGeom(this.s,g).some(l => l.row.some(c => solids.includes(c.inside) || solids.includes(c.outside))))
+        accessReasons.push('Keep the built gate opening clear.');
+      const stranded = this.staffRouteLost(solids);
+      if (stranded) accessReasons.push(stranded);
+    }
     const lost = solids.length && this.accessImpact({ solids });
     if (lost) accessReasons.push(`Choose another spot. Building here would block customer access to ${lost} existing unit${lost === 1 ? '' : 's'}.`);
     const clear = this.frontage()?.desc.keepClearRule === 'refuse' && a.tool !== 'demolish' && this.keepClearHit(R.creates);
@@ -757,6 +832,10 @@ export class Sim {
     const s = this.s, D = this.D, T = TOOLS[a.tool]; const f = a.f || 0;
     if(!Number.isInteger(f)||f<0||f>=s.hall.length)return {tool:a.tool,status:'invalid',reasons:['No floor here'],items:[],creates:[],tiles:[]};
     const R = { tool: a.tool, status: 'valid', reasons: [], missing: [], cost: 0, count: 0, dur: 0, opex: 0, items: [], creates: [], tiles: [], label: T ? T.name : a.tool };
+    if (a.tool === 'secure') return s.secure && f === 0 ? planArea(this, a, R) :
+      { ...R, status: 'invalid', reasons: ['Secure Area is available on unified parcels at ground level.'] };
+    if (a.tool === 'gate' && s.secure) return f === 0 ? planGate(this, a, R) :
+      { ...R, status: 'invalid', reasons: ['Vehicle gates belong at ground level.'] };
     if (!T) return { ...R, status: 'invalid', reasons: ['Unknown tool'] };
     if(s.orders.some(o=>o.st==='construction'&&o.vertical&&(()=>{const sh=s.objects[o.vertical.shell],a0=a.a||{},b=a.b||a0;return sh&&Math.max(a0.x,b.x)>=sh.x&&Math.min(a0.x,b.x)<sh.x+sh.w&&Math.max(a0.y,b.y)>=sh.y&&Math.min(a0.y,b.y)<sh.y+sh.h||o.vertical.creates.some(c=>c.f===0&&c.x>=Math.min(a0.x,b.x)&&c.x<=Math.max(a0.x,b.x)&&c.y>=Math.min(a0.y,b.y)&&c.y<=Math.max(a0.y,b.y));})()))return {...R,status:'invalid',reasons:['Reserved by the committed vertical package. Finish it before editing this building.']};
     const bad = (m) => { R.status = 'invalid'; if (!R.reasons.includes(m)) R.reasons.push(m); };
@@ -890,7 +969,14 @@ export class Sim {
           bad('Wait for people and vehicles to clear the office footprint.'); return R;
         }
         let reason = 'Office entrance needs a clear outdoor pedestrian landing on the selected side.';
-        if (!K) {
+        if (s.secure) {
+          const [dx,dy] = facing[0];
+          office.door = doors.find(d => !s.secure[this.idx(d.x,d.y)]) || doors[0] || {
+            x: dx ? (dx > 0 ? ox+w : ox-1) : ox+Math.floor(w/2),
+            y: dy ? (dy > 0 ? oy+h : oy-1) : oy+Math.floor(h/2), dir: facing[0] };
+          reason = this.inb(office.door.x,office.door.y) ? null : 'Office needs an outdoor door landing.';
+          if (!doors.length) inc('Provide a walkable office entrance before opening.');
+        } else if (!K) {
           // SL-1 §3.2: parking and staff access are opening requirements (OFF-9/10/11), not placement rules.
           // OFF-8: with a security line, the door landing must be in the public lot. Authored scenario
           // prebuilds (s.creative while building a scenario) are scripted content and keep their accepted
@@ -1188,7 +1274,10 @@ export class Sim {
       const cells = []; for (let yy = u.y; yy < u.y + u.h; yy++) for (let xx = u.x; xx < u.x + u.w; xx++) cells.push({ x: xx, y: yy });
       if (cells.some(pub) || fronts.some(pub)) { ok = false; bad('Storage units go inside the secured yard.'); }
       if (T.access === 'interior') {
-        if (!fronts.some((c) => s.hall[f][this.idx(c.x, c.y)])) { ok = false; bad('Unit door must face a hallway (build the hallway first)'); }
+        if (!fronts.some((c) => s.hall[f][this.idx(c.x, c.y)])) {
+          if (s.secure) inc('Install a hallway at the unit door before opening.');
+          else { ok = false; bad('Unit door must face a hallway (build the hallway first)'); }
+        }
       } else if (!fronts.some((c) => VEH_GROUND.has(this.groundAt(this.idx(c.x, c.y))))) inc('Door faces no drive aisle yet');
       u.ok = ok; if (!ok) anyBad = true;
     }
@@ -1279,7 +1368,7 @@ export class Sim {
       }
       if (o.type === 'corral') { o.name = this.corralName(o); }
       if (o.type === 'elevator') Object.assign(o, { pos: 0, tgt: null, door: 0, riders: [], q: Array.from({length:o.servedFloors?.length||2},()=>[]), cap: 4, trips: 0 });
-      if (o.type === 'gate') Object.assign(o, { open: 0 });
+      if (o.type === 'gate' && !s.secure) Object.assign(o, { open: 0 });
       s.objects[o.id] = o; if (o.type === 'gate') registerGateAccess(s, o); ord.objs.push(o.id);
     }
     for (const tl of R.tiles) if (tl.k === 'hall') s.hall[tl.f][tl.i] = 2;
@@ -1308,7 +1397,7 @@ export class Sim {
   commitRemoval(q) {
     if(q.cost)this.money(-q.cost,'capex','Demolition: '+q.name);
     noteUnitsRemoved(this,q.mutation.ids);
-    const hadGate = !this.frontage() && Object.values(this.s.objects).some(o => o.type === 'gate'), keepLine = lineRow(this.s);
+    const hadGate = !this.s.secure && !this.frontage() && Object.values(this.s.objects).some(o => o.type === 'gate'), keepLine = lineRow(this.s);
     applyRemovalState(this.s,q.mutation);
     // SL-1 §2: removing gates never moves the line (a legacy front line becomes explicit).
     if (hadGate && !Object.values(this.s.objects).some(o => o.type === 'gate') && !Number.isInteger(this.s.secLine)) this.s.secLine = keepLine;
@@ -1372,12 +1461,19 @@ export class Sim {
     const s = this.s;
     if(ord.vertical)return;
     const completing = ord.st === 'construction';
+    const secureTiles = ord.tiles.filter(t => t.k === 'secure');
+    if (s.secure && secureTiles.length && this.securityImpact(secureTiles, ord.objs)) {
+      this.act_cancelOrder({ id: ord.id });
+      this.emit('refuse');
+      return;
+    }
     const reimburse = completing && !s.creative && ord.objs.some(id => ['unit','shell'].includes(s.objects[id]?.type));
     ord.st = 'done'; ord.prog = 1;
     if(ord.retrofit && s.objects[ord.retrofit]?.retrofitOrder===ord.id)delete s.objects[ord.retrofit].retrofitOrder;
     for (const tl of ord.tiles) {
       if (tl.k === 'ground') s.ground[tl.i] = tl.v;
       else if (tl.k === 'hall') s.hall[tl.f][tl.i] = 1;
+      else if (tl.k === 'secure') s.secure[tl.i] = tl.v;
     }
     for (const id of ord.objs) {
       const o = s.objects[id]; if (!o) continue;
@@ -1436,8 +1532,64 @@ export class Sim {
     if (miss.length) { this.emit('refuse'); return { ok: false, msg: miss[0] }; }
     this.s.open = true; this.emit('opened'); if (this.hour < OFFICE_HOURS[1] - 1.5) this.genProspects(this.day, Math.max(0.35, (OFFICE_HOURS[1] - this.hour) / 10)); return { ok: true, msg: 'Open for business' };
   }
+  foOfficeReach(office) {
+    const i = this.idx(office.door.x, office.door.y);
+    if (!this.D.walk[0][i]) return false;
+    if (this.s.secure[i]) return this.D.dAccess.has(i);
+    const { y1 } = this.s.parcel;
+    return !!this.bfs([i], n => this.D.publicDrive.has(n) || Math.floor(n / this.s.W) === y1 + 1, n => this.pedNbr(n));
+  }
+  staffRouteLost(solids) {
+    const office = this.objs('office').find(o => o.cstate === 'operating');
+    if (!office?.door || !this.s.agents.some(a => a.kind === 'staff' && !a.hidden)) return null;
+    const after = new Sim(structuredClone(this.s));
+    after.rebuild(solids);
+    return this.staffReturnLost(after, office);
+  }
+  staffReturnLost(after, office = this.objs('office').find(o => o.cstate === 'operating')) {
+    if (!office?.door) return null;
+    const end = this.idx(office.door.x, office.door.y);
+    for (const a of this.s.agents) {
+      if (a.hidden || a.kind !== 'staff') continue;
+      const start = this.node(a.f || 0, Math.floor(a.x), Math.floor(a.y));
+      if (this.pedPath(start,end,a) && !after.pedPath(start,end,a)) return 'This edit would strand an employee.';
+    }
+    return null;
+  }
+  securityImpact(tiles, completing = []) {
+    const s = this.s;
+    const changed = new Set(tiles.map(t => t.i));
+    const here = o => this.idx(Math.floor(o.x), Math.floor(o.y));
+    if ([...s.agents.filter(a => !a.hidden && a.f === 0), ...s.vehicles].some(o => changed.has(here(o))))
+      return 'Wait for people and vehicles to clear the changed area.';
+    if (!s.open && !s.agents.some(a => a.kind === 'staff' && !a.hidden) && !s.vehicles.length) return null;
+    const copy = structuredClone(s);
+    for (const t of tiles) copy.secure[t.i] = t.v;
+    for (const id of completing) if (copy.objects[id]?.type === 'gate') copy.objects[id].cstate = 'operating';
+    const after = new Sim(copy);
+    for (const u of this.objs('unit')) if ((u.lease || ['ready', 'operating'].includes(u.cstate)) &&
+      !u.blocked && !u.missing?.length && (after.obj(u.id)?.blocked || after.obj(u.id)?.missing?.length))
+      return 'Keep access to existing rent-ready or leased units.';
+    const office = this.objs('office').find(o => o.cstate === 'operating');
+    if (office && this.foOfficeReach(office) && !after.foOfficeReach(office)) return 'Keep customer access to the operating office.';
+    const stranded = this.staffReturnLost(after,office);
+    if (stranded) return stranded;
+    for (const v of s.vehicles) {
+      if (v.path?.slice(Math.max(0, v.pi-1)).some(n => changed.has(n))) return 'Keep the route of every active vehicle.';
+      if (this.D.exitReach.has(here(v)) && !after.D.exitReach.has(here(v))) return 'Keep an exit for every vehicle on site.';
+    }
+    return null;
+  }
   openingIssues() {
     this.ensure(); const s = this.s, D = this.D, out = [];
+    if (s.secure) {
+      if (!this.routeGateIds().length) out.push('Connect an entry gate to the street');
+      const office = this.objs('office').find(o => o.cstate === 'operating');
+      if (!office) out.push('No operating office');
+      else if (!this.foOfficeReach(office)) out.push('Connect the office to an accessible customer approach');
+      if (!this.objs('unit').some(u => u.cstate === 'operating' && !u.blocked)) out.push('No operating rent-ready units');
+      return out;
+    }
     if (!D.gate || (hasPublicLot(this) && !this.routeGateIds().some(id => D.vehReach[this.gateApproach(this.obj(id))]))) out.push('Main gate is not connected to the street');
     const office = this.objs('office')[0];
     if (!office || office.cstate !== 'operating') out.push('No operating office');
@@ -2824,12 +2976,19 @@ export class Sim {
     if (publicOffice) {
       // SL-1 C1: park on the free public bay nearest the door by walking distance.
       const taken=new Set(s.vehicles.filter(car=>car.dest!=null).map(car=>car.dest));
-      publicDest=publicOfficeBays(this,publicOffice).bays.find(i=>!taken.has(i));
+      const access = s.secure ? this.distField([this.idx(publicOffice.door.x,publicOffice.door.y)], n => this.pedNbr(n)) : null;
+      const bays = s.secure ? [...access].filter(([i]) => this.D.publicDrive.has(i) && s.ground[i] === G.PARKING)
+        .sort((a,b) => a[1] - b[1]).map(([i]) => i) : publicOfficeBays(this,publicOffice).bays;
+      publicDest=bays.find(i=>!taken.has(i));
       if (publicDest==null) { if (shopTrip) parkingFull(this, v); else this.schedule(v,s.t+5); return; }
     } else if (publicVisit) {
       const taken=new Set(s.vehicles.filter(car=>car.dest!=null).map(car=>K.bay(car.dest%s.W, Math.floor(car.dest/s.W))));
       publicDest=(accessState(this,null,false).bays || []).find(i=>!taken.has(K.bay(i%s.W,Math.floor(i/s.W))));
       if (publicDest==null) { if (shopTrip) parkingFull(this, v); else this.schedule(v,s.t+5); return; }
+    }
+    if (s.secure && !publicVisit && gateId != null && s.agents.some(a => a.gateId === gateId &&
+      (['arrive','gateq','gateroute'].includes(a.st) || a.st === 'drive' && !s.secure[this.idx(Math.floor(this.vehAt(a.veh)?.x),Math.floor(this.vehAt(a.veh)?.y))]))) {
+      this.schedule(v, s.t + 5); return;
     }
     if (recessed(s,s.objects[gateId]) && s.agents.some(a=>a.gateId===gateId && (['arrive','gateq','gateroute'].includes(a.st) || this.vehAt(a.veh)?.reversing))) {
       this.schedule(v,s.t+5); return;
@@ -2844,10 +3003,11 @@ export class Sim {
     s.vehicles.push(veh); s.agents.push(ag);
     if(publicVisit){ ag.publicVisit=true; ag.st='drive'; veh.dest=publicDest; veh.moving=true; }
     const goal = publicVisit ? publicDest : this.gateApproach(s.objects[gateId]);
-    const path = this.bfs([this.idx(sx, sy)], n=>n===goal, n=>this.vehNbr(n,publicVisit ? publicDrive : gateId));
-    if (!path && (K || publicOffice)) {
+    const path = this.bfs([this.idx(sx, sy)], n=>n===goal, n=>this.vehNbr(n,publicVisit ? publicDrive : sMode(this,'in',gateId)));
+    if (!path && (s.secure || K || publicOffice)) {
       s.vehicles.pop(); s.agents.pop(); this.schedule(v,s.t+5); return;
     }
+    if (s.secure) veh.approachPath = path;
     this.setVehPath(veh, path);
     this.emit('arrive', { ag: ag.id });
   }
@@ -2866,6 +3026,19 @@ export class Sim {
         this.setVehPath(veh,path); veh.routeVersion=this.s.structV;
       }
       const n = veh.path[veh.pi]; const tx = (n % this.s.W) + 0.5, ty = ((n / this.s.W) | 0) + 0.5;
+      if (this.s.secure && !vehicleStepAllowed(this, veh, tx, ty, n)) {
+        const s = this.s;
+        if (veh.lastRepath !== s.t && s.vehicles.some(v => v !== veh && v.parked === n)) {
+          const ag = s.agents.find(a => a.veh === veh.id);
+          const start = this.idx(Math.floor(veh.x), Math.floor(veh.y)), dest = veh.path.at(-1);
+          const occupied = new Set(s.vehicles.filter(v => v !== veh && v.parked != null).map(v => v.parked));
+          const mode = ag?.publicVisit || veh.reversing ? {dir:'public'} : ag?.st === 'leave' ? {dir:'out',gate:ag.exitGate} : {dir:'in',gate:ag?.gateId};
+          const path = this.bfs([start], j => j === dest, j => this.vehNbr(j,mode).filter(k => !occupied.has(k)));
+          if (path) this.setVehPath(veh,path);
+          veh.lastRepath = s.t;
+        }
+        return false;
+      }
       if (K && !veh.reversing) {
         const x=Math.floor(veh.x), y=Math.floor(veh.y), nx=Math.floor(tx), ny=Math.floor(ty);
         const gate=this.objs('gate').find(g=>recessed(this.s,g));
@@ -2896,7 +3069,7 @@ export class Sim {
   // pedestrian movement along node path; handles door waits + elevator hand-off
   moveAgent(ag, speed) {
     if (!ag.path || ag.pi >= ag.path.length) return 'done';
-    if(this.frontage() && (ag.publicVisit || ag.kind==='staff') && ag.routeVersion!==this.s.structV) {
+    if((this.s.secure || this.frontage()) && (ag.publicVisit || ag.kind==='staff') && ag.routeVersion!==this.s.structV) {
       const target=this.unnode(ag.path.at(-1));
       if(!this.goTo(ag,target.f,target.x,target.y)){ ag.path=[this.node(target.f,target.x,target.y)]; return 'moving'; }
       ag.routeVersion=this.s.structV;
@@ -3015,6 +3188,7 @@ export class Sim {
     const s = this.s, ids = s.gateAccess?.gateIds?.length ? s.gateAccess.gateIds : (this.D.gate ? [this.D.gate.id] : []);
     for (const id of ids) {
       const gate = s.objects[id]; if (!gate || gate.type !== 'gate') continue;
+      if (s.secure) { updatePanels(this, gate); continue; }
       const serving = gateServing(s, gate.id);
       // Each gate owns its own exit sensor and keypad-service opening state.
       const compound=recessed(s,gate), Gt=compound && this.frontage().desc.gate, L=Gt && Gt.lanes;
@@ -3067,10 +3241,12 @@ export class Sim {
         const gate = s.objects[ag.gateId]; ag.exp.gate++;
         if (!gate || gate.type !== 'gate') { ag.failed = true; this.depart(ag); break; }
         const q = gateQueue(s, gate.id); let qi = q.indexOf(ag.id);
-        if (qi >= 0 && this.reassignFailedQueuedGate(ag, veh, gate)) break;
+        if (!s.secure && qi >= 0 && this.reassignFailedQueuedGate(ag, veh, gate)) break;
         if (qi < 0) { enqueueGate(s, gate.id, ag.id); qi = q.indexOf(ag.id); }
         // queue position on the street behind the apron
+        if (s.secure && qi > 0) break;
         if (qi > 0) { const tx = gate.x + 0.5 + (veh.hx < 0 ? 0 : 0), ty = (this.frontage() ? p.y1 : fenceRow(s)) + 1.5 + Math.min(qi, 1) * 1.0; veh.x += (tx + (qi > 1 ? (qi - 1) * 2.4 * (veh.hx < 0 ? 1 : -1) : 0) - veh.x) * 0.2; veh.y += (ty - veh.y) * 0.2; if (qi >= 2 && ag.exp.gate === 20) this.thought(ag, 'Gate line is backing up.', 'bad'); break; }
+        if (s.secure && gate.obstructed) { ag.failed = true; this.depart(ag); break; }
         if (!gateServing(s, gate.id)) { setGateServing(s, gate.id, ag.id); ag.gateT = this.keypadServiceTime(gate); ag.gateFail = gate.cond < 0.2 || !!gate.unpowered; this.emit('keypad', { x: gate.x, y: gate.y }); }
         if (gateServing(s, gate.id) !== ag.id) break;
         ag.gateT--;
@@ -3097,7 +3273,7 @@ export class Sim {
           const dest = this.chooseDest(ag, veh);
           if (!dest) { ag.failed = true; this.thought(ag, "I can't get to my unit from here.", 'bad'); this.depart(ag); break; }
           veh.dest = dest; veh.moving = true;
-          this.setVehPath(veh, this.bfs([this.idx(Math.floor(veh.x), Math.floor(veh.y))], (n) => n === dest, (n) => this.vehNbr(n, ag.gateId)));
+          this.setVehPath(veh, this.bfs([this.idx(Math.floor(veh.x), Math.floor(veh.y))], (n) => n === dest, (n) => this.vehNbr(n, sMode(this,'in',ag.gateId))));
           if (!veh.path) { ag.failed = true; this.depart(ag); break; }
           ag.st = 'drive';
         }
@@ -3257,7 +3433,8 @@ export class Sim {
   chooseDest(ag, veh) {
     const s = this.s, D = this.D, u = ag.unit && s.objects[ag.unit], reach = ag.gateId != null ? this.vehicleReachForGate(ag.gateId) : D.vehReach;
     const taken = new Set(s.vehicles.filter((v) => v !== veh && (v.dest != null)).map((v) => v.dest));
-    const free = (i) => !taken.has(i) && reach[i];
+    const free = (i) => !taken.has(i) && reach[i] && (!s.secure || s.secure[i] &&
+      D.exitReach.has(i) && !D.security.lanes.some(l => laneNear(l, i%s.W+.5, Math.floor(i/s.W)+.5, 2.5)));
     if (officeBound(ag.vt)) {
       const office = this.objs('office')[0]; if (!office) return null;
       if (office.generalPlacement && !this.frontage()) {
@@ -3280,7 +3457,7 @@ export class Sim {
     if (!u) return null;
     if (u.access === 'drive') {
       const fr = this.unitFront(u).map((c) => this.idx(c.x, c.y)).filter((i) => reach[i]);
-      return fr.find(free) ?? (this.frontage() ? null : fr[0] ?? null);
+      return fr.find(free) ?? (s.secure || this.frontage() ? null : fr[0] ?? null);
     }
     const fc = this.unitFront(u).find((c) => s.hall[u.f || 0][this.idx(c.x, c.y)] === 1);
     if (!fc) return null;
@@ -3296,7 +3473,7 @@ export class Sim {
     if (pk != null) { ag.exp.walk += 10; return pk; }
     const any = park.find(free); if (any != null) { ag.exp.walk += 10; return any; }
     if (load.length) this.thought(ag, 'Loading bays are full.', 'bad', {location:{obj:u.id,building:D.shellAt[this.idx(u.x,u.y)]||null,x:load[0]%s.W,y:Math.floor(load[0]/s.W),f:0},loadingBays:load.length,overflowAvailable:false});
-    return this.frontage() ? null : load[0] ?? null;
+    return s.secure || this.frontage() ? null : load[0] ?? null;
   }
   nearestVehCell(i0, taken, reach = this.D.vehReach) {
     const p = this.bfs([i0], (n) => reach[n] && !taken.has(n) && VEH_GROUND.has(this.s.ground[n]), (n) => {
@@ -3424,6 +3601,22 @@ export class Sim {
     if (recessed(s,s.objects[ag.gateId]) && ag.failed && veh.y>=Gt.approachY && veh.x>=Gt.inbound.x0 && veh.x<Gt.inbound.x1+1 && veh.path?.length) {
       // A denied arrival backs out along its actual approach before another is admitted.
       veh.reversing=true; this.setVehPath(veh,veh.path.slice(0,Math.max(1,veh.pi)).reverse()); return;
+    }
+    if (s.secure) {
+      const start = this.idx(Math.floor(veh.x), Math.floor(veh.y));
+      if (ag.failed && !s.secure[start] && !ag.publicVisit && veh.approachPath?.includes(start)) {
+        const approach = veh.approachPath;
+        veh.reversing = true;
+        this.setVehPath(veh,approach.slice(0,approach.indexOf(start)+1).reverse());
+        return;
+      }
+      const mode = { dir: s.secure[start] && !ag.publicVisit ? 'out' : 'public' };
+      const path = this.bfs([start], n => n === goal, n => this.vehNbr(n, mode));
+      if (!path) { ag.st = 'waitForExit'; veh.moving = false; this.setVehPath(veh, null); return; }
+      const crossing = path.findIndex((n, k) => k && s.secure[n] !== s.secure[path[k-1]]);
+      ag.exitGate = crossing > 0 ? boundaryLane(this.D.security, path[crossing-1], path[crossing])?.gate.id : null;
+      this.setVehPath(veh, path);
+      return;
     }
     const path = this.bfs([this.idx(Math.floor(veh.x), Math.floor(veh.y))], n=>n===goal, n=>this.vehNbr(n,ag.publicVisit ? publicDrive : ag.gateId));
     if (!path && Gt) { ag.st='waitForExit'; veh.moving=false; veh.path=null; return; }
@@ -3820,6 +4013,7 @@ export class Sim {
       }
       return best;
     }
+    if (o.type === 'gate' && s.secure) { const c = gateGeom(s,o)[0].middle; return walkNear(0,c.x,c.y); }
     if (o.type === 'gate') return recessed(s,o) ? walkNear(0,this.frontage().desc.gate.serviceX,o.y) : walkNear(0,o.x,o.y);
     if (o.type === 'hvac') { for (const [dx, dy] of DIRS) { const r = walkNear(0, o.x + dx, o.y + dy); if (r) return r; } return null; }
     if (o.type === 'elevator') return walkNear(0, o.x, o.y);

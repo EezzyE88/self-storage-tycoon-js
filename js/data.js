@@ -84,6 +84,7 @@ export const TOOLS = {
   canopy:  { cat: 'roads', name: 'Covered Canopy', shape: 'rect', costPerCell: 140, desc: 'Weather-protected loading. Must touch a building.' },
 
   office:  { cat: 'site', name: 'Office', shape: 'tap', cost: 9000, fw: 5, fd: 4, desc: 'Reception, leasing and customer service. Required to open.' },
+  secure:  { cat: 'site', name: 'Secure Area', shape: 'rect', costPerEdge: 20, desc: 'Paint the secured side of an automatic fence.' },
   gate:    { cat: 'site', name: 'Entrance Gate', shape: 'tap', cost: 4500, desc: 'Street-connected vehicle gate with keypad. Its row sets your security fence.' },
 
   shell1:  { cat: 'buildings', name: 'Building Shell (1 floor)', shape: 'rect', costPerCell: 32, floors: 1, desc: 'Enclosed interior space. Earns nothing until fit out.' },
