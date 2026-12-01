@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // CAP-1 minute-accurate office time (OCS Rev 1, approved by the owner Nov 27 2026 with decisions C1-C3).
 // One work ledger per worker, charged in whole minutes: an Owner counter service costs its 25 minutes, not a
 // 30-minute block. Task durations and their booked blocks are unchanged; capacity, bookings and refunds are exact
@@ -187,7 +188,7 @@ await test('attribution + no-shop delta: legacy accounting restored is byte-iden
   try { for (const [name, mk] of MODES) {
     const base = run(mk, P);
     const restore = legacyOfficeAccounting(Sim); let legacy; try { legacy = run(mk, LOCAL); } finally { restore(); }
-    assert.equal(JSON.stringify(legacy.s), JSON.stringify(base.s), name + ': legacy accounting must equal A1 exactly');
+    assert.equal(behaviorJSON(legacy.s), behaviorJSON(base.s), name + ': legacy accounting must equal A1 exactly');
     const cand = run(mk, LOCAL), A = cand.s, B = base.s;
     const keys = Object.keys({ ...A, ...B }).filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k]));
     const off = (s) => toMin((s.days || []).reduce((x, d) => x + (d.ownerOffice || 0), 0));

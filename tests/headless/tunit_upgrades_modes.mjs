@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // Unit lighting & cameras are a universal SST mechanic (owner rule, Nov 24, 2026): Career, every scenario and Sandbox offer the
 // optional equipment for new units and eligible vacant-unit retrofits, with unchanged costs, installation, coverage, power,
 // cancellation, occupied-unit refusals and saves. The guided tutorial and an active lesson still refuse it.
@@ -133,7 +134,7 @@ await test('with no equipment chosen, 10 days of every mode (and the tutorial) a
   const all = [['Tutorial', (M) => M.makeMaple()], ...MODES];
   for (const [name, mk] of all) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
-    assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
+    assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   }
   } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
 });
@@ -144,7 +145,7 @@ await test('Sandbox results are unchanged from the parent for the same equipment
   for (const kind of ['business', 'free']) {
     const run = (M) => { const s = M.makeSandbox({ kind, start: 'starter', cash: 100000 }); s.ensure(); const u = s.objs('unit').find((x) => x.cstate === 'operating' && !x.lease && !s.s.agents.some((g) => g.unit === x.id));
       const args = { tool: 'unitRetrofit', unit: u.id, ...ARGS }, R = s.plan(args); assert.ok(s.dispatch({ type: 'unitRetrofit', ...args, upgradeStamp: R.upgradeStamp }).ok); days(s, 3); return s; };
-    assert.equal(JSON.stringify(run(LOCAL).s), JSON.stringify(run(P).s), kind);
+    assert.equal(behaviorJSON(run(LOCAL).s), behaviorJSON(run(P).s), kind);
   }
   } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
 });

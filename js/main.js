@@ -53,7 +53,7 @@ const game = {
     else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
     else if (kind === 'maple-public') { sim = makePublicMaple(); name = 'Maple Street Storage'; }
     else if (kind === 'maple') { sim = makeMaple(); name = 'Maple Street Storage'; }
-    else { sim = makeEmptyLot({ creative: kind === 'creative' }); name = kind === 'creative' ? 'Creative Lot' : 'Empty Lot'; }
+    else { sim = makeEmptyLot({ creative: kind === 'creative', unified: true }); name = kind === 'creative' ? 'Creative Lot' : 'Empty Lot'; }
     this.company = { props: [{ name, sim }], active: 0, feed: [] };
     this.attach(sim, kind);
     if (kind === 'sc:comeback' && this.ui) this.ui.scMin = false;

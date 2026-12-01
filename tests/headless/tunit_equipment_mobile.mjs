@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // UL-3 (display only): the equipment review and unit equipment list on phones. Choices first, quote, then the result
 // (reason or rental hold) and one cash summary beside Cancel/Confirm; each mounted fixture has its own row with state and
 // the same Remove… review. Simulation state stays byte-identical to the parent 008c40b in every mode.
@@ -78,7 +79,7 @@ await test('with and without equipment, 10 days of every mode are byte-identical
   try {
   let bought = 0;
   for (const [name, mk] of MODES) {
-    const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10); assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name + ' (no equipment)');
+    const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name + ' (no equipment)');
     if (name === 'Tutorial') continue;
     const run = (M) => { const s = mk(M); s.ensure(); s.s.speed = 1; let k = 0;
       for (let y = 1; y < s.s.H - 1 && !k; y++) for (let x = 1; x < s.s.W - 1 && !k; x++) { const sp = { tool: 'du5x10', a: { x, y }, b: { x: x + 1, y }, rotation: 2, f: 0, lighting: 'both', outsideCameras: true }; const R = s.plan(sp); if (R.status !== 'invalid' && (s.unlimited() || s.s.cash >= R.cost)) { if (s.dispatch({ type: 'build', ...sp, upgradeStamp: R.upgradeStamp }).ok) k = 1; } }

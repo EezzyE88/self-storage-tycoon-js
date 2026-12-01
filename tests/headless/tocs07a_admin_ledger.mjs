@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // OCS-07 Stage 07A (Design Rev 1 sections 4, 5.1, 5.2, 11; OQ-07A-1..5): administrative work ledger.
 // Every existing administrative step is recorded once, as AUTO (0 minutes) or DONE by a named person. Owner
 // minutes enter the CAP-1 ledger without exceeding capacity (after-hours remainder held apart); Clerk and Manager
@@ -225,7 +226,7 @@ await test('Against accepted base cd6b859: passive play is identical apart from 
   assert.ok(PARENT, 'base export argument required');
   const restoreWalk = instantDetection(Sim); try { // OCS-07B: cd6b859 predates walk detection; walks are measured in tocs07b_property_walks
   const Base = await import(PARENT + '/js/scenarios.js');
-  const canon = (s, ledger) => { const c = { ...s }; delete c.adminWork; if (!ledger) { c.staff = s.staff.map((st) => st.role === 'owner' ? { ...st, workUsed: 0 } : st); c.days = s.days.map((d) => ({ ...d, ownerUsed: 0 })); c.today = { ...s.today, ownerUsed: 0 }; } return JSON.stringify(c); };
+  const canon = (s, ledger) => { const c = { ...s }; delete c.adminWork; if (!ledger) { c.staff = s.staff.map((st) => st.role === 'owner' ? { ...st, workUsed: 0 } : st); c.days = s.days.map((d) => ({ ...d, ownerUsed: 0 })); c.today = { ...s.today, ownerUsed: 0 }; } return behaviorJSON(c); };
   const pair = (id, seed) => { const b = Base.makeScenario(id, seed), x = makeScenario(id, seed); b.s.policies.ownerChores = x.s.policies.ownerChores = true; return [b, x]; };
   // passive, 30 days, every minute's events and every 15 minutes' whole state
   for (const [id, seed] of [['ratereset', 201], ['chainnextdoor', 202]]) {

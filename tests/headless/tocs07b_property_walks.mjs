@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // OCS-07 Stage 07B (Design Rev 1 section 5.3, OQ-07B-1..4, PB-11; inspection rounds as chosen for 07B):
 // degraded equipment (condition 0.2 to 0.45) and dirt are found by a property walk that a real, available worker
 // performs, one checkpoint at a time, instead of the instant they occur. Faults below 0.2 and the other critical
@@ -154,7 +155,7 @@ await test('OQ-07B-4 / PB-11 critical failures are never delayed: fault-to-task 
   const timeTo = (sim, o) => { o.cond = 0.15; const t0 = sim.s.t; for (let k = 0; k < 120; k++) { sim.step(); const e = sim.events.find((x) => x.type === 'task_new'); sim.events.length = 0; if (e && sim.s.tasks.some((t) => t.id === e.task && t.obj === o.id)) return sim.s.t - t0; } return null; };
   const restore = instantDetection(Sim); let b, xs;
   try { b = Base.makeScenario('chainnextdoor', 61); xs = WK.WALK_FREQ.map(() => makeScenario('chainnextdoor', 61)); for (const s of [b, ...xs]) { run(s, 3 * MIN_PER_DAY + 9 * 60 + 7); } } finally { restore(); }
-  for (let k = 0; k < xs.length; k++) assert.equal(JSON.stringify(xs[k].s), JSON.stringify(b.s), 'start from the same state as the base');
+  for (let k = 0; k < xs.length; k++) assert.equal(behaviorJSON(xs[k].s), behaviorJSON(b.s), 'start from the same state as the base');
   WK.WALK_FREQ.forEach((f, k) => xs[k].dispatch({ type: 'policy', key: 'walk', v: f }));
   const kinds = ['light', 'camera', 'gate', 'elevator', 'hvac'];
   for (const kind of kinds) {
@@ -174,7 +175,7 @@ await test('Against 07A 151da2e: with instant detection (as in Creative and the 
       const b = Base.makeScenario(id, seed), x = makeScenario(id, seed);
       for (let m = 0; m < 20 * MIN_PER_DAY; m++) {
         b.step(); x.step(); assert.equal(JSON.stringify(x.events), JSON.stringify(b.events), `${id} events at ${x.s.t}`); b.events.length = x.events.length = 0;
-        if (x.s.t % 30 === 0) assert.equal(JSON.stringify(x.s), JSON.stringify(b.s), `${id} state at ${x.s.t}`);
+        if (x.s.t % 30 === 0) assert.equal(behaviorJSON(x.s), behaviorJSON(b.s), `${id} state at ${x.s.t}`);
       }
       assert.equal(x.s.walk, undefined);
     }

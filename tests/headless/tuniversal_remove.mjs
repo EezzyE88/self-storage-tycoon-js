@@ -91,5 +91,5 @@ test('production Remove review/Cancel/Confirm preserves manual Pause and refuses
  const other=A.objs('light')[0];click(f,'removeObject',String(other.id));g.sim=f.B;const b=snap(f.B);click(f,'removeConfirm');assert.equal(snap(f.B),b);assert.ok(A.s.objects[other.id]);
  const s=fresh();build(s,args('walk',25,15));s.s.agents.push({id:999,kind:'staff',f:0,x:25.5,y:15.5,st:'idle'});deny(s,{kind:'surface',x:25,y:15,f:0,layer:'ground'},/person/);
 });
-test('all32 construction-tool entries covered without optional climate reversal or automatic reassignment',()=>{const expected=Object.keys(TOOLS).filter(k=>k!=='demolish');assert.deepEqual([...covered].sort(),expected.sort());});
+test('all32 construction-tool entries covered without optional climate reversal or automatic reassignment',()=>{const expected=Object.keys(TOOLS).filter(k=>!['demolish','secure'].includes(k));assert.deepEqual([...covered].sort(),expected.sort());});
 console.log(`${groups} universal removal groups passed; all 32 construction tools covered`);

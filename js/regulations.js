@@ -24,6 +24,7 @@ export const REGULATIONS = Object.freeze([
   R('ALL-6', 0, [], 'Accepted control: manual Pause on review', 'tsecurity_line', 'Keep'),
   R('ALL-7', 1, ['Choose another spot. Building here would block customer access'], 'Accessibility of operating units (found by REG-2 sweep; existing behavior)', 'tregulations', 'Keep (register addition)'),
   R('ALL-8', 1, ['Unknown tool'], 'Physical: tool must exist', 'tregulations', 'Keep (register addition)'),
+  R('FO1-TOOL', 5, ['Secure Area is available on unified parcels at ground level.'], 'FO-1 ground-level construction scope', 'tfo1', 'Keep'),
   // 4.1 Drive Aisle
   R('AIS-1', 5, ['Blocked: surface already paved'], 'Repaving model (ground is one layer)', 'tregulations', 'Relabel'),
   R('AIS-2', 1, ['Blocked: overlaps a building or unit'], 'Physical', 'tregulations', 'Keep'),

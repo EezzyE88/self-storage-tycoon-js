@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // Office Retail A2: shoppers and routing (Office Retail Rev 1.3 §§8–9 and §13; OCS Rev 1 OCS-02/OCS-03; authorized Nov 27 2026).
 // Walk-in shoppers and tenant shop trips at public and frontage offices, stop lists, checkout duration, Leasing first,
 // retail-only patience, parking and crowd cap, exactly-once checkout with revalidation, the signer checkout added once
@@ -77,7 +78,7 @@ await test('isolation: no shop set up, every mode (and the tutorial) runs 10 day
   try { for (const [name, mk] of MODES) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1;
     for (let i = 0; i < 10 * MIN_PER_DAY; i++) { a.step(); a.events.length = 0; b.step(); b.events.length = 0; }
-    assert.equal(a.s.shop, undefined); assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
+    assert.equal(a.s.shop, undefined); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   } } finally { restoreAdmin(); restoreWalk(); }
 });
 

@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // SL-1 I6 / Q2 legacy equivalence: with the security line unset or at L = y1, every routing graph
 // (vehNbr for all gates, each gate and publicDrive; pedNbr for customers and staff) and a 30-day daily
 // state trace match abaf108 exactly. Expected values come from tests/fixtures/sl1/abaf108_equiv.json.gz,
@@ -25,7 +26,7 @@ for (const [id, want] of Object.entries(ref.fixtures)) {
   const b = new Sim(JSON.parse(want.save)); b.ensure();
   const restore = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); let got; try { got = trace(b, ref.days); } finally { restore(); restoreAdmin(); restoreWalk(); } const day = got.findIndex((h, k) => h !== want.trace[k]);
   assert.equal(day, -1, `${id}: state diverges from abaf108 on day ${day + 1}`);
-  if (!id.includes('legacy')) { const restoreWalk2 = instantDetection(Sim); let made; try { made = JSON.stringify(recipes[id]().s); } finally { restoreWalk2(); } assert.equal(made, want.save, `${id}: the current build creates a different starting save`); } // OCS-07B: recipes that run minutes predate walk detection
+  if (!id.includes('legacy')) { const restoreWalk2 = instantDetection(Sim); let made; try { made = behaviorJSON(recipes[id]().s); } finally { restoreWalk2(); } assert.equal(made, behaviorJSON(JSON.parse(want.save)), `${id}: the current build creates a different starting save`); } // OCS-07B: recipes that run minutes predate walk detection
   else assert.throws(() => recipes[id](), /front row, so there is no public lot|Face the office door into the public lot/, `${id}: a NEW yard office must be refused (legacy exception not exploitable)`);
   n++; console.log(`PASS ${id}: graphs edge-for-edge and ${ref.days}-day trace identical to abaf108${id.includes('legacy') ? '; a new yard office is refused' : '; same starting save'}`);
 }

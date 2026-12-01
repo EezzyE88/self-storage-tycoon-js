@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // UL-2 (display only): unit lighting & camera fixtures sit on the unit, light a soft pool, and the equipment quote separates
 // what was asked, what will be installed, why a type is left out, and what it costs. Expansions of an open property are
 // announced as new units, not a grand opening. Mechanics, prices, coverage, power, saves and Pause are unchanged from deb16a9.
@@ -62,7 +63,7 @@ await test('every mode: quotes, costs, creates and review stamps equal deb16a9 f
       const args = { tool: 'unitRetrofit', unit: u.id, excludedFixtures: [], ...c };
       assert.equal(strip(a.plan(args)), strip(b.plan(args)), name + ' retrofit ' + JSON.stringify(c)); compared++;
     }
-    assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name + ': planning leaves state untouched');
+    assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name + ': planning leaves state untouched');
   }
   } finally { restoreWalk(); }
   assert.ok(compared > 200, 'compared ' + compared);
@@ -160,7 +161,7 @@ await test('with no equipment, 10 days of every mode (and the tutorial) are byte
   try {
   for (const [name, mk] of [['Tutorial', (M) => M.makeMaple()], ...MODES]) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
-    assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
+    assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   }
   } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
 });

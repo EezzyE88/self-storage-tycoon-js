@@ -165,8 +165,8 @@
           "@node",
           "tests/headless/tbuildability.mjs"
         ],
-        "completion": "41\\ buildability\\ groups\\ passed",
-        "minimum_pass_lines": 41,
+        "completion": "42\\ buildability\\ groups\\ passed",
+        "minimum_pass_lines": 42,
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
       },

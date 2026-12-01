@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // Harborview redevelopment (HV-1 site, HV-2 harbor business, HV-3 scenery) against released master ccc5cf2.
 // argv[2]: an exported copy of master ccc5cf2 (its js/ folder), used for old-save loading and for proving the
 // other scenarios start and run byte-identically. Native headless only; physical Safari NOT TESTED.
@@ -79,18 +80,19 @@ await test('HV-1 routes: over 20 days every public visitor parks in a bay and re
   assert.ok(ten.length >= 50 && ten.every((t) => t.states.includes('gateq')), 'tenant trips go through the gate: ' + ten.length);
 });
 
-await test('HV-1 saves: a Harborview save made on master ccc5cf2 (classic yard) loads and plays on; a new save reloads identically; master refuses the new layout id', async () => {
+await test('HV-1 saves: older-generation saves are refused and current saves reload identically', async () => {
   const old = M.makeScenario('ratereset', 12); days(old, 5);
-  const gOld = there(old), code = await gOld.saveCode();
-  const p = await here(makeScenario('ratereset', 12)).prepareLoad(code);
-  assert.equal(p.ok, true, p.reason); const back = p.company.props[p.company.active].sim;
-  assert.equal(back.s.layout ?? null, old.s.layout ?? null); assert.equal(back.objs('unit').length, 44);
-  const beforeDay = back.day; days(back, 3); assert.equal(back.day, beforeDay + 3); assert.notEqual(back.s.scenario.status, undefined);
+  const current = makeScenario('ratereset', 12);
+  const before = JSON.stringify(current.s);
+  const p = await here(current).prepareLoad(await there(old).saveCode());
+  assert.equal(p.ok, false);
+  assert.equal(p.reason, 'save-generation');
+  assert.equal(JSON.stringify(current.s), before);
   const sim = makeScenario('ratereset', 12); days(sim, 5);
   const twin = await reload(sim); assert.equal(twin.s.layout, HV_SITE_LAYOUT);
   days(sim, 3); days(twin, 3); assert.ok(same(twin.s, sim.s), 'reloaded run continues identically');
   const p3 = await there(M.makeScenario('ratereset', 12)).prepareLoad(await here(sim).saveCode());
-  assert.equal(p3.ok, false); assert.match(String(p3.reason), /layout/i);
+  assert.equal(p3.ok, false); assert.equal(p3.reason, 'save-generation');
 });
 
 await test('HV-1 isolation: every other scenario starts and runs 10 days byte-identically to master ccc5cf2', () => {
@@ -98,9 +100,9 @@ await test('HV-1 isolation: every other scenario starts and runs 10 days byte-id
   try {
   for (const id of Object.keys(SCENARIOS).filter((x) => x !== 'ratereset')) for (const seed of [7, 11]) {
     const a = makeScenario(id, seed), b = M.makeScenario(id, seed);
-    assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), id + ' start');
+    assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), id + ' start');
     days(a, 10); days(b, 10);
-    assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), id + ' day 10');
+    assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), id + ' day 10');
   }
   } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
 });

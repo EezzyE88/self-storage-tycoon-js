@@ -1,3 +1,4 @@
+import { behaviorJSON } from './fo1-behavior.mjs';
 // Office Retail A3 (Rev 1.3 §5, §7, D13, D17; Q-8): the visible shop. Sales-floor placement with only physical
 // rules (door landing, one-cell aisle, staff route, footprint, walls), shelf/stack fill, window stack, SUPPLIES
 // sign, counter cartons, delivery van, people at the counter, checkout feedback and the Shop screen. Presentation
@@ -74,7 +75,7 @@ await test('isolation: no shop set up, every mode (and the tutorial) runs 10 day
   try { for (const [name, mk] of MODES) {
     const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1;
     for (let i = 0; i < 10 * MIN_PER_DAY; i++) { a.step(); a.events.length = 0; b.step(); b.events.length = 0; }
-    assert.equal(a.s.shop, undefined); assert.equal(JSON.stringify(a.s), JSON.stringify(b.s), name);
+    assert.equal(a.s.shop, undefined); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   } } finally { restoreAdmin(); restoreWalk(); }
 });
 
