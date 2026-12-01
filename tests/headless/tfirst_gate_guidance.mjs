@@ -86,6 +86,15 @@ test('a gate charges once, creates the unified mask, retains Pause, and reloads'
  for(let i=0;i<600;i++) re.step();
  assert.ok(re.s.secure[re.idx(20,L)]);
 });
+test('a gate may be ordered before the security area, with readiness deferred',()=>{
+ const f=acquired(),s=f.sim.s,p=s.parcel;
+ const order=f.sim.dispatch({...gate(f,20,p.y1-4),secureBehind:false});
+ assert.ok(order.ok,order.msg);
+ assert.ok(s.secure.every(v=>!v));
+ assert.ok(s.orders.every(o=>o.tiles.every(t=>t.k!=='secure')));
+ assert.match(growth(f),/data-need="secure"/);
+ assert.equal(f.sim.dispatch({type:'open'}).ok,false);
+});
 test('an unaffordable gate is refused and does not alter the parcel',()=>{
  const f=acquired();f.sim.s.cash=4499.99;const before=JSON.stringify(f.sim.s),r=f.sim.dispatch(gate(f,20,f.sim.s.parcel.y1));
  assert.equal(r.ok,false);assert.match(r.msg,/cash/i);assert.equal(JSON.stringify(f.sim.s),before);
