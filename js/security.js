@@ -108,11 +108,13 @@ export function driveStep(sim, i, j, mode = {}) {
     if (mode.ignoreLaneDirection) return true;
     const ix = i % s.W + .5, jx = j % s.W + .5;
     const dy = yj - yi, dx = jx - ix;
-    return !D.security.lanes.some(l => {
-      if (l.direction === 'two-way' || !laneNear(l, jx, yj + .5, 1.75)) return false;
-      const move = l.gate.out[0] * dx + l.gate.out[1] * dy;
-      return l.direction === 'in' ? move > 0 : move < 0;
-    });
+    const from = D.security.lanes.find(lane => laneNear(lane, ix, yi+.5, 1.75));
+    const to = D.security.lanes.find(lane => laneNear(lane, jx, yj+.5, 1.75));
+    if (from && to && from !== to) return false;
+    if (mode.visitor && to) return false;
+    if (!to || to.direction === 'two-way') return true;
+    const move = to.gate.out[0] * dx + to.gate.out[1] * dy;
+    return to.direction === 'in' ? move <= 0 : move >= 0;
   }
   const lane = D.security.edges.get(key(i, j));
   if (!lane || lane.gate.obstructed || (mode.gate != null && lane.gate.id !== mode.gate)) return false;

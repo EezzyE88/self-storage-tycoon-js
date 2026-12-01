@@ -581,7 +581,7 @@ export class Sim {
       const nx = x + dx, ny = y + dy; if (!this.inb(nx, ny)) continue;
       const j = this.idx(nx, ny);
       if (s.secure) {
-        const mode = gateId === publicDrive ? { dir: 'public' } : typeof gateId === 'number' ? { gate: gateId } : gateId || {};
+        const mode = gateId === publicDrive ? { dir: 'public', visitor: true } : typeof gateId === 'number' ? { gate: gateId } : gateId || {};
         if (!driveStep(this, i, j, mode)) continue;
       } else if (K) {
         if (!VEH_GROUND.has(s.ground[j]) || D.solid[j]) continue;
@@ -3039,7 +3039,7 @@ export class Sim {
           const ag = s.agents.find(a => a.veh === veh.id);
           const start = this.idx(Math.floor(veh.x), Math.floor(veh.y)), dest = veh.path.at(-1);
           const occupied = new Set(s.vehicles.filter(v => v !== veh && v.parked != null).map(v => v.parked));
-          const mode = ag?.publicVisit || veh.reversing ? {dir:'public'} : ag?.st === 'leave' ? {dir:'out',gate:ag.exitGate} : {dir:'in',gate:ag?.gateId};
+          const mode = ag?.publicVisit || veh.reversing ? {dir:'public',visitor:!!ag?.publicVisit} : ag?.st === 'leave' ? {dir:'out',gate:ag.exitGate} : {dir:'in',gate:ag?.gateId};
           const path = this.bfs([start], j => j === dest, j => this.vehNbr(j,mode).filter(k => !occupied.has(k)));
           if (path) this.setVehPath(veh,path);
           veh.lastRepath = s.t;
@@ -3617,7 +3617,7 @@ export class Sim {
         this.setVehPath(veh,approach.slice(0,approach.indexOf(start)+1).reverse());
         return;
       }
-      const mode = { dir: s.secure[start] && !ag.publicVisit ? 'out' : 'public' };
+      const mode = { dir: s.secure[start] && !ag.publicVisit ? 'out' : 'public', visitor:!!ag.publicVisit };
       const path = this.bfs([start], n => n === goal, n => this.vehNbr(n, mode));
       if (!path) { ag.st = 'waitForExit'; veh.moving = false; this.setVehPath(veh, null); return; }
       const crossing = path.findIndex((n, k) => k && s.secure[n] !== s.secure[path[k-1]]);
