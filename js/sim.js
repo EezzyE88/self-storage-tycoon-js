@@ -504,7 +504,7 @@ export class Sim {
     const start = [];
     for (let x = 0; x < W; x++) start.push(this.idx(x, p.y1 + 2));
     if (s.secure) {
-      D.publicDrive = this.distField(start, n => this.vehNbr(n, { dir: 'public' }));
+      D.publicDrive = this.distField(start, n => this.vehNbr(n, { dir: 'public', ignoreLaneDirection: true }));
       D.exitReach = this.distField(start, n => this.vehNbr(n, { dir: 'out', reverse: true }));
     }
     const seen = D.vehReach; const q = [...start]; for (const i of start) seen[i] = 1;

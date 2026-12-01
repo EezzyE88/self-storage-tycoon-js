@@ -105,7 +105,7 @@ export function driveStep(sim, i, j, mode = {}) {
   }
   if (mode.dir === 'public' && (s.secure[i] || s.secure[j])) return false;
   if (s.secure[i] === s.secure[j]) {
-    if (mode.dir === 'public') return true;
+    if (mode.ignoreLaneDirection) return true;
     const ix = i % s.W + .5, jx = j % s.W + .5;
     const dy = yj - yi, dx = jx - ix;
     return !D.security.lanes.some(l => {
