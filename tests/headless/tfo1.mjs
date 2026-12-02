@@ -6,7 +6,7 @@ import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';
 import { gateGeom, validSecurity, boundaryLane } from '../../js/security.js';
 import { replayFacility } from '../../js/fo1replay.js';
 import { makeScenario, makeSandbox, SCENARIOS } from '../../js/scenarios.js';
-import { catalogueScenario, cataloguePurchase } from '../../js/fo1catalogue.js';
+import { catalogueScenario, cataloguePurchase, catalogueStarter } from '../../js/fo1catalogue.js';
 import { foDemo, foOakRidge } from '../../js/fo1demos.js';
 import { graduate } from './gradrun.mjs';
 
@@ -127,6 +127,10 @@ for (const [id,sim] of catalogue) {
   for (const field of ['layout','mirror','gateQ','secLine']) assert.ok(!(field in sim.s),id+' '+field);
   assert.equal(sim.s.orders.length,0,id+' opens without historical construction orders');
 }
+const staffedStarter = catalogueStarter({ start:'starter', staff:'basic' });
+const starterStaffIds = [...staffedStarter.s.staff,...staffedStarter.s.agents].map(o => o.id);
+assert.equal(staffedStarter.s.staff.filter(o => o.role==='porter').length,1);
+assert.ok(staffedStarter.objs('gate')[0].id > Math.max(...starterStaffIds));
 const turnaround = catalogue.find(([id]) => id==='turnaround')[1];
 assert.equal(turnaround.s.scenario.goals.find(g => g.k==='roll').v,3550);
 assert.equal(turnaround.s.scenario.deadline,150);

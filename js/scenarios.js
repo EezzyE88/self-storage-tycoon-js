@@ -263,14 +263,17 @@ export function makeSandbox(o = {}, { unified = false, opening = null } = {}) {
     sim = new Sim(s); s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
   }
   s.cash = c.cash; s.opts = { demand: c.demand, wear: c.wear, costs: c.costs };
-  if (c.plain) { s.opts = { demand: 1, wear: 1 }; return sim; } // a parcel bought inside a career, not a sandbox
+  if (c.plain) { // a parcel bought inside a career, not a sandbox
+    s.opts = { demand: 1, wear: 1 };
+    return opening && c.start === 'starter' ? finishOpening(sim,opening) : sim;
+  }
   s.sb = { kind: c.kind, unlimited: c.kind === 'free', instant: !!c.instant, start: c.start, market: c.start === 'starter' ? 'maple' : c.market, preset: c.preset, tiers: c.tiers, staff: c.staff,
     cash0: c.cash, injected: 0, subsidy: 0, modified: false, log: [], goal: null };
   if (c.tiers === 'all') s.coTier = 4;
   if (c.staff === 'basic') { const r = sim.act_hire({ role: 'porter' }); if (!r.ok) s.sb.staffNote = r.msg; }
   if (c.goal) sim.act_sbSet({ k: 'goal', v: c.goal });
   sim.sbLog(`Started ${c.kind === 'free' ? 'Free Build' : 'Business sandbox'} (${c.start === 'starter' ? 'starter facility' : 'empty lot'})`);
-  return sim;
+  return opening && c.start === 'starter' ? finishOpening(sim,opening) : sim;
 }
 
 export function scenarioProgress(sim) {

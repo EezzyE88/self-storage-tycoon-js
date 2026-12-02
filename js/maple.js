@@ -21,7 +21,12 @@ function hall(s, f, x0, y0, x1, y1) { [x0, x1] = span(x0, x1); for (let y = y0; 
 
 export function makeMaple(seed = 20260929, { mirror = false, distressed = false, opening = null } = {}) {
   const s = newState({ mode: 'tutorial', seed, market: 'maple' });
-  if (opening) return buildMaple(s,seed,distressed,installOpening(s,opening));
+  if (opening) {
+    const site = installOpening(s,opening);
+    const sim = buildMaple(s,seed,distressed,site);
+    // Finish after the caller's commercial setup allocates tasks or starter staff.
+    return opening === 'turnaround' || opening === 'starter' ? sim : finishOpening(sim,site);
+  }
   if (distressed) { s.layout = MAPLE_PUBLIC; return buildMaple(s, seed, true); }
   MX = mirror ? s.W : 0; if (mirror) s.mirror = true;
   try { return buildMaple(s, seed); } finally { MX = 0; }
@@ -117,7 +122,7 @@ function buildMaple(s, seed, distressed = false, site = null) {
   for (const tn of Object.values(s.tenants)) if (rnd() < ROUTINE_VISIT_CHANCE) sim.schedule({ kind: rnd() < 0.15 ? 'bigaccess' : 'access', tenant: tn.id, unit: s.leases[tn.lease].unit }, sim.randomTime(day, 7.2, 20));
   // prospects for day 1 are generated on day rollover; tutorial schedules its own authored prospect
   s.days = [];
-  return site && !site.dirt ? finishOpening(sim,site) : sim;
+  return sim;
 }
 
 export function makeEmptyLot({ creative = false, seed = 777, unified = false } = {}) {
