@@ -4,6 +4,7 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
+      {"id": "tsdk01", "command": ["@node", "tests/headless/tsdk01.mjs"], "completion": "ALL PASS: SDK-01 layout, catalogue, construction and simulation", "minimum_pass_lines": 5, "timeout": 120, "evidence": "SDK generators, exact catalogue replay, paid office expansion, gate spans and save parity"},
       {"id": "tarchitectural_buildout", "command": ["@node", "tests/headless/tarchitectural_buildout.mjs"], "completion": "PASS climate seed .*", "minimum_pass_lines": 6, "timeout": 400, "evidence": "Operating buildout openings and funded wins across strategies and seeds"},
       {"id": "tredevelopment_yards", "command": ["@node", "tests/headless/tredevelopment_yards.mjs"], "completion": "PASS chainnextdoor normal construction and commissioning .*", "minimum_pass_lines": 4, "timeout": 240, "evidence": "Storm and Chain traffic, public access and funded expansion"},
       {"id": "tfo1", "command": ["@node", "tests/headless/tfo1.mjs"], "completion": "ALL PASS: FO-1 model, replay, saves and tutorial", "minimum_pass_lines": 9, "timeout": 180, "evidence": "FO-1 isolated native qualification"},

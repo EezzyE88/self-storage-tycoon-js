@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { catalogueScenario } from '../../js/fo1catalogue.js';
 import { foDemo, foOakRidge } from '../../js/fo1demos.js';
 import { Sim,newState } from '../../js/sim.js';
 import { G } from '../../js/data.js';
@@ -116,10 +117,10 @@ console.log('PASS Harborview parking preserves egress from reserved bays');
 
 for (const [id, seeds] of [
   ['maple',[7,4401]], ['starter',[7,4401]], ['ratereset',[7,4401]],
-  ['chainnextdoor',[1,7,12,4401,20260929]], ['oakridge',[7,4401]]
+  ['harbor-catalogue',[7,4401]], ['chainnextdoor',[1,7,12,4401,20260929]], ['oakridge',[7,4401]]
 ]) {
   for (const seed of seeds) {
-    const sim = id === 'oakridge' ? foOakRidge(seed) : foDemo(id,seed).sim;
+    const sim = id === 'oakridge' ? foOakRidge(seed) : id === 'harbor-catalogue' ? catalogueScenario('ratereset',seed) : foDemo(id,seed).sim;
     const {s} = sim, label = id+' seed '+seed;
     let completedTrips = 0, oldestTrip = 0, concurrentMinutes = 0;
     let seen = new Set();
@@ -154,7 +155,7 @@ for (const [id, seeds] of [
         concurrentMinutes++;
     }
     assert.ok(completedTrips >= 15,label+' fewer than 15 normal visits completed');
-    if (id === 'ratereset' || id === 'chainnextdoor')
+    if (['ratereset','harbor-catalogue','chainnextdoor'].includes(id))
       assert.ok(concurrentMinutes > 0,label+' must serve entry and exit simultaneously');
     console.log('PASS live '+label+': '+JSON.stringify({completedTrips,oldestTrip,concurrentMinutes}));
   }

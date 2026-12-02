@@ -1,3 +1,4 @@
+import { replayFacility } from './fo1replay.js';
 import { G, MARKETS, SIZES, TOOLS } from './data.js';
 import { validSecurity } from './security.js';
 import { Sim, newState } from './sim.js';
@@ -86,4 +87,33 @@ export function exampleLayout(width = 32, depth = 24) {
     build('gate', 16, fence, 16, fence, { gateAxis: 'h', out: [0, 1], secureBehind: false, gateFeet: 15 }),
     build('secure', 2, 2, width + 1, fence),
   ] };
+}
+
+export function mixedLayout() {
+  const plan = exampleLayout();
+  plan.commands.splice(-2, 0, build('aisle',18,11,30,15), ...interiorWing({x:23,y:4,pairs:5}));
+  return plan;
+}
+
+export function catalogueLayout(sim) {
+  const { s } = sim;
+  const { x0, y0, x1, y1 } = s.parcel;
+  const areas = [];
+  const latest = new Map();
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (!s.secure[sim.idx(x,y)]) continue;
+      const start = x;
+      while (x < x1 && s.secure[sim.idx(x+1,y)]) x++;
+      const key = start + ',' + x, previous = latest.get(key);
+      if (previous?.[3] === y - 1) previous[3] = y;
+      else {
+        const rect = [start,y,x,y];
+        latest.set(key,rect);
+        areas.push(rect);
+      }
+    }
+  }
+  const { commands } = replayFacility(sim,{gates:sim.objs('gate'),areas});
+  return { width:x1-x0+1, depth:y1-y0+1, market:s.market.id, commands };
 }

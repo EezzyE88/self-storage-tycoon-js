@@ -1,4 +1,4 @@
-import { build, replayLayout, exampleLayout, auditLayout } from '../js/sdk-layout.js';
+import { build, replayLayout, exampleLayout, mixedLayout, catalogueLayout, auditLayout } from '../js/sdk-layout.js';
 import { catalogueIds, composeScenario, openCatalogue } from '../js/sdk-scenarios.js';
 
 const $ = id => document.getElementById(id);
@@ -105,6 +105,8 @@ on('empty', () => {
   loadDraft({ width, depth, commands:[] });
 });
 on('example', () => loadDraft(exampleLayout(...dimensions())));
+on('mixed', () => loadDraft(mixedLayout()));
+on('fork', () => loadDraft(catalogueLayout(openCatalogue($('opening').value,7))));
 on('replay', () => loadDraft(read('layout')));
 on('undo', () => loadDraft({ ...draft, commands:draft.commands.slice(0,-1) }));
 on('inspect', () => {
