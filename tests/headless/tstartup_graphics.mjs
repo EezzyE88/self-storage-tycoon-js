@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createStartupRenderer } from '../../js/startup.js';
-import { makeMaple } from '../../js/maple.js';
+import { catalogueMaple } from '../../js/fo1catalogue.js';
 
 function fixture() {
   const appended = [], handlers = {}; let focus = 0, reloads = 0;
@@ -36,7 +36,7 @@ try {
   class Renderer { constructor() { attempts++; throw new Error('WebGL unavailable'); } }
   const forbidden = () => { throw new Error('Downstream game setup ran after failure'); };
   const ctx = vm.createContext({ document: boot.doc, window: { addEventListener: forbidden },
-    Audio: class {}, Renderer, makeMaple, console,
+    Audio: class {}, Renderer, catalogueMaple, console,
     createStartupRenderer: create => createStartupRenderer(create, boot.doc, boot.reload),
     UI: class { constructor() { forbidden(); } }, installShowcase: forbidden,
     modeLabel: forbidden, savearchive: {}, localsave: { get: forbidden, put: forbidden }, cloud: { get: forbidden, put: forbidden },

@@ -20,7 +20,8 @@ globalThis.window={localStorage:{
 const {localsave}=await import('../../js/localsave.js');
 const {savearchive,ARCHIVE_MAX}=await import('../../js/savearchive.js');
 const {UI,storeFailText}=await import('../../js/ui.js');
-const {makeMaple}=await import('../../js/maple.js');
+const {catalogueMaple}=await import('../../js/fo1catalogue.js');
+const {validSecurity}=await import('../../js/security.js');
 const {Sim,fmtTime}=await import('../../js/sim.js');
 const {MARKETS,ROLES,MIN_PER_DAY,FLOOR_H}=await import('../../js/data.js');
 const {modeLabel,sandboxName}=await import('../../js/scenarios.js');
@@ -31,7 +32,7 @@ const productionAutosave=process.env.SST_TEST_PRODUCTION_AUTOSAVE === '1';
 async function settleTasks(){while(pendingAutosaves.size)await Promise.all([...pendingAutosaves]);}
 let n=0;const test=async(name,f)=>{await settleTasks();await f();await settleTasks();assert.equal(pendingAutosaves.size,0);console.log('PASS '+name);n++;};
 const main=readFileSync('js/main.js','utf8');
-function harness(){const ctx=vm.createContext({Sim,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,BUILD:{name:'test'},localsave,savearchive,cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,setTimeout,console:{warn(){}}});
+function harness(){const ctx=vm.createContext({Sim,validSecurity,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,BUILD:{name:'test'},localsave,savearchive,cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,setTimeout,console:{warn(){}}});
   vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+';globalThis.game=game;',ctx);
   const g=ctx.game;g.localsave=localsave;g.ui={title:false};g.rend={view:'ext'};const originalAutosave=g.autosave.bind(g);
   const saveCode=g.saveCode.bind(g);g.saveCode=async(...args)=>{if(delayMs)await new Promise(r=>setTimeout(r,delayMs));return saveCode(...args);};
@@ -40,8 +41,8 @@ function harness(){const ctx=vm.createContext({Sim,Audio:class{},fmtTime,modeLab
     pendingAutosaves.add(task);task.then(()=>pendingAutosaves.delete(task),()=>pendingAutosaves.delete(task));return task;};g.attach=function(s){this.sim=s;};return g;}
 function uiFor(g){const ui=Object.create(UI.prototype);ui.g=g;ui.toasts=[];ui.toast=t=>ui.toasts.push(t);ui.closeModal=()=>{};ui.sfx=()=>{};ui.contSave=null;return ui;}
 const G=harness();
-async function codeFor(name,cash){const sim=makeMaple(7);sim.s.cash=cash;const keep=[G.sim,G.company];G.sim=sim;G.company={props:[{name,sim}],active:0,feed:[]};const code=await G.saveCode();[G.sim,G.company]=keep;return {code,meta:{name,day:1,cash},at:1};}
-function session(g){const sim=makeMaple(9);sim.s.cash=2222;g.sim=sim;g.company={props:[{name:'Running Lot',sim}],active:0,feed:[]};return sim;}
+async function codeFor(name,cash){const sim=catalogueMaple(7);sim.s.cash=cash;const keep=[G.sim,G.company];G.sim=sim;G.company={props:[{name,sim}],active:0,feed:[]};const code=await G.saveCode();[G.sim,G.company]=keep;return {code,meta:{name,day:1,cash},at:1};}
+function session(g){const sim=catalogueMaple(9);sim.s.cash=2222;g.sim=sim;g.company={props:[{name:'Running Lot',sim}],active:0,feed:[]};return sim;}
 const ARCH=[];for(let i=1;i<=6;i++)ARCH.push(await codeFor('Archive '+i,100+i));const PREV=await codeFor('Previous',555);
 // Seed storage: `size` archived games (newest first), the kept previous game, and an autosave of the running game.
 function seed(size){assert.equal(pendingAutosaves.size,0,'no autosave crosses fixture reset');mem.clear();failAt=0;persistent=false;readFail=null;

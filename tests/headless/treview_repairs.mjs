@@ -31,6 +31,8 @@ const {savearchive,ARCHIVE_MAX}=await import('../../js/savearchive.js');
 const {UI}=await import('../../js/ui.js');
 const {BEATS,LESSONS,stepState}=await import('../../js/tutorial.js');
 const {makeMaple}=await import('../../js/maple.js');
+const {catalogueMaple}=await import('../../js/fo1catalogue.js');
+const {validSecurity}=await import('../../js/security.js');
 const {Sim,fmtTime}=await import('../../js/sim.js');
 const {MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,TOOLS}=await import('../../js/data.js');
 const {modeLabel,sandboxName}=await import('../../js/scenarios.js');
@@ -113,12 +115,12 @@ await test('#6 Confirm is disabled below the hard cash requirement and states th
 
 // ---------- #7 transactional save recovery with real storage modules and failing writes
 const main=readFileSync('js/main.js','utf8');
-function harness(){const ctx=vm.createContext({Sim,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,BUILD:{name:'test'},localsave,savearchive,cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,console:{warn(){}}});
+function harness(){const ctx=vm.createContext({Sim,validSecurity,Audio:class{},fmtTime,modeLabel,sandboxName,MARKETS,ROLES,MIN_PER_DAY,FLOOR_H,BUILD:{name:'test'},localsave,savearchive,cloud:{ok:false},CompressionStream,DecompressionStream,Response,Blob,btoa,atob,escape,unescape,encodeURIComponent,decodeURIComponent,performance,console:{warn(){}}});
   vm.runInContext(main.slice(main.indexOf('const game = {'),main.indexOf('// initial world'))+main.slice(main.indexOf('function validState('),main.indexOf('function makeMapleSeedPrice'))+';globalThis.game=game;',ctx);
   const g=ctx.game;g.localsave=localsave;g.ui={title:false};g.rend={view:'ext'};g.autosave=async()=>localsave.put(await g.saveCode(),g.saveMeta()); // main.js assigns game.localsave outside the evaluated slice; a restore removes its archive copy only after this browser save succeeds
   g.attach=function(s){this.sim=s;};return g;}
-async function codeFor(g,name,cash){const sim=makeMaple(7);sim.s.cash=cash;const keep=[g.sim,g.company];g.sim=sim;g.company={props:[{name,sim}],active:0,feed:[]};const code=await g.saveCode();[g.sim,g.company]=keep;return {code,meta:{name,day:1,cash}};}
-function session(g,name,cash){const sim=makeMaple(9);sim.s.cash=cash;g.sim=sim;g.company={props:[{name,sim}],active:0,feed:[]};}
+async function codeFor(g,name,cash){const sim=catalogueMaple(7);sim.s.cash=cash;const keep=[g.sim,g.company];g.sim=sim;g.company={props:[{name,sim}],active:0,feed:[]};const code=await g.saveCode();[g.sim,g.company]=keep;return {code,meta:{name,day:1,cash}};}
+function session(g,name,cash){const sim=catalogueMaple(9);sim.s.cash=cash;g.sim=sim;g.company={props:[{name,sim}],active:0,feed:[]};}
 function uiFor(g){const ui=Object.create(UI.prototype);ui.g=g;ui.toasts=[];ui.toast=t=>ui.toasts.push(t);ui.closeModal=()=>{};ui.sfx=()=>{};ui.contSave=null;return ui;}
 const snap=()=>JSON.stringify([...mem].filter(([k])=>!isProbe(k)).sort());
 await test('#7 Restore previous game stores the outgoing game first; a failed store loads nothing and changes nothing',async()=>{
