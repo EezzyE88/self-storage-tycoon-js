@@ -4,6 +4,10 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
+      {"id": "tbf01_designer", "command": ["@node", "tests/headless/tbf01.mjs", "designer"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Removal review replay, draft recovery, undo, scenario save and game reload"},
+      {"id": "tbf01_corral", "command": ["@node", "tests/headless/tbf01.mjs", "corral"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Parcel boundary and legal Cart Corral placement"},
+      {"id": "tbf01_traffic", "command": ["@node", "tests/headless/tbf01.mjs", "traffic"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Compact head-on turn and seeded demand with standard and split controls"},
+      {"id": "tbf01_elevator", "command": ["@node", "tests/headless/tbf01.mjs", "elevator"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Occupied elevator rescue, cart and state continuity through faults and reload"},
       {"id": "tgate_pricing", "command": ["@node", "tests/headless/tgate_pricing.mjs"], "completion": "ALL PASS: Gate pricing correction", "minimum_pass_lines": 6, "timeout": 120, "evidence": "Width-specific gate quote, display, charge, stored refunds and scenario affordability"},
       {"id": "tfivefloor", "command": ["@node", "tests/headless/tfivefloor.mjs"], "completion": "ALL PASS: Five-floor construction, freight and balancing", "minimum_pass_lines": 5, "timeout": 180, "evidence": "Five-floor native construction, phased expansion, cart journeys, elevator capacity and paired economy"},
       {"id": "tdesigner", "command": ["@node", "tests/headless/tdesigner.mjs"], "completion": "ALL PASS: 19 integrated Designer native groups", "minimum_pass_lines": 19, "timeout": 120, "evidence": "Integrated authoring, isolated saves, construction replay and real matched rent sensitivity"},

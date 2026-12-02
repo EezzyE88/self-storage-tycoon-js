@@ -27,7 +27,13 @@ export class Designer {
     if(a.preview) return dispatch(a);
     if(this.layout.commands.length>=10000) return {ok:false,msg:'Design command limit reached.'};
     if (a.type==='verticalUpgrade') a={...a,instantDesign:true};
-    const r=dispatch(a); if(r.ok){this.layout.commands.push(clone(a)); this.results=[]; this.checkpoint();} return r;
+    const r=dispatch(a);
+    if(r.ok){
+      // The live review token includes transient simulation state. Store the target only.
+      const command = a.type === 'remove' ? {type:'remove', target:a.target} : a;
+      this.layout.commands.push(clone(command)); this.results=[]; this.checkpoint();
+    }
+    return r;
   }; }
   checkpoint(){ if(this.mode!=='build')return; this.library.draft={layout:clone(this.layout),config:clone(this.config)}; this.persist(); }
   audit(){return replayLayout(this.layout).report;}

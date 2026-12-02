@@ -55,7 +55,11 @@ export function replayLayout(draft, { finish = true } = {}) {
         ![action.a, action.b].every(point => point && sim.inParcel(point.x, point.y) && Number.isInteger(point.x) && Number.isInteger(point.y)) ||
         action.targetId != null || action.projectKey != null)
       throw new Error('Command ' + (i + 1) + ' has an unsupported tool or invalid coordinates.');
-    const result = sim.dispatch(action);
+    // A replay must revalidate the exact target in the reconstructed state.
+    const replay = action.type === 'remove'
+      ? { ...action, stamp: sim.placeableRemoval(action.target).stamp }
+      : action;
+    const result = sim.dispatch(replay);
     if (!result.ok) throw new Error('Command ' + (i + 1) + ' (' + action.tool + '): ' + result.msg);
     orders.push(result.order);
   }

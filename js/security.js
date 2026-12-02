@@ -263,6 +263,14 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath) {
   const { s, D } = sim;
   const near = i => gateTraffic(D.security.lanes, i % s.W + .5, Math.floor(i / s.W) + .5);
   const edges = new Set();
+  const driver = s.agents.find(a => a.veh === vehicle.id);
+  const leaving = driver?.st === 'leave';
+  const gateId = leaving ? driver.exitGate : driver?.gateId;
+  const compact = D.security.lanes.find(l => l.gate.id === gateId && l.gate.w === 2 && l.direction === 'two-way');
+  // Opposing trucks can meet at a turn without traversing a reversed edge.
+  // Reserve shared turn cells for opposite trips using this compact throat.
+  const compactTurns = compact && new Set(path.filter(i =>
+    laneNear(compact, i % s.W + .5, Math.floor(i / s.W) + .5, 5, 1)));
   for (let i = 1; i < path.length; i++) {
     const from = path[i-1], to = path[i];
     if (from !== to && (near(from) || near(to))) edges.add(from + '>' + to);
@@ -271,6 +279,13 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath) {
     if (other === vehicle || !other.path) return false;
     const start = index(s, Math.floor(other.x), Math.floor(other.y));
     const remaining = other.path.slice(other.pi).concat(inboundPath(other));
+    if (compactTurns?.size) {
+      const peer = s.agents.find(a => a.veh === other.id);
+      const opposing = leaving
+        ? peer?.st !== 'leave' && peer?.gateId === gateId
+        : peer?.st === 'leave' && peer.exitGate === gateId;
+      if (opposing && (compactTurns.has(start) || remaining.some(n => compactTurns.has(n)))) return true;
+    }
     return remaining.some((n, i) => edges.has(n + '>' + (i ? remaining[i-1] : start)));
   });
 }

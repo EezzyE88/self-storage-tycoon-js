@@ -1196,6 +1196,7 @@ export class Sim {
         return R;
       }
       case 'corral': {
+        if (!Number.isInteger(x) || !Number.isInteger(y) || !this.inParcel(x, y)) { failItem('Outside the property line'); return R; }
         const walkable = D.walk[f][i] || (f === 0 && !D.shellAt[i] && PED_GROUND.has(this.groundAt(i)) && this.cellFree(i));
         if (!walkable) { failItem('Corrals go on a walkway, loading pad or hallway'); return R; }
         if (atHere.some((o) => o.type === 'corral')) { failItem('Already a corral here'); return R; }
@@ -3885,6 +3886,32 @@ export class Sim {
     if (!ag.elev) return; const el = this.s.objects[ag.elev]; ag.elev = null; ag.inElev = false;
     if (!el) return; el.q = el.q.map((q) => q.filter((x) => x !== ag.id)); el.riders = el.riders.filter((r) => r.a !== ag.id);
   }
+  rescueElevatorRiders(el, agent) {
+    if (!el.riders.length) { delete el.rescueAt; return; }
+    // Emergency service clears the occupied cab on backup power. It never
+    // boards new riders or restores ordinary service to the failed equipment.
+    el.rescueAt ??= this.s.t + 10;
+    if (this.s.t < el.rescueAt) return;
+    const dest = el.riders[0].dest;
+    const delta = dest - el.pos;
+    el.pos = Math.abs(delta) <= .100000001 ? dest : el.pos + Math.sign(delta) * .1;
+    const arrived = el.pos === dest;
+    for (const r of el.riders) {
+      const a = agent(r.a);
+      if (!a) continue;
+      a.f = Math.round(el.pos); a.x = el.x + .5; a.y = el.y + .5;
+      const cart = a.cart && this.cartById(a.cart);
+      if (cart) { cart.f = a.f; cart.x = a.x; cart.y = a.y; }
+      if (arrived && r.dest === dest) {
+        a.inElev = false; a.elev = null; a.st = a.prevSt; a.pi++;
+      }
+    }
+    if (arrived) {
+      el.riders = el.riders.filter(r => r.dest !== dest);
+      el.tgt = null; el.door = 3;
+      this.emit('elevator', { x: el.x, y: el.y, f: dest, obj: el.id });
+    }
+  }
   updateElevator(el) {
     const s = this.s; if (el.cstate !== 'operating') return;
     const agent = (id) => s.agents.find((a) => a.id === id);
@@ -3905,14 +3932,22 @@ export class Sim {
         else { a.path = saved[0]; a.pi = saved[1]; }
       }
       for (const q of el.q) for (const id of q) { const a = agent(id); if (a && a.kind === 'cust' && s.t - a.elevT0 === 5) { this.thought(a, el.unpowered ? 'The elevator has no power.' : 'The elevator is out of service.', 'bad'); } }
-      if (el.q.some((q) => q.length) && !el.convoed) {
+      const occupied = el.riders.length > 0;
+      if ((occupied || el.q.some(q => q.length)) && !el.convoed) {
         el.convoed = true; this.ensureRepairTask(el);
         const t = s.tasks.find((x) => x.obj === el.id);
-        this.convo({ key: 'elev' + el.id, who: 'Tenant', text: "I've been waiting forever for the elevator.", sev: 'critical', obj: el.id,
+        this.convo({ key: 'elev' + el.id, who: 'Tenant', text: occupied ? 'Emergency elevator service is clearing the occupied cab. Arrange repairs to restore service.' : "I've been waiting forever for the elevator.", sev: 'critical', obj: el.id,
           actions: [{ label: 'Call elevator vendor ($650)', action: { type: 'callVendor', task: t && t.id } }, { label: 'Dismiss' }] });
       }
+      this.rescueElevatorRiders(el, agent);
       return;
     }
+    // If regular power or service returns mid-rescue, resume at the rescue
+    // destination rather than reversing an occupied cab between landings.
+    if (el.rescueAt != null && el.riders.length && Math.abs(el.pos - Math.round(el.pos)) >= 1e-6) {
+      el.tgt = el.riders[0].dest;
+    }
+    delete el.rescueAt;
     el.convoed = false;
     if(el.serviceTestUntil>s.t)return;
     if(el.dispatchMode==='sweep-v1'){sweepElevator(this,el);return;}
