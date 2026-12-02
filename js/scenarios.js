@@ -58,8 +58,17 @@ export const SCENARIOS = {
 // SK-01: three newer scenarios on the scenario kit (seeded starts, held goals, decisions, checkpoints, results).
 for (const [id, K] of Object.entries(KIT_SCENARIOS)) SCENARIOS[id] = { name: K.name, blurb: K.blurb, goals: K.goals, deadline: K.deadline, fail: K.fail, kit: true, hold: K.hold, winFrom: K.winFrom, failText: K.failText };
 
-function scenarioState(id) {
-  const S = SCENARIOS[id];
+const turnaroundRent = {k:'roll',v:3550,label:'Monthly lease rent at least $3,550',fmt:'money'};
+export const PLAYABLE_SCENARIOS = {
+  ...SCENARIOS,
+  turnaround: {
+    ...SCENARIOS.turnaround,
+    goals: SCENARIOS.turnaround.goals.map(goal => goal.k === 'roll' ? turnaroundRent : goal),
+  },
+};
+
+function scenarioState(id, unified = false) {
+  const S = (unified ? PLAYABLE_SCENARIOS : SCENARIOS)[id];
   return { id, name: S.name, goals: S.goals.map((g) => ({ ...g })), deadline: S.deadline, fail: { ...S.fail }, status: 'active', badDays: 0 };
 }
 
@@ -106,12 +115,7 @@ export function makeScenario(id, seed, opening = null) { // seed: Cedar Creek de
     { const Ls = Object.values(s.leases).sort((a, b) => a.id - b.id); const day = Math.floor(s.t / 1440) + 1;
       [[27, 'delinquent'], [18, 'delinquent'], [8, 'pastdue']].forEach(([late, st], k) => { const L = Ls[k * 3 + 1]; if (!L) return;
         L.status = st; L.dueSince = day - late; L.balance = L.rent * (late > 25 ? 2 : 1); L.fees = 20; L.feeDone = true; if (st === 'delinquent') s.objects[L.unit].overlock = true; }); }
-    s.scenario = scenarioState(id);
-    if (opening) {
-      const rent = s.scenario.goals.find(g => g.k === 'roll');
-      rent.v = 3550;
-      rent.label = 'Monthly lease rent at least $3,550';
-    }
+    s.scenario = scenarioState(id,Boolean(opening));
     freshBooks(s);
     sim.markDirty(); sim.rebuild(); sim.generateTasks();
     return opening ? finishOpening(sim,opening) : sim;

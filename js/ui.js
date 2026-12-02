@@ -34,7 +34,7 @@ import { LEGACY_BUILD_URL } from './savegeneration.js';
 import { fmtHours, OFFICE_SERVE_MIN } from './worktime.js';
 import {unitStatus, UNIT_STATUS, loadingStatus} from './status.js';
 import { BEATS, toolUnlocked, unlockBeat, stepState, curBeat, LESSONS, lessonById, offerStands, lessonAllowed, tutBeatIndex, beatHeader, beatGroup, verticalReviewGuide, financingReview } from './tutorial.js';
-import { SCENARIOS, scenarioProgress, SB_PRESETS, sbDefaults } from './scenarios.js';
+import { PLAYABLE_SCENARIOS, scenarioProgress, SB_PRESETS, sbDefaults } from './scenarios.js';
 import { scenarioRulesHtml } from './newscenarioui.js';
 import { isKit } from './scenariokit.js';
 import { harborGroup } from './harborview.js';
@@ -3114,7 +3114,7 @@ export class UI {
   showScenarios() {
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Scenarios</h2><button class="x" data-a="${this.title ? 'showTitleBack' : 'modalClose'}" aria-label="Close">${I.x}</button></div>
       <p class="note">Cedar Creek has no deadline; it completes the moment all its goals hold together. Other scenarios use morning checkpoints and the limits shown below.</p>
-      <div class="menu-list">${Object.entries(SCENARIOS).map(([id, S]) => S.kit ? kitMenuCard(id, S, readKitRecords()[id]) : `<div class="scen-card"><b>${esc(S.name)}</b><p>${esc(S.blurb)}</p><ul>${S.goals.map(g => `<li>${esc(g.label)}</li>`).join('')}${id==='comeback'?'<li>No deadline · keep playing after the rescue</li>':`<li>Deadline: day ${S.deadline}</li><li class="f">Fail: cash after unpaid bills and credit-line balance below ${money(S.fail.cashBelow)} for ${S.fail.cashDays} days</li>`}${(S.extra || []).map(x => `<li${/^Fail/.test(x) ? ' class="f"' : ''}>${esc(x)}</li>`).join('')}${S.perRun ? '<li>Each new start draws its own layout seed and one starting variant</li>' : ''}</ul><button class="btn pri" data-a="new" data-v="sc:${id}">Start ${esc(S.name)}</button></div>`).join('')}</div></div></div>`;
+      <div class="menu-list">${Object.entries(PLAYABLE_SCENARIOS).map(([id, S]) => S.kit ? kitMenuCard(id, S, readKitRecords()[id]) : `<div class="scen-card"><b>${esc(S.name)}</b><p>${esc(S.blurb)}</p><ul>${S.goals.map(g => `<li>${esc(g.label)}</li>`).join('')}${id==='comeback'?'<li>No deadline · keep playing after the rescue</li>':`<li>Deadline: day ${S.deadline}</li><li class="f">Fail: cash after unpaid bills and credit-line balance below ${money(S.fail.cashBelow)} for ${S.fail.cashDays} days</li>`}${(S.extra || []).map(x => `<li${/^Fail/.test(x) ? ' class="f"' : ''}>${esc(x)}</li>`).join('')}${S.perRun ? '<li>Each new start draws its own layout seed and one starting variant</li>' : ''}</ul><button class="btn pri" data-a="new" data-v="sc:${id}">Start ${esc(S.name)}</button></div>`).join('')}</div></div></div>`;
     const x = this.root.querySelector('[data-a="showTitleBack"]'); if (x) x.onclick = () => this.showTitle();
   }
   showSandbox() {
