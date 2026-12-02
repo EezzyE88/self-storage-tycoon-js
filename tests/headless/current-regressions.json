@@ -4,8 +4,8 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
-      {"id": "tarchitectural_buildout", "command": ["@node", "tests/headless/tarchitectural_buildout.mjs"], "completion": "PASS climate seed", "minimum_pass_lines": 5, "timeout": 400, "evidence": "Operating buildout openings and funded wins across strategies and seeds"},
-      {"id": "tredevelopment_yards", "command": ["@node", "tests/headless/tredevelopment_yards.mjs"], "completion": "PASS chainnextdoor normal construction and commissioning", "minimum_pass_lines": 2, "timeout": 240, "evidence": "Storm and Chain traffic, public access and funded expansion"},
+      {"id": "tarchitectural_buildout", "command": ["@node", "tests/headless/tarchitectural_buildout.mjs"], "completion": "PASS climate seed .*", "minimum_pass_lines": 6, "timeout": 400, "evidence": "Operating buildout openings and funded wins across strategies and seeds"},
+      {"id": "tredevelopment_yards", "command": ["@node", "tests/headless/tredevelopment_yards.mjs"], "completion": "PASS chainnextdoor normal construction and commissioning .*", "minimum_pass_lines": 4, "timeout": 240, "evidence": "Storm and Chain traffic, public access and funded expansion"},
       {"id": "tfo1", "command": ["@node", "tests/headless/tfo1.mjs"], "completion": "ALL PASS: FO-1 model, replay, saves and tutorial", "minimum_pass_lines": 9, "timeout": 180, "evidence": "FO-1 isolated native qualification"},
       {"id": "tfo1_traffic", "command": ["@node", "tests/headless/tfo1_traffic.mjs"], "completion": "ALL PASS: FO-1 traffic fixtures", "minimum_pass_lines": 9, "timeout": 180, "evidence": "FO-1 isolated native qualification"},
       {"id": "tfo1_render", "command": ["@node", "tests/headless/tfo1_render.mjs"], "completion": "ALL PASS: FO-1 CPU scene fixtures", "minimum_pass_lines": 8, "timeout": 180, "evidence": "FO-1 isolated native qualification"},

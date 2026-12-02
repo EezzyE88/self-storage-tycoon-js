@@ -243,7 +243,7 @@ const SS_LAYOUT = [
 ];
 const SS = {
   name: 'Storm Season',
-  blurb: 'Your highway storage yard is nearly full, but it carries a mortgage and storm season is here. Every storm tears up roofs and doors, floods low units and knocks out lights and the gate. Insurance, storm-proofing, prep crews and fast repairs all cost money; slow repairs cost tenants. Come out of the season with the yard fixed, tenants happy and cash in the bank.',
+  blurb: 'Your highway storage yard is nearly full, but it carries a mortgage and storm season is here. Storms tear up roofs and doors, flood low units and knock out equipment. The open southwest frontage leaves room for drainage work. Weigh early reinforcement or a drainage regrade against the cash you’ll need for emergency repairs. Come out of the season with the yard fixed, tenants happy and cash in the bank.',
   goals: [
     { k: 'sat', v: 0.72, label: 'Tenant satisfaction at least 72%', fmt: 'pct' },
     { k: 'occ', v: 0.88, label: 'Occupancy at least 88%', fmt: 'pct' },
@@ -423,7 +423,7 @@ const CN_LAYOUT = [
 ];
 const CN = {
   name: 'The Chain Next Door',
-  blurb: 'Your city storage business is nearly full at fair rents. Then Vaultline, a national chain, starts building across the road. It will undercut you, and it answers every price cut you make with a deeper one. Hold on to your tenants and your income: by price, by service, by loyalty, or by a mix of all three. Your climate building\'s HVAC also wears out, and only a Tech or a paid vendor can repair it.',
+  blurb: 'Your city storage business is nearly full at fair rents. Then Vaultline, a national chain, starts building across the road. It will undercut you, and it answers every price cut you make with a deeper one. Hold on to your tenants and income through service, loyalty and pricing. The north court can take another row if demand warrants it. Your climate building\'s HVAC also wears out, and only a Tech or a paid vendor can repair it.',
   goals: [
     { k: 'occ', v: 0.85, label: 'Occupancy at least 85%', fmt: 'pct' },
     { k: 'rollShare', v: 0.92, label: 'Paying rent at least 92% of where you started', fmt: 'pct' },

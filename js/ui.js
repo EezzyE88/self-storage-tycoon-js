@@ -3143,7 +3143,12 @@ export class UI {
       <h3>Optional goal</h3><div class="row wrap">${opt('goal', null, 'None')}${opt('goal', 'occ', '90% leased')}${opt('goal', 'profit', '$3k in 30 days')}${opt('goal', 'units', '40 units')}${opt('goal', 'backlog', 'No backlog')}</div>
       <p class="note">${b.goal ? esc(goals[b.goal]) + ' After the goal is met, keep playing.' : 'Play for whatever you want. You can set a goal later in Business.'}</p>
       <button class="btn sm" data-a="sbAdv" style="margin-top:6px">${this.sbAdv ? 'Hide' : 'Show'} advanced settings</button>${adv}
-      <div class="row" style="margin-top:14px;align-items:center"><button class="btn pri" data-a="sbStart">Start ${free ? 'Free Build' : 'Business sandbox'}</button><span class="note" style="margin:0 0 0 10px">Starts paused. Press 1x when you are ready.</span></div></div></div>`;
+      <div class="row" style="margin-top:14px;align-items:center"><button class="btn pri" data-a="sbStart">Start ${free ? 'Free Build' : 'Business sandbox'}</button><span class="note" style="margin:0 0 0 10px">Starts paused. Press 1x when you are ready.</span></div>
+      <details class="fo-demos"><summary>FO-1 demonstration facilities</summary>
+      <button class="btn" data-a="new" data-v="fo:maple">Maple Street tutorial</button>
+      <button class="btn" data-a="new" data-v="fo:ratereset">Harborview Rate Reset</button>
+      <button class="btn" data-a="new" data-v="fo:chainnextdoor">Chain Next Door</button>
+      <button class="btn" data-a="new" data-v="fo:starter">Sandbox Starter</button></details></div></div>`;
     const x = this.root.querySelector('[data-a="showTitleBack"]'); if (x) x.onclick = () => this.showTitle();
   }
 
@@ -3545,12 +3550,7 @@ export class UI {
     if (this.g.saveStartup) { this.$('modal').innerHTML = '<div class="title"><h1>Self Storage Tycoon</h1><p role="status">Checking saved progress…</p></div>'; return; }
     this.$('modal').innerHTML = `<div class="title">${I.logo.replace('<svg', '<svg class="logo"')}<h1>Self Storage Tycoon</h1><p>Build, operate and grow a self-storage property. Every unit, cart, door and customer is simulated.</p>
       <div class="choices">${this.contSave ? `<button class="btn go" data-a="continue">Continue <small>${esc(this.contSave.meta.name || 'Saved game')}${this.contSave.meta.mode ? ' · ' + esc(this.contSave.meta.mode) : ''} · Day ${+this.contSave.meta.day || 1} · ${money(+this.contSave.meta.cash || 0)} · ${this.ago(this.contSave.at * 1000)}</small></button>` : ''}${this.keptLabel() ? `<button class="btn" data-a="restoreKept">Restore previous game <small>${this.keptLabel()}</small></button>` : ''}${this.archiveLabel()}<button class="btn ${this.contSave ? '' : 'pri'}" data-a="new" data-v="maple-public">Maple Street <small>Tutorial · take over a small facility</small></button>
-      <details class="fo-demos"><summary>FO-1 demonstration facilities</summary>
-      <button class="btn" data-a="new" data-v="fo:maple">Maple Street tutorial</button>
-      <button class="btn" data-a="new" data-v="fo:ratereset">Harborview Rate Reset</button>
-      <button class="btn" data-a="new" data-v="fo:chainnextdoor">Chain Next Door</button>
-      <button class="btn" data-a="new" data-v="fo:starter">Sandbox Starter</button></details>
-      <button class="btn" data-a="scenarios">Scenarios <small>Cedar Creek, Turnaround, Go Vertical, Climate Boom, Harborview, Ironworks, Campus Crunch, Grand Opening, Storm Season, The Chain Next Door</small></button>
+      <button class="btn" data-a="scenarios">Scenarios <small>${Object.keys(PLAYABLE_SCENARIOS).length} challenges · build, recover or compete</small></button>
       <button class="btn" data-a="sandboxSetup">Sandbox <small>Business or Free Build, on your terms</small></button>
       <button class="btn" data-a="loadOpen">Load a save <small>Paste code or open file</small></button></div>
       <div class="title-live"><i></i>Live · Maple Street Storage, operating in real time</div><div class="title-build">Build ${esc(this.g.BUILD ? this.g.BUILD.name : 'dev')}</div></div>`;

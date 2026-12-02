@@ -1,14 +1,37 @@
 import assert from 'node:assert/strict';
 import { G } from '../../js/data.js';
 import { catalogueScenario } from '../../js/fo1catalogue.js';
+import { replayFacility } from '../../js/fo1replay.js';
 import { laneNear, validSecurity } from '../../js/security.js';
+import { Sim } from '../../js/sim.js';
 import { overlapArea, vehicleFootprint } from '../../js/vehiclegeometry.js';
 
 const properties = [
-  { id: 'stormseason', count: 36, expansion: { x: 34, y: 12 } },
-  { id: 'chainnextdoor', count: 59, expansion: { x: 23, y: 7 } },
+  { id: 'stormseason', count: 36, expansion: { x: 34, y: 12 }, areas: [[2, 2, 41, 21], [2, 22, 27, 29], [41, 22, 41, 29]] },
+  { id: 'chainnextdoor', count: 59, expansion: { x: 23, y: 7 }, areas: [[2, 2, 41, 18], [2, 19, 2, 24], [20, 19, 41, 29]] },
 ];
 const seeds = [1, 7, 23, 4401];
+
+function replayPurchasedFacility(source, areas) {
+  const standardDispatch = Sim.prototype.dispatch;
+  // Supply a qualification bankroll and expedite the clock. The build
+  // dispatcher still validates, prices, and accepts every action.
+  Sim.prototype.dispatch = function (action) {
+    if (this.s.creative) {
+      this.s.creative = false;
+      this.s.cash = 50_000_000;
+    }
+    const result = standardDispatch.call(this, action);
+    const order = this.s.orders.find(order => order.id === result.order);
+    if (order?.st === 'construction') this.completeOrder(order);
+    return result;
+  };
+  try {
+    return replayFacility(source, { gates: source.objs('gate'), areas });
+  } finally {
+    Sim.prototype.dispatch = standardDispatch;
+  }
+}
 
 function traffic(sim) {
   const { s } = sim;
@@ -75,6 +98,14 @@ for (const property of properties) {
   assert.ok(publicVisits > 0, `${id} completed office visits`);
 
   const sim = catalogueScenario(id, 7);
+  const rebuilt = replayPurchasedFacility(sim, property.areas);
+  rebuilt.sim.step(); // Advance one minute so ready units commission normally.
+  assert.deepEqual(rebuilt.sim.s.secure, sim.s.secure);
+  assert.deepEqual(rebuilt.sim.s.ground, sim.s.ground);
+  assert.deepEqual(rebuilt.sim.openingIssues(), []);
+  assert.ok(rebuilt.sim.dispatch({ type: 'open' }).ok);
+  console.log(`PASS ${id} full standard construction replay (${rebuilt.commands.length} actions)`);
+
   const { x, y } = expansion;
   assert.equal(sim.s.ground[sim.idx(x, y)], G.GRASS);
   assert.equal(sim.s.ground[sim.idx(x, y + 1)], G.ASPHALT);

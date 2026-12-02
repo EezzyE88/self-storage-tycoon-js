@@ -81,7 +81,8 @@ function author(site, state, design) {
 const cedarPoint = {
   title: 'Cedar Point Storage',
   focus: 'A trade-counter acquisition with a through loop, large north-facing drive-up units, and a separate interior loading pad.',
-  expansion: [[20, 16, 32, 19]],
+  expansion: [[20, 16, 31, 19]],
+  expansionAccess: [[20, 20, 31, 20]],
   office: { x: 4, y: 24, w: 5, h: 4, door: { x: 9, y: 25, dir: east } },
   shell: [6, 11],
   gates: [[18, 24, 'split']],
@@ -104,6 +105,7 @@ const willowCreek = {
   title: 'Willow Creek Storage',
   focus: 'A household move-in site. The south-east building loads close to the gate, and storage wings split left and right across one broad shared court.',
   expansion: [[6, 19, 15, 22]],
+  expansionAccess: [[5, 13, 7, 18], [6, 17, 15, 18]],
   office: { x: 5, y: 25, w: 5, h: 3, door: { x: 10, y: 26, dir: east } },
   shell: [25, 13],
   gates: [[18, 24, 'split']],
@@ -125,7 +127,8 @@ const willowCreek = {
 const pineHollow = {
   title: 'Pine Hollow Storage',
   focus: 'A compact north-south contractor court with larger units facing the spine, a turning head in the north, and separately loaded small interior lockers.',
-  expansion: [[5, 11, 12, 24]],
+  expansion: [[5, 11, 8, 24]],
+  expansionAccess: [[9, 7, 16, 7], [9, 8, 12, 24]],
   office: { x: 27, y: 25, w: 5, h: 4, door: { x: 32, y: 26, dir: east } },
   shell: [28, 10],
   gates: [[20, 24]],
@@ -147,7 +150,8 @@ const pineHollow = {
 const partner = {
   title: 'Juniper Storage (partner acquisition)',
   focus: 'A managed regional site with opposite-side gate access and a compact transfer court. The office and visitor stalls have a separate curb cut.',
-  expansion: [[29, 5, 38, 9]],
+  expansion: [[29, 5, 38, 8]],
+  expansionAccess: [[29, 9, 38, 10], [34, 11, 38, 14]],
   office: { x: 16, y: 24, w: 5, h: 4, door: { x: 21, y: 25, dir: east } },
   shell: [16, 5],
   gates: [[8, 24, 'in'], [30, 24, 'out']],
