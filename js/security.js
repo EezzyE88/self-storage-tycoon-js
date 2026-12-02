@@ -1,6 +1,8 @@
 import { legacyBoundaryFields } from './securityline.js';
 import { vehicleFootprint, overlapArea } from './vehiclegeometry.js';
-import { G, VEH_GROUND } from './data.js';
+import { G, TOOLS, VEH_GROUND } from './data.js';
+
+export const GATE_BUILD_PRICES = Object.freeze({ 10: 3500, 15: TOOLS.gate.cost, 30: 8000 });
 
 export const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const key = (a, b) => a < b ? a + ',' + b : b + ',' + a;
@@ -225,7 +227,7 @@ export function planGate(sim, action, plan) {
   plan.missing.push(onBoundary ? 'Gate access is checked when the drive aisles are finished.' :
     'The gate can be built now. Complete its secure boundary before use.');
   plan.creates.push(gate);
-  plan.cost = 4500;
+  plan.cost = GATE_BUILD_PRICES[gate.w * 5];
   plan.dur = 480;
   plan.count = 1;
   return plan;

@@ -1,3 +1,4 @@
+import { GATE_BUILD_PRICES } from './security.js';
 import { expandOffice } from './officeexpansion.js';
 import { investmentSummary, quotePropertySale } from './propertysales.js';
 import { adminBacklog } from './adminwork.js';
@@ -107,6 +108,7 @@ const I = {
   view: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg>',
   logo: '<svg viewBox="0 0 48 48" fill="none" aria-label="Self Storage Tycoon"><path d="M6 20 24 8l18 12" stroke="#f5c542" stroke-width="4" stroke-linejoin="round"/><rect x="9" y="21" width="30" height="21" rx="2" fill="currentColor"/><path d="M13 26h22M13 30.5h22M13 35h22" stroke="#16202b" stroke-width="2.2" opacity=".55"/></svg>',
 };
+const gatePriceRange = () => money(GATE_BUILD_PRICES[10]) + '–' + money(GATE_BUILD_PRICES[30]);
 const money = (v, dec = false) => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: dec ? 2 : 0, minimumFractionDigits: dec ? 2 : 0 });
 // Existing acquisition term, also disclosed in Growth; checked against actual engine purchases.
 const ACQUISITION_OPENING_CASH = 5000;
@@ -793,7 +795,7 @@ export class UI {
     const focus = this.tutFocus();
     const cards = tools.map(([k, t]) => {
       const locked = !toolUnlocked(this.sim, k);
-      const cost = t.cost != null ? money(t.cost * (1)) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
+      const cost = k === 'gate' && s.secure ? gatePriceRange() : t.cost != null ? money(t.cost) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
       return `<button class="tool ${locked ? 'locked' : ''} ${focus && focus.tool === k ? 'pulse' : ''}" data-a="tool" data-v="${k}"><b>${k === 'shell2' && !s.tut?.on ? 'Building Shell (2–5 floors)' : t.name}</b><span class="c">${locked ? (s.tut.on && (k === 'office' || k === 'gate') ? 'Built' : 'Unlocks after the tutorial') : cost}</span><span class="d">${t.desc}</span></button>`;
     }).join('');
     return this.sheet('Build', s.creative ? 'Creative mode: instant and free' : s.sb && (s.sb.unlimited || s.sb.instant) ? [s.sb.unlimited ? 'Free Build funds' : '', s.sb.instant ? 'Instant construction' : ''].filter(Boolean).join(' · ') + '. Costs are still recorded.' : 'Place, preview, then confirm', `<div class="build-help"><button class="btn sm" data-a="handbook">Builder's handbook</button><span>How, why and when to use every build item</span></div><div class="tools">${cards}</div>`, catHtml);
@@ -1448,8 +1450,8 @@ export class UI {
       button('secureShortcut','setback','Front setback '+(this.secureSetback ?? 6))+button('secureShortcut','deeper','+')+
       button('secureShortcut','clear','Clear all')+'</div>';
     if (this.tool !== 'gate') return '';
-    const options=[['compact','10 ft'],['two-way','15 ft'],['split','30 ft dual'],['in','15 ft entry'],['out','15 ft exit']];
-    return '<div class="row wrap fo-tools">'+options.map(([v,label])=>button('secureGateType',v,label,(this.secureGateFeet === 10 ? 'compact' : this.secureLanes || 'two-way')===v)).join('')+
+    const options=[['compact','10 ft',10],['two-way','15 ft',15],['split','30 ft dual',30],['in','15 ft entry',15],['out','15 ft exit',15]];
+    return '<div class="row wrap fo-tools">'+options.map(([v,label,feet])=>button('secureGateType',v,label+' · '+money(GATE_BUILD_PRICES[feet]),(this.secureGateFeet === 10 ? 'compact' : this.secureLanes || 'two-way')===v)).join('')+
       (this.plan ? button('secureGateTurn','turn','Turn') : '')+
       (this.plan && this.secureLanes==='split'?button('secureGateSwap','swap','Swap lanes'):'')+
       (this.plan && !this.sim.s.secure.some(Boolean)?button('secureFirstGate','toggle','Secure behind gate',this.secureBehind!==false):'')+'</div>';
@@ -3905,7 +3907,7 @@ export class UI {
       <p class="note build">Build ${esc(this.g.BUILD ? this.g.BUILD.name : 'dev')} · ${esc(this.g.BUILD ? this.g.BUILD.date : '')}. Mention this when you send feedback.</p></div></div>`;
   }
   showHandbook() {
-    const cost = (t) => t.cost != null ? money(t.cost) : t.costPerCell != null ? money(t.costPerCell) + ' / cell' : 'No build price';
+    const cost = (t) => t === TOOLS.gate && this.sim.s.secure ? gatePriceRange() : t.cost != null ? money(t.cost) : t.costPerCell != null ? money(t.costPerCell) + ' / cell' : 'No build price';
     const place = (t) => t.shape === 'tap' ? 'Press-and-hold placement' : t.shape === 'row' ? 'Press-hold-drag row' : 'Press-hold-drag area';
     const groups = CATEGORIES.map((cat) => {
       const rows = Object.entries(TOOLS).filter(([, t]) => t.cat === cat.id);
