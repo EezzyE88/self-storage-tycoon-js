@@ -1,3 +1,4 @@
+import { REDEVELOPMENT_BUILDOUT_SCENARIOS } from './redevelopment-buildout.js';
 import { installOpening, finishOpening, seedTurnaroundDirt } from './fo1openings.js';
 // Authored scenarios (GDD §44) and configurable sandbox starts (GDD §45).
 // Every scenario shows its goals and fail condition from the first minute.
@@ -65,6 +66,7 @@ export const PLAYABLE_SCENARIOS = {
     ...SCENARIOS.turnaround,
     goals: SCENARIOS.turnaround.goals.map(goal => goal.k === 'roll' ? turnaroundRent : goal),
   },
+  ...REDEVELOPMENT_BUILDOUT_SCENARIOS,
 };
 
 function scenarioState(id, unified = false) {

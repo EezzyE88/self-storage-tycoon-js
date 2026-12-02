@@ -1,5 +1,4 @@
-// Scenario goal rules survive save/reload. The loader strips '<' from saved text, which used to flip
-// Go Vertical's "Average elevator wait under 10 min" into "at least 10 min" after any reload.
+// Scenario goal comparisons survive current-build save/reload, including Go Vertical's "under" check.
 // Production saveJSON/prepareLoad run in a vm, as in tcandidate22.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -28,8 +27,14 @@ await test('Go Vertical keeps "under 10 min" through save and reload, and the go
   loaded.metric=k=>k==='elevWait'?14:0;assert.equal(loaded.goalMet(g),false,'a 14-minute wait does not');
   assert.equal(loaded.s.scenario.status,'active');assert.equal(JSON.stringify(loaded.s.scenario.goals.map(x=>x.v)),JSON.stringify(SCENARIOS.vertical.goals.map(x=>x.v)));
 });
-await test('saves already damaged by an earlier reload are repaired on load',async()=>{
-  const sim=makeScenario('vertical',7);elev(sim.s).cmp='';const loaded=await reload(harness(sim));assert.equal(elev(loaded.s).cmp,'<');
+await test('prior-build scenario saves are refused without changing the active goal',async()=>{
+  const sim=makeScenario('vertical',7),g=harness(sim),before=g.saveJSON();
+  const prior=JSON.parse(before);
+  prior.saveGeneration=prior.props[0].s.saveGeneration='sst-fresh-2';
+  elev(prior.props[0].s).cmp='';
+  const result=await g.prepareLoad(await g.saveCode(JSON.stringify(prior)));
+  assert.equal(result.reason,'save-generation');
+  assert.equal(g.saveJSON(),before);
 });
 await test('every scenario keeps exactly its defined goal rules; non-scenario saves are untouched',async()=>{
   for(const id of Object.keys(SCENARIOS)){const sim=makeScenario(id,11);if(!sim.s.scenario?.goals)continue;const loaded=await reload(harness(sim));

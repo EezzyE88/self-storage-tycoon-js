@@ -1,7 +1,9 @@
+import { REDEVELOPMENT_BUILDOUT_SCENARIOS, makeRedevelopmentBuildout } from './redevelopment-buildout.js';
 import { makeMaple } from './maple.js';
 import { makeScenario, makeSandbox, SCENARIOS } from './scenarios.js';
 
 export function catalogueScenario(id, seed) {
+  if (Object.hasOwn(REDEVELOPMENT_BUILDOUT_SCENARIOS, id)) return makeRedevelopmentBuildout(id, seed);
   return SCENARIOS[id] ? makeScenario(id,seed,id) : null;
 }
 

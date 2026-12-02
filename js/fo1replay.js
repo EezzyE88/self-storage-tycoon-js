@@ -59,6 +59,7 @@ export function replayFacility(source, plan) {
     const wideFace = o.access === 'drive' && (o.dir[0] ? o.h : o.w) !== SIZES[o.size].w;
     place(o,(o.access === 'drive' ? 'du' : 'iu')+o.size, [x,y], {rotation, wideFace, f:o.f || 0, climate:o.env==='climate'});
   }
+  for (const o of source.objs('canopy')) place(o,'canopy',[o.x,o.y,o.x+o.w-1,o.y+o.h-1]);
   for (const o of source.objs('door')) place(o,{std:'doorStd',wide:'doorWide',auto:'doorAuto'}[o.kind],[o.x,o.y],{dir:o.dir});
   for (const type of ['power','hvac','elevator','stairs','light','camera','corral']) {
     for (const o of source.objs(type)) place(o,type,[o.x,o.y],{f:o.f || 0});

@@ -1,4 +1,4 @@
-// Ordering is unchanged; FS-01 owns a separate database, including its control record.
+// Each save generation owns a separate checkpoint database and control record.
 import { SAVE_KEYS } from './savegeneration.js';
 const zero = () => ({ epoch: 0, revision: 0, atMs: 0, cleared: false });
 const stampOK = s => s && ['epoch', 'revision', 'atMs'].every(k => Number.isSafeInteger(s[k]) && s[k] >= 0);

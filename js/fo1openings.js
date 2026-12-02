@@ -1,4 +1,10 @@
 import { openings } from './fo1openings-data.js';
+import { frontageLayouts } from './redevelopment-frontage.js';
+import { portfolioLayouts } from './redevelopment-portfolio.js';
+import { yardLayouts } from './redevelopment-yards.js';
+
+const redevelopmentLayouts = { ...frontageLayouts, ...yardLayouts, ...portfolioLayouts };
+const installedPlans = new WeakMap();
 
 function paint(target, spans) {
   for (const [start,length,value] of spans) target.fill(value,start,start+length);
@@ -7,6 +13,8 @@ function paint(target, spans) {
 export function installOpening(state, id) {
   const site = structuredClone(openings[id]);
   Object.assign(state, site.bootstrap);
+  redevelopmentLayouts[id]?.(site, state);
+  installedPlans.set(state, site);
   paint(state.ground, site.grounds);
   state.hall = site.halls.map(spans => {
     const floor = Array(state.W * state.H).fill(0);
@@ -28,7 +36,7 @@ export function installOpening(state, id) {
 
 export function finishOpening(sim, site) {
   const {s} = sim;
-  if (typeof site === 'string') site = openings[site];
+  if (typeof site === 'string') site = installedPlans.get(s) || openings[site];
   const old = s.objects[site.primary[0]];
   delete s.objects[old.id];
   s.gateAccess = { v:2, gateIds:[], queues:{}, serving:{} };

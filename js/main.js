@@ -260,7 +260,7 @@ const game = {
   saveJSON() {
     const C = this.company, view = this.ui && this.rend ? this.rend.view : null;
     const states = C && C.props.length > 0 ? C.props.map(p => p.sim.s) : [this.sim.s];
-    if (states.some(s => s.saveGeneration !== Sim.saveGeneration)) throw new Error('FS-01 cannot export an unsupported save generation');
+    if (states.some(s => s.saveGeneration !== Sim.saveGeneration)) throw new Error('Cannot save a property from a different build');
     // The selected floor/exterior view and the player camera ride beside (not inside) the simulation state.
     // Tour, follow, attract and photo cameras are not the player's: keep the last player-owned camera instead.
     const sc = this.showcase, transient = !!(sc && (sc.photo || sc.mode));
@@ -283,17 +283,17 @@ const game = {
     if (code.startsWith('SST0.')) return decodeURIComponent(escape(atob(code.slice(5))));
     return code;
   },
-  // Parse, migrate and validate completely without touching the running game or any save slot.
+  // Validate the candidate save without touching the running game or any save slot.
   async prepareLoad(code, { requireUnified = false } = {}) {
     try {
       const st = sanitizeSave(JSON.parse(await this.decodeSave(code)));
       if (!st || typeof st !== 'object') return { ok: false, msg: 'Not a save' };
-      // Validate every property before ANY incoming constructor/migration or session replacement.
-      if (!sameSaveGeneration(st)) return { ok: false, reason: 'save-generation', msg: 'This save belongs to a different or unsupported generation. Keep it unchanged and open legacy saves in retained Build 077a962.' };
+      // Check every property's save generation before constructing or replacing any simulation.
+      if (!sameSaveGeneration(st)) return { ok: false, reason: 'save-generation', msg: 'This save was made in a different build. Load a save made in this build.' };
       // A property layout this build does not know would otherwise route as a classic lot. Refuse it whole.
       const states = st.company && Array.isArray(st.props) ? st.props.map(p => p?.s) : [st];
       if (requireUnified && states.some(state => !Array.isArray(state?.secure))) {
-        return { ok: false, reason: 'retired-geometry', msg: 'This save uses retired property geometry. Open it with the build that created it.' };
+        return { ok: false, reason: 'retired-geometry', msg: 'This save uses an unsupported property format.' };
       }
       const layouts = states.map(state => state?.layout);
       if (!layouts.every((l) => Sim.knownLayout(l))) return { ok: false, reason: 'unknown-layout', msg: 'This save uses a property layout this build does not recognize. It was not loaded, and your current game is unchanged.' };
@@ -316,7 +316,7 @@ const game = {
         st.speed = 0; const sim = new Sim(st);
         company = { props: [{ name: st.scenario ? st.scenario.name : st.mode === 'tutorial' ? 'Maple Street Storage' : st.creative ? 'Creative Lot' : sandboxName(st) || 'My Property', sim }], active: 0, feed: [] };
       }
-      for (const p of company.props) { p.sim.ensure(); p.sim.events.length = 0; } // migration/rebuild must succeed before anything is replaced
+      for (const p of company.props) { p.sim.ensure(); p.sim.events.length = 0; } // reconstruct derived state before replacing the running game
       const sim = company.props[company.active].sim, s = sim.s;
       const meta = { name: company.props[company.active].name, mode: modeLabel(s), day: sim.day, time: fmtTime(s.t), cash: Math.round(s.cash), props: company.props.length };
       return { ok: true, company, view, cam, meta };
@@ -403,7 +403,7 @@ const game = {
   modeLabel,
   playing() { return this.sim !== this.demo && this.ui && !this.ui.title; },
   async saveFile() {
-    const code = await this.saveCode(); const fname = `sst-fresh-1-day${Math.floor(this.sim.s.t / 1440) + 1}.sst`;
+    const code = await this.saveCode(); const fname = `self-storage-tycoon-day${Math.floor(this.sim.s.t / 1440) + 1}.sst`;
     try { // iPhone: the share sheet offers "Save to Files", which a download link does not do reliably
       const f = new File([code], fname, { type: 'text/plain' });
       if (navigator.canShare && navigator.share && navigator.canShare({ files: [f] }) && matchMedia('(pointer: coarse)').matches) { await navigator.share({ files: [f], title: 'Self Storage Tycoon save' }); return; }
@@ -483,14 +483,13 @@ function validCam(s) {
   if (!Number.isInteger(c.rot) || c.rot < 0 || c.rot > 3 || c.zoom < 0.25 || c.zoom > 4.2 || c.x < -4 || c.x > s.W + 4 || c.z < -4 || c.z > s.H + 4) return null;
   return { v: 1, x: c.x, z: c.z, zoom: c.zoom, rot: c.rot };
 }
-// Scenario goal comparison ('<' = "under"). Text sanitizing used to strip it to '', which turned Go Vertical's
-// "elevator wait under 10 min" into "at least 10 min" after a reload; '' only ever comes from that damage.
 function sameSaveGeneration(st) {
   if (st.saveGeneration !== Sim.saveGeneration) return false;
   if (!st.company) return true;
   return Array.isArray(st.props) && st.props.length > 0 && st.props.every(p => p?.s?.saveGeneration === Sim.saveGeneration);
 }
-function goalCmp(v) { return v === '<' || v === '' ? '<' : undefined; }
+// Preserve scenario comparison operators while sanitizing display text.
+function goalCmp(v) { return v === '<' ? '<' : undefined; }
 function sanitizeSave(v, depth = 0) {
   if (depth > 40) return null;
   if (typeof v === 'string') return v.replace(/[<>"`]/g, '').replace(/'/g, '\u2019').slice(0, 2000);
@@ -626,7 +625,7 @@ function tick(now) {
 requestAnimationFrame(loop);
 window.addEventListener('resize', () => game.rend.resize());
 window.addEventListener('pagehide', () => { game.ui.reserveWait?.interrupt('Page left active play.'); if (!document.hidden) game.autosave(true); });
-// Offer Continue only after checking durable and legacy records. No late server result may replace an active game.
+// Offer Continue after checking this build's durable and browser checkpoints.
 game.localsave = localsave; game.BUILD = BUILD;
 game.saveStartup = true; game.ui.showTitle();
 localsave.onClear = () => game.beginSaveSession();

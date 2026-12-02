@@ -30,7 +30,6 @@ import { complaintCopy, requestCopy } from './feedbackcopy.js';
 // HTML UI: HUD, modes, build palette + PLACE→PREVIEW→CONFIRM, inspector, feed, tutorial, overlays, save/load.
 import { TOOLS, CATEGORIES, ROLES, SIZES, MARKETS, CART_COST, OFFICE_HOURS, TIERS, FLOOR_H, WORK, BILLING_CYCLE_DAYS } from './data.js';
 import { fmtTime, dayOf, productKey } from './sim.js';
-import { LEGACY_BUILD_URL } from './savegeneration.js';
 import { fmtHours, OFFICE_SERVE_MIN } from './worktime.js';
 import {unitStatus, UNIT_STATUS, loadingStatus} from './status.js';
 import { BEATS, toolUnlocked, unlockBeat, stepState, curBeat, LESSONS, lessonById, offerStands, lessonAllowed, tutBeatIndex, beatHeader, beatGroup, verticalReviewGuide, financingReview } from './tutorial.js';
@@ -535,7 +534,7 @@ export class UI {
       case 'scnResults': this.showKitEnd(); break;
       case 'scnKeep': this.closeModal(); break;
       case 'saveCode': this.showSave(); break;
-      case 'saveFile': this.toast('This save uses floor-based unit numbers. Keep your original export for older builds.');this.g.saveFile(); break;
+      case 'saveFile': this.g.saveFile(); break;
       case 'loadOpen': this.showLoad(); break;
       case 'gfx': { const g = this.g; if (g.autoQ) { g.autoQ = false; g.rend.setQuality(2); } else if (g.rend.quality > 0) g.rend.setQuality(g.rend.quality - 1); else { g.autoQ = true; g.rend.setQuality(2); } this.showMenu(); break; }
       case 'battery': this.g.battery = !this.g.battery; this.showMenu(); break;
@@ -3885,17 +3884,12 @@ export class UI {
   }
 
   numberingInfo() {
-    const rows=this.sim.s.unitNumbering?.legacy||[];
-    return '<p class="note">Unit numbers start with their floor: 1xxx on F1, 2xxx on F2, through 5xxx on F5. New saves require a build with floor-based numbering. Keep your original export for older builds.</p>'+
-      (rows.length?'<details><summary>Previous unit numbers</summary><p class="note">Numbers at conversion. Older financial and event history keeps its original text.</p><div class="list">'+rows.map(r=>`<div class="row"><span>Unit ${esc(String(r.old??'?'))}</span><span>→ Unit ${esc(String(r.num))}</span></div>`).join('')+'</div></details>':'');
-  }
-  generationInfo() {
-    return `<p class="note fs01-generation">FS-01 fresh save generation. <a href="${LEGACY_BUILD_URL}" target="_blank" rel="noopener">Retained legacy Build 5ce4cfa</a> opens legacy saves. Keep the original file or code unchanged.</p>`;
+    return '<p class="note">Unit numbers start with their floor, from 1xxx on F1 through 5xxx on F5.</p>';
   }
   async showSave() {
     const code = await this.g.saveCode();
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Save code</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
-      <p class="note">${this.sim.s.hall.length>2?'Expanded saves require a build with multi-floor support. ':''}Copy this code somewhere safe. Paste it into Load to resume exactly here (Day ${dayOf(this.sim.s.t)}, ${fmtTime(this.sim.s.t)}).</p>${this.generationInfo()}${this.numberingInfo()}<textarea id="saveTa" readonly>${code}</textarea><div class="row" style="margin-top:8px"><button class="btn pri" data-a="copy">Copy</button><button class="btn" data-a="saveFile">Download file</button></div></div></div>`;
+      <p class="note">Use this code with this build to resume on Day ${dayOf(this.sim.s.t)} at ${fmtTime(this.sim.s.t)}.</p><textarea id="saveTa" readonly>${code}</textarea><div class="row" style="margin-top:8px"><button class="btn pri" data-a="copy">Copy</button><button class="btn" data-a="saveFile">Download file</button></div></div></div>`;
   }
   // Import: validate fully first; only a valid save reaches the confirmation, and only confirmation touches slots.
   async importSave(text, source) {
@@ -3980,7 +3974,7 @@ export class UI {
   }
   showLoad() {
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Load game</h2><button class="x" data-a="${this.title ? 'showTitle' : 'modalClose'}" aria-label="Close">${I.x}</button></div>
-      ${this.generationInfo()}<p class="note">Paste a fresh-generation save code, or open its .sst file.</p><textarea id="loadTa" placeholder="Paste save code" aria-describedby="loadError"></textarea><p id="loadError" class="note bad" role="alert"></p>
+      <p class="note">Paste a save code or open a .sst file made in this build.</p><textarea id="loadTa" placeholder="Paste save code" aria-describedby="loadError"></textarea><p id="loadError" class="note bad" role="alert"></p>
       <div class="row" style="margin-top:8px"><button class="btn pri" data-a="loadCode">Load code</button><button class="btn" data-a="loadFile">Open file</button><input type="file" id="loadFile" hidden></div></div></div>`;
     const x = this.root.querySelector('[data-a="showTitle"]'); if (x) x.onclick = () => this.showTitle();
   }
