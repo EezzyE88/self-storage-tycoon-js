@@ -135,7 +135,7 @@ export function catalogueLayout(sim) {
 
 export function fiveFloorLayout() {
   const layout = exampleLayout();
-  const commands = [build('aisle',18,11,30,15),build('loading',25,11,28,12),build('shell5',23,4,30,10)];
+  const commands = [build('aisle',18,11,30,15),build('loading',25,11,28,12),build('shell2',23,4,30,10,{shellFloors:5})];
   for (let f = 0; f < 5; f++) {
     commands.push(build('hall',26,5,26,10,{f}),build('light',26,7,26,7,{f}));
     for (let y = 6; y <= 9; y++) {

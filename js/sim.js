@@ -898,6 +898,11 @@ export class Sim {
       return R;
     }
     if (a.tool.startsWith('shell')) {
+      const floors = a.tool === 'shell2' ? a.shellFloors ?? T.floors : T.floors;
+      if (!Number.isInteger(floors) || floors < T.floors || floors > 5) {
+        bad('Choose a shell height from two through five floors.');
+        return R;
+      }
       const w = x1 - x0 + 1, h = y1 - y0 + 1;
       if (w < 3 || h < 3) bad('Buildings must be at least 3x3 cells');
       for (const c of rectCells()) {
@@ -908,9 +913,9 @@ export class Sim {
         if (g !== G.GRASS && g !== G.CONCRETE) { it.ok = false; bad('Blocked: would sit on a drive aisle'); }
         if (secureSide(this, c.x, c.y) === 'public') { it.ok = false; bad('Storage buildings go inside the secured yard.'); } // SHL-5
       }
-      R.count = w * h; R.cost = R.count * T.costPerCell; R.dur = 600 + R.count * 14 * T.floors;
-      R.creates.push({ type: 'shell', x: x0, y: y0, w, h, floors: T.floors, f: 0 });
-      R.label = `${T.name} ${w}x${h}`;
+      R.count = w * h; R.cost = R.count * (T.costPerCell + 26 * (floors - T.floors)); R.dur = 600 + R.count * 14 * floors;
+      R.creates.push({ type: 'shell', x: x0, y: y0, w, h, floors, f: 0 });
+      R.label = `${floors > 2 ? `Building Shell (${floors} floors)` : T.name} ${w}x${h}`;
       inc('Needs hallway, units, a door and lights to earn rent');
       return R;
     }

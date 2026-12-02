@@ -103,10 +103,10 @@ await test('4. F1, F2 and F3 reports: Cause & remedy offers View reported locati
     const d=diagnoseComplaint(sim,th);assert.equal(d.target?.f,f,`F${f+1} target resolves`);assert.doesNotMatch(d.location,/unavailable/);assert.match(d.location,new RegExp(`F${f+1}`));
     const {ui,seen}=feedbackUi(sim);ui.feedbackFocus=th;const html=ui.feedbackSheet();const m=html.match(/data-a="complaintView"[^>]*data-target="([^"]*)"/);assert.ok(m,`F${f+1}: production sheet renders the View button`);
     click(ui,unescape(m[1]));assert.deepEqual(seen.find(x=>x[0]==='floor'),['floor',f]);const cam=seen.find(x=>x[0]==='camera');assert.deepEqual([cam[1],cam[2]],[th.location.x,th.location.y]);assert.ok(seen.some(x=>x[0]==='select'&&x[1]===u.id),`F${f+1}: the reported unit is selected`);}});
-await test('4. unsupported floors (F4/F5, beyond the property, non-integer) and invalid coordinates are rejected',()=>{
+await test('4. unsupported floors (beyond the property or non-integer) and invalid coordinates are rejected',()=>{
   const sim=copy();assert.equal(supportedFloor(sim,2),true);for(const f of [3,4,-1,1.5,'2',null,NaN])assert.equal(supportedFloor(sim,f),false,'floor '+f);
-  // Even with five floor layers allocated (architecture supports five), F4/F5 stay unexposed.
-  const five=copy();for(const k of ['hall','dirt'])while(five.s[k].length<5)five.s[k].push(new Array(five.s.W*five.s.H).fill(0));five.objs('shell')[0].floors=5;assert.equal(supportedFloor(five,3),false);assert.equal(supportedFloor(five,4),false);
+  // F4 and F5 are valid in a five-floor property.
+  const five=copy();for(const k of ['hall','dirt'])while(five.s[k].length<5)five.s[k].push(new Array(five.s.W*five.s.H).fill(0));five.objs('shell')[0].floors=5;assert.equal(supportedFloor(five,3),true);assert.equal(supportedFloor(five,4),true);
   const one=makeMaple(3);assert.equal(supportedFloor(one,2),false,'a two-layer property has no F3');
   for(const l of [{x:-1,y:2,f:2},{x:2,y:sim.s.H,f:2},{x:'a',y:2,f:2},{x:2,y:2,f:3},{x:2,y:2,f:2.5}])assert.equal(reportedTarget(sim,l),null,JSON.stringify(l));
   const {ui,seen}=feedbackUi(sim);for(const l of [{x:2,y:2,f:3},{x:2,y:2,f:4},{x:999,y:2,f:2}])click(ui,JSON.stringify(l));assert.equal(seen.length,0,'no camera, floor or selection change');});

@@ -90,9 +90,6 @@ export const TOOLS = {
 
   shell1:  { cat: 'buildings', name: 'Building Shell (1 floor)', shape: 'rect', costPerCell: 32, floors: 1, desc: 'Enclosed interior space. Earns nothing until fit out.' },
   shell2:  { cat: 'buildings', name: 'Building Shell (2 floors)', shape: 'rect', costPerCell: 58, floors: 2, desc: 'Two-floor shell. Floor 2 needs an elevator.' },
-  shell3:  { cat: 'buildings', name: 'Building Shell (3 floors)', shape: 'rect', costPerCell: 84, floors: 3, desc: 'Upper floors need a working freight elevator.' },
-  shell4:  { cat: 'buildings', name: 'Building Shell (4 floors)', shape: 'rect', costPerCell: 110, floors: 4, desc: 'Upper floors need a working freight elevator.' },
-  shell5:  { cat: 'buildings', name: 'Building Shell (5 floors)', shape: 'rect', costPerCell: 136, floors: 5, desc: 'Upper floors need a working freight elevator.' },
 
   hall:    { cat: 'interior', name: 'Hallway', shape: 'rect', costPerCell: 12, desc: 'Pedestrian/cart network inside a building. 1 cell = standard, 2+ = wide.' },
   doorStd: { cat: 'interior', name: 'Standard Door', shape: 'tap', cost: 650, doorKind: 'std', desc: 'Basic exterior door. Slow for carts.' },

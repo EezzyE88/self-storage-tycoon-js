@@ -374,6 +374,7 @@ export class UI {
       case 'recoDetails': this.recoCompact = false; this.renderActionBar(); this.sfx('click'); break;
       case 'confirm': this.confirmPlan(); break;
       case 'returnGrowthProposal': this.returnGrowthProposal(); break;
+      case 'shellFloors': this.shellFloors = (this.shellFloors ?? 2) === 5 ? 2 : (this.shellFloors ?? 2) + 1; this.replan(); break;
       case 'officeSize': this.officeSize = ((this.officeSize || 0) + 1) % 4; this.replan(); break;
       case 'rotateBuild': this.rotateBuild(); break;
       case 'flip': if(Number.isInteger(this.buildRotation)) { this.rotateBuild(2); } else { this.flip = !this.flip; this.replan(); } break;
@@ -793,7 +794,7 @@ export class UI {
     const cards = tools.map(([k, t]) => {
       const locked = !toolUnlocked(this.sim, k);
       const cost = t.cost != null ? money(t.cost * (1)) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
-      return `<button class="tool ${locked ? 'locked' : ''} ${focus && focus.tool === k ? 'pulse' : ''}" data-a="tool" data-v="${k}"><b>${t.name}</b><span class="c">${locked ? (s.tut.on && (k === 'office' || k === 'gate') ? 'Built' : 'Unlocks after the tutorial') : cost}</span><span class="d">${t.desc}</span></button>`;
+      return `<button class="tool ${locked ? 'locked' : ''} ${focus && focus.tool === k ? 'pulse' : ''}" data-a="tool" data-v="${k}"><b>${k === 'shell2' && !s.tut?.on ? 'Building Shell (2–5 floors)' : t.name}</b><span class="c">${locked ? (s.tut.on && (k === 'office' || k === 'gate') ? 'Built' : 'Unlocks after the tutorial') : cost}</span><span class="d">${t.desc}</span></button>`;
     }).join('');
     return this.sheet('Build', s.creative ? 'Creative mode: instant and free' : s.sb && (s.sb.unlimited || s.sb.instant) ? [s.sb.unlimited ? 'Free Build funds' : '', s.sb.instant ? 'Instant construction' : ''].filter(Boolean).join(' · ') + '. Costs are still recorded.' : 'Place, preview, then confirm', `<div class="build-help"><button class="btn sm" data-a="handbook">Builder's handbook</button><span>How, why and when to use every build item</span></div><div class="tools">${cards}</div>`, catHtml);
   }
@@ -1234,6 +1235,7 @@ export class UI {
     }
     if (!k) this.resumePopup('sandboxBuild');
     this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.tool = k; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]}; this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.flip = false; this.buildRotation = k === 'office' ? 2 : null; this.rend.setPreview(null);
+    if (k === 'shell2') this.shellFloors = 2;
     if (k) { this.sel = null; this.rend.setSelection(null); this.sfx('click'); }
     this.renderSheet(true); this.renderActionBar();
   }
@@ -1286,6 +1288,7 @@ export class UI {
     return null;
   }
   rotationHtml() {
+    if (this.tool === 'shell2') return `<button class="btn sm" data-a="shellFloors">Floors · ${this.shellFloors ?? 2}</button>`;
     const T=TOOLS[this.tool];
     if(!T || this.tool==='secure' || !(T.unit || T.shape==='rect' || this.tool==='office'))return '';
     const d=this.plan?.units?.[0]?.dir || this.plan?.creates?.find(c=>c.type==='office')?.door?.dir;
@@ -1330,6 +1333,7 @@ export class UI {
     const T = TOOLS[this.tool];
     const a = { tool: this.tool, a: this.planArgs.a, b: T.shape === 'tap' ? this.planArgs.a : this.planArgs.b, axis:this.planArgs.axis, dir:this.planArgs.dir, rotation:this.buildRotation, f: this.toolFloor(), climate: this.climate, wideFace: !!this.wideFace, flip: this.flip, rush: this.canRush() && this.rush, targetId:this.planArgs.targetId };
     if (['doorStd', 'doorWide', 'doorAuto', 'elevator', 'office', 'gate', 'hvac', 'keypad', 'canopy', 'aisle', 'loading', 'parking', 'walk', 'shell1', 'shell2'].includes(this.tool) || T.floors || T.cat === 'site') a.f = 0;
+    if (this.tool === 'shell2') a.shellFloors = this.shellFloors ?? 2;
     if (this.tool.startsWith('du')) a.f = 0;
     if (this.tool === 'demolish' && Number.isInteger(this.rend.view)) a.floorView = true;
     if (this.sim.s.secure && this.tool === 'secure') Object.assign(a,{paint:this.securePaint,area:this.secureArea,setback:this.secureSetback});
@@ -1471,7 +1475,8 @@ export class UI {
     const unitOptionsOpen = !!box.querySelector?.('.unit-options[open]');
     const secureControls = this.secureControls();
     if (secureControls && !this.rend.overlay) { this.rend.setOverlay('access'); this.autoAccess = true; }
-    const T = TOOLS[this.tool], R0 = this.plan; const rush = this.canRush() && this.rush && R0 && R0.dur;
+    const T = TOOLS[this.tool], R0 = this.plan;
+    const toolName = this.tool === 'shell2' && this.shellFloors > 2 ? `Building Shell (${this.shellFloors} floors)` : T.name; const rush = this.canRush() && this.rush && R0 && R0.dur;
     const R = R0 && rush ? { ...R0, cost: Math.round(R0.cost * 1.25), dur: R0.dur * 0.5 } : R0;
     // Once a demolition review is open, retain its exact target across UI-only
     // requotes. Active pointer placement is intentionally left unpinned.
@@ -1481,7 +1486,7 @@ export class UI {
       return;
     }
     const mm=curBeat(this.sim)?this.placementMismatch(curBeat(this.sim).steps[stepState(this.sim,this).cur]):null;
-    if(!R) { const step=this.tool==='office'&&!mm?openNeeds(this.sim).find(n=>n.key==='frontRow'):null; box.innerHTML=`<div class="actionbar ${secureControls?'fo-action':'idle-strip'}${mm?' mismatch':''}"><b>${T.name}</b><span>${step?`${esc(step.msg)}`:`${this.currentBlueprintPlan() ? '<button class="btn sm" data-a="suggestPlacement">Use suggested placement</button> ' : ''}${mm?`Hold places another ${T.name} on F${this.toolFloor()+1} · lesson needs ${TOOLS[mm.want.tool].name} on F${(mm.want.f||0)+1}`:`Hold to place · double-tap zooms${this.toolFloor()?` · F${this.toolFloor()+1}`:''}`}`}</span>${this.rotationHtml()}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button>${secureControls}</div>`; return; }
+    if(!R) { const step=this.tool==='office'&&!mm?openNeeds(this.sim).find(n=>n.key==='frontRow'):null; box.innerHTML=`<div class="actionbar ${secureControls?'fo-action':'idle-strip'}${mm?' mismatch':''}"><b>${toolName}</b><span>${step?`${esc(step.msg)}`:`${this.currentBlueprintPlan() ? '<button class="btn sm" data-a="suggestPlacement">Use suggested placement</button> ' : ''}${mm?`Hold places another ${toolName} on F${this.toolFloor()+1} · lesson needs ${TOOLS[mm.want.tool].name} on F${(mm.want.f||0)+1}`:`Hold to place · double-tap zooms${this.toolFloor()?` · F${this.toolFloor()+1}`:''}`}`}</span>${this.rotationHtml()}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button>${secureControls}</div>`; return; }
     let status = `<div class="status idle"><span class="ic">i</span><span>${T.shape === 'tap' ? 'Press and hold the map to place. Double-tap still zooms.' : 'Press and hold, then drag to size it. A quick drag pans. Double-tap still zooms. Two fingers also pan and zoom.'}${this.toolFloor() ? ` Placing on Floor ${this.toolFloor()+1}.` : ''}</span></div>`;
     let demandSummary = '';
     if (R) {
@@ -1530,11 +1535,11 @@ export class UI {
     const peek = isUnit && !!this.placementPeek;
     const peekState = R.status === 'invalid' ? 'Needs changes' : (R.warn?.length ? 'Review warning' : 'Preview only');
     if (peek) {
-      box.innerHTML = `<div class="actionbar unit-review peek-review${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${T.name}<small>${peekState} · show review to confirm</small></div><button class="btn sm peek-toggle" data-a="placementPeek">Show review</button><button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div></div>`;
+      box.innerHTML = `<div class="actionbar unit-review peek-review${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${peekState} · show review to confirm</small></div><button class="btn sm peek-toggle" data-a="placementPeek">Show review</button><button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div></div>`;
       return;
     }
     const reco = !!this.recoCompact;
-    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${T.name}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${secureControls}${status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
+    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${secureControls}${status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
       ${commitment}<div class="bot">
       ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
       ${this.rotationHtml()}
@@ -3850,7 +3855,7 @@ export class UI {
   verticalBarHtml() {
     const R=this.verticalQuote; if(!R) return '';
     const designing=this.g.designer?.mode==='build';
-    return `<div class="actionbar vpreview"><div class="top"><div class="nm">Proposed F${R.f+1} · Building ${R.shell}<small>Preview only · ${designing ? 'Free in design mode' : money(R.cost) + ' complete package'}</small></div></div><div class="bot"><button class="btn" data-a="verticalBack" data-qa="vp-back">Back to review</button><button class="btn pri" data-a="verticalConfirm" data-qa="vp-confirm" ${!this.sim.unlimited()&&this.sim.s.cash<R.cost?'disabled':''}>${designing ? 'Add floor' : 'Confirm · ' + money(R.cost)}</button><button class="btn" data-a="verticalCancel" data-qa="vp-discard">Discard preview</button></div></div>`;
+    return `<div class="actionbar vpreview"><div class="top"><div class="nm">Proposed F${R.f+1} · Building ${R.shell}<small>Preview only — not built · ${designing ? 'Free in design mode' : money(R.cost) + ' complete package'}</small></div></div><div class="bot"><button class="btn" data-a="verticalBack" data-qa="vp-back">Back to review</button><button class="btn pri" data-a="verticalConfirm" data-qa="vp-confirm" ${!this.sim.unlimited()&&this.sim.s.cash<R.cost?'disabled':''}>${designing ? 'Add floor' : 'Confirm · ' + money(R.cost)}</button><button class="btn" data-a="verticalCancel" data-qa="vp-discard">Discard preview</button></div></div>`;
   }
   // MG-01 Move-Out Turnaround: optional personal sweep-and-mop for one available make-ready job.
   moveOutButton(t, size = 'sm') {

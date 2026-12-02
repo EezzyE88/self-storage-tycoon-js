@@ -48,7 +48,7 @@ export function replayFacility(source, plan) {
     }
     built.set(o.id, made);
   };
-  for (const o of source.objs('shell')) place(o, 'shell'+o.floors, [o.x,o.y,o.x+o.w-1,o.y+o.h-1]);
+  for (const o of source.objs('shell')) place(o, 'shell'+Math.min(o.floors,2), [o.x,o.y,o.x+o.w-1,o.y+o.h-1], o.floors > 2 ? {shellFloors:o.floors} : {});
   for (let f = 0; f < s.hall.length; f++) paint('hall', (x,y) => s.hall[f][source.idx(x,y)] === 1, {f});
   for (const o of source.objs('office')) place(o,'office',[o.x,o.y],{
     dir:o.door.dir, officeFootprint:{w:o.w,h:o.h,door:{x:o.door.x,y:o.door.y}},

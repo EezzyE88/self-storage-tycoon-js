@@ -118,6 +118,33 @@ const pi01c=[["import { numberCapacity, reserveNumbers, nameUnit } from './unitn
  ["ord.st='cancelled';ord.prog=1;sim.markDirty();return{ok:true,refund,","ord.st='cancelled';ord.prog=1;dropUnitBuild(sim,ord);sim.markDirty();return{ok:true,refund,"]];
 let pinnedVertical=routedVertical.replace(gv01Old,gv01New);
 for(const [a,b] of pi01c){assert.equal(pinnedVertical.split(a).length,2,'declared PI-01C vertical.js hunk exists once');pinnedVertical=pinnedVertical.replace(a,b);}
+// Five-floor construction raises the limit and reuses handover stages in the paused Designer.
+const fiveFloorHunks=[
+  [
+    "MAX_FLOORS=5, RELEASE_FLOORS=3",
+    "MAX_FLOORS=5, RELEASE_FLOORS=MAX_FLOORS"
+  ],
+  [
+    "Prototype maximum is three floors.",
+    "This building already has five floors."
+  ],
+  [
+    "sim.emit('commit',{order:ord.id,cells:[]});return",
+    "sim.emit('commit',{order:ord.id,cells:[]});\n if(a.instantDesign && s.creative && !s.agents.some(a=>a.elev)) {\n   while(ord.st==='construction') {\n     const V=ord.vertical;\n     V.elapsed=Math.max(0,V.stages[V.phase].dur-1);\n     tickVertical(sim,ord,true);\n     if(ord.waiting) break;\n   }\n }\n return"
+  ],
+  [
+    "export function tickVertical(sim,ord){",
+    "export function tickVertical(sim,ord,instant=false){"
+  ],
+  [
+    "||el.door>0||!sim.works(el)",
+    "||el.door>0||(!instant&&!sim.works(el))"
+  ]
+];
+for (const [a,b] of fiveFloorHunks) {
+  assert.equal(pinnedVertical.split(a).length,2,'declared five-floor hunk exists once');
+  pinnedVertical=pinnedVertical.replace(a,b);
+}
 assert.equal(readFileSync('js/vertical.js','utf8'), pinnedVertical);
 // The exact d84fb59 simulation reconstruction moved to tfloor_context_sim_d84fb59.mjs (historical profile):
 // that commit is not in the repository. Behavior replacing it, on current production simulation:

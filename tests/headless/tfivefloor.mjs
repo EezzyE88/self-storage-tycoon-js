@@ -17,14 +17,14 @@ assert.deepEqual(sim.objs('stairs')[0].servedFloors,[0,1,2,3,4]);
 assert.deepEqual(sim.D.power.shed,[]);
 assert.equal(Object.values(sim.D.hvac)[0].load,24);
 for (const floors of [1,2,3,4]) {
-  const commands=layout.commands.filter(a=>a.tool!=='shell5'&&a.tool!=='doorWide'&&
+  const commands=layout.commands.filter(a=>a.shellFloors!==5&&a.tool!=='doorWide'&&
     !['hvac','power','elevator','stairs'].includes(a.tool) && !a.tool.startsWith('iu') && !['hall','light'].includes(a.tool));
-  commands.splice(-2,0,{type:'build',tool:'shell'+floors,a:{x:23,y:4},b:{x:30,y:10}});
+  commands.splice(-2,0,{type:'build',tool:'shell'+Math.min(floors,2),shellFloors:floors,a:{x:23,y:4},b:{x:30,y:10}});
   assert.equal(replayLayout({...layout,commands}).sim.objs('shell')[0].floors,floors);
 }
 console.log('PASS direct shells 1–5, independent floor mixes, HVAC, public access and installed freight');
 
-const low={...layout,commands:layout.commands.filter(a=>(a.f||0)<3).map(a=>a.tool==='shell5'?{...a,tool:'shell3'}:a)};
+const low={...layout,commands:layout.commands.filter(a=>(a.f||0)<3).map(a=>a.shellFloors===5?{...a,shellFloors:3}:a)};
 let staged = composeScenario({...spec,layout:low});
 const originalCash=staged.s.cash;
 let total=0;
