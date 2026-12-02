@@ -2,14 +2,14 @@
 import {TOOLS,SIZES,CLIMATE_COST_MULT,POWER,OPEX} from './data.js';
 import { numberCapacity, reserveNumbers, nameUnit } from './unitnumbering.js';
 import { recordUnitBuild, dropUnitBuild } from './investmentresults.js';
-export const MAX_FLOORS=5, RELEASE_FLOORS=3;
+export const MAX_FLOORS=5, RELEASE_FLOORS=MAX_FLOORS;
 export function floorCount(s){return Math.max(2,...Object.values(s.objects).filter(o=>o.type==='shell').map(o=>o.floors||1),s.hall?.length||2);}
 export function ensureFloors(s,n){if(!Number.isInteger(n)||n<2||n>MAX_FLOORS)throw Error('Invalid floor count');for(const k of ['hall','dirt'])while(s[k].length<n)s[k].push(new Array(s.W*s.H).fill(0));}
 export function served(sim,o){const sh=sim.s.objects[sim.D.shellAt[sim.idx(o.x,o.y)]];return o.servedFloors||Array.from({length:Math.min(2,sh?.floors||1)},(_,i)=>i);}
 export function verticalPlan(sim,id,{fitout=true,stairs=false}={}){
  sim.ensure();const s=sim.s,sh=s.objects[id],bad=msg=>({ok:false,msg});
  if(!sh||sh.type!=='shell'||sh.cstate!=='operating')return bad('Select a completed interior building.');
- if(sh.floors>=RELEASE_FLOORS)return bad('Prototype maximum is three floors.');
+ if(sh.floors>=RELEASE_FLOORS)return bad('This building already has five floors.');
  if(s.orders.some(o=>o.st==='construction'&&(o.vertical?.shell===id||o.objs.some(k=>{const v=s.objects[k];return v&&sim.D.shellAt[sim.idx(v.x,v.y)]===id;}))))return bad('Finish this building’s existing construction first.');
  const source=sh.floors-1,f=sh.floors,A=sh.w*sh.h,inside=o=>sim.D.shellAt[sim.idx(o.x,o.y)]===id;
  const rows=[],creates=[],tiles=[],add=(label,cost,dur)=>rows.push({label,cost,dur});
@@ -55,14 +55,23 @@ export function beginVertical(sim,a){const R=verticalPlan(sim,a.shell,a);if(!R.o
  const s=sim.s;reserveNumbers(s,R.creates);ensureFloors(s,R.f+1);s.floorModelVersion=1;
  const ord={id:sim.id(),tool:'vertical',label:`Building ${R.shell} → F${R.f+1}`,cost:R.cost,dur:R.dur,prog:0,st:'construction',objs:[],tiles:R.tiles,t0:s.t,cells:[],vertical:{...R,phase:0,elapsed:0,spent:0,ids:[],stages:[{kind:'reinforce',cost:R.rows[0]?.label==='Structural reinforcement'?R.rows[0].cost:0,dur:R.rows[0]?.label==='Structural reinforcement'?R.rows[0].dur:0},{kind:'structure',cost:26*s.objects[R.shell].w*s.objects[R.shell].h,dur:600+14*s.objects[R.shell].w*s.objects[R.shell].h},{kind:'fitout',cost:R.rows.filter(r=>!['Structural reinforcement',`F${R.f+1} structure`,'Required freight elevator','Required freight landing extension','Optional stair landing extension'].includes(r.label)).reduce((n,r)=>n+r.cost,0),dur:R.rows.filter(r=>!['Structural reinforcement',`F${R.f+1} structure`,'Required freight elevator','Required freight landing extension','Optional stair landing extension'].includes(r.label)).reduce((n,r)=>n+r.dur,0)},{kind:'shaft',cost:(R.newShaft?9500+1900*Math.max(0,R.f-1):1900)+(R.stair?560:0),dur:(R.newShaft?2160+720*Math.max(0,R.f-1):720)+(R.stair?240:0)},{kind:'test',cost:0,dur:30}]}};
  // State contains serializable plans only; passengers and existing equipment are never recreated.
- if(!s.creative)sim.money(-R.cost,'capex',ord.label);s.orders.push(ord);recordUnitBuild(sim,ord,R.unitCreates.length>0);s.lastCommit={order:ord.id,t:s.t};sim.markDirty();sim.emit('commit',{order:ord.id,cells:[]});return{ok:true,order:ord.id,msg:`F${R.f+1} package committed: $${R.cost.toLocaleString()}`};}
+ if(!s.creative)sim.money(-R.cost,'capex',ord.label);s.orders.push(ord);recordUnitBuild(sim,ord,R.unitCreates.length>0);s.lastCommit={order:ord.id,t:s.t};sim.markDirty();sim.emit('commit',{order:ord.id,cells:[]});
+ if(a.instantDesign && s.creative && !s.agents.some(a=>a.elev)) {
+   while(ord.st==='construction') {
+     const V=ord.vertical;
+     V.elapsed=Math.max(0,V.stages[V.phase].dur-1);
+     tickVertical(sim,ord,true);
+     if(ord.waiting) break;
+   }
+ }
+ return{ok:true,order:ord.id,msg:`F${R.f+1} package committed: $${R.cost.toLocaleString()}`};}
 function addObjects(sim,ord){const V=ord.vertical,s=sim.s;for(const c of V.creates){if(c===V.newShaft||c.type==='elevator')continue;const o={id:sim.id(),...c,order:ord.id,cond:1,cstate:c.type==='unit'?'built':'operating'};if(o.type==='unit'){nameUnit(s,o,c.unitNumber);o.commercial='none';o.lease=null;}s.objects[o.id]=o;ord.objs.push(o.id);V.ids.push(o.id);}for(const t of ord.tiles)s.hall[t.f][t.i]=1;}
-export function tickVertical(sim,ord){const V=ord.vertical,s=sim.s,sh=s.objects[V.shell];if(!sh){cancelVertical(sim,ord);return;}
+export function tickVertical(sim,ord,instant=false){const V=ord.vertical,s=sim.s,sh=s.objects[V.shell];if(!sh){cancelVertical(sim,ord);return;}
  const stage=V.stages[V.phase];if(!stage)return;
  const el=V.elevator?s.objects[V.elevator]:null;
  if(stage.kind==='test'){
  if(el&&!el.extensionDrain){el.extensionDrain=true;sim.markDirty();}
- if(el&&(el.riders.length||Math.abs(el.pos-Math.round(el.pos))>1e-6||el.door>0||!sim.works(el))){ord.waiting=true;return;}
+ if(el&&(el.riders.length||Math.abs(el.pos-Math.round(el.pos))>1e-6||el.door>0||(!instant&&!sim.works(el)))){ord.waiting=true;return;}
  if(el&&!V.testStarted){V.testStarted=true;el.serviceTestUntil=s.t+30;sim.markDirty();}
  }
  ord.waiting=false;V.elapsed++;ord.prog=Math.min(1,(V.stages.slice(0,V.phase).reduce((n,t)=>n+t.dur,0)+V.elapsed)/ord.dur);

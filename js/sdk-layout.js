@@ -37,7 +37,7 @@ export function interiorWing({ x, y, pairs, climate = false }) {
 
 // Native editor transactions retain exact action ordering and use the same validators.
 export function designerAction(a) {
-  return a && (a.type === 'build' || ['remove','cancelOrder','expandOffice','unitRetrofit','commission'].includes(a.type) ||
+  return a && (a.type === 'build' || ['remove','cancelOrder','verticalUpgrade','expandOffice','unitRetrofit','commission'].includes(a.type) ||
     (a.type === 'shop' && ['setup','on','alloc','addFixture','place','removeFixture','tier'].includes(a.op)));
 }
 export function replayLayout(draft, { finish = true } = {}) {
@@ -72,7 +72,14 @@ export function auditLayout(sim) {
     id: gate.id, feet: gate.w * 5, streetConnected: sim.D.security.lanes.some(lane =>
       lane.gate === gate && !gate.obstructed && sim.D.publicDrive.has(lane.middle.outside)),
   }));
+  const floors = Math.max(1,...sim.objs('shell').map(shell => shell.floors));
+  const tower = floors > 2 ? {
+    levels: Array.from({length:floors},(_,f) => sim.objs('unit').filter(unit => unit.f === f).length),
+    power: { demand:sim.D.power.demand, cap:sim.D.power.cap },
+    elevators: sim.objs('elevator').filter(lift => sim.works(lift)).length,
+  } : null;
   return {
+    ...(tower ? {tower} : {}),
     securityValid: validSecurity(s), openingIssues: sim.openingIssues(),
     blocked, gates, publicBays: office ? sim.publicVisitorBays(office).length : 0,
     notices: sim.accessNotices().map(item => item.text),
@@ -124,4 +131,21 @@ export function catalogueLayout(sim) {
   }
   const { commands } = replayFacility(sim,{gates:sim.objs('gate'),areas});
   return { width:x1-x0+1, depth:y1-y0+1, market:s.market.id, commands };
+}
+
+export function fiveFloorLayout() {
+  const layout = exampleLayout();
+  const commands = [build('aisle',18,11,30,15),build('loading',25,11,28,12),build('shell5',23,4,30,10)];
+  for (let f = 0; f < 5; f++) {
+    commands.push(build('hall',26,5,26,10,{f}),build('light',26,7,26,7,{f}));
+    for (let y = 6; y <= 9; y++) {
+      const size = f % 2 ? '5x5' : '5x10';
+      for (const [x,rotation] of [[25,1],[27,3]])
+        commands.push(build('iu'+size,x,y,x,y,{f,rotation,climate:f>=3}));
+    }
+  }
+  commands.push(build('doorWide',26,10,26,10,{dir:[0,1]}),
+    build('elevator',25,5),build('stairs',27,5),build('hvac',22,5),build('power',22,6),build('corral',28,12));
+  layout.commands.splice(-2,0,...commands);
+  return layout;
 }

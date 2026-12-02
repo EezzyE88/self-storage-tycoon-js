@@ -1370,6 +1370,8 @@ export class Sim {
     const rush = !!a.rush && (s.coTier || 1) >= 2 && !this.instantOn(); if (rush) { R.cost = Math.round(R.cost * 1.25); R.dur = R.dur * 0.5; }
     if (!this.unlimited() && s.cash < R.cost) { this.emit('refuse'); return { ok: false, msg: `Not enough cash (${Math.round(R.cost).toLocaleString()} needed)` }; }
     const capacity=numberCapacity(s,R.creates);if(!capacity.ok)return capacity;
+    const newFloors = R.creates.find(o => o.type === 'shell')?.floors;
+    if (newFloors > 2) { ensureFloors(s,newFloors); s.floorModelVersion=1; }
     reserveNumbers(s,R.creates);
     const ord = { id: this.id(), label: R.label, tool: a.tool, cost: R.cost, dur: Math.max(30, Math.round(R.dur)), prog: 0, st: 'construction', objs: [], tiles: R.tiles, t0: s.t, cells: R.items.filter((it) => !it.skip).map((it) => ({ x: it.x, y: it.y, f: it.f })) };
     if (!s.creative) this.money(-R.cost, 'capex', R.label);

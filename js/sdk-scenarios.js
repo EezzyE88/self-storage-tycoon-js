@@ -126,7 +126,19 @@ export function simulateScenario(spec, { seed = 4401, days = 30, rentFactor = 1,
 
 function snapshot(sim) {
   const { s } = sim;
-  return { day: sim.day, cash: s.cash, occupancy: sim.occupancy(), rentRoll: sim.rentRollPaying(),
+  const floors = Math.max(1,...sim.objs('shell').map(shell => shell.floors));
+  const tower = floors > 2 ? {
+    floors: Array.from({length:floors},(_,f) => {
+      const units = sim.objs('unit').filter(unit => unit.f === f);
+      return { units:units.length, occupied:units.filter(unit => unit.lease).length };
+    }),
+    elevators: sim.objs('elevator').map(lift => ({
+      queued:lift.q.flat().length, trips:lift.trips, averageWait:lift.avgWait ?? null, working:sim.works(lift),
+    })),
+    power: { demand:sim.D.power.demand, capacity:sim.D.power.cap },
+    dailyOperatingCost: sim.dailyOpex().total,
+  } : null;
+  return { ...(tower ? {tower} : {}), day: sim.day, cash: s.cash, occupancy: sim.occupancy(), rentRoll: sim.rentRollPaying(),
     reputation: sim.reputation(), status: s.scenario?.status ?? null,
     goals: s.scenario ? scenarioProgress(sim) : null,
     lost: structuredClone(s.lost), leases: s.days.reduce((n,d) => n + d.leases,0), moveOuts: s.days.reduce((n,d) => n + d.moveouts,0),
