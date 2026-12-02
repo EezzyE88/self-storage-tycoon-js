@@ -1,3 +1,4 @@
+import { installOpening, finishOpening } from './fo1openings.js';
 import { MAPLE_PUBLIC } from './mapleaccess.js';
 // Authored starting properties (GDD §5 Maple Street, §4 Empty Lot). Builds plain state directly.
 import { newState, Sim, productKey } from './sim.js';
@@ -18,8 +19,9 @@ function span(x0, x1) { return MX ? [mx(x1), mx(x0)] : [x0, x1]; }
 function paint(s, x0, y0, x1, y1, g) { [x0, x1] = span(x0, x1); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) s.ground[y * s.W + x] = g; }
 function hall(s, f, x0, y0, x1, y1) { [x0, x1] = span(x0, x1); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) s.hall[f][y * s.W + x] = 1; }
 
-export function makeMaple(seed = 20260929, { mirror = false, distressed = false } = {}) {
+export function makeMaple(seed = 20260929, { mirror = false, distressed = false, opening = null } = {}) {
   const s = newState({ mode: 'tutorial', seed, market: 'maple' });
+  if (opening) return buildMaple(s,seed,distressed,installOpening(s,opening));
   if (distressed) { s.layout = MAPLE_PUBLIC; return buildMaple(s, seed, true); }
   MX = mirror ? s.W : 0; if (mirror) s.mirror = true;
   try { return buildMaple(s, seed); } finally { MX = 0; }
@@ -45,8 +47,7 @@ function publicFrontage(s,office,drive) {
   for(let i=0;i<3;i++) Object.assign(drive[i],{x:6+i*2,y:4,dir:[0,1]});
   Object.assign(drive[8],{x:4,y:2,w:2,h:4,dir:[0,1]});
 }
-function buildMaple(s, seed, distressed = false) {
-  let r = seed >>> 0; const rnd = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
+function paintMaple(s) {
   const p = s.parcel; // x0=2 y0=2 x1=41 y1=29
   // --- access: gate + main aisle
   paint(s, 10, p.y1, 12, p.y1 + 1, G.ASPHALT);
@@ -81,6 +82,12 @@ function buildMaple(s, seed, distressed = false) {
   put(s, { type: 'light', x: 13, y: 13, cond: 0.88 });
   put(s, { type: 'light', x: 9, y: 11, cond: 0.95 });
   put(s, { type: 'camera', x: 9, y: 28, cond: 0.9 });
+  return corral;
+}
+
+function buildMaple(s, seed, distressed = false, site = null) {
+  let r = seed >>> 0; const rnd = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
+  const corral = site ? site.objects.find(o => o.type === 'corral') : paintMaple(s);
   for (let k = 0; k < 3; k++) s.carts.push({ id: s.nextId++, st: 'corral', corral: corral.id, home: corral.id, f: 0, x: corral.x, y: corral.y, cond: 0.85 + rnd() * 0.1, uses: 0 });
   // --- tenants: everything leased except Unit 107
   const M = MARKETS.maple;
@@ -110,7 +117,7 @@ function buildMaple(s, seed, distressed = false) {
   for (const tn of Object.values(s.tenants)) if (rnd() < ROUTINE_VISIT_CHANCE) sim.schedule({ kind: rnd() < 0.15 ? 'bigaccess' : 'access', tenant: tn.id, unit: s.leases[tn.lease].unit }, sim.randomTime(day, 7.2, 20));
   // prospects for day 1 are generated on day rollover; tutorial schedules its own authored prospect
   s.days = [];
-  return sim;
+  return site && !site.dirt ? finishOpening(sim,site) : sim;
 }
 
 export function makeEmptyLot({ creative = false, seed = 777, unified = false } = {}) {

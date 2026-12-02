@@ -1,3 +1,4 @@
+import { installOpening, finishOpening } from './fo1openings.js';
 // Three SK-01 scenarios built on the scenario kit (scenariokit.js):
 //   grandopening  Grand Opening: lease up a brand-new facility before the construction lender loses patience
 //   stormseason   Storm Season: keep an older highway facility running through a season of storms
@@ -14,16 +15,21 @@ const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const pctTxt = (v) => Math.round(v * 100) + '%';
 
 // ---------------------------------------------------------------- shared setup helpers
-function baseSim(market, seed, site = null) {
+function baseSim(market, seed, site, opening) {
   const s = newState({ mode: 'scenario', seed, market });
-  if (site) paintSite(s, site); // SK-02: the scenario's own public-office site
+  const built = opening ? installOpening(s,opening) : null;
+  if (!built) paintSite(s, site); // SK-02: the scenario's own public-office site
   s.tut = { on: false, beat: 99, flags: {}, done: true }; s.lesson = null; s.open = false; s.speed = 0;
   const sim = new Sim(s);
-  s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
-  sim.spawnStaffAgent?.(s.staff[0]);
   s.mkt.nextComp = 99999; // kit scenarios bring their own rivals (or none)
-  if (site) { sim.rebuild(); fitOutSite(sim, site); for (const u of sim.objs('unit')) if (u.cstate === 'operating' && !u.lease) u.commercial = 'ready'; }
-  return sim;
+  if (!built) {
+    s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
+    sim.spawnStaffAgent(s.staff[0]);
+    sim.rebuild();
+    fitOutSite(sim, site);
+    for (const u of sim.objs('unit')) if (u.cstate === 'operating' && !u.lease) u.commercial = 'ready';
+  }
+  return {sim,built};
 }
 function prebuild(sim, list) {
   const s = sim.s, cre = s.creative; s.creative = true;
@@ -114,8 +120,8 @@ const GO = {
   failText: 'Missing a lender check and not fixing it in 21 days, or cash after bills and debt below -$6,000 for 14 days, ends the run.',
   loan: 215000, demand: 0.1,
 };
-function goMake(seed) {
-  const sim = baseSim('blank', seed, KIT_SITES.grandopening), s = sim.s, rnd = seedRand(seed);
+function goMake(seed, opening) {
+  const {sim,built} = baseSim('blank', seed, KIT_SITES.grandopening, opening), s = sim.s, rnd = seedRand(seed);
   s.open = true;
   const { rate, months } = sim.loanTerms(); const pmt = sim.loanPmt(GO.loan, rate, months);
   s.debt.push({ id: sim.id(), orig: GO.loan, bal: GO.loan, rate, months, pmt, next: 31, start: 1, paid: 0, kitConstruction: true });
@@ -132,7 +138,8 @@ function goMake(seed) {
     { id: 'm2', day: 120, k: 'occ', v: 0.65, label: 'Lender check: occupancy at least 65%', cure: 21, warn: 14, failWhy: 'The lender called the construction loan: occupancy stayed under the Day 120 target after the cure period' },
   ];
   const kit = kitState({ seed, events, checks, base: { demand: GO.demand }, start: { cash: 12000, pmt } });
-  return finishSetup(sim, scenarioShell('grandopening', GO, seed, kit), 12000);
+  finishSetup(sim, scenarioShell('grandopening', GO, seed, kit), 12000);
+  return built ? finishOpening(sim,built) : sim;
 }
 function goDecision(sim, e) {
   const s = sim.s, k = s.scenario.kit, d = s.debt.find((x) => x.kitConstruction);
@@ -251,8 +258,8 @@ const SS = {
   demand: 0.1, mortgage: 120000,
 };
 const SS_FIX = { emergency: { per: 420, days: 2 }, contractor: { per: 240, days: 9 } };
-function ssMake(seed) {
-  const sim = baseSim('rural', seed, KIT_SITES.stormseason), s = sim.s, rnd = seedRand(seed);
+function ssMake(seed, opening) {
+  const {sim,built} = baseSim('rural', seed, KIT_SITES.stormseason, opening), s = sim.s, rnd = seedRand(seed);
   s.open = true;
   const units = sim.objs('unit').slice().sort((a, b) => a.id - b.id);
   const share = 0.88 + rnd() * 0.06;
@@ -270,7 +277,8 @@ function ssMake(seed) {
     { id: 'drainage', name: 'Drainage regrade', cost: 2400, days: 12, until: 80, desc: 'New grades and drains. Units stop flooding (no belongings claims) and storm debris falls by about 70%.' },
   ];
   const kit = kitState({ seed, events, projects, base: { demand: SS.demand }, start: { cash: 8000 }, extra: { storms, payouts: [], insurance: null, damage: [], patchQ: [] } });
-  return finishSetup(sim, scenarioShell('stormseason', SS, seed, kit), 8000);
+  finishSetup(sim, scenarioShell('stormseason', SS, seed, kit), 8000);
+  return built ? finishOpening(sim,built) : sim;
 }
 const INS = { std: { name: 'Standard cover', prem: 160, ded: 750, share: 0.7, claims: false, lag: 10 }, full: { name: 'Full cover', prem: 320, ded: 250, share: 1, claims: true, lag: 7 } };
 const openDamage = (k) => k.damage.filter((d) => d.state !== 'fixed');
@@ -427,8 +435,8 @@ const CN = {
   failText: 'Occupancy under 62% for 14 days, or cash after bills and debt below -$8,000 for 14 days, ends the run.',
   demand: 0.075,
 };
-function cnMake(seed) {
-  const sim = baseSim('urban', seed, KIT_SITES.chainnextdoor), s = sim.s, rnd = seedRand(seed);
+function cnMake(seed, opening) {
+  const {sim,built} = baseSim('urban', seed, KIT_SITES.chainnextdoor, opening), s = sim.s, rnd = seedRand(seed);
   s.open = true;
   const units = sim.objs('unit').slice().sort((a, b) => a.id - b.id);
   const share = 0.9 + rnd() * 0.05;
@@ -443,7 +451,8 @@ function cnMake(seed) {
   ];
   const roll0 = Object.values(s.leases).reduce((a, L) => a + L.rent, 0);
   const kit = kitState({ seed, events, projects, base: { demand: CN.demand }, start: { cash: 12000, roll: roll0 }, extra: { rival: null, wars: 0 } });
-  return finishSetup(sim, scenarioShell('chainnextdoor', CN, seed, kit), 12000);
+  finishSetup(sim, scenarioShell('chainnextdoor', CN, seed, kit), 12000);
+  return built ? finishOpening(sim,built) : sim;
 }
 const CN_CAMS = [[8, 11], [32, 11], [8, 19], [32, 19]], CN_LIGHTS = [[15, 11], [25, 11], [15, 19], [25, 19]];
 function cnRival(sim) { const k = sim.s.scenario.kit; return k.rival != null ? sim.s.mkt.comp.find((c) => c.id === k.rival) : null; }
@@ -552,4 +561,4 @@ export const KIT_SCENARIOS = {
   chainnextdoor: { ...CN, make: cnMake, decision: cnDecision, choose: cnChoose, onDay: cnOnDay, upcoming: cnUpcoming, projectDone: cnProjectDone, metric: cnMetric, score: cnScore, tip: LOSS_TIPS.chainnextdoor, cash0: 12000 },
 };
 for (const [id, d] of Object.entries(KIT_SCENARIOS)) registerKit(id, d);
-export function makeKitScenario(id, seed) { const d = KIT_SCENARIOS[id]; return d ? d.make(seed == null ? runSeed() : seed >>> 0) : null; }
+export function makeKitScenario(id, seed, opening = null) { const d = KIT_SCENARIOS[id]; return d ? d.make(seed == null ? runSeed() : seed >>> 0, opening) : null; }

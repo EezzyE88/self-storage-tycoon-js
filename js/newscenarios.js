@@ -1,3 +1,4 @@
+import { installOpening, finishOpening } from './fo1openings.js';
 // Three scenario starts added Nov 22, 2026 (local prototype, not accepted):
 //   ratereset   Harborview Rate Reset  - pricing, rent reviews, retention and upkeep decide the run
 //   freightlift Ironworks Lofts        - an aging freight elevator, upper-floor rent and uptime
@@ -15,14 +16,17 @@ import { applyMods } from './scenariokit.js';
 const lcg = (seed) => { let r = (seed >>> 0) || 1; return () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; }; };
 const round50 = (v) => Math.round(v / 50) * 50;
 
-function start(market, seed, dims = {}, site = null) {
+function start(market, seed, dims = {}, site = null, opening = null) {
   const s = newState({ mode: 'scenario', seed, market, ...dims });
-  if (site) paintSite(s, site); // a public-office site: painted and placed before the Sim exists
+  const built = opening ? installOpening(s,opening) : null;
+  if (site && !built) paintSite(s, site); // a public-office site: painted and placed before the Sim exists
   s.tut = { on: false, beat: 99, flags: {}, done: true }; s.lesson = null; s.speed = 0;
   const sim = new Sim(s);
-  s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
-  sim.spawnStaffAgent(s.staff[0]);
-  return sim;
+  if (!built) {
+    s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
+    sim.spawnStaffAgent(s.staff[0]);
+  }
+  return {sim,built};
 }
 function prebuild(sim, list) {
   const s = sim.s, cre = s.creative; s.creative = true;
@@ -62,8 +66,8 @@ export const RATE_RESET_VARIANTS = [
   { id: 'standard', label: 'Standard: legacy rents 62-80% of market, street rates at 78%', demand: 0.36, gate: 0.3 },
   { id: 'cheap', label: 'Deep discounts: legacy rents 58-70% of market, street rates at 72%', demand: 0.36, gate: 0.3, legacy: [0.58, 0.70], ask: 0.72 },
 ];
-export function makeRateReset(def, seed = 4401) {
-  const sim = start('blank', seed, {}, HARBORVIEW_SITE), s = sim.s, rnd = lcg(seed ^ 0x5a17);
+export function makeRateReset(def, seed = 4401, opening = null) {
+  const {sim,built} = start('blank', seed, {}, HARBORVIEW_SITE, opening), s = sim.s, rnd = lcg(seed ^ 0x5a17);
   const V = pickVariant(RATE_RESET_VARIANTS, seed);
   sim.markDirty(); sim.rebuild();
   s.open = true; s.cash = def.cash; s.opts = { demand: V.demand };
@@ -82,7 +86,7 @@ export function makeRateReset(def, seed = 4401) {
   finish(sim, 'ratereset', def, rnd, {});
   s.scenario = harborviewSetup(sim, def, V, roll0, seed >>> 0, rnd);
   applyMods(sim);
-  return sim;
+  return built ? finishOpening(sim,built) : sim;
 }
 
 // ------------------------------------------------------------------ Ironworks Lofts
@@ -92,12 +96,12 @@ export const FREIGHT_VARIANTS = [
   { id: 'standard', label: 'Standard: the elevator starts at 45% condition', cond: 0.45 },
 ];
 const IW_COLS = [10, 12, 16, 18, 22, 24, 28];
-export function makeFreightLift(def, seed = 4401) {
-  const sim = start('urban', seed, { W: 36, H: 28 }), s = sim.s, rnd = lcg(seed ^ 0x1f0a), y1 = s.parcel.y1;
+export function makeFreightLift(def, seed = 4401, opening = null) {
+  const {sim,built} = start('urban', seed, { W: 36, H: 28 }, null, opening), s = sim.s, rnd = lcg(seed ^ 0x1f0a), y1 = s.parcel.y1;
   const V = pickVariant(FREIGHT_VARIANTS, seed);
   const halls = [11, 17, 23, 29].flatMap((x) => [0, 1].map((f) => ({ tool: 'hall', a: { x, y: 4 }, b: { x, y: 10 }, f })));
   const lights = [0, 1].flatMap((f) => [[11, 6], [17, 6], [23, 6], [29, 6], [13, 11], [20, 11], [26, 11], [11, 9], [17, 9], [23, 9], [29, 9]].map(([x, y]) => ({ tool: 'light', a: { x, y }, b: { x, y }, f })));
-  prebuild(sim, [
+  if (!built) prebuild(sim, [
     { tool: 'gate', a: { x: 18, y: y1 }, b: { x: 18, y: y1 } },
     { tool: 'aisle', a: { x: 17, y: 14 }, b: { x: 19, y: y1 } },
     { tool: 'parking', a: { x: 17, y: 17 }, b: { x: 17, y: 22 } },
@@ -125,7 +129,8 @@ export function makeFreightLift(def, seed = 4401) {
   for (const el of sim.objs('elevator')) el.cond = V.cond;
   const up0 = Object.values(s.leases).reduce((a, L) => a + ((s.objects[L.unit].f || 0) > 0 ? L.rent : 0), 0);
   const goals = def.goals.map((g) => g.k === 'upperRoll' ? { ...g, v: round50(up0 + def.upperAdd), label: `Upper-floor lease rent at least ${'$' + round50(up0 + def.upperAdd).toLocaleString()}/mo (start: ${'$' + Math.round(up0).toLocaleString()})` } : g);
-  return finish(sim, 'freightlift', { ...def, goals }, rnd, { variant: V.id, variantLabel: V.label, upper0: up0, downDays: 0 });
+  finish(sim, 'freightlift', { ...def, goals }, rnd, { variant: V.id, variantLabel: V.label, upper0: up0, downDays: 0 });
+  return built ? finishOpening(sim,built) : sim;
 }
 
 // ------------------------------------------------------------------ Campus Crunch
@@ -135,10 +140,10 @@ export const CAMPUS_VARIANTS = [
   { id: 'standard', label: 'Standard term: 28 move-outs, rush from Day 18', rush: 18, wave: 28 },
 ];
 export const RUSH_DAYS = 14;
-export function makeCampus(def, seed = 4401) {
-  const sim = start('blank', seed), s = sim.s, rnd = lcg(seed ^ 0xc4a9), y1 = s.parcel.y1;
+export function makeCampus(def, seed = 4401, opening = null) {
+  const {sim,built} = start('blank', seed, {}, null, opening), s = sim.s, rnd = lcg(seed ^ 0xc4a9), y1 = s.parcel.y1;
   const V = pickVariant(CAMPUS_VARIANTS, seed);
-  prebuild(sim, [
+  if (!built) prebuild(sim, [
     { tool: 'gate', a: { x: 20, y: y1 }, b: { x: 20, y: y1 } },
     { tool: 'aisle', a: { x: 19, y: 5 }, b: { x: 21, y: y1 } },
     { tool: 'aisle', a: { x: 4, y: 8 }, b: { x: 37, y: 9 } },
@@ -157,5 +162,6 @@ export function makeCampus(def, seed = 4401) {
   while (wave.length < V.wave) { const tn = tenants.splice(Math.floor(rnd() * tenants.length), 1)[0]; if (tn) wave.push(tn); else break; }
   wave.forEach((tn, k) => { tn.leaving = true; const L = s.leases[tn.lease]; sim.schedule({ kind: 'moveout', tenant: tn.id, unit: L.unit }, sim.randomTime(2 + Math.floor(k * 10 / wave.length), 9, 17)); });
   const rules = { ...def.rules, demandCurve: [{ from: 1, to: V.rush - 1, m: 0.3 }, { from: V.rush, to: V.rush + RUSH_DAYS - 1, m: 3 }, { from: V.rush + RUSH_DAYS, to: 9999, m: 0.25 }] };
-  return finish(sim, 'campus', { ...def, rules }, rnd, { variant: V.id, variantLabel: V.label, rush: V.rush, wave: V.wave });
+  finish(sim, 'campus', { ...def, rules }, rnd, { variant: V.id, variantLabel: V.label, rush: V.rush, wave: V.wave });
+  return built ? finishOpening(sim,built) : sim;
 }

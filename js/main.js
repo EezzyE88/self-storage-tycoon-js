@@ -8,7 +8,7 @@ import { portfolioCareer } from './career.js';
 import { FINANCIAL_MINUTE } from './finance.js';
 import { Sim, fmtTime } from './sim.js';
 import { TICKS_PER_SEC_1X, TIERS } from './data.js';
-import { makeMaple, makeEmptyLot } from './maple.js';
+import { makeEmptyLot } from './maple.js';
 import { makeSandbox, SCENARIOS, modeLabel, sandboxName } from './scenarios.js';
 // Per-run seed for scenarios marked perRun (the Nov 22 prototypes only); older scenarios keep their fixed starts.
 const freshScenarioSeed = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] || 1; } catch { return (Date.now() >>> 0) || 1; } };
@@ -412,7 +412,7 @@ const game = {
 
 // initial world behind the title screen: a live, already-running Maple Street (not the tutorial copy the player gets)
 function makeDemo() {
-  const sim = makeMaple(4242); const s = sim.s;
+  const sim = catalogueMaple(4242); const s = sim.s;
   s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.speed = 0;
   for (let i = 0; i < 200; i++) { sim.step(); sim.events.length = 0; } // warm up: morning traffic already on the lot
   return sim;

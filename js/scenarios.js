@@ -1,3 +1,4 @@
+import { installOpening, finishOpening, seedTurnaroundDirt } from './fo1openings.js';
 // Authored scenarios (GDD §44) and configurable sandbox starts (GDD §45).
 // Every scenario shows its goals and fail condition from the first minute.
 import { newState, Sim } from './sim.js';
@@ -71,14 +72,14 @@ function prebuild(sim, list) {
 }
 function freshBooks(s) { s.today = { day: 1, rent: 0, other: 0, opex: 0, payroll: 0, capex: 0, leases: 0, moveouts: 0, prospects: 0, lost: 0 }; s.days = []; s.milestones = {}; }
 
-export function makeScenario(id, seed) { // seed: Cedar Creek defaults to 4401 as before; kit scenarios pick a fresh run seed
-  if (KIT_SCENARIOS[id]) return makeKitScenario(id, seed);
-  if (id === 'comeback') return makeCedarCreek(seed);
-  if (id === 'ratereset') return makeRateReset(HARBORVIEW_KIT, seed);
-  if (id === 'freightlift') return makeFreightLift(SCENARIOS.freightlift, seed);
-  if (id === 'campus') return makeCampus(SCENARIOS.campus, seed);
+export function makeScenario(id, seed, opening = null) { // seed: Cedar Creek defaults to 4401 as before; kit scenarios pick a fresh run seed
+  if (KIT_SCENARIOS[id]) return makeKitScenario(id, seed, opening);
+  if (id === 'comeback') return makeCedarCreek(seed, opening);
+  if (id === 'ratereset') return makeRateReset(HARBORVIEW_KIT, seed, opening);
+  if (id === 'freightlift') return makeFreightLift(SCENARIOS.freightlift, seed, opening);
+  if (id === 'campus') return makeCampus(SCENARIOS.campus, seed, opening);
   if (id === 'turnaround') {
-    const sim = makeMaple(4401); const s = sim.s;
+    const sim = makeMaple(4401,{opening}); const s = sim.s;
     s.mode = 'scenario'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true;
     s.cash = 7000;
     // ten tenants have left; their units need make-ready
@@ -94,48 +95,59 @@ export function makeScenario(id, seed) { // seed: Cedar Creek defaults to 4401 a
     for (const o of sim.objs('light')) o.cond = 0.22 + rnd() * 0.3;
     for (const o of sim.objs('gate')) o.cond = 0.3;
     for (const c of s.carts) c.cond = 0.3 + rnd() * 0.3;
-    for (let i = 0; i < s.ground.length; i++) if (s.ground[i] === G.LOADING || s.ground[i] === G.CONCRETE) s.dirt[0][i] = 0.5 + rnd() * 0.4;
-    for (let i = 0; i < s.ground.length; i++) if (s.hall[0][i]) s.dirt[0][i] = 0.4 + rnd() * 0.4;
+    if (opening) seedTurnaroundDirt(s,opening,rnd);
+    else {
+      for (let i = 0; i < s.ground.length; i++) if (s.ground[i] === G.LOADING || s.ground[i] === G.CONCRETE) s.dirt[0][i] = 0.5 + rnd() * 0.4;
+      for (let i = 0; i < s.ground.length; i++) if (s.hall[0][i]) s.dirt[0][i] = 0.4 + rnd() * 0.4;
+    }
     Object.assign(s.exp, { access: 0.62, convenience: 0.7, cleanliness: 0.5, security: 0.5, service: 0.72 });
     for (const tn of Object.values(s.tenants)) tn.sat = Math.min(tn.sat, 0.62 + rnd() * 0.1);
     // the previous owner let collections slide: three accounts are behind (GDD §36)
     { const Ls = Object.values(s.leases).sort((a, b) => a.id - b.id); const day = Math.floor(s.t / 1440) + 1;
       [[27, 'delinquent'], [18, 'delinquent'], [8, 'pastdue']].forEach(([late, st], k) => { const L = Ls[k * 3 + 1]; if (!L) return;
         L.status = st; L.dueSince = day - late; L.balance = L.rent * (late > 25 ? 2 : 1); L.fees = 20; L.feeDone = true; if (st === 'delinquent') s.objects[L.unit].overlock = true; }); }
-    s.scenario = scenarioState(id); freshBooks(s);
+    s.scenario = scenarioState(id);
+    if (opening) {
+      const rent = s.scenario.goals.find(g => g.k === 'roll');
+      rent.v = 3550;
+      rent.label = 'Monthly lease rent at least $3,550';
+    }
+    freshBooks(s);
     sim.markDirty(); sim.rebuild(); sim.generateTasks();
-    return sim;
+    return opening ? finishOpening(sim,opening) : sim;
   }
   if (id === 'vertical') {
     const s = newState({ mode: 'scenario', seed: 5150, market: 'urban', W: 36, H: 28 });
     s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = false;
+    const built = opening ? installOpening(s,opening) : null;
     const sim = new Sim(s);
-    s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
+    if (!built) s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
     const y1 = s.parcel.y1;
-    prebuild(sim, [
+    if (!built) prebuild(sim, [
       { tool: 'gate', a: { x: 18, y: y1 }, b: { x: 18, y: y1 } },
       { tool: 'aisle', a: { x: 17, y: 14 }, b: { x: 19, y: y1 } },
       { tool: 'parking', a: { x: 17, y: 18 }, b: { x: 17, y: 21 } },
       { tool: 'office', a: { x: 14, y: 19 }, b: { x: 14, y: 19 } },
     ]);
     s.cash = 140000; s.scenario = scenarioState(id); freshBooks(s);
-    return sim;
+    return built ? finishOpening(sim,built) : sim;
   }
   if (id === 'climate') {
     const s = newState({ mode: 'scenario', seed: 8080, market: 'blank' });
     s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = false;
     s.opts = { climateShare: 0.65, demand: 1.15 };
+    const built = opening ? installOpening(s,opening) : null;
     const sim = new Sim(s);
-    s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
+    if (!built) s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
     const y1 = s.parcel.y1;
-    prebuild(sim, [
+    if (!built) prebuild(sim, [
       { tool: 'gate', a: { x: 20, y: y1 }, b: { x: 20, y: y1 } },
       { tool: 'aisle', a: { x: 19, y: 17 }, b: { x: 21, y: y1 } },
       { tool: 'parking', a: { x: 19, y: 23 }, b: { x: 19, y: 26 } },
       { tool: 'office', a: { x: 16, y: 24 }, b: { x: 16, y: 24 } },
     ]);
     s.cash = 120000; s.scenario = scenarioState(id); freshBooks(s);
-    return sim;
+    return built ? finishOpening(sim,built) : sim;
   }
   return null;
 }
@@ -168,34 +180,38 @@ export function makeComeback(seed = 4401) {
 
 // Cedar Creek Storage Yard (Comeback record v2): its own frontage, yard and goals.
 // New Comeback starts use it; makeComeback above stays for v1 saves and tests.
-export function makeCedarCreek(seed = 4401) {
+export function makeCedarCreek(seed = 4401, opening = null) {
   const s = newState({ mode: 'scenario', seed, market: 'maple' });
-  s.layout = CEDAR_LAYOUT;
+  const built = opening ? installOpening(s,opening) : null;
+  if (!built) s.layout = CEDAR_LAYOUT;
   let r = seed >>> 0; const rnd = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
   const W = s.W, F = CEDAR_FRONTAGE;
   const paint = (x0, x1, y0, y1, g) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) s.ground[y * W + x] = g; };
-  const put = (o) => { const id = s.nextId++; s.objects[id] = { id, cstate: 'operating', cond: 1, f: 0, ...o }; if (o.type === 'unit') nameUnit(s, s.objects[id]); return s.objects[id]; };
-  // Public frontage: recessed gate lanes, the street pocket, bays, office walk.
-  const L = F.gate.lanes, P = F.pocket;
-  paint(L.x0, L.x1, L.y0, L.y1 + 1, G.ASPHALT);
-  paint(F.gate.serviceX, F.gate.serviceX, L.y0, F.gate.y, G.CONCRETE);
-  paint(P.x0 + 1, F.office.door.x, P.y0, P.y0, G.CONCRETE);
-  for (const b of F.bays) paint(b.x0, b.x1, b.y0, b.y1, G.PARKING);
-  paint(F.office.door.x, F.office.door.x, F.office.door.y, P.y1, G.CONCRETE);
-  paint(F.bays[0].x0, F.bays[F.bays.length - 1].x1, F.bays[0].y1 + 1, P.y1, G.ASPHALT);
-  paint(F.throat.x0, F.throat.x1, P.y1 + 1, P.y1 + 1, G.ASPHALT);
-  // Staff walk from the office's rear door to the main aisle.
-  paint(P.x0, F.office.staffDoor.x, F.gate.yardRow + 1, F.gate.yardRow + 1, G.CONCRETE);
-  paint(F.office.staffDoor.x, F.office.staffDoor.x, F.office.staffDoor.y, F.office.staffDoor.y, G.CONCRETE);
-  // Yard loop, staging pad and the two washed-out door aprons.
-  for (const a of CEDAR_AISLES) paint(a.x0, a.x1, a.y0, a.y1, G.ASPHALT);
-  paint(5, 6, 4, 5, G.CONCRETE);
-  for (const t of CEDAR_TARGETS) for (const [x, y] of t.apron || []) paint(x, x, y, y, G.GRASS);
-  put({ type: 'gate', x: F.gate.x, y: F.gate.y, open: 0, mapleCompound: true });
-  const O = F.office;
-  put({ type: 'office', x: O.x, y: O.y, w: O.w, h: O.h, door: { ...O.door, dir: [...O.door.dir] }, staffDoor: { ...O.staffDoor, dir: [...O.staffDoor.dir] } });
-  for (const [x, y] of [[2, 17], [14, 10], [20, 3], [31, 17]]) put({ type: 'light', x, y });
-  put({ type: 'camera', x: 2, y: 19 });
+  const put = (o) => { const id = s.nextId++; if (built) return s.objects[id]; s.objects[id] = { id, cstate: 'operating', cond: 1, f: 0, ...o }; if (o.type === 'unit') nameUnit(s, s.objects[id]); return s.objects[id]; };
+  if (built) s.nextId = Object.values(s.objects).find(o => o.type === 'unit').id;
+  else {
+    // Public frontage: recessed gate lanes, the street pocket, bays, office walk.
+    const L = F.gate.lanes, P = F.pocket;
+    paint(L.x0, L.x1, L.y0, L.y1 + 1, G.ASPHALT);
+    paint(F.gate.serviceX, F.gate.serviceX, L.y0, F.gate.y, G.CONCRETE);
+    paint(P.x0 + 1, F.office.door.x, P.y0, P.y0, G.CONCRETE);
+    for (const b of F.bays) paint(b.x0, b.x1, b.y0, b.y1, G.PARKING);
+    paint(F.office.door.x, F.office.door.x, F.office.door.y, P.y1, G.CONCRETE);
+    paint(F.bays[0].x0, F.bays[F.bays.length - 1].x1, F.bays[0].y1 + 1, P.y1, G.ASPHALT);
+    paint(F.throat.x0, F.throat.x1, P.y1 + 1, P.y1 + 1, G.ASPHALT);
+    // Staff walk from the office's rear door to the main aisle.
+    paint(P.x0, F.office.staffDoor.x, F.gate.yardRow + 1, F.gate.yardRow + 1, G.CONCRETE);
+    paint(F.office.staffDoor.x, F.office.staffDoor.x, F.office.staffDoor.y, F.office.staffDoor.y, G.CONCRETE);
+    // Yard loop, staging pad and the two washed-out door aprons.
+    for (const a of CEDAR_AISLES) paint(a.x0, a.x1, a.y0, a.y1, G.ASPHALT);
+    paint(5, 6, 4, 5, G.CONCRETE);
+    for (const t of CEDAR_TARGETS) for (const [x, y] of t.apron || []) paint(x, x, y, y, G.GRASS);
+    put({ type: 'gate', x: F.gate.x, y: F.gate.y, open: 0, mapleCompound: true });
+    const O = F.office;
+    put({ type: 'office', x: O.x, y: O.y, w: O.w, h: O.h, door: { ...O.door, dir: [...O.door.dir] }, staffDoor: { ...O.staffDoor, dir: [...O.staffDoor.dir] } });
+    for (const [x, y] of [[2, 17], [14, 10], [20, 3], [31, 17]]) put({ type: 'light', x, y });
+    put({ type: 'camera', x: 2, y: 19 });
+  }
   // Operating core: occupied by long-time tenants at their legacy rents.
   const M = MARKETS.maple;
   for (const d of CEDAR_CORE) {
@@ -221,7 +237,7 @@ export function makeCedarCreek(seed = 4401) {
   sim.markDirty(); sim.rebuild();
   for (const tn of Object.values(s.tenants)) if (rnd() < ROUTINE_VISIT_CHANCE) sim.schedule({ kind: 'access', tenant: tn.id, unit: s.leases[tn.lease].unit }, sim.randomTime(1, 7.2, 20));
   sim.events.length = 0; // the two washed-out aprons are the authored starting condition, not news
-  return sim;
+  return built ? finishOpening(sim,built) : sim;
 }
 
 // Sandbox with setup options (GDD §45; solidified sandbox v1).
@@ -236,11 +252,11 @@ export function sbDefaults(kind = 'business') {
     ? { kind: 'free', start: 'empty', market: 'blank', preset: 'standard', cash: 60000, demand: 1, costs: 1, wear: 0, staff: 'owner', tiers: 'all', instant: true, goal: null }
     : { kind: 'business', start: 'empty', market: 'blank', preset: 'standard', cash: 60000, demand: 1, costs: 1, wear: 1, staff: 'owner', tiers: 'earn', instant: false, goal: null };
 }
-export function makeSandbox(o = {}, { unified = false } = {}) {
+export function makeSandbox(o = {}, { unified = false, opening = null } = {}) {
   const c = { ...sbDefaults(o.kind), ...o };
   let sim, s;
   if (c.start === 'starter') { // the Maple Street layout: 23 units, existing tenants and some wear
-    sim = makeMaple(5150 + Math.round(c.cash / 1000)); s = sim.s;
+    sim = makeMaple(5150 + Math.round(c.cash / 1000),{opening}); s = sim.s;
     s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.lesson = null;
   } else {
     s = newState({ mode: 'sandbox', seed: 777 + Math.round(c.cash / 1000), market: c.market, unified });

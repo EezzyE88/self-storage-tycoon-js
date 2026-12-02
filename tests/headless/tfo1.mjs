@@ -5,7 +5,8 @@ import { Sim, newState } from '../../js/sim.js';
 import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';
 import { gateGeom, validSecurity, boundaryLane } from '../../js/security.js';
 import { replayFacility } from '../../js/fo1replay.js';
-import { makeScenario } from '../../js/scenarios.js';
+import { makeScenario, makeSandbox, SCENARIOS } from '../../js/scenarios.js';
+import { catalogueScenario, cataloguePurchase } from '../../js/fo1catalogue.js';
 import { foDemo, foOakRidge } from '../../js/fo1demos.js';
 import { graduate } from './gradrun.mjs';
 
@@ -113,6 +114,30 @@ assert.ok(replay.commands.filter(o=>o.wideFace).length === 4);
 assert.equal(replay.sim.s.speed,0);
 assert.ok(replay.sim.objs('unit').every(o=>o.cstate !== 'operating'), 'unsecured storage stays closed');
 console.log('PASS empty-ground Chain geometry replay and wide-face 10×20 doors');
+
+const catalogue = [
+  ...Object.keys(SCENARIOS).map(id => [id,catalogueScenario(id,7)]),
+  ...['blank','urban','rural'].map(market => [market,makeSandbox({market},{unified:true})]),
+  ...['oak-ridge','cedar-point','willow-creek','pine-hollow','juniper','partner']
+    .map((id,k) => [id,cataloguePurchase(k,1077,id==='partner',id==='juniper')]),
+];
+for (const [id,sim] of catalogue) {
+  assert.ok(validSecurity(sim.s),id);
+  assert.equal(sim.s.speed,0,id);
+  for (const field of ['layout','mirror','gateQ','secLine']) assert.ok(!(field in sim.s),id+' '+field);
+  assert.equal(sim.s.orders.length,0,id+' opens without historical construction orders');
+}
+const turnaround = catalogue.find(([id]) => id==='turnaround')[1];
+assert.equal(turnaround.s.scenario.goals.find(g => g.k==='roll').v,3550);
+assert.equal(turnaround.s.scenario.deadline,150);
+assert.equal(turnaround.s.cash,7000);
+assert.deepEqual(turnaround.occupancy(), {n:23,occ:12,pct:12/23});
+game.sim = turnaround;
+game.company = {active:0,props:[{name:'Maple Turnaround',sim:turnaround}],feed:[]};
+const recoveredTurnaround = await game.prepareLoad(await game.saveCode());
+assert.ok(recoveredTurnaround.ok,recoveredTurnaround.msg);
+assert.equal(recoveredTurnaround.company.props[0].sim.s.scenario.goals.find(g => g.k==='roll').v,3550);
+console.log('PASS active catalogue openings exclude retired geometry and the revised Maple goal survives save/load');
 
 const tutorial=foDemo('maple',11).sim;
 assert.equal(await graduate(tutorial),true,'teaching plan completes');
