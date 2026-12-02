@@ -1,3 +1,4 @@
+import { expandOffice } from './officeexpansion.js';
 import { investmentSummary, quotePropertySale } from './propertysales.js';
 import { adminBacklog } from './adminwork.js';
 import { InspectionPresentation } from './inspectionpresentation.js';
@@ -371,6 +372,7 @@ export class UI {
       case 'recoDetails': this.recoCompact = false; this.renderActionBar(); this.sfx('click'); break;
       case 'confirm': this.confirmPlan(); break;
       case 'returnGrowthProposal': this.returnGrowthProposal(); break;
+      case 'officeSize': this.officeSize = ((this.officeSize || 0) + 1) % 4; this.replan(); break;
       case 'rotateBuild': this.rotateBuild(); break;
       case 'flip': if(Number.isInteger(this.buildRotation)) { this.rotateBuild(2); } else { this.flip = !this.flip; this.replan(); } break;
       case 'upgradeMode': this.changeUpgrade('lighting',v); break;
@@ -416,7 +418,7 @@ export class UI {
         if (act.type === 'loan') { this.showCreditReview(act.amt); break; }
         if (act.type === 'cancelOrder' && !el.dataset.confirmed) { this.confirmCancelOrder(act.id); break; }
         if (act.type === 'cancelOrder') this.closeModal(); // the confirmed tap closes its dialog, restoring the previous speed
-        const result = this.do(act, true); if (result.ok && ['loan', 'borrow'].includes(act.type) && this.sim.s.lesson?.id === 'financing') { this.do({ type: 'tutFlag', flag: 'finAck' }); this.sim.poll(); this.renderTut(true); } if (act.type === 'renovate') { this.sim.poll(); if (!this.sim.s.objects[this.sel]) { const nu = this.sim.objs('unit').filter((u) => u.id > act.unit).pop(); this.sel = nu ? nu.id : null; } } if (['commission', 'delegateTask', 'delegateTaskFor', 'ownerTask', 'ownerMakeReady', 'renovate', 'collect', 'policy', 'borrow', 'payoff', 'loan', 'repay', 'ad'].includes(act.type)) this.renderSheet(true); break; }
+        const result = this.do(act, true); if (result.ok && ['loan', 'borrow'].includes(act.type) && this.sim.s.lesson?.id === 'financing') { this.do({ type: 'tutFlag', flag: 'finAck' }); this.sim.poll(); this.renderTut(true); } if (act.type === 'renovate') { this.sim.poll(); if (!this.sim.s.objects[this.sel]) { const nu = this.sim.objs('unit').filter((u) => u.id > act.unit).pop(); this.sel = nu ? nu.id : null; } } if (['expandOffice', 'commission', 'delegateTask', 'delegateTaskFor', 'ownerTask', 'ownerMakeReady', 'renovate', 'collect', 'policy', 'borrow', 'payoff', 'loan', 'repay', 'ad'].includes(act.type)) this.renderSheet(true); break; }
       case 'sel': this.select(+v, true); break;
       case 'mg01': this.openMoveOut(+v); break;
       case 'convo': this.answerConversation(+el.dataset.id, +el.dataset.i); break;
@@ -449,7 +451,7 @@ export class UI {
         const {x0,y0}=this.sim.s.parcel;
         this.planArgs={a:{x:x0,y:y0},b:{x:x0,y:y0}}; this.replan(); break;
       }
-      case 'secureGateType': this.secureLanes=v; this.secureTurn=0; this.replan(); break;
+      case 'secureGateType': this.secureLanes=v === 'compact' ? 'two-way' : v; this.secureGateFeet=v === 'compact' ? 10 : v === 'split' ? 30 : 15; this.secureTurn=0; this.replan(); break;
       case 'secureGateTurn': this.secureTurn=(this.secureTurn || 0)+1; this.replan(); break;
       case 'secureGateSwap': this.secureSide=this.secureSide==='left'?'right':'left'; this.replan(); break;
       case 'secureFirstGate': this.secureBehind=this.secureBehind===false; this.replan(); break;
@@ -462,14 +464,20 @@ export class UI {
       case 'scenarios': this.showScenarios(); this.sfx('click'); break;
       case 'sandboxSetup': this.showSandbox(); this.sfx('click'); break;
       case 'sbOpt': { const k = el.dataset.k, val = JSON.parse(v);
-        if (k === 'kind') { const keep = { start: this.sb.start, goal: this.sb.goal, market: this.sb.market }; this.sb = { ...sbDefaults(val), ...keep }; }
+        if (k === 'kind') { const keep = { start: this.sb.start, goal: this.sb.goal, market: this.sb.market, parcelWidth: this.sb.parcelWidth, parcelDepth: this.sb.parcelDepth }; this.sb = { ...sbDefaults(val), ...keep }; }
         else if (k === 'preset') { const P = SB_PRESETS[val]; Object.assign(this.sb, { preset: val, cash: P.cash, demand: P.demand, costs: P.costs, wear: P.wear }); }
         else { this.sb[k] = val; if (['cash', 'demand', 'costs', 'wear'].includes(k) && this.sb.kind === 'business') this.sb.preset = 'custom'; if (k === 'start' && val === 'empty') this.sb.staff = 'owner'; }
         this.showSandbox(); this.sfx('click'); break; }
       case 'sbAdv': this.sbAdv = !this.sbAdv; this.showSandbox(); this.sfx('click'); break;
       case 'sbFunds': this.do({ type: 'sbFunds', amt: +v }, true); this.setMeta(this.g.metaName(), this.g.modeLabel(this.sim.s)); this.renderSheet(true); break;
       case 'sbSet': this.do({ type: 'sbSet', k: el.dataset.k, v: JSON.parse(v) }, true); this.setMeta(this.g.metaName(), this.g.modeLabel(this.sim.s)); this.renderSheet(true); break;
-      case 'sbStart': { const sb = { ...this.sb }; this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
+      case 'sbStart': { const sb = { ...this.sb };
+        if (this.sbAdv && sb.start === 'empty') {
+          const inputs = [...this.root.querySelectorAll('[data-parcel-dimension]')];
+          if (inputs.some(input => !input.checkValidity())) { inputs.find(input => !input.checkValidity()).reportValidity(); break; }
+          for (const input of inputs) sb[input.dataset.parcelDimension] = input.valueAsNumber;
+        }
+        this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
       case 'switchProp': this.g.switchProperty(+v); this.sfx('tab'); break;
       case 'portfolioAttention': this.openPortfolioAttention(+v); break;
       case 'ownerWorkHere': {
@@ -1280,7 +1288,10 @@ export class UI {
     if(!T || this.tool==='secure' || !(T.unit || T.shape==='rect' || this.tool==='office'))return '';
     const d=this.plan?.units?.[0]?.dir || this.plan?.creates?.find(c=>c.type==='office')?.door?.dir;
     const side=d? d[0]>0?'East':d[0]<0?'West':d[1]>0?'South':'North':Number.isInteger(this.buildRotation)?['North','East','South','West'][this.buildRotation]:null;
-    return `<button class="btn sm build-rotate" data-a="rotateBuild" aria-label="Rotate placement clockwise">↻ Rotate${side?' · '+side:''}</button>`;
+    const size = this.officeSize || 0;
+    const officeButton = this.tool === 'office' && this.sim?.s.secure && !this.sim.s.tut?.on
+      ? `<button class="btn sm" data-a="officeSize">Office ${['5 × 4','2 × 3','3 × 4','8 × 5'][size]}</button>` : '';
+    return officeButton + `<button class="btn sm build-rotate" data-a="rotateBuild" aria-label="Rotate placement clockwise">↻ Rotate${side?' · '+side:''}</button>`;
   }
   toolFloor() { const v = this.rend.view; return Number.isInteger(v)?v:0; }
   lessonDoorTarget(cell) {
@@ -1320,7 +1331,13 @@ export class UI {
     if (this.tool.startsWith('du')) a.f = 0;
     if (this.tool === 'demolish' && Number.isInteger(this.rend.view)) a.floorView = true;
     if (this.sim.s.secure && this.tool === 'secure') Object.assign(a,{paint:this.securePaint,area:this.secureArea,setback:this.secureSetback});
-    if (this.sim.s.secure && this.tool === 'gate') Object.assign(a,{lanes:this.secureLanes,turn:this.secureTurn,inSide:this.secureSide,secureBehind:this.secureBehind});
+    if (this.sim.s.secure && this.tool === 'gate') Object.assign(a,{lanes:this.secureLanes,gateFeet:this.secureGateFeet,turn:this.secureTurn,inSide:this.secureSide,secureBehind:this.secureBehind});
+    if (this.tool === 'office' && this.sim.s.secure && !this.sim.s.tut?.on && this.officeSize) {
+      const turn = this.buildRotation || 0;
+      const [w,h] = [[5,4],[2,3],[3,4],[8,5]][this.officeSize];
+      a.officeFootprint = turn % 2 ? { w:h, h:w } : { w,h };
+      a.dir = [[0,-1],[1,0],[0,1],[-1,0]][turn];
+    }
     Object.assign(a,this.upgradeOptions||{});
     this.plan = this.sim.plan(a); a.upgradeStamp=this.plan.upgradeStamp;
     if (this.tool === 'demolish' && this.plan.operation) { a.targetId = this.plan.target; a.quoteStamp = this.plan.operation?.stamp; a.removalTarget = this.plan.operation?.descriptor; }
@@ -1425,8 +1442,8 @@ export class UI {
       button('secureShortcut','setback','Front setback '+(this.secureSetback ?? 6))+button('secureShortcut','deeper','+')+
       button('secureShortcut','clear','Clear all')+'</div>';
     if (this.tool !== 'gate') return '';
-    const options=[['two-way','Standard'],['split','Dual'],['in','Entry'],['out','Exit']];
-    return '<div class="row wrap fo-tools">'+options.map(([v,label])=>button('secureGateType',v,label,(this.secureLanes || 'two-way')===v)).join('')+
+    const options=[['compact','10 ft'],['two-way','15 ft'],['split','30 ft dual'],['in','15 ft entry'],['out','15 ft exit']];
+    return '<div class="row wrap fo-tools">'+options.map(([v,label])=>button('secureGateType',v,label,(this.secureGateFeet === 10 ? 'compact' : this.secureLanes || 'two-way')===v)).join('')+
       (this.plan ? button('secureGateTurn','turn','Turn') : '')+
       (this.plan && this.secureLanes==='split'?button('secureGateSwap','swap','Swap lanes'):'')+
       (this.plan && !this.sim.s.secure.some(Boolean)?button('secureFirstGate','toggle','Secure behind gate',this.secureBehind!==false):'')+'</div>';
@@ -1853,7 +1870,12 @@ export class UI {
           <div class="row wrap" style="margin-top:10px"><button class="btn pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'buyCarts', corral: o.id, n: 1 })}'>Buy 1 cart (${money(CART_COST)})</button><button class="btn" data-a="cmd" data-cmd='${JSON.stringify({ type: 'buyCarts', corral: o.id, n: 2 })}'>Buy 2 (${money(CART_COST * 2)})</button></div>
           <p class="note">Interior customers park at loading, take a cart here, go through the wide door and down the hallway. Empty corral = waiting or carrying by hand.</p>`);
       }
-      case 'office': return this.sheet('Office', 'Counter, capacity & decisions', this.officePanelHtml());
+      case 'office': {
+        const action = { type:'expandOffice', id:o.id };
+        const quote = s.secure && !s.tut?.on ? expandOffice(sim, { ...action, preview:true }) : null;
+        const expansion = quote?.ok ? this.cmdBtn(`Expand to ${quote.w} × ${quote.h} · ${money(s.creative ? 0 : quote.cost)}`, { ...action, expectedCost:quote.cost }) : '';
+        return this.sheet('Office', `${o.w} × ${o.h} tiles`, this.officePanelHtml() + expansion);
+      }
       case 'shell': {
         const units = sim.objs('unit').filter((u) => D.shellAt[u.y * s.W + u.x] === o.id);
         const hv = D.hvac[o.id];
@@ -2301,7 +2323,7 @@ export class UI {
       h += `<h3>Open for business</h3>${stillNeeded}${iss.length ? `<div class="miss"><b>Before you can open</b><ul>${iss.map((m) => `<li>${esc(m)} ${fix(m)}</li>`).join('')}</ul></div>` : '<p class="note">Everything needed is in place.</p>'}<button class="btn go" data-a="cmd" data-cmd='${JSON.stringify({ type: 'open' })}' ${iss.length ? 'disabled' : ''}>Open property</button>`;
       if (steps) h += `<details class="open-steps" data-yard-detail="open-steps"><summary>All steps to open · ${steps.filter((t) => t.done).length}/${steps.length}</summary><ol>${steps.map((t) => `<li class="${t.done ? 'done' : ''}"><span>${t.done ? '&#10003;' : '&#9675;'}</span> ${esc(t.label)}</li>`).join('')}</ol><p class="note">${esc(openingStepsNote(sim))}</p></details>`;
     }
-    if (s.scenario) { const prog = scenarioProgress(sim); h += `<h3>Scenario goals · ${esc(s.scenario.name)}</h3><div class="kv">${prog.map((g) => `<span>${g.met ? '&#10003; ' : ''}${esc(g.label)}</span><span>${this.fmtGoal(g, g.cur)}</span>`).join('')}<span>${isComeback(s)?'Pacing':'Deadline'}</span><span>${isComeback(s)?`No deadline (${s.scenario.status})`:`Day ${s.scenario.deadline} (${s.scenario.status})`}</span></div>`; }
+    if (s.scenario) { const prog = scenarioProgress(sim); h += `<h3>Scenario goals · ${esc(s.scenario.name)}</h3><div class="kv">${prog.map((g) => `<span>${g.met ? '&#10003; ' : ''}${esc(g.label)}</span><span>${this.fmtGoal(g, g.cur)}</span>`).join('')}<span>${isComeback(s)?'Pacing':'Deadline'}</span><span>${s.scenario.deadline == null?`No deadline (${s.scenario.status})`:`Day ${s.scenario.deadline} (${s.scenario.status})`}</span></div>`; }
     // Optional, derived Career-only expansion choice; no saved missions or automatic build.
     const careerOffer = careerDriveOpportunity(sim, this.g.company);
     if (careerOffer) {
@@ -2957,9 +2979,9 @@ export class UI {
     const left = sc.deadline - sim.day + 1;
     const again = this.scShown === sc.id + sc.status; this.scShown = sc.id + sc.status;
     box.innerHTML = `<div class="tut scen ${this.scMin ? 'min' : ''} ${again && box.firstChild ? 'noanim' : ''}"><div class="ch"><span>Scenario · ${esc(sc.name)}</span><button class="mini" data-a="scenMin">${this.scMin ? 'Show' : 'Hide'}</button></div>
-      <h4>${sc.status === 'won' ? 'Scenario complete' : sc.status === 'lost' ? 'Scenario failed' : `Day ${sim.day} of ${sc.deadline} · ${left} left`}</h4>
+      <h4>${sc.status === 'won' ? 'Scenario complete' : sc.status === 'lost' ? 'Scenario failed' : sc.deadline == null ? `Day ${sim.day} · no deadline` : `Day ${sim.day} of ${sc.deadline} · ${left} left`}</h4>
       <ul class="goals">${prog.map((g) => `<li class="${g.met ? 'met' : ''}"><span class="ck">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${this.fmtGoal(g, g.cur)}</b></li>`).join('')}</ul>
-      <p class="fail ${sc.badDays ? 'on' : ''}">Fail: cash after bills and debt (cash minus unpaid bills and credit-line balance) below ${money(sc.fail.cashBelow)} for ${sc.fail.cashDays} days${sc.badDays ? ` · ${sc.badDays} so far` : ''}, or the deadline passes. Reserve is advisory.</p>
+      ${sc.fail?.cashBelow != null ? `<p class="fail ${sc.badDays ? 'on' : ''}">Fail: cash after bills and debt (cash minus unpaid bills and credit-line balance) below ${money(sc.fail.cashBelow)} for ${sc.fail.cashDays} days${sc.badDays ? ` · ${sc.badDays} so far` : ''}${sc.deadline == null ? '' : ', or the deadline passes'}. Reserve is advisory.</p>` : ''}
       ${sc.rules ? scenarioRulesHtml(sim, esc) : ''}
       ${sc.status !== 'active' ? `<p>${sc.status === 'won' ? `Finished on day ${sc.endDay}. Keep playing this property as a sandbox if you like.` : esc(sc.why || '')}</p><div class="row"><button class="btn pri" data-a="scenarios">Scenarios</button></div>` : ''}</div>`;
   }
@@ -3124,7 +3146,8 @@ export class UI {
     const wearTxt = { 0: 'Off: nothing new wears out. Damage that already exists stays until repaired, and repairs still work.', 0.5: 'Gentle: equipment wears at half speed.', 1: 'Normal wear and repair work.', 1.5: 'Harsh: equipment wears 50% faster.' }[b.wear] || '';
     const goals = { occ: 'Lease 90% of rentable units (at least 5 units open).', profit: 'Reach a $3,000 operating result over 30 days. Counts rent and fees minus operating costs, payroll, services and interest. Construction, loans and sandbox funds are excluded.', units: 'Build and open 40 units.', backlog: 'Go 7 days in a row with no repair or cleaning jobs open.' };
     const adv = this.sbAdv ? `<div class="sb-adv">
-        ${b.start === 'empty' ? `<h3>Market</h3><div class="row wrap">${opt('market', 'blank', 'Suburban')}${opt('market', 'urban', 'Urban infill')}${opt('market', 'rural', 'Rural highway')}</div>
+        ${b.start === 'empty' ? `<h3>Buildable parcel</h3><div class="row wrap"><label>Width <input type="number" min="8" max="80" step="1" required data-parcel-dimension="parcelWidth" value="${b.parcelWidth ?? 40}"></label><label>Depth <input type="number" min="8" max="80" step="1" required data-parcel-dimension="parcelDepth" value="${b.parcelDepth ?? 28}"></label></div>
+        <h3>Market</h3><div class="row wrap">${opt('market', 'blank', 'Suburban')}${opt('market', 'urban', 'Urban infill')}${opt('market', 'rural', 'Rural highway')}</div>
         <p class="note">${esc(MARKETS[b.market].name)}: ${Object.entries(MARKETS[b.market].rent).map(([k, v]) => `${k} ${money(v)}`).join(' · ')}. Suburban is the best-tested lot.</p>` : ''}
         ${free ? '' : `<h3>Starting cash</h3><div class="row wrap">${opt('cash', 35000, '$35,000')}${opt('cash', 60000, '$60,000')}${opt('cash', 120000, '$120,000')}${opt('cash', 250000, '$250,000')}</div>`}
         <h3>Customer demand</h3><div class="row wrap">${opt('demand', 0.75, 'Low')}${opt('demand', 1, 'Normal')}${opt('demand', 1.3, 'High')}</div>
@@ -3149,6 +3172,9 @@ export class UI {
       <button class="btn" data-a="new" data-v="fo:ratereset">Harborview Rate Reset</button>
       <button class="btn" data-a="new" data-v="fo:chainnextdoor">Chain Next Door</button>
       <button class="btn" data-a="new" data-v="fo:starter">Sandbox Starter</button></details></div></div>`;
+    for (const input of this.root.querySelectorAll('[data-parcel-dimension]')) {
+      input.addEventListener('change', () => { if (input.checkValidity()) b[input.dataset.parcelDimension] = input.valueAsNumber; });
+    }
     const x = this.root.querySelector('[data-a="showTitleBack"]'); if (x) x.onclick = () => this.showTitle();
   }
 

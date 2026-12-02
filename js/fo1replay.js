@@ -65,8 +65,8 @@ export function replayFacility(source, plan) {
     for (const o of source.objs(type)) place(o,type,[o.x,o.y],{f:o.f || 0});
   }
   for (const rect of plan.drives || []) put('aisle',rect);
-  for (const {x,y,out,lanes} of plan.gates)
-    put('gate',[x,y],{out,lanes,gateAxis:out[0]?'v':'h',secureBehind:false});
+  for (const {x,y,out,lanes,w,inSide} of plan.gates)
+    put('gate',[x,y],{out,lanes,gateAxis:out[0]?'v':'h',gateFeet:w == null ? undefined : w * 5,inSide,secureBehind:false});
   for (const area of plan.areas) put('secure',area);
   const unsupported = Object.values(s.objects).filter(o => o.type !== 'gate' && !built.has(o.id));
   if (unsupported.length) throw new Error('Unsupported demonstration objects: '+unsupported.map(o=>o.type).join(', '));

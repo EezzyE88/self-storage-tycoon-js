@@ -1,3 +1,4 @@
+import { expandOffice } from './officeexpansion.js';
 import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, opposingGateRoute, laneNear, accessNotices } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
@@ -56,7 +57,13 @@ export const fmtTime = (t) => {
 export const dayOf = (t) => Math.floor(t / MIN_PER_DAY) + 1;
 
 // ---------------------------------------------------------------- state factory
-export function newState({ mode = 'tutorial', creative = false, seed = 1234, market = 'maple', W = 44, H = 34, unified = false } = {}) {
+export function newState({ mode = 'tutorial', creative = false, seed = 1234, market = 'maple', W = 44, H = 34, unified = false, parcelWidth, parcelDepth } = {}) {
+  if (parcelWidth != null || parcelDepth != null) {
+    if (![parcelWidth, parcelDepth].every(n => Number.isInteger(n) && n >= 8 && n <= 80))
+      throw new RangeError('Buildable parcel dimensions must be whole numbers from 8 through 80.');
+    W = parcelWidth + 4;
+    H = parcelDepth + 6;
+  }
   const WH = W * H;
   const s = {
     v: 1, saveGeneration: SAVE_GENERATION, mode, creative, seed, rngS: seed >>> 0, W, H,
@@ -943,8 +950,8 @@ export class Sim {
         const w = custom ? a.officeFootprint.w : turn % 2 ? T.fd : T.fw;
         const h = custom ? a.officeFootprint.h : turn % 2 ? T.fw : T.fd;
         const ox = custom || rotated ? x : x - 2, oy = custom || rotated ? y : y - 1;
-        if (custom && (!Number.isInteger(w) || !Number.isInteger(h) || w < 3 || h < 3 || w > 10 || h > 10)) {
-          bad('Office footprint must be between 3 and 10 cells per side'); return R;
+        if (custom && (!Number.isInteger(w) || !Number.isInteger(h) || Math.min(w,h) < 2 || Math.max(w,h) < 3 || w > 10 || h > 10)) {
+          bad('Office footprint must be at least 2 × 3 tiles in either orientation, and at most 10 × 10'); return R;
         }
         for (let yy = oy; yy < oy + h; yy++) for (let xx = ox; xx < ox + w; xx++) {
           const it = { x: xx, y: yy, f: 0, ok: true }; R.items.push(it);
@@ -1348,6 +1355,7 @@ export class Sim {
   }
   verticalPlan(id,options) { return verticalPlan(this,id,options); }
   act_verticalUpgrade(a) { return beginVertical(this,a); }
+  act_expandOffice(a) { return expandOffice(this, a); }
   act_speed(a) { this.s.speed = a.v; this.emit('speed', { v: a.v }); return { ok: true }; }
   act_build(a) {
     if (a.projectKey && (!matchesProject(a, a.projectKey) || !projectOffers(this).some(p => p.key === a.projectKey))) return { ok: false, msg: 'That project has changed. Review the yard again.' };
@@ -2208,7 +2216,7 @@ export class Sim {
     if (isComeback(s)) { checkComeback(this); return; }
     if (isKit(s)) { kitCheck(this, day); return; } // SK-01 scenarios: held goals, decisions, checkpoints
     // The deadline day's 7:00 batch is the final eligible goal checkpoint.
-    if (day > sc.deadline) { sc.status = 'lost'; sc.endDay = day; sc.why = `Day ${sc.deadline} deadline passed`; this.emit('scenario_end', { won: false }); return; }
+    if (sc.deadline != null && day > sc.deadline) { sc.status = 'lost'; sc.endDay = day; sc.why = `Day ${sc.deadline} deadline passed`; this.emit('scenario_end', { won: false }); return; }
     const f = sc.fail; let failing = false;
     if (f && f.cashBelow != null && this.financialPosition().netLiquid < f.cashBelow) failing = true;
     sc.badDays = failing ? (sc.badDays || 0) + 1 : 0;

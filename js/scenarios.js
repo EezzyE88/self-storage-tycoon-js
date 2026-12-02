@@ -265,7 +265,7 @@ export function makeSandbox(o = {}, { unified = false, opening = null } = {}) {
     sim = makeMaple(5150 + Math.round(c.cash / 1000),{opening}); s = sim.s;
     s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.lesson = null;
   } else {
-    s = newState({ mode: 'sandbox', seed: 777 + Math.round(c.cash / 1000), market: c.market, unified });
+    s = newState({ mode: 'sandbox', seed: 777 + Math.round(c.cash / 1000), market: c.market, unified, parcelWidth: c.parcelWidth, parcelDepth: c.parcelDepth });
     sim = new Sim(s); s.staff.push({ id: sim.id(), role: 'owner', name: 'You', wage: 0, hired: 0 });
   }
   s.cash = c.cash; s.opts = { demand: c.demand, wear: c.wear, costs: c.costs };

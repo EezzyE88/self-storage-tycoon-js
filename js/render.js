@@ -932,27 +932,27 @@ export class Renderer {
       case 'gate': {
         if (o.axis) {
           for (const lane of this.sim.D.security.gateLanes.get(o.id)) {
-            const c = lane.row[0], vert = o.axis === 'v';
-            const x = vert ? c.x + Number(o.out[0] > 0) : c.x + 1.5;
-            const y = vert ? c.y + 1.5 : c.y + Number(o.out[1] > 0);
-            if (inConst) { this.scaffold(o, x, y, vert ? .3 : 3, vert ? 3 : .3, 1.2, 0); continue; }
-            for (const step of [-1.5,1.5]) this.box(.16,1.5,.16,this.mat.darkMetal,x+(vert?0:step),.75,y+(vert?step:0),0,{obj:o.id});
+            const c = lane.row[0], vert = o.axis === 'v', span = lane.row.length;
+            const x = vert ? c.x + Number(o.out[0] > 0) : c.x + span / 2;
+            const y = vert ? c.y + span / 2 : c.y + Number(o.out[1] > 0);
+            if (inConst) { this.scaffold(o, x, y, vert ? .3 : span, vert ? span : .3, 1.2, 0); continue; }
+            for (const step of [-span/2,span/2]) this.box(.16,1.5,.16,this.mat.darkMetal,x+(vert?0:step),.75,y+(vert?step:0),0,{obj:o.id});
             const panel = new THREE.Group();
             for (const h of [.12,1.18]) {
               const rail = new THREE.Mesh(this.geo.box,this.mat.darkMetal);
-              rail.scale.set(3,.08,.06); rail.position.y=h; panel.add(rail);
+              rail.scale.set(span,.08,.06); rail.position.y=h; panel.add(rail);
             }
-            for (let k=0;k<=12;k++) {
+            for (let k=0;k<=span*4;k++) {
               const bar = new THREE.Mesh(this.geo.box,this.mat.darkMetal);
-              bar.scale.set(.035,1.1,.035); bar.position.set(k*.25-1.5,.65,0); panel.add(bar);
+              bar.scale.set(.035,1.1,.035); bar.position.set(k*.25-span/2,.65,0); panel.add(bar);
             }
             panel.position.set(x,0,y);
             if (vert) panel.rotation.y=Math.PI/2;
             this.add(panel, 0, {obj:o.id});
             this.anim.push({ k:'secureGate', mesh:panel, o, panel:lane.panel, position:vert?'z':'x', origin:vert?y:x,
-              travel:o.lanes==='split'&&lane.panel===1?2.85:-2.85 });
+              travel:o.lanes==='split'&&lane.panel===1?span-.15:.15-span });
             if (lane.direction !== 'out') {
-              const px=x+o.out[0]*.6-o.out[1]*1.35, py=y+o.out[1]*.6+o.out[0]*1.35;
+              const px=x+o.out[0]*.6-o.out[1]*(span/2-.15), py=y+o.out[1]*.6+o.out[0]*(span/2-.15);
               this.box(.14,.9,.14,this.mat.darkMetal,px,.45,py,0,{obj:o.id});
               this.box(.22,.3,.16,this.mat.yellow,px,1,py,0,{obj:o.id});
             }

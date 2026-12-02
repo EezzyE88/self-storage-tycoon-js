@@ -40,7 +40,7 @@ function prebuild(sim, list) {
   for (const u of sim.objs('unit')) if (u.cstate === 'operating' && !u.lease) u.commercial = 'ready';
 }
 function tenantName(rnd) { return `${NAMES_FIRST[Math.floor(rnd() * NAMES_FIRST.length)]} ${NAMES_LAST[Math.floor(rnd() * NAMES_LAST.length)]}`; }
-function addTenant(sim, u, rent, rnd, o = {}) {
+export function addTenant(sim, u, rent, rnd, o = {}) {
   const s = sim.s, day = sim.day;
   const age = o.newLease ? 0 : Math.floor(o.minAge ?? 40 + rnd() * (o.spread ?? 600));
   const tn = { id: sim.id(), name: tenantName(rnd), sat: o.sat ?? 0.74 + rnd() * 0.1, lease: null, since: s.t - age * 1440 };

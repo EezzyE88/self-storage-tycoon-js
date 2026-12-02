@@ -1,0 +1,72 @@
+import { G, MARKETS, SIZES, TOOLS } from './data.js';
+import { validSecurity } from './security.js';
+import { Sim, newState } from './sim.js';
+
+export function build(tool, x, y, x2 = x, y2 = y, options = {}) {
+  return { ...options, type: 'build', tool, a: { x, y }, b: { x: x2, y: y2 } };
+}
+
+export function driveRow({ x, y, sizes, facing = 'south' }) {
+  if (!['north', 'south'].includes(facing)) throw new Error('Rows must face north or south.');
+  return sizes.map(size => {
+    const spec = SIZES[size];
+    if (!spec) throw new Error('Unknown unit size.');
+    const rotation = facing === 'south' ? 2 : 0;
+    const command = build('du' + size, x, y + (rotation ? spec.d - 1 : 0), x, y + (rotation ? spec.d - 1 : 0), { rotation });
+    x += spec.w;
+    return command;
+  });
+}
+
+export function replayLayout(draft) {
+  const { width, depth, market = 'maple', commands } = draft;
+  if (!Object.hasOwn(MARKETS, market) || !Array.isArray(commands) || commands.length > 10000)
+    throw new Error('Supply a known market and up to 10,000 construction commands.');
+  const sim = new Sim(newState({ mode: 'sandbox', creative: true, unified: true, parcelWidth: width, parcelDepth: depth, market }));
+  const orders = [];
+  for (const [i, action] of commands.entries()) {
+    if (action?.type !== 'build' || action.tool === 'demolish' || !(Object.hasOwn(TOOLS, action.tool) || action.tool === 'secure') ||
+        ![action.a, action.b].every(point => point && sim.inParcel(point.x, point.y) && Number.isInteger(point.x) && Number.isInteger(point.y)) ||
+        action.targetId != null || action.projectKey != null)
+      throw new Error('Command ' + (i + 1) + ' has an unsupported tool or invalid coordinates.');
+    const result = sim.dispatch(action);
+    if (!result.ok) throw new Error('Command ' + (i + 1) + ' (' + action.tool + '): ' + result.msg);
+    orders.push(result.order);
+  }
+  if (sim.objs('unit').some(u => u.cstate === 'ready')) sim.dispatch({ type: 'commission', all: true });
+  return { sim, orders, report: auditLayout(sim) };
+}
+
+export function auditLayout(sim) {
+  sim.ensure();
+  const { s } = sim;
+  const office = sim.objs('office')[0];
+  const blocked = sim.objs('unit').filter(u => u.blocked || u.missing?.length).map(u => ({ id: u.id, name: u.name, reasons: u.missing || [] }));
+  const gates = sim.objs('gate').map(gate => ({
+    id: gate.id, feet: gate.w * 5, streetConnected: sim.D.security.lanes.some(lane =>
+      lane.gate === gate && !gate.obstructed && sim.D.publicDrive.has(lane.middle.outside)),
+  }));
+  return {
+    securityValid: validSecurity(s), openingIssues: sim.openingIssues(),
+    blocked, gates, publicBays: office ? sim.publicVisitorBays(office).length : 0,
+    notices: sim.accessNotices().map(item => item.text),
+    units: sim.objs('unit').length, pavedTiles: s.ground.filter(g => [G.ASPHALT, G.PARKING, G.CONCRETE, G.LOADING].includes(g)).length,
+  };
+}
+
+export function exampleLayout(width = 32, depth = 24) {
+  if (width < 24 || depth < 18) throw new Error('The example needs at least 24 × 18 buildable tiles.');
+  const front = depth + 1, fence = front - 6;
+  return { width, depth, market: 'maple', commands: [
+    build('aisle', 8, 7, 18, 10),
+    build('aisle', 16, 10, 18, front),
+    build('aisle', 7, front - 2, 18, front - 1),
+    build('parking', 7, front - 2, 9, front - 2),
+    build('walk', 6, front - 4, 9, front - 3),
+    build('walk', 6, front - 3, 6, front),
+    build('office', 4, front - 5, 4, front - 5, { dir: [1, 0], officeFootprint: { w: 2, h: 3, door: { x: 6, y: front - 3 } } }),
+    ...driveRow({ x: 8, y: 5, sizes: ['5x10', '10x10', '10x10', '5x10', '10x10'] }),
+    build('gate', 16, fence, 16, fence, { gateAxis: 'h', out: [0, 1], secureBehind: false, gateFeet: 15 }),
+    build('secure', 2, 2, width + 1, fence),
+  ] };
+}

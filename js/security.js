@@ -17,9 +17,10 @@ export function gateGeom(s, gate) {
   });
   const firstIsRight = axis === 'h' ? dy < 0 : dx > 0;
   const inbound = Number(firstIsRight !== (inSide === 'right'));
-  return Array.from({ length: w / 3 }, (_, panel) => {
-    const row = cells.slice(panel * 3, panel * 3 + 3);
-    return { gate, panel, row, middle: row[1], direction: lanes === 'split' ? (panel === inbound ? 'in' : 'out') : lanes };
+  const panels = lanes === 'split' ? 2 : 1, span = w / panels;
+  return Array.from({ length: panels }, (_, panel) => {
+    const row = cells.slice(panel * span, (panel + 1) * span);
+    return { gate, panel, row, middle: row[Math.floor((span - 1) / 2)], direction: lanes === 'split' ? (panel === inbound ? 'in' : 'out') : lanes };
   });
 }
 
@@ -27,9 +28,9 @@ export function validGate(s, g) {
   if (!['h', 'v'].includes(g.axis) || !Array.isArray(g.out) || g.out.length !== 2) return false;
   const [dx, dy] = g.out;
   if (g.axis === 'h' ? dx !== 0 || Math.abs(dy) !== 1 : dy !== 0 || Math.abs(dx) !== 1) return false;
-  if (!['two-way', 'in', 'out', 'split'].includes(g.lanes) || g.w !== (g.lanes === 'split' ? 6 : 3)) return false;
+  if (!['two-way', 'in', 'out', 'split'].includes(g.lanes) || (g.lanes === 'split' ? g.w !== 6 : ![2, 3].includes(g.w))) return false;
   if (g.lanes === 'split' && !['left', 'right'].includes(g.inSide)) return false;
-  if (!Array.isArray(g.open) || g.open.length !== g.w / 3 || !g.open.every(x => Number.isFinite(x) && x >= 0 && x <= 1)) return false;
+  if (!Array.isArray(g.open) || g.open.length !== (g.lanes === 'split' ? 2 : 1) || !g.open.every(x => Number.isFinite(x) && x >= 0 && x <= 1)) return false;
   return gateGeom(s, g).every(lane => lane.row.every(c => inParcel(s, c.x, c.y) &&
     (inParcel(s, c.ox, c.oy) || c.oy === s.parcel.y1 + 1)));
 }
@@ -174,7 +175,10 @@ function invalid(plan, reason) {
 
 export function planGate(sim, action, plan) {
   const { s, D } = sim, hasMask = s.secure.some(Boolean);
-  const lanes = action.lanes ?? 'two-way', w = lanes === 'split' ? 6 : 3;
+  const lanes = action.lanes ?? 'two-way';
+  const w = action.gateFeet == null ? (lanes === 'split' ? 6 : 3) : action.gateFeet / 5;
+  if (lanes === 'split' ? w !== 6 : ![2,3].includes(w)) return invalid(plan, 'Choose a 10, 15 or 30 foot gate.');
+  if (action.turn != null && !Number.isInteger(action.turn)) return invalid(plan, 'Choose a valid gate orientation.');
   const candidates = [];
   const explicit = action.gateAxis && action.out;
   for (const out of explicit ? [action.out] : [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
@@ -182,7 +186,7 @@ export function planGate(sim, action, plan) {
     for (let dy = explicit ? 0 : -w; dy <= (explicit ? 0 : 1); dy++) {
       for (let dx = explicit ? 0 : -w; dx <= (explicit ? 0 : 1); dx++) {
         const gate = { type: 'gate', f: 0, x: action.a.x + dx, y: action.a.y + dy,
-          axis, out, lanes, w, inSide: action.inSide ?? 'right', open: Array(w / 3).fill(0) };
+          axis, out, lanes, w, inSide: action.inSide ?? 'right', open: lanes === 'split' ? [0, 0] : [0] };
         if (!validGate(s, gate)) continue;
         const row = gateGeom(s, gate).flatMap(l => l.row);
         const center = axis === 'h' ? [gate.x + w / 2, gate.y + Number(out[1] > 0)]
@@ -202,7 +206,7 @@ export function planGate(sim, action, plan) {
   candidates.sort((a, b) => Number(b.onBoundary) - Number(a.onBoundary) || a.dist - b.dist);
   if (!candidates.length) return invalid(plan, 'Choose a clear boundary that can fit this gate.');
   const orientations = candidates.filter((c,i) => candidates.findIndex(other => other.gate.out.join() === c.gate.out.join()) === i);
-  const { gate, row, onBoundary } = orientations[(action.turn ?? 0) % orientations.length];
+  const { gate, row, onBoundary } = orientations[((action.turn ?? 0) % orientations.length + orientations.length) % orientations.length];
   if (!hasMask && action.secureBehind !== false) {
     for (let y = s.parcel.y0; y <= s.parcel.y1; y++) for (let x = s.parcel.x0; x <= s.parcel.x1; x++) {
       if ((x - gate.x) * gate.out[0] + (y - gate.y) * gate.out[1] <= 0)
@@ -231,7 +235,7 @@ export function laneNear(lane, x, y, depth = 2.5, shoulder = 0) {
   const { gate, row } = lane, c = row[0];
   const along = gate.axis === 'h' ? x - c.x : y - c.y;
   const across = gate.axis === 'h' ? y - c.y - Number(gate.out[1] > 0) : x - c.x - Number(gate.out[0] > 0);
-  return along >= -shoulder && along <= 3 + shoulder && Math.abs(across) <= depth;
+  return along >= -shoulder && along <= lane.row.length + shoulder && Math.abs(across) <= depth;
 }
 
 export function updatePanels(sim, gate) {

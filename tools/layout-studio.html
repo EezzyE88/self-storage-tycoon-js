@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SST Layout Studio</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0 auto; max-width:1180px; padding:24px; background:#101a27; color:#ebf0f4; font:16px/1.45 system-ui,sans-serif }
+  h1 { font-size:clamp(2rem,6vw,3.5rem); margin:.2em 0 .45em; letter-spacing:-.04em }
+  h2 { font-size:1.13rem; margin:0 0 12px }
+  section { background:#1b2939; padding:16px; border-radius:10px; min-width:0 }
+  .workspace { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr); gap:16px }
+  .side { display:grid; gap:16px; align-content:start }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:10px 0 }
+  label { display:grid; gap:4px }
+  button, select, input, textarea { font:inherit; color:inherit; background:#23364b; border:1px solid #647a91; border-radius:6px; padding:8px; max-width:100% }
+  button { cursor:pointer; min-height:42px }
+  button:hover { background:#34536b }
+  button.primary { color:#10212c; background:#9bd1de; font-weight:700 }
+  input[type=number] { width:90px }
+  textarea { display:block; width:100%; min-height:9rem; font:13px/1.45 ui-monospace,monospace }
+  canvas { display:block; width:100%; height:auto; background:#354a42; image-rendering:pixelated; cursor:crosshair; margin-bottom:10px }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.45 ui-monospace,monospace }
+  #status { min-height:1.5em; color:#c4e9ee }
+  #status[data-error] { color:#ffb9a7 }
+  summary { cursor:pointer; margin:8px 0 }
+  @media(max-width:740px) { body { padding:12px } .workspace { grid-template-columns:minmax(0,1fr) } }
+</style>
+<main>
+<h1>SST Layout Studio</h1>
+<div class="workspace">
+  <section aria-label="Property layout">
+    <div class="row">
+      <label>Width <input id="width" type="number" min="8" max="80" step="1" value="32"></label>
+      <label>Depth <input id="depth" type="number" min="8" max="80" step="1" value="24"></label>
+      <button id="empty">Empty parcel</button><button id="example">Example</button>
+    </div>
+    <canvas id="map" aria-label="Property overhead map"></canvas>
+    <div class="row">
+      <label>Opening <select id="opening"></select></label><button id="inspect">Inspect catalogue</button>
+      <button id="saveMap">Export overhead PNG</button>
+    </div>
+    <div class="row">
+      <label>Tool <select id="tool">
+        <option value="aisle">Drive aisle</option><option value="walk">Walkway</option><option value="parking">Parking</option><option value="loading">Loading</option>
+        <option value="secure">Secure area</option><option value="office">2 × 3 office</option><option value="gate">Entrance gate</option>
+        <option value="du5x5">5 × 5 drive-up</option><option value="du5x10">5 × 10 drive-up</option><option value="du10x10">10 × 10 drive-up</option>
+        <option value="shell1">Single-floor shell</option><option value="hall">Hallway</option><option value="light">Light</option>
+      </select></label>
+      <label>Facing <select id="facing"><option>North</option><option>East</option><option selected>South</option><option>West</option></select></label>
+      <label>Gate width <select id="gate"><option>10</option><option selected>15</option><option>30</option></select></label>
+      <button id="undo">Undo command</button>
+    </div>
+    <p id="status" role="status" aria-live="polite">Tap a tile to place an asset. Area tools use two corners.</p>
+    <details><summary>Construction commands</summary><label>Layout JSON <textarea id="layout" spellcheck="false"></textarea></label><div class="row">
+      <button id="replay" class="primary">Replay and validate</button><button id="saveLayout">Export layout JSON</button>
+    </div></details>
+  </section>
+  <div class="side">
+    <section><h2>Facility validation</h2><pre id="report"></pre></section>
+    <section><h2>Scenario Composer</h2>
+      <div class="row"><button id="useLayout">Use draft layout</button><button id="useOpening">Use catalogue opening</button></div>
+      <label>Scenario JSON <textarea id="scenario" spellcheck="false"></textarea></label>
+      <div class="row"><button id="exportScenario">Export scenario JSON</button><button id="exportSave">Export playable save</button></div>
+    </section>
+    <section><h2>Simulation Lab</h2>
+      <div class="row">
+        <label>Seeds <input id="seeds" value="7, 11, 19"></label>
+        <label>Days <input id="days" type="number" min="1" max="365" value="30"></label>
+        <label>Rent factors <input id="factors" value="1, 1.15"></label>
+      </div>
+      <div class="row"><button id="run" class="primary">Run matched trials</button><button id="stop" disabled>Stop</button><button id="exportRun" disabled>Export daily results</button></div>
+      <pre id="runs" aria-live="polite"></pre>
+    </section>
+  </div>
+</div>
+</main>
+<script type="module" src="./layout-studio.js"></script>
+</html>
