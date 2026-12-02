@@ -3902,7 +3902,7 @@ export class UI {
     const prep = await this.g.prepareLoad(text, { requireUnified: true });
     if (!prep.ok) {
       this.pendingImport = null;
-      const message = prep.reason === 'save-generation' || prep.reason === 'unknown-layout' ? prep.msg
+      const message = ['save-generation','unknown-layout','retired-geometry'].includes(prep.reason) ? prep.msg
         : source === 'file' ? 'That file is not a valid save. Nothing was changed.'
         : 'That save code could not be read. Nothing was changed.';
       this.showImportError(message, source);
