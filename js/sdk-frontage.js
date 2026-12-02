@@ -4,7 +4,6 @@ import { G } from './data.js';
 // with a dedicated aisle between street and stalls. Existing gate throats are kept clear.
 export const frontagePackages = {
   comeback: { parking: [[27,25,32,25]], drives: [[27,24,32,24]], grass: [[27,22,32,23]] },
-  ratereset: { parking: [[9,25,14,25]], drives: [[9,26,14,26]], grass: [[10,27,14,28]] },
 };
 
 export function frontageSurface(pkg, x, y, current) {
