@@ -1467,6 +1467,7 @@ export class UI {
       this.autoAccess = false;
     }
     const box = this.$('abar'); if (this.verticalPreviewing && !this.tool) { const h = this.verticalBarHtml(); if (box.innerHTML !== h) box.innerHTML = h; return; } if (!this.tool) { box.innerHTML = ''; return; }
+    const designing = this.g.designer?.mode === 'build';
     const unitOptionsOpen = !!box.querySelector?.('.unit-options[open]');
     const secureControls = this.secureControls();
     if (secureControls && !this.rend.overlay) { this.rend.setOverlay('access'); this.autoAccess = true; }
@@ -1476,7 +1477,7 @@ export class UI {
     // requotes. Active pointer placement is intentionally left unpinned.
     if (!this.buildPlacing && this.tool === 'demolish' && this.planArgs && R?.operation?.target?.id != null) this.planArgs.targetId = R.operation.target.id;
     if (this.buildPlacing) {
-      box.innerHTML = `<div class="actionbar placing" aria-live="polite"><b>${R?.count || 0}${T.unit ? ' units' : ' cells'} · ${money(R?.cost || 0)}</b><span>${R?.status === 'valid' ? 'Valid' : R?.status === 'incomplete' ? 'Needs setup' : 'Invalid'} · Lift finger to review</span></div>`;
+      box.innerHTML = `<div class="actionbar placing" aria-live="polite"><b>${R?.count || 0}${T.unit ? ' units' : ' cells'} · ${designing ? 'Free' : money(R?.cost || 0)}</b><span>${R?.status === 'valid' ? 'Valid' : R?.status === 'incomplete' ? 'Needs setup' : 'Invalid'} · Lift finger to review</span></div>`;
       return;
     }
     const mm=curBeat(this.sim)?this.placementMismatch(curBeat(this.sim).steps[stepState(this.sim,this).cur]):null;
@@ -1488,7 +1489,7 @@ export class UI {
       const compareProjects = this.projectProposal?.sim === this.sim && this.projectProposal.key !== 'cover' ? '<div class="row wrap project-switch"><button class="btn sm" data-a="projectPreview" data-v="small">Two 5×10s</button><button class="btn sm" data-a="projectPreview" data-v="large">One 10×10</button></div>' : '';
       const ic = R.status === 'valid' ? '&#10003;' : R.status === 'incomplete' ? '!' : '&#215;';
       const more = R.reasons.length > 1 ? `<details class="note"><summary>+${R.reasons.length - 1} more placement blocker${R.reasons.length > 2 ? 's' : ''}</summary>${R.reasons.slice(1).map(esc).join('; ')}</details>` : '';
-      const txt = R.status === 'valid' ? (this.tool === 'demolish' ? esc(R.label) : 'Correct — ready to build') : R.status === 'incomplete' ? 'Will build, but not earn yet: ' + esc(R.missing.join('; ')) : esc(R.reasons[0] || '');
+      const txt = R.status === 'valid' ? (this.tool === 'demolish' ? esc(R.label) : 'Correct — ready to build') : R.status === 'incomplete' ? (designing ? 'Opening check: ' : 'Will build, but not earn yet: ') + esc(R.missing.join('; ')) : esc(R.reasons[0] || '');
       const near = T.unit && (R.status === 'invalid' || R.missing?.includes(NO_AISLE)) ? this.nearestValidPlacement() : null;
       // The coach's recovery action sits directly under the main status line, ahead of optional guidance, so short phones
       // never scroll it under the cash lines. Same conditions and markup as before.
@@ -1520,10 +1521,10 @@ export class UI {
     const isUnit = T.unit; const isInterior = isUnit && T.access === 'interior';
     // One daily figure: the header shows the same complete planDailyCost as the added-cost line.
     const daily = this.sim.planDailyCost(R);
-    const costTxt = R ? `${money(R.cost)}<small>${R.count ? R.count + (isUnit ? ' unit' + (R.count > 1 ? 's' : '') : T.shape === 'tap' ? '' : ' cells') : ''}${R.dur ? ' · ~' + Math.max(1, Math.round(R.dur / 60)) + 'h build' : ''}${daily ? ' · +' + money(daily, true) + '/day' : ''}</small>` : '&nbsp;';
+    const costTxt = designing ? 'Free<small>Instant in design mode</small>' : R ? `${money(R.cost)}<small>${R.count ? R.count + (isUnit ? ' unit' + (R.count > 1 ? 's' : '') : T.shape === 'tap' ? '' : ' cells') : ''}${R.dur ? ' · ~' + Math.max(1, Math.round(R.dur / 60)) + 'h build' : ''}${daily ? ' · +' + money(daily, true) + '/day' : ''}</small>` : '&nbsp;';
     // Keep the same financial calculation beside Confirm, outside optional review details.
     const P = this.sim.financialPosition({ spend: R.cost, extraDaily: daily });
-    const authorization = T.unit && this.sim.autoOpenEnabled() ? '<p class="note build-authorization">Confirm authorizes construction. Units open automatically when ready. Opening the property remains your decision.</p>' : '';
+    const authorization = !designing && T.unit && this.sim.autoOpenEnabled() ? '<p class="note build-authorization">Confirm authorizes construction. Units open automatically when ready. Opening the property remains your decision.</p>' : '';
     const commitment = `<div class="review-commitment">${demandSummary}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}${authorization}</div>`;
     const wasOpen = !!box.firstChild;
     const peek = isUnit && !!this.placementPeek;
