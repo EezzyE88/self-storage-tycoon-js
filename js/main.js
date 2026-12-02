@@ -284,14 +284,18 @@ const game = {
     return code;
   },
   // Parse, migrate and validate completely without touching the running game or any save slot.
-  async prepareLoad(code) {
+  async prepareLoad(code, { requireUnified = false } = {}) {
     try {
       const st = sanitizeSave(JSON.parse(await this.decodeSave(code)));
       if (!st || typeof st !== 'object') return { ok: false, msg: 'Not a save' };
       // Validate every property before ANY incoming constructor/migration or session replacement.
       if (!sameSaveGeneration(st)) return { ok: false, reason: 'save-generation', msg: 'This save belongs to a different or unsupported generation. Keep it unchanged and open legacy saves in retained Build 077a962.' };
       // A property layout this build does not know would otherwise route as a classic lot. Refuse it whole.
-      const layouts = st.company && Array.isArray(st.props) ? st.props.map((p) => p?.s?.layout) : [st.layout];
+      const states = st.company && Array.isArray(st.props) ? st.props.map(p => p?.s) : [st];
+      if (requireUnified && states.some(state => !Array.isArray(state?.secure))) {
+        return { ok: false, reason: 'retired-geometry', msg: 'This save uses retired property geometry. Open it with the build that created it.' };
+      }
+      const layouts = states.map(state => state?.layout);
       if (!layouts.every((l) => Sim.knownLayout(l))) return { ok: false, reason: 'unknown-layout', msg: 'This save uses a property layout this build does not recognize. It was not loaded, and your current game is unchanged.' };
       let company, view, cam;
       if (st.company && Array.isArray(st.props) && st.props.length) {
@@ -323,8 +327,8 @@ const game = {
     this.company = prep.company;
     this.attach(prep.company.props[prep.company.active].sim, 'load', { view: prep.view, cam: prep.cam }); this.ui.title = false; return true;
   },
-  async loadCode(code, resume = false, isCurrent) {
-    const prep = await this.prepareLoad(code);
+  async loadCode(code, resume = false, isCurrent, options) {
+    const prep = await this.prepareLoad(code, options);
     if (!prep.ok || (isCurrent && !await isCurrent())) return false;
     return this.applyLoad(prep, resume);
   },
@@ -647,7 +651,7 @@ game.startupReady = (async () => {
       pick(remote, 'server'), pick(snapshot?.backup, 'backup'), pick(local.backup, 'backup')];
     return { records, local, journal };
   };
-  const recover = selection => recoverCheckpoints(selection.records, code => game.prepareLoad(code));
+  const recover = selection => recoverCheckpoints(selection.records, code => game.prepareLoad(code, { requireUnified: true }));
   const offer = (selection, recovered, check) => {
     game.ui.contSave = recovered.main; game.ui.contBackup = recovered.backup;
     game.ui.contRecovery = recovered.damaged ? 'The latest autosave could not be read, so an earlier valid save was used. ' : '';

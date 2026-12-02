@@ -134,9 +134,14 @@ assert.equal(turnaround.s.cash,7000);
 assert.deepEqual(turnaround.occupancy(), {n:23,occ:12,pct:12/23});
 game.sim = turnaround;
 game.company = {active:0,props:[{name:'Maple Turnaround',sim:turnaround}],feed:[]};
-const recoveredTurnaround = await game.prepareLoad(await game.saveCode());
+const recoveredTurnaround = await game.prepareLoad(await game.saveCode(),{requireUnified:true});
 assert.ok(recoveredTurnaround.ok,recoveredTurnaround.msg);
 assert.equal(recoveredTurnaround.company.props[0].sim.s.scenario.goals.find(g => g.k==='roll').v,3550);
+const liveBefore = game.saveJSON();
+const legacyWorld = makeScenario('turnaround');
+const refusedLegacyWorld = await game.prepareLoad(game.rawSaveCode(JSON.stringify(legacyWorld.s)),{requireUnified:true});
+assert.equal(refusedLegacyWorld.reason,'retired-geometry');
+assert.equal(game.saveJSON(),liveBefore);
 console.log('PASS active catalogue openings exclude retired geometry and the revised Maple goal survives save/load');
 
 const tutorial=foDemo('maple',11).sim;

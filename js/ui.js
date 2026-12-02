@@ -544,10 +544,10 @@ export class UI {
       case 'lens': this.g.showcase.setLens(!this.g.showcase.lensPref); this.showMenu(); break;
       case 'continue': { const d = this.contSave, check = this.contLateCheck; if (!d) break;
         const told = (r, note) => { const m = r.meta || {}; this.closeModal(); this.sfx('confirm'); this.toast(`${note}Restored ${m.name || 'your game'}: Day ${+m.day || 1}${m.time ? ', ' + m.time : ''}, ${money(+m.cash || 0)} cash (${this.ago((r.at || 0) * 1000)}${r.src === 'server' ? ', from the save server' : ''}).`, note ? 'bad' : 'good'); };
-        this.g.loadCode(d.code, true, check).then(async (ok) => {
+        this.g.loadCode(d.code, true, check, { requireUnified: true }).then(async (ok) => {
           if (ok) { this.g.autosave?.(true); return told(d, this.contRecovery || (d.src === 'backup' ? 'The latest autosave was missing, so the backup was used. ' : '')); }
           if (check && (!this.title || !this.root.querySelector('#modal > .title'))) return;
-          const b = this.contBackup; if (b && b !== d && await this.g.loadCode(b.code, true, check)) return told(b, 'The latest autosave was damaged, so the previous one was used. ');
+          const b = this.contBackup; if (b && b !== d && await this.g.loadCode(b.code, true, check, { requireUnified: true })) return told(b, 'The latest autosave was damaged, so the previous one was used. ');
           if (check && (!this.title || !this.root.querySelector('#modal > .title'))) return;
           this.contSave = null; this.showTitle(); this.toast('That autosave could not be loaded, and no backup worked. Load a save code or file instead.', 'bad');
         }); break; }
@@ -3899,7 +3899,7 @@ export class UI {
   }
   // Import: validate fully first; only a valid save reaches the confirmation, and only confirmation touches slots.
   async importSave(text, source) {
-    const prep = await this.g.prepareLoad(text);
+    const prep = await this.g.prepareLoad(text, { requireUnified: true });
     if (!prep.ok) {
       this.pendingImport = null;
       const message = prep.reason === 'save-generation' || prep.reason === 'unknown-layout' ? prep.msg
@@ -3954,7 +3954,7 @@ export class UI {
   // store fails, and the failure message reports what storage actually holds afterwards.
   async restoreKept() {
     const g = this.g, k = g.localsave.getKept(); if (!k) return false;
-    const prep = await g.prepareLoad(k.code); if (!prep.ok) { this.toast('The previous game could not be loaded. Nothing was changed.', 'bad'); return false; }
+    const prep = await g.prepareLoad(k.code, { requireUnified: true }); if (!prep.ok) { this.toast('The previous game could not be loaded. Nothing was changed.', 'bad'); return false; }
     const cur = await g.outgoingRecord(this.contSave);
     if (cur) { const r = g.keepRecord(cur, true); if (!r.ok) { this.toast(storeFailText(r, 'the previous game was not restored'), 'bad'); return false; } }
     g.applyLoad(prep); this.closeModal(); this.sfx('confirm'); const m = k.meta || {};
@@ -3965,7 +3965,7 @@ export class UI {
   // the restored entry stays in Older saved games until the restored game has been autosaved.
   async restoreArchived(i) {
     const g = this.g, rec = g.savearchive.list()[i]; if (!rec) return false;
-    const prep = await g.prepareLoad(rec.code); if (!prep.ok) { this.toast('That saved game could not be loaded. It was left in place.', 'bad'); return false; }
+    const prep = await g.prepareLoad(rec.code, { requireUnified: true }); if (!prep.ok) { this.toast('That saved game could not be loaded. It was left in place.', 'bad'); return false; }
     if (g.savearchive.list()[i]?.code !== rec.code) { this.toast('Older saved games changed. Nothing was restored.', 'bad'); return false; }
     const cur = await g.outgoingRecord(this.contSave);
     if (cur) { const r = g.keepRecord(cur, true); if (!r.ok) { this.toast(storeFailText(r, 'nothing was restored'), 'bad'); return false; } }
