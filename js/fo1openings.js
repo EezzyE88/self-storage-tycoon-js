@@ -1,4 +1,3 @@
-import { G } from './data.js';
 import { frontagePackages, frontageSurface } from './sdk-frontage.js';
 import { openings } from './fo1openings-data.js';
 import { frontageLayouts } from './redevelopment-frontage.js';
@@ -23,7 +22,7 @@ export function installOpening(state, id) {
     const { x0, x1, y0, y1 } = state.parcel;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = x + y * state.W;
-      state.ground[i] = frontageSurface(frontage, x, y, state.ground[i], G);
+      state.ground[i] = frontageSurface(frontage, x, y, state.ground[i]);
     }
   }
   state.hall = site.halls.map(spans => {

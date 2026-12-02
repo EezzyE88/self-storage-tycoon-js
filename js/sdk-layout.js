@@ -18,8 +18,25 @@ export function driveRow({ x, y, sizes, facing = 'south' }) {
   });
 }
 
+export function interiorWing({ x, y, pairs, climate = false }) {
+  if (!Number.isInteger(pairs) || pairs < 2 || pairs > 12) throw new Error('Choose 2–12 unit pairs.');
+  const center = x + 3, base = y + pairs + 1;
+  const commands = [
+    build('shell1',x,y,x+6,base),
+    build('hall',center,y+1,center,base),
+    build('doorWide',center,base,center,base,{dir:[0,1]}),
+  ];
+  for (let row = y + 1; row < base; row++) {
+    commands.push(build('iu5x10',center-1,row,center-1,row,{rotation:1,climate}));
+    commands.push(build('iu5x10',center+1,row,center+1,row,{rotation:3,climate}));
+  }
+  for (let row = y + 2; row < base; row += 4) commands.push(build('light',center,row));
+  return commands;
+}
+
 export function replayLayout(draft) {
   const { width, depth, market = 'maple', commands } = draft;
+  if (![width,depth].every(Number.isInteger)) throw new Error('Supply the buildable width and depth.');
   if (!Object.hasOwn(MARKETS, market) || !Array.isArray(commands) || commands.length > 10000)
     throw new Error('Supply a known market and up to 10,000 construction commands.');
   const sim = new Sim(newState({ mode: 'sandbox', creative: true, unified: true, parcelWidth: width, parcelDepth: depth, market }));

@@ -76,7 +76,7 @@ export function composeScenario(spec, seed = 4401) {
   if (spec.cash != null) s.cash = requireNumber(spec.cash, 'Opening cash', -1000000, 100000000, true);
   if (spec.demand != null) s.opts = { ...s.opts, demand: requireNumber(spec.demand, 'Demand multiplier', .05, 5) };
   if (spec.deadline !== undefined) {
-    if (!s.scenario || s.scenario.id === 'comeback') throw new Error('This opening does not support a configurable deadline.');
+    if (!s.scenario || s.scenario.kit || s.scenario.id === 'comeback') throw new Error('This opening does not support a configurable deadline.');
     s.scenario.deadline = spec.deadline === null ? null : requireNumber(spec.deadline, 'Deadline', 1, 3650, true);
   }
   if (spec.goals !== undefined) {
@@ -99,7 +99,7 @@ export function simulateScenario(spec, { seed = 4401, days = 30, rentFactor = 1,
   requireNumber(days, 'Simulation days', 1, 365, true);
   requireNumber(rentFactor, 'Rent multiplier', .25, 3);
   if (reloadDay !== null) requireNumber(reloadDay, 'Reload day', 1, days, true);
-  const allowed = new Set(['setRent','hire','fire','ad','policy','kitChoose','kitProject','ownerTask','delegateTask','open','build']);
+  const allowed = new Set(['setRent','hire','fire','ad','policy','scnChoice','scnProject','ownerTask','delegateTask','open','build']);
   if (!Array.isArray(schedule) || schedule.length > 200 || schedule.some(item => !Number.isInteger(item?.day) ||
       item.day < 1 || item.day > days || !allowed.has(item.action?.type)))
     throw new Error('Supply at most 200 scheduled native actions on simulation days.');

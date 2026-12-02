@@ -5,7 +5,7 @@ import { G } from '../../js/data.js';
 import { overlapArea,overlaps,vehicleFootprint } from '../../js/vehiclegeometry.js';
 import { laneNear, vehicleStepAllowed } from '../../js/security.js';
 
-function lot(axis,lanes) {
+function lot(axis,lanes,gateFeet) {
   const s=newState({unified:true,mode:'sandbox',creative:true});
   for(let y=2;y<=29;y++) for(let x=2;x<=41;x++) {
     s.ground[x+y*s.W]=G.ASPHALT;
@@ -14,7 +14,7 @@ function lot(axis,lanes) {
   const sim=new Sim(s);
   const a=axis==='h'?{x:18,y:20}:{x:22,y:15};
   const out=axis==='h'?[0,1]:[-1,0];
-  assert.ok(sim.dispatch({type:'build', tool:'gate', a,b:a, gateAxis:axis,out,lanes,secureBehind:false}).ok);
+  assert.ok(sim.dispatch({type:'build', tool:'gate', a,b:a, gateAxis:axis,out,lanes,gateFeet,secureBehind:false}).ok);
   return sim;
 }
 
@@ -33,8 +33,8 @@ function launch(sim,lane,dir) {
   s.agents.push({id:sim.id(),veh:v.id,st:dir==='in'?'drive':'leave',gateId:lane.gate.id,exitGate:lane.gate.id});
 }
 
-for(const axis of ['h','v']) for(const kind of ['in','out','two-way','split']) {
-  const sim=lot(axis,kind),{s,D}=sim;
+for(const axis of ['h','v']) for(const kind of ['in','out','two-way','split',{lanes:'two-way',feet:10}]) {
+  const sim=lot(axis,kind.lanes ?? kind,kind.feet),{s,D}=sim;
   let completed=0, peak=0, count=0;
   for(let t=0;t<14400;t++) {
     if (t%28===0 && count<500) {
@@ -51,14 +51,14 @@ for(const axis of ['h','v']) for(const kind of ['in','out','two-way','split']) {
     peak=Math.max(peak,s.vehicles.length);
     for(const lane of D.security.lanes) {
       const vehicles=s.vehicles.filter(v=>laneNear(lane,v.x,v.y,1.5));
-      assert.ok(vehicles.length<=1,`${axis}/${kind} simultaneous lane occupancy at ${t}`);
+      assert.ok(vehicles.length<=1,`${axis}/${kind.feet ?? kind} simultaneous lane occupancy at ${t}`);
     }
     for (let i=0;i<s.vehicles.length;i++) for (let j=i+1;j<s.vehicles.length;j++)
-      assert.equal(overlaps(vehicleFootprint(s.vehicles[i]),vehicleFootprint(s.vehicles[j])),false,`${axis}/${kind} vehicle hull overlap`);
+      assert.equal(overlaps(vehicleFootprint(s.vehicles[i]),vehicleFootprint(s.vehicles[j])),false,`${axis}/${kind.feet ?? kind} vehicle hull overlap`);
     if(completed===500) break;
   }
-  assert.equal(completed,500,`${axis}/${kind} traffic drained`);
-  console.log(`PASS ${axis}/${kind}: ${completed} crossing manoeuvres, peak ${peak} active`);
+  assert.equal(completed,500,`${axis}/${kind.feet ?? kind} traffic drained`);
+  console.log(`PASS ${axis}/${kind.feet ?? kind}: ${completed} crossing manoeuvres, peak ${peak} active`);
 }
 
 const simultaneous = lot('h','in');
