@@ -96,8 +96,8 @@ await test('acquired property has its own sequence and does not renumber the ori
  const sim=makeMaple();sim.s.cash=1000000;g.sim=sim;g.company={active:0,feed:[],props:[{name:'Original',sim}]};g.ui=null;
  const nums=sim.objs('unit').map(o=>o.num);assert.ok(g.acquire('facility','maple').ok);assert.deepEqual(sim.objs('unit').map(o=>o.num),nums);check(g.company.props[1].sim.s);assert.equal(g.company.props[1].sim.objs('unit')[0].num,1001);
 });
-await test('overflow legacy migration does not partially rewrite units; UI explains historical numbers',()=>{
+await test('overflow normalization is atomic and the UI explains current floor numbering',()=>{
  const s=legacy();for(let i=0;i<1000;i++)s.objects[10000+i]={id:10000+i,type:'unit',f:0,num:10000+i};const before=JSON.stringify(s);assert.throws(()=>normalizeNumbering(s));assert.equal(JSON.stringify(s),before);
- const ui=Object.create(UI.prototype);ui.g={sim:new Sim(legacy())};assert.match(ui.numberingInfo(),/Previous unit numbers/);assert.match(ui.numberingInfo(),/1007/);
+ const ui=Object.create(UI.prototype);ui.g={sim:new Sim(legacy())};assert.match(ui.numberingInfo(),/1xxx on F1 through 5xxx on F5/);assert.doesNotMatch(ui.numberingInfo(),/Previous unit numbers/);
 });
 console.log(`ALL PASS: ${passed} numbering and migration groups; physical Safari NOT TESTED`);

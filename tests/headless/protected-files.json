@@ -6,8 +6,8 @@
       "protects": "browser save slots (Continue, kept copy)"
     },
     "js/durablesave.js": {
-      "sha256": "e0647ee5266c46a85b39b4f28dfc537e5127ffcde657939b0aebd20120d37c0b",
-      "protects": "durable save checkpoints"
+      "sha256": "02c1359c0b34eccf30e949b36f489e386269468099dc460e5d7ce9c4a51a7a83",
+      "protects": "durable save checkpoints, isolated to the redevelopment save generation"
     },
     "js/savearchive.js": {
       "sha256": "77b2de6a846c80efb032d437f5ccab7a1ca8f581e280b1b15de05cf22784a0fd",
