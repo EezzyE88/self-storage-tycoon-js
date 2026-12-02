@@ -1,5 +1,5 @@
 import { expandOffice } from './officeexpansion.js';
-import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, opposingGateRoute, laneNear, accessNotices } from './security.js';
+import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, opposingGateRoute, laneNear, accessNotices } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
 import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
@@ -2078,6 +2078,7 @@ export class Sim {
         for (const v of due) this.startVisit(v);
       }
     }
+    if (s.secure) for (const veh of s.vehicles) releaseClearedLaneLocks(this,veh);
     this.updateGate();
     for (const el of this.objs('elevator')) this.updateElevator(el);
     for (const ag of [...s.agents]) { if (ag.kind === 'cust') this.updateCustomer(ag); else this.updateStaff(ag); }
@@ -3186,6 +3187,7 @@ export class Sim {
       }
       if (d <= rem) { veh.x = tx; veh.y = ty; rem -= d; veh.pi++; if (d > 0.01) { veh.hx = dx / d; veh.hy = dy / d; } }
       else { veh.x += dx / d * rem; veh.y += dy / d * rem; veh.hx = dx / d; veh.hy = dy / d; rem = 0; }
+      if (this.s.secure) releaseClearedLaneLocks(this,veh);
     }
     return veh.pi >= veh.path.length;
   }

@@ -264,6 +264,10 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath) {
   const near = i => gateTraffic(D.security.lanes, i % s.W + .5, Math.floor(i / s.W) + .5);
   const edges = new Set();
   const driver = s.agents.find(a => a.veh === vehicle.id);
+  // A public departure and a gate departure can follow the same edge into
+  // a turn. The lead vehicle needs room to rotate its hull before the
+  // follower commits. Hold the later trip at its bay on a shared approach.
+  const publicDeparture = driver?.st === 'leave' && driver.publicVisit;
   const leaving = driver?.st === 'leave';
   const gateId = leaving ? driver.exitGate : driver?.gateId;
   const compact = D.security.lanes.find(l => l.gate.id === gateId && l.gate.w === 2 && l.direction === 'two-way');
@@ -271,6 +275,7 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath) {
   // Reserve shared turn cells for opposite trips using this compact throat.
   const compactTurns = compact && new Set(path.filter(i =>
     laneNear(compact, i % s.W + .5, Math.floor(i / s.W) + .5, 5, 1)));
+  const publicApproach = leaving && new Set(path.filter(i => !s.secure[i] && near(i)));
   for (let i = 1; i < path.length; i++) {
     const from = path[i-1], to = path[i];
     if (from !== to && (near(from) || near(to))) edges.add(from + '>' + to);
@@ -279,8 +284,11 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath) {
     if (other === vehicle || !other.path) return false;
     const start = index(s, Math.floor(other.x), Math.floor(other.y));
     const remaining = other.path.slice(other.pi).concat(inboundPath(other));
+    const peer = (publicApproach?.size || compactTurns?.size) && s.agents.find(a => a.veh === other.id);
+    if (publicApproach?.size && peer?.st === 'leave' && Boolean(publicDeparture) !== Boolean(peer.publicVisit) &&
+        (publicDeparture ? peer.exitGate != null : gateId != null) &&
+        (publicApproach.has(start) || remaining.some(n => publicApproach.has(n)))) return true;
     if (compactTurns?.size) {
-      const peer = s.agents.find(a => a.veh === other.id);
       const opposing = leaving
         ? peer?.st !== 'leave' && peer?.gateId === gateId
         : peer?.st === 'leave' && peer.exitGate === gateId;
@@ -288,6 +296,14 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath) {
     }
     return remaining.some((n, i) => edges.has(n + '>' + (i ? remaining[i-1] : start)));
   });
+}
+
+export function releaseClearedLaneLocks(sim, veh) {
+  if (!veh.laneLocks) return;
+  for (const lock of Object.keys(veh.laneLocks)) {
+    const lane = sim.D.security.lanes.find(l => l.gate.id + ':' + l.panel === lock);
+    if (!lane || !laneNear(lane,veh.x,veh.y,2.5)) delete veh.laneLocks[lock];
+  }
 }
 
 export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
@@ -331,10 +347,7 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
   const claiming = [];
   for (const lane of D.security.lanes) {
     const lock = lane.gate.id + ':' + lane.panel;
-    if (!laneNear(lane,tx,ty,1.75)) {
-      if (veh.laneLocks?.[lock] && !laneNear(lane,veh.x,veh.y,2.5)) delete veh.laneLocks[lock];
-      continue;
-    }
+    if (!laneNear(lane,tx,ty,1.75)) continue;
     const direction = dx * lane.gate.out[0] + dy * lane.gate.out[1];
     if (!veh.reversing && direction && (lane.direction === 'in' && direction > 0 || lane.direction === 'out' && direction < 0)) return false;
     if (s.vehicles.some(v => v !== veh && v.laneLocks?.[lock])) return false;

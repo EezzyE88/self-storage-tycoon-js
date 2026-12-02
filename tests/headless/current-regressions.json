@@ -4,6 +4,7 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
+      {"id":"tbf02_traffic", "command":["@node","tests/headless/tbf02_traffic.mjs"], "completion":"ALL PASS: BF-02 traffic deadlock correction", "minimum_pass_lines":8, "timeout":240, "evidence":"Exact five-floor standard-gate Day 30 replay, production save load and Pause, mixed departure clearance for two orientations and three widths"},
       {"id": "tbf01_designer", "command": ["@node", "tests/headless/tbf01.mjs", "designer"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Removal review replay, draft recovery, undo, scenario save and game reload"},
       {"id": "tbf01_corral", "command": ["@node", "tests/headless/tbf01.mjs", "corral"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Parcel boundary and legal Cart Corral placement"},
       {"id": "tbf01_traffic", "command": ["@node", "tests/headless/tbf01.mjs", "traffic"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Compact head-on turn and seeded demand with standard and split controls"},
