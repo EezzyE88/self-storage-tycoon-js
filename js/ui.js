@@ -315,6 +315,8 @@ export class UI {
     this.g.audio.unlock();
     const a = el.dataset.a, v = el.dataset.v;
     if (this.g.saveStartup) return;
+    if (a.startsWith('designer')) { this.g.designer?.action(a, v); return; }
+    if (this.g.designer?.active && ['new','replaceYes','sandboxSetup','scenarios','loadOpen','restoreKept','archiveOpen','saveCode','saveFile','continue','acquire','switchProp','propertySale','ownerWorkHere'].includes(a)) { this.toast('Return to the title before changing your regular game.', 'bad'); return; }
     // Only the matching confirmation or a speed choice preserves a transaction review.
     for (const [field, confirm] of [['acquisitionReview','acquisitionConfirm'], ['creditReview','creditConfirm'], ['termLoanReview','termLoanConfirm'], ['transferReview','transferConfirm']]) {
       if (a !== confirm && a !== 'speed') this[field] = null;
@@ -3578,6 +3580,7 @@ export class UI {
       <div class="choices">${this.contSave ? `<button class="btn go" data-a="continue">Continue <small>${esc(this.contSave.meta.name || 'Saved game')}${this.contSave.meta.mode ? ' · ' + esc(this.contSave.meta.mode) : ''} · Day ${+this.contSave.meta.day || 1} · ${money(+this.contSave.meta.cash || 0)} · ${this.ago(this.contSave.at * 1000)}</small></button>` : ''}${this.keptLabel() ? `<button class="btn" data-a="restoreKept">Restore previous game <small>${this.keptLabel()}</small></button>` : ''}${this.archiveLabel()}<button class="btn ${this.contSave ? '' : 'pri'}" data-a="new" data-v="maple-public">Maple Street <small>Tutorial · take over a small facility</small></button>
       <button class="btn" data-a="scenarios">Scenarios <small>${Object.keys(PLAYABLE_SCENARIOS).length} challenges · build, recover or compete</small></button>
       <button class="btn" data-a="sandboxSetup">Sandbox <small>Business or Free Build, on your terms</small></button>
+      <button class="btn" data-a="designerHome">Scenario Designer <small>Build, test and save your own scenarios</small></button>
       <button class="btn" data-a="loadOpen">Load a save <small>Paste code or open file</small></button></div>
       <div class="title-live"><i></i>Live · Maple Street Storage, operating in real time</div><div class="title-build">Build ${esc(this.g.BUILD ? this.g.BUILD.name : 'dev')}</div></div>`;
   }
@@ -3876,6 +3879,7 @@ export class UI {
   modalOpen() { return !!this.$('modal').firstChild; }
   closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.propertySaleReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
+    if (this.g.designer?.active) { this.g.designer.panel(); return; }
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null;
     const a = this.g.audio;
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Menu</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>

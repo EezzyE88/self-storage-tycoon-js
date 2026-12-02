@@ -1,3 +1,4 @@
+import { Designer } from './designer.js';
 import { foDemo } from './fo1demos.js';
 import { catalogueMaple, cataloguePurchase, catalogueScenario, catalogueStarter } from './fo1catalogue.js';
 import { validSecurity } from './security.js';
@@ -46,6 +47,7 @@ const game = {
     if (replace && !this.saveWriterError) return this.durable?.replace();
   },
   newGame(kind, opts) {
+    if (this.designer?.active) return false;
     this.beginSaveSession();
     let sim, name;
     if (kind?.startsWith('fo:')) { ({ sim, name } = foDemo(kind.slice(3))); }
@@ -323,6 +325,7 @@ const game = {
     } catch (e) { console.warn(e); return { ok: false, msg: 'Unreadable save' }; }
   },
   applyLoad(prep, resume = false) {
+    if (this.designer?.active) return false;
     this.beginSaveSession(!resume);
     this.company = prep.company;
     this.attach(prep.company.props[prep.company.active].sim, 'load', { view: prep.view, cam: prep.cam }); this.ui.title = false; return true;
@@ -343,7 +346,7 @@ const game = {
   },
   // autosave: during active play (including Pause); `hide` writes locally synchronously and uses a keepalive request
   async autosave(hide) {
-    if (!this.ui || this.ui.title || (this.saving && !hide)) return false;
+    if (this.designer?.active || !this.ui || this.ui.title || (this.saving && !hide)) return false;
     if (this.saveWriterError) { this.ui.renderSaveStatus?.(); return false; }
     const seq = this.saveSeq = (this.saveSeq || 0) + 1;
     const company = this.company, sim = this.sim;
@@ -507,6 +510,7 @@ game.goalOffer = () => companyGoalLevelOffer(game.company);
 game.ui = new UI(game);
 game.attach(game.sim, 'maple');
 installShowcase(game);
+game.designer = new Designer(game);
 window.__game = game;
 
 
@@ -823,7 +827,7 @@ window.addEventListener('focus', () => { if (!document.hidden) game.audio.setBac
 document.addEventListener('visibilitychange', () => {
   cancelMapTap(); cancelBuildHold(); ptrs.clear(); drag = null; pinch = null; game.ui.pointerBusy = false;
   if (document.hidden) { game.ui.reserveWait?.interrupt('App backgrounded.'); game.wasSpeed = game.sim.s.speed; game.sim.s.speed = 0; game.audio.setBackground(true); game.autosave(true); }
-  else { game.audio.setBackground(false); if (game.wasSpeed != null && game.sim.s.speed === 0) game.sim.s.speed = game.wasSpeed; game.wasSpeed = null; last = performance.now(); game.lastDraw = last; diagnostics.reset(); diagnosticMode = null; if (game.ui) game.ui.update && game.ui.update(true); }
+  else { game.audio.setBackground(false); if (game.wasSpeed != null && game.sim.s.speed === 0 && game.designer?.mode !== 'build') game.sim.s.speed = game.wasSpeed; game.wasSpeed = null; last = performance.now(); game.lastDraw = last; diagnostics.reset(); diagnosticMode = null; if (game.ui) game.ui.update && game.ui.update(true); }
 });
 // iOS can drop the WebGL context under memory pressure; rebuild the scene when it comes back
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });

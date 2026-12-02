@@ -31,6 +31,7 @@ export function composeScenario(spec, seed = 4401) {
   if (spec.layout) {
     const result = replayLayout(spec.layout);
     sim = result.sim;
+    if (sim.s.orders.some(o=>o.st==='construction')) throw new Error('Finish all construction before composing a scenario.');
     if (!result.report.securityValid || result.report.openingIssues.length || result.report.blocked.length)
       throw new Error('Resolve the facility audit before composing a scenario.');
     sim.s.creative = false;
@@ -106,7 +107,7 @@ export function simulateScenario(spec, { seed = 4401, days = 30, rentFactor = 1,
   let sim = composeScenario(spec, seed);
   const actions = [];
   for (const [k, rent] of Object.entries(sim.s.market.ask))
-    if (rentFactor !== 1) sim.dispatch({ type: 'setRent', k, v: rent * rentFactor });
+    if (rentFactor !== 1) sim.dispatch({ type: 'setRent', key:k, v: rent * rentFactor });
   const start = sim.s.t, samples = [snapshot(sim)];
   for (let day = 1; day <= days; day++) {
     for (const item of schedule.filter(item => item.day === day)) {

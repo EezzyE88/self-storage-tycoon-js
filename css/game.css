@@ -1510,3 +1510,26 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
   font-weight: 800;
   pointer-events: auto;
 }
+/* Integrated Scenario Designer: native construction, separate scenario library. */
+.sdk-designer { max-width: 520px; }
+.sdk-designer .sdk-fields { display:grid; gap:12px; margin:12px 0; }
+.sdk-designer .sdk-fields label { display:grid; gap:5px; font-size:14px; }
+.sdk-designer .sdk-fields input,.sdk-designer .sdk-fields select { width:100%; min-height:44px; box-sizing:border-box; background:#142333; color:#f1f5f9; border:1px solid #52667c; border-radius:8px; padding:9px 12px; font:inherit; font-size:16px; }
+.sdk-designer .menu-list { display:grid; gap:8px; }
+.sdk-designer .btn { min-height:44px; }
+.sdk-designer .sdk-audit,.sdk-designer .sdk-saved { border:1px solid #52667c; padding:12px; margin:8px 0; border-radius:9px; }
+.sdk-designer .sdk-error { color:#ffb9a9; }
+#ui.sdk-build .hud .speed { opacity:.65; }
+#ui.sdk-build .hud .speed [data-v]:not([data-v="0"]) { display:none; }
+#ui.sdk-active .hud [data-a="menu"] { border-color:#71b0b9; }
+#ui.sdk-active .hud [data-a="menu"]::after { display:none; }
+#ui.sdk-active .hud [data-a="menu"]::before { content:'Edit'; font-size:10px; font-weight:700; position:absolute; bottom:1px; left:0; right:0; text-align:center; }
+#ui.sdk-active:not(.sdk-build) .hud [data-a="menu"]::before { content:'Test'; }
+#ui.sdk-active .hud [data-a="menu"] { position:relative; }
+@media (max-width:700px) {
+  #ui .title { overflow-y:auto; justify-content:flex-start; }
+  #ui .title > * { flex-shrink:0; }
+  #ui .title .logo { margin-top:auto; width:64px; height:64px; }
+  #ui .title .choices .btn { min-height:48px; }
+  #ui .sdk-designer .sdk-fields { gap:10px; }
+}

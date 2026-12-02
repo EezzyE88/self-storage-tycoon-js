@@ -35,7 +35,12 @@ export function interiorWing({ x, y, pairs, climate = false }) {
   return commands;
 }
 
-export function replayLayout(draft) {
+// Native editor transactions retain exact action ordering and use the same validators.
+export function designerAction(a) {
+  return a && (a.type === 'build' || ['remove','cancelOrder','expandOffice','unitRetrofit','commission'].includes(a.type) ||
+    (a.type === 'shop' && ['setup','on','alloc','addFixture','place','removeFixture','tier'].includes(a.op)));
+}
+export function replayLayout(draft, { finish = true } = {}) {
   const { width, depth, market = 'maple', commands } = draft;
   if (![width,depth].every(Number.isInteger)) throw new Error('Supply the buildable width and depth.');
   if (!Object.hasOwn(MARKETS, market) || !Array.isArray(commands) || commands.length > 10000)
@@ -43,7 +48,10 @@ export function replayLayout(draft) {
   const sim = new Sim(newState({ mode: 'sandbox', creative: true, unified: true, parcelWidth: width, parcelDepth: depth, market }));
   const orders = [];
   for (const [i, action] of commands.entries()) {
-    if (action?.type !== 'build' || action.tool === 'demolish' || !(Object.hasOwn(TOOLS, action.tool) || action.tool === 'secure') ||
+    if (draft.nativeEdits === true) {
+      if (!designerAction(action) || action.preview || action.projectKey != null) throw new Error('Unsupported design command ' + (i+1));
+      if (action.type === 'build' && (!Object.hasOwn(TOOLS, action.tool) || ![action.a,action.b].every(p => p && Number.isInteger(p.x) && Number.isInteger(p.y) && sim.inParcel(p.x,p.y)))) throw new Error('Invalid construction coordinates.');
+    } else if (action?.type !== 'build' || action.tool === 'demolish' || !(Object.hasOwn(TOOLS, action.tool) || action.tool === 'secure') ||
         ![action.a, action.b].every(point => point && sim.inParcel(point.x, point.y) && Number.isInteger(point.x) && Number.isInteger(point.y)) ||
         action.targetId != null || action.projectKey != null)
       throw new Error('Command ' + (i + 1) + ' has an unsupported tool or invalid coordinates.');
@@ -51,7 +59,7 @@ export function replayLayout(draft) {
     if (!result.ok) throw new Error('Command ' + (i + 1) + ' (' + action.tool + '): ' + result.msg);
     orders.push(result.order);
   }
-  if (sim.objs('unit').some(u => u.cstate === 'ready')) sim.dispatch({ type: 'commission', all: true });
+  if (finish && sim.objs('unit').some(u => u.cstate === 'ready')) sim.dispatch({ type: 'commission', all: true });
   return { sim, orders, report: auditLayout(sim) };
 }
 
