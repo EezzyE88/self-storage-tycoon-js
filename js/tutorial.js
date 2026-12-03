@@ -39,7 +39,8 @@ function buildSteps({ cat, catName, tool, toolName, place, placeD = '', cell, f 
   const past = (sim, ui) => placed(sim) || toolIs(ui, tool);
   const steps = [
     { t: `Open <b>Build</b>`, d: 'Tap <b>Build</b> in the bottom bar.', sel: TAB('build'), done: (sim, ui) => tabIs(ui, 'build') || past(sim, ui) },
-    { t: `Choose <b>${catName}</b>`, d: `In the Build panel, tap the <b>${catName}</b> category along the top. Swipe the category row sideways if you don't see it.`, sel: CAT(cat), done: (sim, ui) => catIs(ui, cat) || past(sim, ui) },
+    // PX-02A: a follow-on build group names its item, so after one build the next category step never reads like the previous instruction repeating.
+    { t: after ? `Choose <b>${catName}</b> for the <b>${toolName}</b>` : `Choose <b>${catName}</b>`, d: `${after ? `Next build: the <b>${toolName}</b>. ` : ''}In the Build panel, tap the <b>${catName}</b> category along the top. Swipe the category row sideways if you don't see it.`, sel: CAT(cat), done: (sim, ui) => catIs(ui, cat) || past(sim, ui) },
     { t: `Pick <b>${toolName}</b>`, d: `Tap the <b>${toolName}</b> card. The action bar opens at the bottom with the price.`, sel: TOOL(tool), done: past },
     ...extra,
     { placement: {tool, a:cell, b:end, f, axis, ...(rotation == null ? {} : {rotation}), climate}, t: place, d: placeD + ' Follow the highlighted footprint from Start here to End here, or tap Use suggested placement. The preview turns <b>green</b> when valid, <b>amber</b> if it will build but can\'t earn yet, <b>red</b> if it can\'t go there - the action bar says why.', cell, f, done: (sim, ui) => placed(sim) || planOk(ui, tool) },

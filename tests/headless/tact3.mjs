@@ -131,7 +131,7 @@ test('D2 every coached build category contains the tool it points at; Interior 5
     if(c&&t){pairs++;assert.equal(TOOLS[t[1]].cat,c[1],`${b.id}: ${t[1]} is not in category ${c[1]}`);}}
   assert.ok(pairs>=8,'category/tool pairs found');
   const sim=makeMaple(82);setBeat(sim,'climate',{enter:true});sim.s.tut.flags.climateDemandAck=true;sim.s.tut.act3Mark=sim.s.nextId;sim.s.tut.built=[{tool:'hvac',f:0,id:9001},{tool:'light',f:0,id:9002}];
-  assert.equal(title(sim,ui({tab:'build',cat:'interior'})),'Choose Units');assert.equal(title(sim,ui({tab:'build',cat:'units'})),'Pick Interior 5x5');
+  assert.equal(title(sim,ui({tab:'build',cat:'interior'})),'Choose Units for the Interior 5x5');assert.equal(title(sim,ui({tab:'build',cat:'units'})),'Pick Interior 5x5');
 });
 test('D3 "Turn Climate on" follows the placement review (where the toggle exists) and precedes Confirm, in Act III and the climate lesson',()=>{
   for(const b of [BEATS[beatIndex('climate')],LESSONS.find(l=>l.id==='climate')]){const ts=b.steps.map(st=>st.t.replace(/<[^>]+>/g,''));const k=ts.indexOf('Turn Climate on');
@@ -155,8 +155,8 @@ test('D5 Act III: Confirm puts HVAC and the corridor light away so Choose Access
   const sim=makeMaple(91);sim.s.cash=1e6;setBeat(sim,'climate');tutorialTick(sim);sim.dispatch({type:'tutFlag',flag:'climateDemandAck'});sim.s.speed=0;
   const u=confirmUI(sim),pre=JSON.stringify({t:sim.s.t,speed:sim.s.speed,tut:sim.s.tut.beatId});
   assert.notEqual(arm(u,HVAC),'invalid');u.confirmPlan();assert.equal(u.tool,null,'HVAC put away after Confirm');assert.equal(u.plan,null);assert.equal(u.tab,'build','Build panel stays open');
-  assert.equal(title(sim,u),'Choose Access & Security','category row is the next coached target');
-  assert.notEqual(arm(u,LIGHT),'invalid');u.confirmPlan();assert.equal(u.tool,null,'light put away after Confirm');assert.equal(title(sim,u),'Choose Units');
+  assert.equal(title(sim,u),'Choose Access & Security for the Light','category row is the next coached target (PX-02A: names the next item)');
+  assert.notEqual(arm(u,LIGHT),'invalid');u.confirmPlan();assert.equal(u.tool,null,'light put away after Confirm');assert.equal(title(sim,u),'Choose Units for the Interior 5x5');
   assert.notEqual(arm(u,IU),'invalid');u.climate=true;u.confirmPlan();assert.equal(u.tool,'iu5x5','next step is the wait step: tool kept as before');
   assert.equal(JSON.stringify({t:sim.s.t,speed:sim.s.speed,tut:sim.s.tut.beatId}),pre,'manual Pause, clock and beat id untouched by Confirm');
   assert.deepEqual(u.sounds.filter(k=>k!=='click'),['confirm','confirm','confirm'],'each success plays confirm only, never refuse');assert.deepEqual(u.toastsSeen,['good','good','good'],'success toasts only');
@@ -176,8 +176,8 @@ test('Climate lesson: Confirm puts HVAC and the corridor light away so Choose Ac
   const sim=lessonSim(94,'climate');const u=confirmUI(sim),pre=JSON.stringify({t:sim.s.t,speed:sim.s.speed,tut:sim.s.tut,lesson:sim.s.lesson.id});
   assert.equal(title(sim,u),'Choose Utilities','Build open: coach asks for Utilities');
   assert.notEqual(arm(u,HVAC),'invalid');u.confirmPlan();assert.equal(u.tool,null,'HVAC put away after Confirm');assert.equal(u.plan,null);assert.equal(u.tab,'build','Build panel stays open');
-  assert.equal(title(sim,u),'Choose Access & Security','category row is the next coached target');
-  assert.notEqual(arm(u,LIGHT),'invalid');u.confirmPlan();assert.equal(u.tool,null,'light put away after Confirm');assert.equal(title(sim,u),'Choose Units');
+  assert.equal(title(sim,u),'Choose Access & Security for the Light','category row is the next coached target (PX-02A: names the next item)');
+  assert.notEqual(arm(u,LIGHT),'invalid');u.confirmPlan();assert.equal(u.tool,null,'light put away after Confirm');assert.equal(title(sim,u),'Choose Units for the Interior 5x5');
   assert.notEqual(arm(u,IU),'invalid');u.climate=true;u.confirmPlan();assert.equal(u.tool,'iu5x5','next step is the wait step: tool kept as before');
   assert.equal(JSON.stringify({t:sim.s.t,speed:sim.s.speed,tut:sim.s.tut,lesson:sim.s.lesson.id}),pre,'manual Pause, clock, tutorial state and lesson untouched by Confirm');
   assert.deepEqual(u.sounds.filter(k=>k!=='click'),['confirm','confirm','confirm'],'each success plays confirm only, never refuse');assert.deepEqual(u.toastsSeen,['good','good','good'],'success toasts only');
@@ -202,7 +202,7 @@ const resolved=(sim,u)=>{const st=stepState(sim,u);return u.resolveStep(st.b.ste
 const plain=(x)=>(x||'').replace(/<[^>]+>/g,'');
 const climateWaitWalk=(label,sim,u)=>{
   assert.notEqual(arm(u,HVAC),'invalid');u.confirmPlan();assert.notEqual(arm(u,LIGHT),'invalid');u.confirmPlan();
-  assert.equal(u.tool,null,`${label}: PR #25 still puts the light away`);assert.equal(title(sim,u),'Choose Units',`${label}: raw coach step unchanged (D5 reads it)`);
+  assert.equal(u.tool,null,`${label}: PR #25 still puts the light away`);assert.equal(title(sim,u),'Choose Units for the Interior 5x5',`${label}: raw coach step unchanged (D5 reads it)`);
   assert.deepEqual([sim.objs('hvac').map(o=>o.cstate),sim.objs('light').filter(l=>l.x===17&&l.y===8).map(l=>l.cstate)],[['construction'],['construction']]);
   const before=JSON.stringify(sim.s);let r=resolved(sim,u);assert.equal(JSON.stringify(sim.s),before,`${label}: prerequisite is read-only`);
   assert.equal(r.redirect,'wait',`${label}: wait card while HVAC + light are building`);assert.equal(plain(r.t),'Let the HVAC Plant and light finish');
