@@ -313,7 +313,8 @@ export class UI {
   holdReason() {
     const b = this.popupBlocks || new Set();
     if (b.has('freeze') || b.has('rotate')) return null; // photo freeze and the rotate cover keep their own rules
-    if (b.has('convo') && !this.modalOpen()) return { what: 'for a waiting customer request', close: 'answer it' };
+    let modal = false; try { modal = this.modalOpen(); } catch {}
+    if (b.has('convo') && !modal) return { what: 'for a waiting customer request', close: 'answer it' };
     if (b.has('modal')) return { what: 'while this window is open', close: 'close it' };
     if (b.has('review') || b.has('vpreview')) return { what: 'during this placement review', close: 'finish or cancel it' };
     if (b.has('panel')) return { what: 'while this panel is expanded', close: 'tap Back to map' };
@@ -1572,7 +1573,13 @@ export class UI {
     // Keep the same financial calculation beside Confirm, outside optional review details.
     const P = this.sim.financialPosition({ spend: R.cost, extraDaily: daily });
     const authorization = !designing && T.unit && this.sim.autoOpenEnabled() ? '<p class="note build-authorization">Confirm authorizes construction. Units open automatically when ready. Opening the property remains your decision.</p>' : '';
-    const commitment = `<div class="review-commitment">${demandSummary}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}${authorization}</div>`;
+    // PX-02A: explain the Interior Climate toggle where it is set. A guided step that builds climate units cannot be
+    // confirmed with Climate off (the tutorial would otherwise wait forever for climate units that were never ordered).
+    const climateNeeded = isInterior && this.climateGuideBlocks();
+    const climateNote = !isInterior ? '' : climateNeeded
+      ? `<p class="note climate-note warn"><b>Turn Climate on first.</b> This step builds climate units: tap <b>Climate off</b> so it reads <b>Climate on</b>, then Confirm.</p>`
+      : `<p class="note climate-note">${this.climate ? '<b>Climate on:</b> climate-controlled units. They rent at a premium and need HVAC capacity serving the building.' : '<b>Climate off:</b> standard units. Tap <b>Climate off</b> to build climate-controlled units instead (premium rent; need HVAC capacity).'}</p>`;
+    const commitment = `<div class="review-commitment">${climateNote}${demandSummary}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}${authorization}</div>`;
     const wasOpen = !!box.firstChild;
     const peek = isUnit && !!this.placementPeek;
     const peekState = R.status === 'invalid' ? 'Needs changes' : (R.warn?.length ? 'Review warning' : 'Preview only');
@@ -1581,14 +1588,8 @@ export class UI {
       return;
     }
     const reco = !!this.recoCompact;
-    // PX-02A: explain the Interior Climate toggle where it is set. A guided step that builds climate units cannot be
-    // confirmed with Climate off (the tutorial would otherwise wait forever for climate units that were never ordered).
-    const climateNeeded = isInterior && this.climateGuideBlocks();
-    const climateNote = !isInterior ? '' : climateNeeded
-      ? `<p class="note climate-note warn"><b>Turn Climate on first.</b> This step builds climate units: tap <b>Climate off</b> so it reads <b>Climate on</b>, then Confirm.</p>`
-      : `<p class="note climate-note">${this.climate ? '<b>Climate on:</b> climate-controlled units. They rent at a premium and need HVAC capacity serving the building.' : '<b>Climate off:</b> standard units. Tap <b>Climate off</b> to build climate-controlled units instead (premium rent; need HVAC capacity).'}</p>`;
     box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${secureControls}${status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
-      ${commitment}${climateNote}<div class="bot">
+      ${commitment}<div class="bot">
       ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
       ${this.rotationHtml()}
       ${this.canRush() && T.cat !== 'site' && this.tool !== 'demolish' ? `<button class="btn sm ${this.rush ? 'pri' : ''}" data-a="rush" title="Rush contractors: +25% cost, twice as fast">Rush ${this.rush ? 'on' : 'off'}</button>` : ''}
