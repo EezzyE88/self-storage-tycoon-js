@@ -586,6 +586,15 @@ export class Renderer {
     if (!rc.ray.intersectPlane(plane, pt)) return null;
     return { x: Math.floor(pt.x), y: Math.floor(pt.z), fx: pt.x, fy: pt.z };
   }
+  // PX-02A: the ground cell under a screen point at a given world height (null when the ray misses that plane).
+  cellAtHeight(cx, cy, h) {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -h); const pt = new THREE.Vector3();
+    if (!rc.ray.intersectPlane(plane, pt)) return null;
+    return { x: Math.floor(pt.x), y: Math.floor(pt.z), fx: pt.x, fy: pt.z };
+  }
   project(x, y, h = 0) {
     const v = new THREE.Vector3(x, h, y).project(this.camera);
     const w = this.canvas.clientWidth, hh = this.canvas.clientHeight;

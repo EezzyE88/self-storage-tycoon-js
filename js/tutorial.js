@@ -385,8 +385,8 @@ export const BEATS = [
     },
     steps: [
       { t: 'Let the customer experience the property', d: 'Keep time running. The report is created only if the normal customer path actually encounters the problem.', sel: PLAY, run: true, done: darkFeedback },
-      { t: 'Open <b>Operate</b>', d: 'Open <b>Operate</b>, then choose <b>Customer feedback</b>.', sel: TAB('operate'), done: (sim, ui) => tabIs(ui, 'operate') || feedbackShowing(ui) },
-      { t: 'Open <b>Customer feedback</b>', d: 'Tap <b>Customer feedback</b>. The report describes what happened, why it mattered and what to check next.', sel: '[data-a="feedback"]', done: (sim, ui) => feedbackShowing(ui) },
+      { t: 'Open <b>Operate</b>', d: 'Open <b>Operate</b>, then tap <b>Feedback</b> for customer feedback.', sel: TAB('operate'), done: (sim, ui) => tabIs(ui, 'operate') || feedbackShowing(ui) },
+      { t: 'Open <b>Feedback</b>', d: 'Tap <b>Feedback</b> to open customer feedback. The report describes what happened, why it mattered and what to check next.', sel: '[data-a="feedback"]', done: (sim, ui) => feedbackShowing(ui) },
       { t: 'Read the complaint and the satisfaction dimension', d: 'The report is from the real visit you just watched. This interior tenant is currently at <b>{feedbackSat}</b> satisfaction. Read the complaint before you improve the property, then tap <b>Got it</b>.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'feedbackAck') },
     ],
     button: 'Got it', flag: 'feedbackAck', buttonWhen: (sim, ui) => !!darkFeedback(sim) && feedbackShowing(ui) && !flag(sim, 'feedbackAck'),

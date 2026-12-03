@@ -236,7 +236,7 @@ export function installShowcase(game) {
     if (sc.mode === 'tour') { stopTour(); return; }
     if (x != null && !ui.tool) { const m = pickMover(x, y); if (m) { startFollow(m); return; } }
     if (sc.mode === 'follow') stopFollow(true);
-    origTap(cell);
+    origTap(cell, x, y);
   };
   function reticle(x, y) { const r = $('reticle'); r.style.left = x + 'px'; r.style.top = y + 'px'; r.classList.remove('on'); void r.offsetWidth; r.classList.add('on'); }
   const origAttach = game.attach.bind(game);

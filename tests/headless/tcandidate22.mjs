@@ -113,8 +113,9 @@ await test('4. clock steps never target an inert 1x: an expanded panel redirects
   const {ui,sim,boxes}=fixture();const step=BEATS.find(b=>b.id==='makeready').steps[2];
   ui.popupBlocks=new Set(['tutorial']);assert.equal(ui.resolveStep(step),step,'tutorial card pause alone leaves 1x usable');
   ui.popupBlocks=new Set();ui.pauseForPopup('panel');ui.sheetTall=true;boxes.sheet=el();boxes.sheet.firstChild={};const r=ui.resolveStep(step);assert.equal(r.redirect,'back');assert.match(r.t,/Back to map/);assert.match(r.sel,/sheetGrow/);
-  ui.onClick({target:{closest:()=>({dataset:{a:'speed',v:'1'}})}});assert.equal(sim.s.speed,0,'1x is inert while the panel holds time');
-  ui.sheetTall=false;ui.resumePopup('panel');assert.equal(sim.s.speed,0,'Back to map restores the paused clock it found');assert.equal(ui.resolveStep(step),step,'the step now targets the working 1x');
+  // PX-02A: 1x still cannot run time while the panel holds it, but it is no longer dropped: Back to map resumes at 1x.
+  ui.toast=()=>{};ui.onClick({target:{closest:()=>({dataset:{a:'speed',v:'1'}})}});assert.equal(sim.s.speed,0,'1x does not run time while the panel holds it');
+  ui.sheetTall=false;ui.resumePopup('panel');assert.equal(sim.s.speed,1,'Back to map resumes at the 1x the player chose');sim.s.speed=0;assert.equal(ui.resolveStep(step),step,'the step now targets the working 1x');
   ui.onClick({target:{closest:()=>({dataset:{a:'speed',v:'1'}})}});assert.equal(sim.s.speed,1,'1x responds after Back to map');
   ui.popupBlocks=new Set(['modal']);boxes.modal=el();boxes.modal.firstChild={};assert.equal(ui.resolveStep(step).redirect,'modal');});
 await test('4. an armed build tool does not hide the usable run-time control for automatic opening',()=>{

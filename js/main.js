@@ -370,9 +370,12 @@ const game = {
         return result.ok && !result.stale && seq === this.saveSeq;
       }
       const local = localsave.put(code, meta, ticket);
+      // PX-02A: record whether this save reached browser storage, so the status can say so truthfully if IndexedDB fails.
+      this.localSaved = { ok: !!local, revision: ticket?.revision ?? 0 };
       const committed = this.durable ? this.durable.put({ code, meta, at: Math.floor(ticket.atMs / 1000), v: 1 }, ticket) : Promise.resolve({ ok: false });
       if (hide) { if (cloud.ok !== false || !local) cloud.beacon(code, meta); return (await committed).ok || local; }
       const [durable, remote] = await Promise.all([committed, cloud.ok === false && local ? false : cloud.put(code, meta)]);
+      this.ui.renderSaveStatus?.();
       return durable.ok || local || remote;
     }
     catch (e) { return false; } finally {

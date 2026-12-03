@@ -24,8 +24,17 @@ await test('manual Pause during a temporary pause is preserved by button and key
   for(const v of [1,2,4]){const {ui,sim}=fixture(v);ui.pauseForPopup('modal');click(ui,{a:'speed',v:'0'});ui.resumePopup('modal');assert.equal(sim.s.speed,0,'button Pause');
     const k=fixture(v);k.ui.pauseForPopup('panel');k.ui.notePause(0);k.ui.do({type:'speed',v:0});k.ui.resumePopup('panel');assert.equal(k.sim.s.speed,0,'keyboard Pause');}
   const main=readFileSync('js/main.js','utf8');assert.match(main,/const runSpeed = \(v\) => ui\.requestSpeed\(v\);/);}); // real keydown handler: tests/headless/treview_repairs.mjs
-await test('an inert run-speed tap during a blocking panel neither runs time nor changes what is restored',()=>{
-  for(const v of SPEEDS){const {ui,sim}=fixture(v);ui.pauseForPopup('panel');click(ui,{a:'speed',v:'4'});assert.equal(sim.s.speed,0);ui.resumePopup('panel');assert.equal(sim.s.speed,v);}});
+// PX-02A (replaces the cdae7e6 'inert run-speed tap' check): a run speed tapped while a blocking pause holds time
+// still never runs time, but it is no longer silently dropped. It becomes the speed restored on close, the player is
+// told why time has not started, and the clock shows a held state rather than the player's own Pause.
+await test('a run-speed tap during a blocking hold never runs time, is restored on close and is explained; held is not shown as Pause',()=>{
+  for(const v of SPEEDS)for(const kind of ['panel','modal','review','convo']){const {ui,sim}=fixture(v);ui.modalOpen=()=>kind==='modal';ui.pauseForPopup(kind);click(ui,{a:'speed',v:'4'});assert.equal(sim.s.speed,0,kind);
+    assert.equal(ui.heldSpeed(),4);assert.match(ui.toasts.at(-1),/Time is held .* It resumes at 4× when you /);ui.resumePopup(kind);assert.equal(sim.s.speed,4,`${kind} from ${v}`);}
+  // held time is distinct from a manual Pause, and a manual Pause during the hold still wins
+  for(const v of [1,2,4]){const {ui,sim}=fixture(v);ui.pauseForPopup('panel');assert.equal(ui.heldSpeed(),v,'held, resumes at the earlier speed');
+    click(ui,{a:'speed',v:'2'});click(ui,{a:'speed',v:'0'});assert.equal(ui.heldSpeed(),0,'manual Pause is shown as Pause');ui.resumePopup('panel');assert.equal(sim.s.speed,0);}
+  const {ui}=fixture(0);ui.pauseForPopup('panel');assert.equal(ui.heldSpeed(),0,'paused before the panel opened: shown as Pause, not held');
+  const t=fixture(3);t.ui.title=true;assert.equal(t.ui.heldSpeed(),0);});
 await test('tutorial: tapping 1x with only the tutorial card open is an explicit run choice',()=>{
   const {ui,sim}=fixture(0);ui.tutMin=false;ui.pauseForPopup('tutorial');click(ui,{a:'speed',v:'1'});assert.equal(sim.s.speed,1);assert.equal(ui.popupBlocks.size,0);
   const p=fixture(2);p.ui.tutMin=false;p.ui.pauseForPopup('tutorial');p.ui.tutMin=true;p.ui.resumePopup('tutorial');assert.equal(p.sim.s.speed,2,'collapsing the card restores 2x');});

@@ -95,13 +95,15 @@ export function indexedCheckpointStore(factory, timeoutMs = 8000, allowRelaxed =
         result(values);
       });
     },
-    async commit(op, active) {
+    async commit(op, active, ours) {
       return transact(await open(), 'readwrite', (store, result, abort, strict) => {
         const req = store.get('control');
         req.onsuccess = () => {
           try {
           const current = req.result || zero();
-          if (!stampOK(current) || current.epoch !== op.expected.epoch || current.revision !== op.expected.revision)
+          // PX-02A: a write this tab started that timed out and then completed late is not another tab's change.
+          const lateOwn = stampOK(current) && !!ours?.(current) && current.revision < op.control.revision;
+          if (!lateOwn && (!stampOK(current) || current.epoch !== op.expected.epoch || current.revision !== op.expected.revision))
             return abort(failure('Saved progress changed in another tab. Reload before saving here.', 'conflict'));
           if (op.kind === 'replace') { store.delete('main'); store.delete('backup'); }
           else { if (op.previous) store.put(op.previous, 'backup'); store.put(op.record, 'main'); }
@@ -118,6 +120,7 @@ export function createDurableSave(storage, writer) {
   storage ??= indexedCheckpointStore(undefined, undefined, !!writer);
   let tail = Promise.resolve(), token = 0, activeTx = null, good = null;
   let disk = zero(), epoch = 0, next = 0, latest = 0;
+  const attempted = new Map(); // PX-02A: controls this tab tried to commit (recognises its own late-completing writes)
   const D = {
     ok: null, status: 'checking', lastErr: '', lastAt: 0, snapshot: null, onChange: null,
     emit() { this.onChange?.(); },
@@ -139,7 +142,9 @@ export function createDurableSave(storage, writer) {
         try {
           const control = { epoch: ticket.epoch, revision: ticket.revision, atMs: ticket.atMs, cleared: kind === 'replace', ...(writer ? { writer } : {}) };
           const previous = good?.checkpoint?.epoch === ticket.epoch ? good : null;
-          const committed = await storage.commit({ kind, expected: { ...disk }, control, record, previous }, tx => { activeTx = tx; });
+          attempted.set(ticket.revision, control); if (attempted.size > 16) attempted.delete(attempted.keys().next().value);
+          const ours = c => { const a = attempted.get(c.revision); return !!a && a.epoch === c.epoch && a.atMs === c.atMs && (a.writer || '') === (c.writer || ''); };
+          const committed = await storage.commit({ kind, expected: { ...disk }, control, record, previous }, tx => { activeTx = tx; }, ours);
           disk = committed; this.snapshot = kind === 'replace' ? { control, main: null, backup: null } : { control, main: record, backup: previous || this.snapshot?.backup || null };
           if (captured === token) good = kind === 'replace' ? null : record;
           if (committed.strict === false) {

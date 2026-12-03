@@ -301,8 +301,27 @@ export class UI {
       this.tutMin = true; this.scMin = true; this.resumePopup('tutorial'); this.resumePopup('scenario'); this.renderTut(true);
     }
     this.notePause(v);
-    if (!(this.popupBlocks?.size && v > 0)) this.do({ type: 'speed', v });
+    if (!(this.popupBlocks?.size && v > 0)) { this.do({ type: 'speed', v }); return; }
+    // PX-02A: a run speed chosen while something holds time is the speed it resumes at, and the player is told why it has not started.
+    const why = this.title ? null : this.holdReason(); if (!why) return; // photo-mode freeze keeps its own rules
+    this.popupResume = v; this.hSpeed = null;
+    this.toast(`Time is held ${why.what}. It resumes at ${v}× when you ${why.close}.`);
   }
+  // PX-02A: what is holding time, in the player's terms, and how to release it (most specific first).
+  holdReason() {
+    const b = this.popupBlocks || new Set();
+    if (b.has('freeze') || b.has('rotate')) return null; // photo freeze and the rotate cover keep their own rules
+    if (b.has('convo') && !this.modalOpen()) return { what: 'for a waiting customer request', close: 'answer it' };
+    if (b.has('modal')) return { what: 'while this window is open', close: 'close it' };
+    if (b.has('review') || b.has('vpreview')) return { what: 'during this placement review', close: 'finish or cancel it' };
+    if (b.has('panel')) return { what: 'while this panel is expanded', close: 'tap Back to map' };
+    if (b.has('sandboxBuild')) return { what: 'while you build', close: 'leave build mode' };
+    if (b.has('lessonOffer')) return { what: 'for the lesson offer', close: 'answer it' };
+    if (b.has('tutorial') || b.has('scenario') || b.has('celebrate')) return { what: 'while this card is open', close: 'close it' };
+    return null;
+  }
+  // PX-02A: time is held (not paused by the player) when a temporary pause will resume at a run speed.
+  heldSpeed() { return !this.title && this.popupBlocks?.size && this.sim.s.speed === 0 && this.popupResume > 0 && this.holdReason() ? this.popupResume : 0; }
   // Space: during any temporary pause it always records a manual Pause (never a scheduled resume);
   // otherwise it is the ordinary Pause/1x toggle.
   spaceKey() {
@@ -405,7 +424,23 @@ export class UI {
       case 'fit': this.rend.fitProperty(this.safeRect()); this.sfx('click'); break;
       case 'viewMore': { const ctl = el.closest('.viewctl'); const open = !ctl.classList.contains('open'); ctl.classList.toggle('open', open); el.setAttribute('aria-expanded', String(open)); this.renderCoach(); this.sfx('click'); break; }
       case 'coach': this.runCoach(); break;
-      case 'pin': { const k = el.dataset.k; const sel = k === 'cart' ? { kind: 'cart', id: +el.dataset.id } : k === 'dirt' ? { kind: 'dirt', f: +el.dataset.f, x: +el.dataset.x, y: +el.dataset.y } : +el.dataset.id; if (this.tool) this.pickTool(null); this.sfx('click'); this.select(sel); break; }
+      case 'pin': {
+        // PX-02A: a pin that stands for several issues zooms in to separate them; at full zoom it steps through them.
+        const many = el.pinMembers && el.pinMembers.length > 1 ? el.pinMembers : null;
+        if (many) {
+          const R = this.rend, r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.bottom;
+          if (R.zoom < 4.15) {
+            // zoom about the cluster by enough to pull its closest pair of pins apart (a 34px pin needs about 40px)
+            const sp = (el.pinPts || []).map(([x, y, h]) => R.project(x, y, h)); let d = Infinity;
+            for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) d = Math.min(d, Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y));
+            const k = Math.max(1.6, Math.min(4.2 / R.zoom, 44 / Math.max(d, 4)));
+            if (this.tool) this.pickTool(null); this.sfx('click'); R.zoomAt(cx, cy, k); break;
+          }
+          const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+          const at = many.findIndex((m) => same(m, this.sel)); const next = many[(at + 1) % many.length];
+          if (this.tool) this.pickTool(null); this.sfx('click'); this.select(next); break;
+        }
+        const k = el.dataset.k; const sel = k === 'cart' ? { kind: 'cart', id: +el.dataset.id } : k === 'dirt' ? { kind: 'dirt', f: +el.dataset.f, x: +el.dataset.x, y: +el.dataset.y } : +el.dataset.id; if (this.tool) this.pickTool(null); this.sfx('click'); this.select(sel); break; }
       case 'sheetMore': this.moreOpen = !this.moreOpen; this.renderSheet(true); this.sfx('click'); break;
       case 'sheetGrow': if (performance.now() - (this.swipedAt || 0) < 350) break; this.sheetTall = !this.sheetTall; this.applySheetSize(); break;
       case 'overlay': { this.rend.setOverlay(this.rend.overlay === v ? null : v); this.renderSheet(true); this.sfx('click'); const L = { security: 'Security map: cross = dark and unwatched, stripe = lit only, dot = camera only, no mark = lit and on camera.', clean: 'Cleanliness map: cross = dirty, stripe = getting dirty.', carts: 'Cart map: cross = empty corral, stripe = running low, check = stocked.', hvac: 'HVAC map: cross = overloaded, stripe = no HVAC.', power: 'Power map: cross = shut off, over electrical capacity.' }; if (this.rend.overlay && !this.tab && L[v]) this.toast(L[v]); break; }
@@ -1379,6 +1414,8 @@ export class UI {
     }
   }
   canRush() { const s = this.sim.s; return !s.creative && (s.coTier || 1) >= 2; }
+  // PX-02A: a guided placement that builds climate units is not confirmed while the Climate toggle is off.
+  climateGuideBlocks() { const T = TOOLS[this.tool], st = this.guideStep; return !!(T && T.unit && T.access === 'interior' && !this.climate && st && st.placement && st.placement.climate && st.placement.tool === this.tool); }
   confirmPlan() {
     if (!this.plan) return;
     const tutorialNeedsLiveFrontage = this.sim.s.tut && this.sim.s.tut.on && (curBeat(this.sim) || {}).id === 'expand' && this.plan.status !== 'valid';
@@ -1387,6 +1424,7 @@ export class UI {
       this.toast('For this lesson, face the unit doors toward the connected drive aisle until the preview turns green.', 'bad');
       return;
     }
+    if (this.climateGuideBlocks()) { this.sfx('refuse'); this.toast('This step builds climate units. Tap Climate off so it reads Climate on, then Confirm.', 'bad'); return; }
     const projectKey = this.projectProposal?.sim === this.sim && matchesProject(this.plan.args, this.projectProposal.key) ? this.projectProposal.key : null;
     const finishesWait=this.reserveWait?.pending&&this.reserveWait.matches(this.plan.args);
     const finishesResult=this.reserveResult&&this.reserveWait?.matches(this.plan.args,this.reserveResult);
@@ -1541,8 +1579,14 @@ export class UI {
       return;
     }
     const reco = !!this.recoCompact;
+    // PX-02A: explain the Interior Climate toggle where it is set. A guided step that builds climate units cannot be
+    // confirmed with Climate off (the tutorial would otherwise wait forever for climate units that were never ordered).
+    const climateNeeded = isInterior && this.climateGuideBlocks();
+    const climateNote = !isInterior ? '' : climateNeeded
+      ? `<p class="note climate-note warn"><b>Turn Climate on first.</b> This step builds climate units: tap <b>Climate off</b> so it reads <b>Climate on</b>, then Confirm.</p>`
+      : `<p class="note climate-note">${this.climate ? '<b>Climate on:</b> climate-controlled units. They rent at a premium and need HVAC capacity serving the building.' : '<b>Climate off:</b> standard units. Tap <b>Climate off</b> to build climate-controlled units instead (premium rent; need HVAC capacity).'}</p>`;
     box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${secureControls}${status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
-      ${commitment}<div class="bot">
+      ${commitment}${climateNote}<div class="bot">
       ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
       ${this.rotationHtml()}
       ${this.canRush() && T.cat !== 'site' && this.tool !== 'demolish' ? `<button class="btn sm ${this.rush ? 'pri' : ''}" data-a="rush" title="Rush contractors: +25% cost, twice as fast">Rush ${this.rush ? 'on' : 'off'}</button>` : ''}
@@ -1550,7 +1594,7 @@ export class UI {
       ${isInterior ? `<button class="btn sm ${this.climate ? 'pri' : ''}" data-a="climate">Climate ${this.climate ? 'on' : 'off'}</button>` : ''}
       ${this.tool==='demolish'?'<button class="btn" data-a="cancelTool">Cancel review</button>':''}
       ${reco?'<button class="btn sm reco-details" data-a="recoDetails">Details</button>':''}
-      <button class="btn pri" data-a="confirm" ${!R || R.status === 'invalid' || (R.cost && !this.sim.unlimited() && this.sim.s.cash < R.cost) || (this.sim.s.tut && this.sim.s.tut.on && (curBeat(this.sim) || {}).id === 'expand' && R.status !== 'valid') ? 'disabled' : ''}>Confirm</button></div></div>`;
+      <button class="btn pri" data-a="confirm" ${!R || R.status === 'invalid' || (R.cost && !this.sim.unlimited() && this.sim.s.cash < R.cost) || (this.sim.s.tut && this.sim.s.tut.on && (curBeat(this.sim) || {}).id === 'expand' && R.status !== 'valid') || climateNeeded ? 'disabled' : ''}>Confirm</button></div></div>`;
   }
 
   // Explicit framing helper; ordinary review/layout updates preserve the player's camera.
@@ -1916,7 +1960,46 @@ export class UI {
     if (D.shellAt[i] && this.selectionOnActiveFloor(D.shellAt[i])) return D.shellAt[i];
     return null;
   }
-  tapMap(cell) {
+  // PX-02A: visible height (above the viewed floor) of what is drawn on a cell, mirroring the renderer's boxes:
+  // shells by floors (EXT only, roofs on), the office, and units by access type. Open ground is 0.
+  // PX-02A: the height (above its floor) of the part of an object a player sees and taps, matching the renderer:
+  // unit and office roofs, a building roof in EXT, a lamp or camera head (not its thin pole). Fixtures are a band.
+  objTop(o) {
+    if (!o) return 0; const D = this.sim.D, s = this.sim.s, inside = (o.f || 0) === 0 && this.sim.inb(o.x, o.y) && !!D.shellAt[o.y * s.W + o.x];
+    switch (o.type) {
+      case 'shell': return (o.floors || 1) * FLOOR_H;
+      case 'office': return 1.8;
+      case 'unit': return o.access === 'drive' ? 1.25 : 1.05;
+      case 'light': return inside ? 1.6 : D.unitAt[0] && D.unitAt[0][o.y * s.W + o.x] ? 1.55 : 2.6;
+      case 'camera': return inside ? 1.55 : 2.3;
+      case 'hvac': return 0.82; case 'gate': return 1.5; case 'canopy': return 1.6; case 'elevator': return 2 * FLOOR_H;
+      default: return 0;
+    }
+  }
+  // Is anything a tap can pick solid at height h (above the viewed floor) over cell x,y?
+  tapSolidAt(x, y, h) {
+    const sim = this.sim, s = sim.s, D = sim.D; if (!sim.inb(x, y)) return false;
+    const i = y * s.W + x, ext = this.rend.view === 'ext', f = ext ? 0 : this.rend.view;
+    if (ext && D.shellAt[i]) return h <= this.objTop(s.objects[D.shellAt[i]]);
+    for (const id of D.at.get(f * s.W * s.H + i) || []) {
+      const o = s.objects[id]; if (!o || o.mount) continue; const top = this.objTop(o); if (!top) continue;
+      if (o.type === 'light' || o.type === 'camera' || o.type === 'canopy') { if (h <= top + 0.12 && h >= top - 0.35) return true; }
+      else if (h <= top) return true;
+    }
+    const uid = D.unitAt[f] && D.unitAt[f][i]; return !!(uid && s.objects[uid] && h <= this.objTop(s.objects[uid]));
+  }
+  cellAtTap(sx, sy) {
+    const R = this.rend, base = R.floorY ? R.floorY() : 0;
+    if (!R.cellAtHeight || !Number.isFinite(sx) || !Number.isFinite(sy)) return R.cellAt(sx, sy);
+    const top = Math.max(2.8, ...this.sim.objs('shell').map((o) => (o.floors || 1) * FLOOR_H));
+    for (let h = top; h > 0.02; h -= 0.05) {
+      const c = R.cellAtHeight(sx, sy, base + h);
+      if (c && this.tapSolidAt(c.x, c.y, h)) return c;
+    }
+    return R.cellAt(sx, sy);
+  }
+  tapMap(cell, sx, sy) {
+    if (Number.isFinite(sx) && Number.isFinite(sy)) cell = this.cellAtTap(sx, sy) || cell;
     const p = this.pickAt(cell);
     if (p == null) { if (this.sel != null) this.select(null); return; }
     this.sfx('click'); this.select(p);
@@ -2617,7 +2700,7 @@ export class UI {
     const sel = step.sel || '';
     if (/^#speed /.test(sel) && this.timeLocked()) {
       if (this.tool && TOOLS[this.tool]) return { ...step, redirect: 'tool', t: 'Put away the build tool', d: `Time is held while the <b>${TOOLS[this.tool].name}</b> placement review is open. Tap <b>×</b> on the build bar, then use the time controls.`, sel: '#abar [data-a="cancelTool"]', lbl: 'Stop building' };
-      if (this.sheetTall && this.$('sheet').firstChild) return { ...step, redirect: 'back', t: 'Tap <b>Back to map</b>', d: 'Time stays paused while this panel is expanded, so the clock controls do not respond. Tap <b>Back to map</b> at the top of the panel; time returns to the speed it had before, then you can tap <b>1x</b>.', sel: '.sheet [data-a="sheetGrow"][aria-expanded="true"]', lbl: 'Back to map' };
+      if (this.sheetTall && this.$('sheet').firstChild) return { ...step, redirect: 'back', t: 'Tap <b>Back to map</b>', d: 'Time is held while this panel is expanded. Tap <b>Back to map</b> at the top of the panel; time resumes at the outlined speed, then you can tap <b>1x</b>.', sel: '.sheet [data-a="sheetGrow"][aria-expanded="true"]', lbl: 'Back to map' };
       if (this.modalOpen()) return { ...step, redirect: 'modal', t: 'Close this window', d: 'Time stays paused while this window is open. Close it with <b>×</b>; time returns to the speed it had before, then you can tap <b>1x</b>.', sel: '.modal [data-a="modalClose"]', lbl: 'Close' };
       if (this.popupBlocks?.has('convo')) return { ...step, redirect: 'requests', t: 'Answer the waiting request', d: 'A customer request is holding time. Open <b>Requests</b> and choose a response; then use the time controls.', sel: '[data-a="requests"]', lbl: 'Requests' };
       return { ...step, redirect: 'held', sel: null, lbl: '' }; // never ring a control that cannot respond
@@ -2884,7 +2967,8 @@ export class UI {
   guideTarget() {
     const step = this.guideStep; if (!step || this.title || this.modalOpen()) return null;
     const vis = (el) => this.guideVisible(el) ? el : null;
-    const q = (sel) => vis(this.root.querySelector(sel));
+    // PX-02A: the first VISIBLE match, so a hidden duplicate (e.g. a collapsed panel's copy) never hides the ring.
+    const q = (sel) => { const all = this.root.querySelectorAll ? this.root.querySelectorAll(sel) : null; if (all && all.length) { for (const e of all) if (vis(e)) return e; return null; } return vis(this.root.querySelector(sel)); };
     let sel = step.sel;
     if (sel) {
       let el = q(sel);
@@ -2913,10 +2997,12 @@ export class UI {
     // Prefer the object's own tappable pin (a real button that selects it) when it is visible and uncovered.
     if (o) { const pin = this.root.querySelector(`#pins .pin[data-k="obj"][data-id="${o.id}"]`); if (pin && !pin.dataset.n && this.guideVisible(pin)) return { el: pin, lbl: step.lbl || (passive ? 'Watch here' : 'Tap here'), passive }; }
     const bp=this.currentBlueprintPlan(); const sc=bp?.a||step.cell;
-    const c = o ? { x: o.x + (o.w || 1) / 2, y: o.y + (o.h || 1) / 2, f: o.f || 0 } : sc ? { x: sc.x + 0.5, y: sc.y + 0.5, f: bp?.f ?? step.f ?? 0 } : null;
+    // PX-02A: an object ring sits on the part of the object the player sees (roof, lamp head), where a tap picks it.
+    const ringTop = (ob) => { const t = this.objTop(ob); return this.rend.view === 'ext' && (ob.f || 0) === 0 && ob.type !== 'shell' && this.sim.D.shellAt[ob.y * this.sim.s.W + ob.x] ? this.objTop(this.sim.s.objects[this.sim.D.shellAt[ob.y * this.sim.s.W + ob.x]]) : ob.type === 'light' || ob.type === 'camera' ? t - 0.1 : t * 0.9; };
+    const c = o ? { x: o.x + (o.w || 1) / 2, y: o.y + (o.h || 1) / 2, f: o.f || 0, h: ringTop(o) } : sc ? { x: sc.x + 0.5, y: sc.y + 0.5, f: bp?.f ?? step.f ?? 0, h: 0 } : null;
     if (c) {
-      let p = this.rend.project(c.x, c.y, c.f * FLOOR_H);
-      if (this.autoPanKey !== this.guideKey && !this.pointerBusy) { this.autoPanKey = this.guideKey; if (this.panClear(p, c)) p = this.rend.project(c.x, c.y, c.f * FLOOR_H); }
+      let p = this.rend.project(c.x, c.y, c.f * FLOOR_H + c.h);
+      if (this.autoPanKey !== this.guideKey && !this.pointerBusy) { this.autoPanKey = this.guideKey; if (this.panClear(p, c)) p = this.rend.project(c.x, c.y, c.f * FLOOR_H + c.h); }
       if (p.vis && this.mapPointClear(p)) return { x: p.x, y: p.y, lbl: step.lbl || (/^(Watch|Let|Keep)\b/.test(step.t) ? 'Watch here' : /drag/i.test(step.t) ? 'Drag here' : 'Tap here'), map: true, passive: /^(Watch|Let|Keep)\b/.test(step.t) };
     }
     return null;
@@ -2936,7 +3022,7 @@ export class UI {
       else if (r.bottom > H * 0.45 && r.top > H * 0.3) bot = Math.min(bot, r.top);
     }
     if (bot - top < 80) return false;
-    if (!p.vis) { this.rend.lookAt(c.x - 0.5, c.y - 0.5); p = this.rend.project(c.x, c.y, c.f * FLOOR_H); }
+    if (!p.vis) { this.rend.lookAt(c.x - 0.5, c.y - 0.5); p = this.rend.project(c.x, c.y, c.f * FLOOR_H + (c.h || 0)); }
     this.rend.pan((left + right) / 2 - p.x, (top + bot) / 2 - p.y);
     return true;
   }
@@ -3335,7 +3421,15 @@ export class UI {
       this.goalT = now; this.renderCareerGoal();
     }
     const tm = fmtTime(s.t); if (tm !== this.hTime) { this.hTime = tm; this.$('clock').textContent = tm; const d = dayOf(s.t); this.$('date').textContent = `Day ${d} · ${DOW[(d - 1) % 7]}${s.weather === 'rain' ? ' ☂' : ''}`; this.$('date').title = `Day ${d} · ${DOW[(d - 1) % 7]} · ${s.weather === 'rain' ? 'Rain' : 'Clear'}`; }
-    if (s.speed !== this.hSpeed) { this.hSpeed = s.speed; for (const b of this.root.querySelectorAll('#speed button')) b.classList.toggle('on', +b.dataset.v === s.speed); }
+    // PX-02A: a temporary hold is shown as held (resume speed outlined), never as the player's own Pause.
+    const held = this.heldSpeed(), spKey = s.speed + ':' + held + (held ? this.holdReason().what : '');
+    if (spKey !== this.hSpeed) {
+      this.hSpeed = spKey; const chip = this.$('speed');
+      for (const b of this.root.querySelectorAll('#speed button')) { b.classList.toggle('on', !held && +b.dataset.v === s.speed); b.classList.toggle('next', !!held && +b.dataset.v === held); }
+      chip.classList.toggle('held', !!held);
+      if (held) { const why = this.holdReason(); chip.title = `Time held ${why.what}; it resumes at ${held}× when you ${why.close}.`; } else chip.removeAttribute('title');
+      const pz = chip.querySelector('[data-v="0"]'); if (pz) pz.setAttribute('aria-label', held ? `Time held; resumes at ${held}×` : 'Pause');
+    }
     const maxFloor=Math.max(this.verticalQuote?this.verticalQuote.f+1:1,...this.sim.objs('shell').map(o=>o.floors));if(Number.isInteger(this.rend.view)&&this.rend.view>=maxFloor)this.setView(0);this.syncFloorUi();
     const open = s.tasks.filter((t) => !t.assigned).length; if (open !== this.hTasks) { this.hTasks = open; const b = this.$('taskBadge'); b.hidden = !open; b.textContent = open; }
     this.root.classList.toggle('has-sheet', !!(this.$('sheet').firstChild || this.$('abar').firstChild));
@@ -3500,6 +3594,13 @@ export class UI {
     }
     this.pinList = pins.slice(0, 40);
   }
+  // PX-02A: roof height of a pin's object (in EXT view a unit under a building roof uses that roof).
+  pinBase(p) {
+    if (p.cart || p.dirt) return 0.3;
+    const sim = this.sim, s = sim.s, o = s.objects[p.id]; if (!o) return 1.25;
+    if (this.rend.view === 'ext' && (o.f || 0) === 0 && o.type !== 'shell' && sim.inb(o.x, o.y)) { const sh = s.objects[sim.D.shellAt[sim.idx(o.x, o.y)]]; if (sh) return this.objTop(sh); }
+    return this.objTop(o) || 1.25;
+  }
   updatePins() {
     const root = this.$('pins'); if (!root) return;
     const R = this.rend, list = this.title ? [] : (this.pinList || []); const pool = (this.pinPool ||= new Map()); const live = new Set();
@@ -3507,17 +3608,19 @@ export class UI {
     const viewOk = (f) => R.view === 'ext' || f === R.view;
     for (const p of list) {
       if (!viewOk(p.f)) continue;
-      const pr = R.project(p.x, p.y, p.f * 1.9 + 2.3); if (!pr.vis || pr.x < -20 || pr.y < -20 || pr.x > innerWidth + 20 || pr.y > innerHeight + 20) continue;
+      // PX-02A: the pin tip rests just above its own object's roof, not at one fixed height, so it covers its own object rather than a neighbour.
+      const ph = p.f * 1.9 + this.pinBase(p) + 0.35, pr = R.project(p.x, p.y, ph); if (!pr.vis || pr.x < -20 || pr.y < -20 || pr.x > innerWidth + 20 || pr.y > innerHeight + 20) continue;
+      const pick = p.cart ? { kind: 'cart', id: p.id } : p.dirt ? { kind: 'dirt', f: p.f, x: p.x - 0.5, y: p.y - 0.5 } : p.id;
       // cluster: pins whose screen positions overlap fold into the first one as a count badge
       const cl = placed.find((q) => q.pin && Math.abs(q.x + 17 - pr.x) < 28 && Math.abs(q.y + 40 - pr.y) < 30);
-      if (cl) { cl.n++; continue; }
+      if (cl) { cl.n++; cl.members.push(pick); cl.pts.push([p.x, p.y, ph]); continue; }
       let el = pool.get(p.key);
       if (!el) { el = document.createElement('button'); el.className = 'pin'; el.dataset.a = 'pin'; pool.set(p.key, el); root.appendChild(el); }
       const sig = p.k + p.who; if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.className = 'pin ' + p.k; el.innerHTML = PIN[p.k] + (p.who ? `<span class="who">${PIN.person}</span>` : ''); el.setAttribute('aria-label', { repair: 'Needs repair', makeready: 'Needs preparation', clean: 'Needs cleaning', late: 'Rent past due', lock: 'Locked for unpaid rent', auction: 'Scheduled for auction', blocked: 'No customer access', power: 'No power', cart: 'Stranded cart', ready: 'Opening automatically' }[p.k]); }
       el.dataset.k = p.cart ? 'cart' : p.dirt ? 'dirt' : 'obj'; el.dataset.id = p.cart ? p.id : p.id; if (p.dirt) { el.dataset.f = p.f; el.dataset.x = p.x - 0.5; el.dataset.y = p.y - 0.5; }
-      el.style.transform = `translate(${Math.round(pr.x - 17)}px, ${Math.round(pr.y - 40)}px)`; live.add(p.key); placed.push({ x: pr.x - 17, y: pr.y - 40, w: 34, h: 40, pin: true, n: 1, el });
+      el.style.transform = `translate(${Math.round(pr.x - 17)}px, ${Math.round(pr.y - 40)}px)`; live.add(p.key); placed.push({ x: pr.x - 17, y: pr.y - 40, w: 34, h: 40, pin: true, n: 1, el, members: [pick], pts: [[p.x, p.y, ph]] });
     }
-    for (const q of placed) { let c = q.el.querySelector('.cnt'); if (q.n > 1) { if (!c) { c = document.createElement('span'); c.className = 'cnt'; q.el.appendChild(c); } c.textContent = q.n; q.el.dataset.n = q.n; } else if (c) { c.remove(); delete q.el.dataset.n; } }
+    for (const q of placed) { q.el.pinMembers = q.members; q.el.pinPts = q.pts; let c = q.el.querySelector('.cnt'); if (q.n > 1) { if (!c) { c = document.createElement('span'); c.className = 'cnt'; q.el.appendChild(c); } c.textContent = q.n; q.el.dataset.n = q.n; } else if (c) { c.remove(); delete q.el.dataset.n; } }
     for (const [k, el] of pool) if (!live.has(k)) { el.remove(); pool.delete(k); }
     if (!this.title && this.sim.s.secure && R.overlay === 'access') {
       if (this.accessNoticeSim !== this.sim || this.accessNoticeVersion !== this.sim.s.structV) {
@@ -3595,9 +3698,10 @@ export class UI {
   ago(ms) { const d = Math.max(0, (Date.now() - ms) / 1000); return d < 60 ? 'saved just now' : d < 3600 ? `saved ${Math.round(d / 60)} min ago` : d < 86400 ? `saved ${Math.round(d / 3600)} h ago` : `saved ${Math.round(d / 86400)} d ago`; }
   renderSaveStatus() {
     const D = this.g.durable; if (!D || !this.root) return;
-    const label = this.g.saveWriterError ? 'Save not confirmed' : D.status === 'pending' ? 'Saving progress' : D.status === 'saved' ? 'Progress saved' : D.status === 'error' || D.status === 'unavailable' ? 'Save not confirmed' : 'Autosave ready';
+    const backup = this.backupSaved();
+    const label = this.g.saveWriterError ? 'Save not confirmed' : D.status === 'pending' ? 'Saving progress' : D.status === 'saved' ? 'Progress saved' : backup ? 'Progress saved (browser backup storage)' : D.status === 'error' || D.status === 'unavailable' ? 'Save not confirmed' : 'Autosave ready';
     const menu = this.root.querySelector('[data-a=menu]');
-    if (menu) { menu.dataset.saveState = D.status; menu.setAttribute('aria-label', 'Menu · ' + label); menu.title = label; }
+    if (menu) { menu.dataset.saveState = backup ? 'backup' : D.status; menu.setAttribute('aria-label', 'Menu · ' + label); menu.title = label; }
     const note = this.root.querySelector('#autosaveNote'); if (note) note.textContent = this.autosaveNote();
     if (!this.g.playing()) return;
     if (this.g.saveWriterError) {
@@ -3605,12 +3709,20 @@ export class UI {
       return;
     }
     if (D.status === 'saved' && D.latest === this.g.saveNotice && this.saveToastRevision !== D.latest) { this.saveToastRevision = D.latest; this.toast('Progress saved', 'good'); }
+    if (backup) { if (this.saveError !== 'backup:' + D.lastErr) { this.saveError = 'backup:' + D.lastErr; this.toast('Progress saved in browser backup storage. The main save store did not confirm, so keep a save code or file too.'); } return; }
     if ((D.status === 'error' || D.status === 'unavailable') && this.saveError !== D.lastErr) { this.saveError = D.lastErr; this.toast('Save not confirmed. Keep a save file or code before leaving.', 'bad'); }
+  }
+  // PX-02A: the main (IndexedDB) store failed but the latest autosave did reach this browser's localStorage, which
+  // Continue reads. That is a saved game with a weaker guarantee, not an unconfirmed one. Both failing stays a failure.
+  backupSaved() {
+    const D = this.g.durable, L = this.g.localsave, S = this.g.localSaved;
+    return !!(D && !this.g.saveWriterError && !this.g.exitJournal && (D.status === 'error' || D.status === 'unavailable') && S && S.ok && S.revision >= (D.latest || 0) && L && !L.lastErr);
   }
   autosaveNote() {
     if (this.g.saveWriterError) return this.g.saveWriterError + ' Export a save code or file to keep your progress.';
     const D = this.g.durable;
     if (D?.status === 'pending') return 'Saving progress… Wait for saving to finish before leaving.';
+    if (this.backupSaved()) return `Progress saved in this browser's backup storage (${this.ago(this.g.localsave.lastAt).replace('saved ', 'last saved ')}); Continue uses it. The main save store did not confirm${D.lastErr ? ' (' + D.lastErr.replace(/\.$/, '') + ')' : ''}, so also export a code or file before clearing browser data or switching devices.`;
     if (D && (D.status === 'error' || D.status === 'unavailable')) return 'This browser could not confirm the latest save. Export a fresh-generation code or file before leaving. FS-01 never uses the legacy save server.';
     if (D?.status === 'saved') return 'Progress saved in this browser. Codes and files remain separate backups you can move between devices.';
     const L = this.g.localsave;
