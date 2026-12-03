@@ -14,7 +14,7 @@ import { demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staf
 import { rescuePricing, rescueVacancies, rescueResults } from './rescueoperations.js';
 import { ReserveWait, sandboxReserveQuote, reserveQuote } from './reservewait.js';
 import { yardProgress, yardChoices, yardInventory, yardQuote } from './yardloop.js';
-import { creditProjection, creditNeeded } from './finance.js';
+import { creditProjection, creditNeeded, nextRentNoticeBill, scheduledLeaseBillAmount } from './finance.js';
 import { applyBorrowSettle, operatingNet } from './borrowsettle.js';
 import { PROJECTS, projectOffers, projectStatus, matchesProject } from './propertyprojects.js';
 import { workingYard } from './workreport.js';
@@ -1872,6 +1872,12 @@ export class UI {
         if (o.cstate === 'operating') { const dc = sim.doorCover(o); h += `<span>Door</span><span class="door-${dc.state}">${dc.state === 'full' ? '✓ Fully lit or watched' : dc.state === 'partial' ? `◐ Partly covered (${dc.total - dc.covered} of ${dc.total} door cells dark): thieves can still pick it` : dc.state === 'exposed' ? '✕ Dark and unwatched: thieves pick these' : '✕ Door faces the edge: nothing to light'}</span>`; }
         h += `</div>`;
         if (L) h += `<h3>Tenant</h3><div class="kv"><span>Name</span><span>${esc(tn ? tn.name : '—')}</span>${harborGroup(s, L) ? `<span>Customer</span><span>${esc(harborGroup(s, L))}</span>` : ''}<span>Rent</span><span>${money(L.rent)}/mo</span><span>Next bill</span><span>Day ${L.nextBill}</span><span>Satisfaction</span><span>${tn ? pct(tn.sat) : '—'}</span>${tn && tn.leaving ? '<span>Status</span><span>Moving out</span>' : ''}${L.status !== 'current' ? `<span>Owes</span><span>${money(sim.owed(L))} · ${sim.day - L.dueSince} days late</span>` : ''}${tn && tn.cramped ? '<span>Note</span><span>Feels cramped in this size</span>' : ''}</div>`;
+        if (L?.rentNotice) {
+          const billDay = nextRentNoticeBill(sim, L);
+          const timing = L.status !== 'current' ? 'Suspended while rent is overdue'
+            : billDay != null ? `Day ${billDay} at 7 AM` : 'No eligible bill before expiry';
+          h += `<div class="kv tenant-rent-notice"><span>Proposed rent</span><span>${money(L.rentNotice.rent)}/mo</span><span>Increase starts</span><span>${timing}</span></div>`;
+        }
         if (L && L.status !== 'current') { const b = []; const d = sim.day - L.dueSince;
           if (['pastdue', 'delinquent', 'lien'].includes(L.status) && d >= 30) b.push(this.cmdBtn('Send lien notice', { type: 'collect', op: 'notice', lease: L.id }, 'pri'));
           if (!L.planTried && L.status !== 'auction' && L.status !== 'plan') b.push(this.cmdBtn('Offer payment plan', { type: 'collect', op: 'plan', lease: L.id }));
@@ -3837,7 +3843,7 @@ export class UI {
     if (s.scenario && s.scenario.status === 'active' && Number.isFinite(s.scenario.deadline)) add((s.scenario.deadline - 1) * 1440 + 7 * 60, 'Final scenario goal checkpoint', s.scenario.name || 'Scenario');
     const bills = new Map();
     for (const L of Object.values(s.leases)) {
-      if (L.nextBill >= day && L.status === 'current') { const x = bills.get(L.nextBill) || { n:0, amt:0 }; x.n++; x.amt += L.rent; bills.set(L.nextBill, x); }
+      if (L.nextBill >= day && L.status === 'current') { const x = bills.get(L.nextBill) || { n:0, amt:0 }; x.n++; x.amt += scheduledLeaseBillAmount(L, L.nextBill); bills.set(L.nextBill, x); }
       if (L.planDue) add((L.planDue - 1) * 1440 + 7 * 60, 'Payment plan due', (s.objects[L.unit] || {}).name || 'Tenant account');
       if (L.noticeUntil) add((L.noticeUntil - 1) * 1440 + 7 * 60, 'Lien notice period ends', (s.objects[L.unit] || {}).name || 'Tenant account');
       if (L.auctionDay) add((L.auctionDay - 1) * 1440 + 10 * 60, 'Lien auction', (s.objects[L.unit] || {}).name || 'Scheduled unit', 'important');

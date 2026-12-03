@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { Sim, newState } from '../../js/sim.js';
 import { MIN_PER_DAY } from '../../js/data.js';
-import { financialTime } from '../../js/finance.js';
+import { UI } from '../../js/ui.js';
+import { financialTime, nextRentNoticeBill } from '../../js/finance.js';
 let passes=0;
 function test(name,fn){fn();passes++;console.log('PASS '+name)}
 const key='10x10|std';
@@ -121,5 +122,37 @@ test('a prior rate increase still supports the original six-month accommodation'
  const r=f.sim.act_cv({op:'rateHold',lease:f.L.id});assert.ok(r.ok);
  assert.equal(f.L.rent,100);assert.equal(f.L.incT,null);assert.equal(f.L.prevRent,null);
  assert.equal(f.L.holdUntil,f.s.t+180*MIN_PER_DAY);
+});
+test('Calendar and tenant timing agree with the notice-aware bill across the 30-day cutoff', () => {
+ const f = fixture({noticeDay:190, minute:600, nextBill:220});
+ const {sim, s, L} = f;
+ assert.ok(notify(f).ok);
+ const ui = Object.create(UI.prototype);
+ ui.g = {sim};
+ const summary = () => ui.calendarEvents().find(event => event.label === 'Tenant billing day');
+ assert.match(summary().detail, /\$100 current-tenant bills/);
+ assert.equal(nextRentNoticeBill(sim, L), 250);
+ bill(f, 220);
+ assert.equal(summary().t, financialTime(250));
+ assert.match(summary().detail, /\$110 current-tenant bills/);
+ bill(f, 250);
+ assert.equal(s.ledger.filter(entry => entry.cat === 'rent').at(-1).amt, 110);
+ assert.equal(nextRentNoticeBill(sim, L), null);
+});
+test('Tenant timing follows a postponed bill and stops at expiry', () => {
+ const f = fixture();
+ assert.ok(notify(f).ok);
+ f.L.status = 'pastdue';
+ f.L.balance = 100;
+ f.L.dueSince = 220;
+ f.sim.rnd = () => .99;
+ bill(f, 221);
+ assert.equal(nextRentNoticeBill(f.sim, f.L), null);
+ f.sim.payUp(f.L, 'Paid');
+ assert.equal(nextRentNoticeBill(f.sim, f.L), 251);
+ f.L.nextBill = 311;
+ assert.equal(nextRentNoticeBill(f.sim, f.L), null);
+ bill(f, 281);
+ assert.equal(f.L.rentNotice, undefined);
 });
 console.log(`${passes} RN-01 focused checks passed`);

@@ -18,7 +18,7 @@
       "protects": "cloud save fallback"
     },
     "js/finance.js": {
-      "sha256": "2ff000e86aece9803f7576c22388c5edd4bd11ead4894943fba339d95705b707",
+      "sha256": "c5f61cc0ee255673a6b3a20bc4b00ddc08971905719f037cbecb886f2cf8288d",
       "protects": "loans, credit and financial calculations"
     },
     "js/data.js": {

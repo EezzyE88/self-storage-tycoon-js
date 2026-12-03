@@ -41,17 +41,28 @@ export function position(sim, { spend = 0, extraDaily = 0 } = {}) {
   const cash = cents(sim.s.cash - spend), bills = committed(sim), recommended = reserve(sim, extraDaily);
   return { cash, committed: bills, reserve: recommended, available: cents(cash - bills - recommended), netLiquid: cents(cash - bills - sim.s.loan.bal) };
 }
+function noticeAppliesToBill(notice, day) {
+  return notice && day >= notice.effectiveDay && day <= notice.expiresDay &&
+    financialTime(day) >= notice.issuedAt + 30 * MIN_PER_DAY;
+}
+export function scheduledLeaseBillAmount(lease, day) {
+  return noticeAppliesToBill(lease.rentNotice, day) ? lease.rentNotice.rent : lease.rent;
+}
+export function nextRentNoticeBill(sim, lease) {
+  const notice = lease.rentNotice;
+  if (!notice || lease.status !== 'current') return null;
+  let day = Math.max(firstFinancialDay(sim), lease.nextBill);
+  while (day <= notice.expiresDay && !noticeAppliesToBill(notice, day)) day += BILLING_CYCLE_DAYS;
+  return day <= notice.expiresDay ? day : null;
+}
 export function outlook(sim, { extraDaily = 0 } = {}) {
   const start = firstFinancialDay(sim), end = start + 29, bills = [];
   for (const L of Object.values(sim.s.leases)) {
     if (L.status !== 'current') continue;
     let next = L.nextBill;
     for (let day = start; day <= end; day++) if (day >= next) {
-      const N = L.rentNotice;
-      // Forecast the scheduled rate only on a bill whose notice is still valid.
-      const amount = N && day >= N.effectiveDay && day <= N.expiresDay && financialTime(day) >= N.issuedAt + 30 * MIN_PER_DAY
-        ? N.rent : L.rent;
-      bills.push({ day, amount, lease: L.id }); next += BILLING_CYCLE_DAYS;
+      bills.push({ day, amount: scheduledLeaseBillAmount(L, day), lease: L.id });
+      next += BILLING_CYCLE_DAYS;
     }
   }
   const terms = termPayments(sim, start, end), settlements = [];
