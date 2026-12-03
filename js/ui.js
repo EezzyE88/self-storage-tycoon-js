@@ -305,7 +305,9 @@ export class UI {
     // PX-02A: a run speed chosen while something holds time is the speed it resumes at, and the player is told why it has not started.
     const why = this.title ? null : this.holdReason(); if (!why) return; // photo-mode freeze keeps its own rules
     this.popupResume = v; this.hSpeed = null;
+    // Toasts are hidden under an open panel, so the expanded panel's own header carries the same message.
     this.toast(`Time is held ${why.what}. It resumes at ${v}× when you ${why.close}.`);
+    if (this.sheetTall && this.popupBlocks.has('panel')) this.renderSheet(true);
   }
   // PX-02A: what is holding time, in the player's terms, and how to release it (most specific first).
   holdReason() {
@@ -800,7 +802,7 @@ export class UI {
     const moreItems = this.sel != null ? this.removalActions() : '';
     const moreBtn = moreItems ? `<button class="panel-more" data-a="sheetMore" aria-expanded="${!!this.moreOpen}" aria-controls="sheet-more">More</button>` : '';
     const moreMenu = moreItems && this.moreOpen ? `<div id="sheet-more" class="more-menu" role="group" aria-label="More actions for ${esc(title)}"><small>Removal opens a paused review with the exact charge before anything changes.</small>${moreItems}</div>` : '';
-    return `<div class="sheet${this.sheetTall ? ' tall' : ' compact'}${build?' build-dock':''}${office?' office-panel':''}"><header><h2>${esc(title)}<span class="sub">${this.sheetTall?'Paused':esc(sub||'')}</span></h2>${moreBtn}<button class="panel-size" data-a="sheetGrow" aria-expanded="${!!this.sheetTall}">${this.sheetTall?'Back to map':'Details'}</button><button class="x" data-a="close" aria-label="Close panel">${I.x}</button></header>${moreMenu}${extra}${actionRail}<div class="body"><div class="dock-summary">${this.dockSummary(title,sub)}</div><div class="detail-content">${body}</div></div></div>`;
+    return `<div class="sheet${this.sheetTall ? ' tall' : ' compact'}${build?' build-dock':''}${office?' office-panel':''}"><header><h2>${esc(title)}<span class="sub">${this.sheetTall?(this.heldSpeed()?`Held · resumes at ${this.heldSpeed()}×`:'Paused'):esc(sub||'')}</span></h2>${moreBtn}<button class="panel-size" data-a="sheetGrow" aria-expanded="${!!this.sheetTall}">${this.sheetTall?'Back to map':'Details'}</button><button class="x" data-a="close" aria-label="Close panel">${I.x}</button></header>${moreMenu}${extra}${actionRail}<div class="body"><div class="dock-summary">${this.dockSummary(title,sub)}</div><div class="detail-content">${body}</div></div></div>`;
   }
 
   // MP-1: one-line state of a unit's optional lights/cameras for the compact panel (display only).
