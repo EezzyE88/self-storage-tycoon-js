@@ -487,7 +487,7 @@
           "tests/headless/tfinancial_trust.mjs"
         ],
         "completion": "ALL\\ PASS",
-        "minimum_pass_lines": 5,
+        "minimum_pass_lines": 9,
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
       },

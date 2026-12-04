@@ -40,7 +40,7 @@ import { scenarioRulesHtml } from './newscenarioui.js';
 import { isKit } from './scenariokit.js';
 import { harborGroup } from './harborview.js';
 import { kitCardHtml, kitCardKey, kitEndHtml, kitMenuCard, readKitRecords, recordKitResult, kitFmt } from './kitui.js';
-import { financialTime } from './finance.js';
+import { financialTime, firstFinancialDay } from './finance.js';
 import { rollingShopperPeriod, monthlyReportPeriods, periodText } from './reporting.js';
 import { guideFor } from './handbook.js';
 import { WALK_FREQ, WALK_FREQ_LABEL, WALKERS, walkSummary } from './walks.js';
@@ -2255,7 +2255,15 @@ export class UI {
         if (u.overlock && L.status !== 'auction') acts.push(this.cmdBtn('Unlock unit', { type: 'collect', op: 'unlock', lease: L.id }));
         if (L.status === 'auction') acts.push(this.cmdBtn('Pull from auction', { type: 'collect', op: 'hold', lease: L.id }));
         const when = L.status === 'notice' ? ` · auction eligible Day ${L.noticeUntil}` : L.status === 'auction' ? ` · auction Day ${L.auctionDay}, 10 AM` : L.status === 'plan' ? ` · balance due Day ${L.planDue}` : '';
-        h += `<div class="item stack"><div class="grow"><div class="acct"><b>${esc(u.name)} · ${esc(tn ? tn.name : 'Tenant')}</b>${this.stagePill(L)}${u.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : ''}</div><small>${d} days late · owes ${money(sim.owed(L))}${when}</small></div><div class="row wrap acts">${acts.join('')}<button class="btn sm" data-a="sel" data-v="${u.id}">View</button></div></div>`;
+        let planDetails = '';
+        if (L.status === 'plan') {
+          const billDay = Math.max(L.nextBill, firstFinancialDay(sim));
+          const projected = billDay <= L.planDue
+            ? `<br>${money(L.rent)} rent bills on Day ${billDay}. Projected balance due Day ${L.planDue}: <strong>${money(sim.owed(L) + L.rent)}</strong>.`
+            : '';
+          planDetails = `<div class="plan-balance"><small>Regular rent still bills during the plan.${projected}</small></div>`;
+        }
+        h += `<div class="item stack"><div class="grow"><div class="acct"><b>${esc(u.name)} · ${esc(tn ? tn.name : 'Tenant')}</b>${this.stagePill(L)}${u.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : ''}</div><small>${d} days late · owes ${money(sim.owed(L))}${when}</small>${planDetails}</div><div class="row wrap acts">${acts.join('')}<button class="btn sm" data-a="sel" data-v="${u.id}">View</button></div></div>`;
       }
       h += `</div>`;
     }
