@@ -19,6 +19,7 @@ import { applyBorrowSettle, operatingNet } from './borrowsettle.js';
 import { PROJECTS, projectOffers, projectStatus, matchesProject } from './propertyprojects.js';
 import { workingYard } from './workreport.js';
 import { careerEligibility } from './career.js';
+import { growthReview } from './growthreview.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { careerGoalPresentation } from './careerhud.js';
 import { businessProgressHtml, investmentCheckinHtml } from './investmentprogress.js';
@@ -406,6 +407,12 @@ export class UI {
       case 'upgradeCamera': this.changeUpgrade('outsideCameras',!(this.retrofitReview?.args||this.upgradeOptions||{}).outsideCameras); break;
       case 'upgradeFixture': {const opts=this.retrofitReview?.args||this.upgradeOptions;const list=new Set(opts?.excludedFixtures||[]);list.has(v)?list.delete(v):list.add(v);this.changeUpgrade('excludedFixtures',[...list]);break;}
       case 'unitAttachment': this.select(Number(v)); break;
+      case 'reviewObject': {
+        const obj = this.sim.s.objects[+v];
+        if (!obj) { this.renderSheet(true); break; }
+        if (!this.selectionOnActiveFloor(obj.id)) this.setView(obj.f || 0);
+        this.select(obj.id); this.sheetTall = true; this.renderSheet(true); break;
+      }
       case 'inspectElevator': { const o = this.sim.s.objects[+v]; if (!o || o.type !== 'elevator') break; if (!this.selectionOnActiveFloor(o.id)) this.setView(o.f || 0); this.sfx('click'); this.select(o.id); break; }
       case 'upgradeRetrofit': this.beginRetrofit(Number(v)); break;
       case 'upgradeCancel': this.endRetrofit(); break;
@@ -772,7 +779,7 @@ export class UI {
   }
   sheet(title, sub, body, extra = '') {
     if (title === 'Operate') extra += '<button class="btn" data-a="feedback">Customer feedback</button>';
-    const sections = { Operate: [['Work queue', 'Jobs'], ['Staff', 'Staff'], ['Hire capacity', 'Hire'], ['Manager log', 'Log'], ['Overlays', 'Overlays'], ['Carts', 'Carts'], ['Policies', 'Policies']], Business: [['Bills &amp; reserve', 'Bills'], ['Your market', 'Demand'], ['New-tenant rents', 'Pricing'], ['Collections', 'Collections'], ['Financing', 'Financing'], ['Operating performance', 'Statement'], ['Customer relationships', 'Customers']], Growth: [['Your next improvement', 'My yard'], ['Growth Readiness', 'Readiness'], ['Operator career', 'Career'], ['Customer experience', 'Experience'], ['Lessons', 'Lessons'], ['Acquisitions', 'Properties']] }[title];
+    const sections = { Operate: [['Work queue', 'Jobs'], ['Staff', 'Staff'], ['Hire capacity', 'Hire'], ['Manager log', 'Log'], ['Overlays', 'Overlays'], ['Carts', 'Carts'], ['Policies', 'Policies']], Business: [['Bills &amp; reserve', 'Bills'], ['Your market', 'Demand'], ['New-tenant rents', 'Pricing'], ['Collections', 'Collections'], ['Financing', 'Financing'], ['Operating performance', 'Statement'], ['Customer relationships', 'Customers']], Growth: [['Review next', 'Review next'], ['Your next improvement', 'My yard'], ['Growth Readiness', 'Readiness'], ['Operator career', 'Career'], ['Customer experience', 'Experience'], ['Lessons', 'Lessons'], ['Acquisitions', 'Properties']] }[title];
     if (sections) {
       const jumps = [];
       body = body.replace(/<h3>(.*?)<\/h3>/g, (html, text) => {
@@ -2490,6 +2497,8 @@ export class UI {
     if (s.scenario) { const prog = scenarioProgress(sim); h += `<h3>Scenario goals · ${esc(s.scenario.name)}</h3><div class="kv">${prog.map((g) => `<span>${g.met ? '&#10003; ' : ''}${esc(g.label)}</span><span>${this.fmtGoal(g, g.cur)}</span>`).join('')}<span>${isComeback(s)?'Pacing':'Deadline'}</span><span>${s.scenario.deadline == null?`No deadline (${s.scenario.status})`:`Day ${s.scenario.deadline} (${s.scenario.status})`}</span></div>`; }
     // Optional, derived Career-only expansion choice; no saved missions or automatic build.
     const careerOffer = careerDriveOpportunity(sim, this.g.company);
+    const review = growthReview(sim, this.g.company, careerOffer);
+    if (review) h += `<h3>Review next</h3><section class="yard-loop" data-growth-review><b>${esc(review.title)}</b><p class="note">${esc(review.why)}</p><button class="btn" data-a="${review.action}"${review.value != null ? ` data-v="${esc(String(review.value))}"` : ''}${review.heading ? ` data-section="${esc(review.heading)}"` : ''}>${esc(review.label)}</button></section>`;
     if (careerOffer) {
       const o = careerOffer, e = o.evidence, p = o.position;
       h += `<h3>Business Opportunity</h3><section class="yard-loop"><b>Investigate one ${esc(o.size)} standard drive-up unit</b><p class="note">${e.matchingLosses} matching shoppers turned away because nothing suitable was free (Days ${e.period.start}–${e.period.end}). Existing matching inventory checked. Requests are not guaranteed leases.</p><p class="note">Build ${money(o.plan.cost)} · added operating costs ${money(o.daily,true)}/day · available after bills and reserve ${money(p.available,true)}. Affordability does not establish payback.</p>${p.available < 0 ? `<div class="miss"><b>Funds after bills and reserve would be negative</b><br>After this build, bills and reserve, you would be short ${money(-p.available,true)}. Confirm still checks that you have enough cash.</div>` : ''}<button class="btn" data-a="careerDrivePreview">Explore build</button><p class="note">Optional. You can keep operating or build something else.</p></section>`;
@@ -2519,8 +2528,8 @@ export class UI {
       h += `<h3>Tutorial</h3><div class="list">${chapters.map((c) => { const idx = BEATS.map((b, i) => beatGroup(b) === c ? i : -1).filter((i) => i >= 0); const at = tutBeatIndex(s); const done = s.tut.done || idx.every((i) => i < at); const cur = !done && idx.includes(at); return `<div class="item"><div class="grow"><b>${c}</b></div><span class="pill ${done ? 'g' : cur ? 'a' : ''}">${done ? 'Done' : cur ? 'Now' : 'Later'}</span></div>`; }).join('')}</div>`;
     }
     if (careerEligibility(s).eligible && !(s.tut && s.tut.on)) {
-      const avail = LESSONS.filter((L) => lessonAllowed(sim, L)); s.lessonsDone = s.lessonsDone || {};
-      if (avail.length) h += `<h3>Lessons</h3><div class="list">${avail.map((L) => `<div class="item"><div class="grow"><b>${L.title}</b><small>${L.steps.length} steps${s.lessonsDone[L.id] ? ` · done Day ${s.lessonsDone[L.id]}` : ''}</small></div>${s.lesson && s.lesson.id === L.id ? '<span class="pill b">In progress</span>' : `<button class="btn sm ${s.lessonsDone[L.id] ? '' : 'pri'}" data-a="lessonStart" data-v="${L.id}" ${s.lesson ? 'disabled' : ''}>${s.lessonsDone[L.id] ? 'Replay' : 'Start'}</button>`}</div>`).join('')}</div>`;
+      const avail = LESSONS.filter((L) => lessonAllowed(sim, L)); const lessonsDone = s.lessonsDone || {};
+      if (avail.length) h += `<h3>Lessons</h3><div class="list">${avail.map((L) => `<div class="item"><div class="grow"><b>${L.title}</b><small>${L.steps.length} steps${lessonsDone[L.id] ? ` · done Day ${lessonsDone[L.id]}` : ''}</small></div>${s.lesson && s.lesson.id === L.id ? '<span class="pill b">In progress</span>' : `<button class="btn sm ${lessonsDone[L.id] ? '' : 'pri'}" data-a="lessonStart" data-v="${L.id}" ${s.lesson ? 'disabled' : ''}>${lessonsDone[L.id] ? 'Replay' : 'Start'}</button>`}</div>`).join('')}</div>`;
     }
     h += this.portfolioHtml();
     return this.sheet('Growth', `Reputation ${pct(sim.reputation())}`, h);
