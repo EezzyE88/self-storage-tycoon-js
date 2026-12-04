@@ -19,6 +19,7 @@ import { ensureWorkReport, recordWork, recordWorkCategory, recordTaskMinutes, re
 import { lessonAllowed, lessonById, syncTutBeat, beatOwnsRequest } from './tutorial.js';
 import { normalizeComeback, checkComeback, recordComebackWork, mapComebackReplacements, isComeback } from './comeback.js';
 import { isKit, kitCheck, kitMetric, kitChoose, kitProject } from './scenariokit.js';
+import { ensureScenarioResult } from './scenarioresults.js'; // PX-02C2 immutable ending snapshot
 import { climateInventory, climateCauseKey, climateSuggestion } from './climateavailability.js';
 import {floorCount,ensureFloors,served,verticalPlan,beginVertical,tickVertical,cancelVertical,sweepElevator,verticalRefund,freightPath} from './vertical.js';
 import { complaintContext, complaintKey, canonComplaintKey } from './complaints.js';
@@ -1369,7 +1370,7 @@ export class Sim {
         if(units.length)yardFocus(this,units,{append:true,label:this.s.orders.find(o=>o.id===r.order)?.label||'New spaces'});
       }
     }
-    checkComeback(this);
+    { const was = this.s.scenario?.status; checkComeback(this); ensureScenarioResult(this, was); }
     reconcileProject(this);
     updateYardLoop(this);
     return r;
@@ -2044,7 +2045,7 @@ export class Sim {
     if (a.op === 'dismiss') { s.lessonsSeen = s.lessonsSeen || {}; s.lessonsSeen[a.id] = this.day; if (s.lessonOffer === a.id) s.lessonOffer = null; return { ok: true }; }
     return { ok: false };
   }
-  poll() { this.ensure(); if (this.onTick) this.onTick(this); if (this.dirty) this.rebuild(); checkComeback(this); reconcileProject(this); updateYardLoop(this); }
+  poll() { this.ensure(); if (this.onTick) this.onTick(this); if (this.dirty) this.rebuild(); { const was = this.s.scenario?.status; checkComeback(this); ensureScenarioResult(this, was); } reconcileProject(this); updateYardLoop(this); }
   act_scnChoice(a) { return kitChoose(this, a); } // SK-01 scenario decision
   act_scnProject(a) { return kitProject(this, a); } // SK-01 scenario project
   act_comebackAck() {
@@ -2115,7 +2116,7 @@ export class Sim {
     if (this.onTick) this.onTick(this);
     if (this.dirty) this.rebuild();
     this.autoOpenReadyUnits(true);
-    checkComeback(this);
+    { const was = this.s.scenario?.status; checkComeback(this); ensureScenarioResult(this, was); }
     reconcileProject(this);
     updateYardLoop(this);
   }
@@ -2198,7 +2199,7 @@ export class Sim {
     }
     this.debtService(day);
     if (!this.unlimited()) this.cashCheck(ox + pay);
-    if (s.scenario && s.scenario.status === 'active') this.scenarioCheck(day);
+    if (s.scenario && s.scenario.status === 'active') { this.scenarioCheck(day); ensureScenarioResult(this, 'active'); }
     this.emit('financial_day', { day });
     return true;
   }

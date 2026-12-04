@@ -1601,3 +1601,29 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 #ui .sheet.compact .panel-nav { position:static; margin-bottom:4px; }
 #ui .panel-nav .view-switch { border-bottom:0; }
 #ui .dock-metrics.fin > div:first-child { flex:1.6; }
+
+/* PX-02C2: five objective states. Met = green, in progress = blue, not yet met = neutral,
+   warning (a loss rule is counting) = amber, failed / last morning before a loss = red.
+   Selection cards only describe rules, so they are never red. */
+.scen-card li.f { color: var(--ink2); list-style: none; margin-left: -18px; padding-left: 18px; position: relative; }
+.scen-card li.f::before { content: "!"; position: absolute; left: 3px; top: 0; font-weight: 700; color: var(--muted); }
+.tut .fail.on, .tut .note.fail.on { color: #f0b37a; }
+.tut .fail.on.crit, .tut .note.fail.on.crit { color: #ff8a75; font-weight: 600; }
+.tut .st-ic { display: inline-block; min-width: 1em; font-weight: 700; }
+.tut.kit .kit-hold.on b, .tut .note.st-prog, .tut .kit-hold.st-prog b { color: #8fb3d9; }
+.tut .note.st-done { color: #7fd3a1; }
+.tut .goals li.st-out .ck { border-color: #8c877c; }
+.tut.kit .kit-log li.bad { color: #f0b37a; }
+.modal.kit-end .kit-goals li, .modal.kit-end .kit-goals li.st-out { color: var(--ink2); }
+.modal.kit-end .kit-goals li .ck { color: var(--muted); }
+.modal.kit-end .kit-goals li.met .ck { color: #1d6b41; font-weight: 700; }
+.modal.kit-end .kit-why.st-fail { color: #8e2716; }
+.modal .st-txt { color: var(--muted); font-size: 11px; }
+.modal .kit-done { color: #1d6b41; font-weight: 600; margin: 4px 0 10px; }
+.sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.modal.kit-end .kit-tiles.odd > div:last-child { grid-column: 1 / -1; }
+.modal.kit-end .kit-rec { font-size: 12px; color: var(--ink2); margin: 2px 0 6px; }
+/* Fixed action controls: Try again / Keep playing / Scenarios stay on screen on short phones. */
+.modal.kit-end .kit-end-btns { position: sticky; bottom: -18px; background: var(--paper); margin: 8px -18px -18px; padding: 10px 18px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); z-index: 2; gap: 8px; }
+#ui .tut.cedar .cedar-recovery { background: rgba(79,129,189,.16); border-color: #4f81bd; }
+#ui .tut.cedar .cedar-recovery .rec-bar i { background: #6f9fd8; }

@@ -44,6 +44,8 @@ import { scenarioRulesHtml } from './newscenarioui.js';
 import { isKit } from './scenariokit.js';
 import { harborGroup } from './harborview.js';
 import { kitCardHtml, kitCardKey, kitEndHtml, kitMenuCard, readKitRecords, recordKitResult, kitFmt } from './kitui.js';
+import { recordScenarioResult } from './scenarioresults.js';
+import { scenarioEndHtml, noResultHtml, classicMenuRecord } from './scenarioresultsui.js';
 import { financialTime, firstFinancialDay } from './finance.js';
 import { rollingShopperPeriod, monthlyReportPeriods, periodText } from './reporting.js';
 import { guideFor } from './handbook.js';
@@ -601,7 +603,7 @@ export class UI {
       case 'scenMin': this.scMin = !this.scMin; this.renderTut(true); break;
       case 'scnChoice': { const i = v.lastIndexOf(':'); const r = this.do({ type: 'scnChoice', ev: v.slice(0, i), i: +v.slice(i + 1) }); if (r && r.msg) this.toast(r.msg, r.ok ? 'good' : 'bad'); if (r && r.ok) { this.sfx('confirm'); this.scMin = true; } this.renderTut(true); break; }
       case 'scnProject': { const r = this.do({ type: 'scnProject', id: v }); if (r && r.msg) this.toast(r.msg, r.ok ? 'good' : 'bad'); if (r && r.ok) this.sfx('confirm'); this.renderTut(true); break; }
-      case 'scnResults': this.showKitEnd(); break;
+      case 'scnResults': this.showScenarioEnd(); break;
       case 'scnKeep': this.closeModal(); break;
       case 'saveCode': this.showSave(); break;
       case 'saveFile': this.g.saveFile(); break;
@@ -2877,7 +2879,7 @@ export class UI {
       case 'power_restored': break;
       case 'sb_goal': this.sfx('milestone'); this.toast(`Goal met: ${e.label}. Keep playing - the facility is still yours.`, 'good'); break;
       case 'comeback_goal': this.toast(e.label + ' · complete', 'good'); this.renderTut(true); break;
-      case 'scenario_end': if (e.comeback || this.sim?.s.scenario?.rules) this.scMin = false; this.sfx(e.won ? 'milestone' : 'attention'); this.toast(e.won ? 'Scenario complete' : 'Scenario failed', e.won ? 'good' : 'bad'); if (e.kit && !this.title) { this.renderTut(true); this.showKitEnd(); break; } this.renderTut(true); break;
+      case 'scenario_end': if (e.comeback || this.sim?.s.scenario?.rules) this.scMin = false; this.sfx(e.won ? 'milestone' : 'attention'); this.toast(e.won ? 'Scenario complete' : 'Scenario failed', e.won ? 'good' : 'bad'); if (e.kit && !this.title) { this.renderTut(true); this.showKitEnd(); break; } if (!e.comeback && !this.title && this.sim?.s.scenario?.result) { this.renderTut(true); this.showScenarioEnd(); break; } this.renderTut(true); break;
       case 'scn_decision': this.sfx('attention'); this.toast('Decision: ' + e.title); this.renderTut(true); break;
       case 'scn_warn': this.toast('Coming up: ' + e.msg); break;
       case 'scn_check': this.toast(e.ok ? `${e.label}: passed` : `${e.label}: missed. Fix it by Day ${e.cure}`, e.ok ? 'good' : 'bad'); if (!e.ok) this.sfx('attention'); this.renderTut(true); break;
@@ -3313,10 +3315,11 @@ export class UI {
     const again = this.scShown === sc.id + sc.status; this.scShown = sc.id + sc.status;
     box.innerHTML = `<div class="tut scen ${this.scMin ? 'min' : ''} ${again && box.firstChild ? 'noanim' : ''}"><div class="ch"><span>Scenario · ${esc(sc.name)}</span><button class="mini" data-a="scenMin">${this.scMin ? 'Show' : 'Hide'}</button></div>
       <h4>${sc.status === 'won' ? 'Scenario complete' : sc.status === 'lost' ? 'Scenario failed' : sc.deadline == null ? `Day ${sim.day} · no deadline` : `Day ${sim.day} of ${sc.deadline} · ${left} left`}</h4>
-      <ul class="goals">${prog.map((g) => `<li class="${g.met ? 'met' : ''}"><span class="ck">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${this.fmtGoal(g, g.cur)}</b></li>`).join('')}</ul>
-      ${sc.fail?.cashBelow != null ? `<p class="fail ${sc.badDays ? 'on' : ''}">Fail: cash after bills and debt (cash minus unpaid bills and credit-line balance) below ${money(sc.fail.cashBelow)} for ${sc.fail.cashDays} days${sc.badDays ? ` · ${sc.badDays} so far` : ''}${sc.deadline == null ? '' : ', or the deadline passes'}. Reserve is advisory.</p>` : ''}
+      <ul class="goals">${prog.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" role="img" aria-label="${g.met ? 'met' : 'not yet met'}">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${this.fmtGoal(g, g.cur)}</b></li>`).join('')}</ul>
+      ${sc.fail?.cashBelow != null ? `<p class="fail ${sc.badDays ? 'on' : ''} ${sc.badDays && sc.fail.cashDays && sc.badDays >= sc.fail.cashDays - 1 ? 'crit' : ''}">${sc.badDays ? `<span class="st-ic" aria-hidden="true">${sc.fail.cashDays && sc.badDays >= sc.fail.cashDays - 1 ? '&#10005;' : '!'}</span> ` : ''}Fail: cash after bills and debt (cash minus unpaid bills and credit-line balance) below ${money(sc.fail.cashBelow)} for ${sc.fail.cashDays} days${sc.badDays ? ` · ${sc.badDays} so far` : ''}${sc.deadline == null ? '' : ', or the deadline passes'}. Reserve is advisory.</p>` : ''}
       ${sc.rules ? scenarioRulesHtml(sim, esc) : ''}
-      ${sc.status !== 'active' ? `<p>${sc.status === 'won' ? `Finished on day ${sc.endDay}. Keep playing this property as a sandbox if you like.` : esc(sc.why || '')}</p><p class="note career-eligibility">${esc(careerExplanation(s).text)}</p><div class="row"><button class="btn pri" data-a="scenarios">Scenarios</button></div>` : ''}</div>`;
+      ${sc.status !== 'active' ? `<p>${sc.status === 'won' ? `Finished on day ${sc.endDay}. Keep playing this property as a sandbox if you like.` : esc(sc.why || '')}</p><p class="note career-eligibility">${esc(careerExplanation(s).text)}</p><div class="row wrap"><button class="btn pri" data-a="scnResults">See results</button><button class="btn" data-a="scenarios">Scenarios</button></div>` : ''}</div>`;
+    if (sc.status !== 'active' && sc.result) recordScenarioResult(sc.result); // records count each ending once (seen list)
   }
   renderKit(force) { // SK-01 scenarios: a new decision opens the card (time pauses while it is open)
     const sim = this.sim, s = sim.s, sc = s.scenario, k = sc.kit, box = this.$('tut');
@@ -3328,6 +3331,12 @@ export class UI {
     if (!force && key === this.scKey) return; this.scKey = key; this.rend.setFocus(null);
     const again = this.scShown === sc.id + sc.status; this.scShown = sc.id + sc.status;
     box.innerHTML = kitCardHtml(sim, this.scMin, again && box.firstChild);
+  }
+  showScenarioEnd() { // PX-02C2: every family's results; kit keeps its own screen and record
+    const s = this.sim.s; if (!s.scenario || s.scenario.status === 'active' || s.scenario.status === 'unavailable') return;
+    if (isKit(s)) { this.showKitEnd(); return; }
+    const r = s.scenario.result; if (r) recordScenarioResult(r);
+    this.$('modal').innerHTML = r ? scenarioEndHtml(this.sim) : noResultHtml(this.sim); this.pauseForPopup('modal');
   }
   showKitEnd() {
     const s = this.sim.s; if (!isKit(s) || !s.scenario.kit.result) return;
@@ -3444,7 +3453,7 @@ export class UI {
       <ul class="cedar-results">${c.targets.map((t, k) => `<li>Unit ${t.num}: ${lines[k]}</li>`).join('')}</ul>
       <p class="note career-eligibility">${esc(careerExplanation(s).text)}</p>
       <p><b>What next:</b> the back pads are yours to develop. The rear pad takes a row facing the service aisle, and the east pad takes units facing the east lane. Build them in your own time.</p>
-      <div class="row wrap">${c.acknowledged ? '<button class="btn" data-a="comebackWork">Review operations</button><button class="btn" data-a="comebackReadiness">Review investment readiness</button><button class="btn" data-a="comebackCareer">View career</button>' : '<button class="btn" data-a="rescueLeasing">Review leasing</button>'}</div>`;
+      <div class="row wrap"><button class="btn" data-a="scnResults">See results</button>${c.acknowledged ? '<button class="btn" data-a="comebackWork">Review operations</button><button class="btn" data-a="comebackReadiness">Review investment readiness</button><button class="btn" data-a="comebackCareer">View career</button>' : '<button class="btn" data-a="rescueLeasing">Review leasing</button>'}</div>`;
     } else {
       const recovery = finishing ? `<div class="cedar-recovery"><b>Units done. One goal left: financial recovery.</b>
         <div class="rec-row"><span>Cash after bills and debt</span><b>${money(nlNow)} of ${money(p.liquidGoal)}</b></div>
@@ -3466,11 +3475,12 @@ export class UI {
     const head = won ? 'Cedar Creek · complete' : finishing ? `Cedar Creek · recovery ${money(nlNow)} of ${money(p.liquidGoal)}` : `Cedar Creek · ${p.restored}/6 restored · ${p.leased}/${c.leaseGoal} leased`;
     box.innerHTML = `<div class="tut scen comeback cedar ${this.scMin ? 'min' : ''}"><div class="ch"><span>${head}</span><button class="mini" data-a="${this.scMin ? 'scenMin' : 'comebackClose'}" aria-label="${this.scMin ? 'Show Cedar Creek goals' : 'Close Cedar Creek panel'}">${this.scMin ? 'Show' : 'Close'}</button></div>${detail}${won && !this.scMin ? '<button class="btn pri" data-a="comebackClose">Keep operating this property</button>' : ''}</div>`;
     if (box.firstElementChild) box.firstElementChild.scrollTop = scroll;
+    if (won && c.result) recordScenarioResult(c.result); // PX-02C2: counted once per rescue (seen list)
   }
   showScenarios() {
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Scenarios</h2><button class="x" data-a="${this.title ? 'showTitleBack' : 'modalClose'}" aria-label="Close">${I.x}</button></div>
       <p class="note">Cedar Creek has no deadline; it completes the moment all its goals hold together. Other scenarios use morning checkpoints and the limits shown below.</p>
-      <div class="menu-list">${Object.entries(PLAYABLE_SCENARIOS).map(([id, S]) => S.kit ? kitMenuCard(id, S, readKitRecords()[id]) : `<div class="scen-card"><b>${esc(S.name)}</b><p>${esc(S.blurb)}</p><ul>${S.goals.map(g => `<li>${esc(g.label)}</li>`).join('')}${id==='comeback'?'<li>No deadline · keep playing after the rescue</li>':`<li>Deadline: day ${S.deadline}</li><li class="f">Fail: cash after unpaid bills and credit-line balance below ${money(S.fail.cashBelow)} for ${S.fail.cashDays} days</li>`}${(S.extra || []).map(x => `<li${/^Fail/.test(x) ? ' class="f"' : ''}>${esc(x)}</li>`).join('')}${S.perRun ? '<li>Each new start draws its own layout seed and one starting variant</li>' : ''}</ul><button class="btn pri" data-a="new" data-v="sc:${id}">Start ${esc(S.name)}</button></div>`).join('')}</div></div></div>`;
+      <div class="menu-list">${Object.entries(PLAYABLE_SCENARIOS).map(([id, S]) => S.kit ? kitMenuCard(id, S, readKitRecords()[id]) : `<div class="scen-card"><b>${esc(S.name)}</b><p>${esc(S.blurb)}</p>${classicMenuRecord(id, S)}<ul>${S.goals.map(g => `<li>${esc(g.label)}</li>`).join('')}${id==='comeback'?'<li>No deadline · keep playing after the rescue</li>':`<li>Deadline: day ${S.deadline}</li><li class="f">Fail: cash after unpaid bills and credit-line balance below ${money(S.fail.cashBelow)} for ${S.fail.cashDays} days</li>`}${(S.extra || []).map(x => `<li${/^Fail/.test(x) ? ' class="f"' : ''}>${esc(x)}</li>`).join('')}${S.perRun ? '<li>Each new start draws its own layout seed and one starting variant</li>' : ''}</ul><button class="btn pri" data-a="new" data-v="sc:${id}">Start ${esc(S.name)}</button></div>`).join('')}</div></div></div>`;
     const x = this.root.querySelector('[data-a="showTitleBack"]'); if (x) x.onclick = () => this.showTitle();
   }
   showSandbox() {

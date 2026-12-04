@@ -30,8 +30,8 @@ export function kitCardHtml(sim, scMin, again) {
     : v.pending ? 'Decision needed' : `Day ${day} of ${sc.deadline} · ${left} left`;
   const holdLine = ended ? '' : day < (sc.winFrom || 1)
     ? `<p class="kit-hold">Goals count from Day ${sc.winFrom}. Then all of them must hold for ${sc.hold} mornings in a row.</p>`
-    : `<p class="kit-hold ${v.streak ? 'on' : ''}">All goals held: <b>${v.streak} of ${sc.hold}</b> mornings${v.streak ? '' : ' · a miss resets the count'}</p>`;
-  const goals = `<ul class="goals">${prog.map((g) => `<li class="${g.met ? 'met' : ''}"><span class="ck">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${esc(kitFmt(g, g.cur))}</b></li>`).join('')}</ul>`;
+    : `<p class="kit-hold ${v.streak ? 'on st-prog' : ''}">All goals held: <b>${v.streak} of ${sc.hold}</b> mornings${v.streak ? '' : ' · a miss resets the count'}</p>`;
+  const goals = `<ul class="goals">${prog.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" role="img" aria-label="${g.met ? 'met' : 'not yet met'}">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${esc(kitFmt(g, g.cur))}</b></li>`).join('')}</ul>`;
   let decision = '';
   if (!ended && v.pending) {
     const p = v.pending, cash = sim.financialPosition().cash;
@@ -42,7 +42,8 @@ export function kitCardHtml(sim, scMin, again) {
   const up = !ended && v.upcoming.length ? `<div class="kit-up"><b>Coming up</b><ul>${v.upcoming.map((u) => `<li class="${u.urgent ? 'urgent' : ''}">${esc(u.text)}${u.c && u.cur != null ? ` · now ${esc(kitFmt({ fmt: u.c.k === 'occ' ? 'pct' : 'n', k: u.c.k }, u.cur))}` : ''}</li>`).join('')}</ul></div>` : '';
   const projects = !ended && v.projects.length ? `<details class="kit-projects"><summary>Projects (${v.projects.filter((p) => p.state === 'offered').length} available)</summary>${v.projects.map((p) => `<div class="kit-proj"><div><b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small>${p.until && p.state === 'offered' ? `<small>Offered until Day ${p.until}</small>` : ''}</div>${p.state === 'offered' ? `<button class="btn sm" data-a="scnProject" data-v="${esc(p.id)}">Start · ${money(p.cost)}</button>` : `<span class="pill ${p.state === 'done' ? 'g' : 'a'}">${p.state === 'done' ? 'Done' : 'Ready Day ' + p.doneDay}</span>`}</div>`).join('')}</details>` : '';
   const log = v.log.length ? `<details class="kit-log"><summary>What happened</summary><ul>${v.log.map((l) => `<li class="${esc(l.tone)}">Day ${l.day}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';
-  const fail = !ended ? `<p class="fail ${sc.badDays || Object.values(k.badStreak || {}).some(Boolean) ? 'on' : ''}">${esc(kitDef(s)?.failText || '')}${sc.badDays ? ` Cash rule: ${sc.badDays} so far.` : ''}${Object.entries(k.badStreak || {}).filter(([, n]) => n).map(([key, n]) => ` ${key === 'occ' ? 'Occupancy' : key === 'sat' ? 'Satisfaction' : 'Reputation'} rule: ${n} so far.`).join('')}</p>` : '';
+  const crit = (sc.fail && sc.fail.cashDays && sc.badDays >= sc.fail.cashDays - 1) || (sc.kitFail || []).some((f) => (k.badStreak || {})[f.k] >= f.days - 1);
+  const fail = !ended ? `<p class="fail ${sc.badDays || Object.values(k.badStreak || {}).some(Boolean) ? 'on' : ''} ${crit ? 'crit' : ''}">${sc.badDays || Object.values(k.badStreak || {}).some(Boolean) ? `<span class="st-ic" aria-hidden="true">${crit ? '&#10005;' : '!'}</span> ` : ''}${esc(kitDef(s)?.failText || '')}${sc.badDays ? ` Cash rule: ${sc.badDays} so far.` : ''}${Object.entries(k.badStreak || {}).filter(([, n]) => n).map(([key, n]) => ` ${key === 'occ' ? 'Occupancy' : key === 'sat' ? 'Satisfaction' : 'Reputation'} rule: ${n} so far.`).join('')}</p>` : '';
   const end = ended ? `<p>${sc.status === 'won' ? `Finished on Day ${sc.endDay}.` : esc(sc.why || '')}</p><div class="row wrap"><button class="btn pri" data-a="scnResults">See results</button><button class="btn" data-a="scenarios">Scenarios</button></div>` : '';
   return `<div class="tut scen kit ${scMin ? 'min' : ''} ${again ? 'noanim' : ''}"><div class="ch"><span>Scenario · ${esc(sc.name)}</span><button class="mini" data-a="scenMin">${scMin ? 'Show' : 'Hide'}</button></div>
     <h4>${head}</h4>${decision}${goals}${holdLine}${up}${projects}${end}${fail}${log}</div>`;
@@ -62,13 +63,13 @@ export function kitEndHtml(sim) {
     ['Monthly rent', money(r.roll)],
     ['Decisions made', String(r.decisions)],
   ];
-  const goals = r.goals.map((g) => `<li class="${g.met ? 'met' : ''}"><span class="ck">${g.met ? '&#10003;' : '&#10007;'}</span><span>${esc(g.label)}</span><b>${esc(kitFmt(g, g.cur))}</b></li>`).join('');
+  const goals = r.goals.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" aria-hidden="true">${g.met ? '&#10003;' : '&#8211;'}</span><span>${esc(g.label)}${g.met ? '<span class="sr">met</span>' : ' <small class="st-txt">not reached</small>'}</span><b>${esc(kitFmt(g, g.cur))}</b></li>`).join('');
   const notes = won ? `<h3>Stars</h3><ul class="kit-notes">${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : `<h3>What to try</h3><p>${esc(def?.tip || '')}</p>`;
   const choices = k.log.filter((l) => l.tone === 'decision').slice(-6).map((l) => `<li>Day ${l.day}: ${esc(l.text)}</li>`).join('');
   return `<div class="modal-bg"><div class="modal kit-end" role="dialog" aria-modal="true" aria-labelledby="kit-end-title">
     <small class="kicker">${won ? 'Scenario complete' : 'Scenario failed'} · ${esc(sc.name)}</small>
     <h2 id="kit-end-title">${esc(won ? WIN_TITLE[sc.id] || 'Scenario complete' : LOSS_TITLE[sc.id] || 'Scenario failed')}</h2>
-    ${won ? `<div class="kit-big">${starRow(r.stars)}</div>` : `<p class="kit-why">${esc(r.why || '')}</p>`}
+    ${won ? `<div class="kit-big">${starRow(r.stars)}</div>` : `<p class="kit-why st-fail"><span aria-hidden="true">&#10005;</span> ${esc(r.why || '')}</p>`}
     <div class="kit-tiles">${tiles.map(([a, b]) => `<div><small>${esc(a)}</small><b>${esc(b)}</b></div>`).join('')}</div>
     <h3>Goals</h3><ul class="goals kit-goals">${goals}</ul>
     ${notes}

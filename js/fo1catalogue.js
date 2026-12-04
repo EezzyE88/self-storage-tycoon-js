@@ -1,10 +1,12 @@
 import { REDEVELOPMENT_BUILDOUT_SCENARIOS, makeRedevelopmentBuildout } from './redevelopment-buildout.js';
 import { makeMaple } from './maple.js';
 import { makeScenario, makeSandbox, SCENARIOS } from './scenarios.js';
+import { stampScenarioStart } from './scenarioresults.js';
 
 export function catalogueScenario(id, seed) {
-  if (Object.hasOwn(REDEVELOPMENT_BUILDOUT_SCENARIOS, id)) return makeRedevelopmentBuildout(id, seed);
-  return SCENARIOS[id] ? makeScenario(id,seed,id) : null;
+  const sim = Object.hasOwn(REDEVELOPMENT_BUILDOUT_SCENARIOS, id) ? makeRedevelopmentBuildout(id, seed) : SCENARIOS[id] ? makeScenario(id,seed,id) : null;
+  if (sim) stampScenarioStart(sim); // PX-02C2: honest starting cash and run id for the results screen and records
+  return sim;
 }
 
 export const catalogueMaple = (seed) => makeMaple(seed,{opening:'maple'});
