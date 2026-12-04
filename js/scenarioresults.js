@@ -25,19 +25,19 @@ export function stampScenarioStart(sim) {
 const crit = (ok, yes, no) => ({ ok, note: ok ? yes : no });
 export const SCORE = {
   turnaround: (sim) => { const nl = sim.financialPosition().netLiquid;
-    return [crit(nl >= 7000, `${money(nl)} cash after bills and debt, at least your ${money(7000)} start.`, `${money(nl)} cash after bills and debt; ${money(7000)} (your start) earns a star.`)]; },
+    return [crit(nl >= 7000, `${money(nl)} cash after bills and debt (star: ${money(7000)}, your start, or more).`, `${money(nl)} cash after bills and debt; ${money(7000)} (your start) earns a star.`)]; },
   vertical: (sim) => { const sc = sim.s.scenario; if (sc.hold !== 7) return []; const roll = sim.rentRoll(), c = sim.metric('contrib30');
-    return [crit(roll >= 11000, `Monthly lease rent ${money(roll)}.`, `Monthly lease rent ${money(roll)}; ${money(11000)} earns a star.`),
-      crit(c >= 9500, `Rent less operating costs and payroll ${money(c)} over 30 days.`, `Rent less operating costs and payroll ${money(c)} over 30 days; ${money(9500)} earns a star.`)]; },
+    return [crit(roll >= 11000, `Monthly lease rent ${money(roll)} (star: ${money(11000)} or more).`, `Monthly lease rent ${money(roll)}; ${money(11000)} earns a star.`),
+      crit(c >= 9500, `Rent less operating costs and payroll ${money(c)} over 30 days (star: ${money(9500)} or more).`, `Rent less operating costs and payroll ${money(c)} over 30 days; ${money(9500)} earns a star.`)]; },
   climate: (sim) => { const sc = sim.s.scenario; if (sc.hold !== 7) return []; const roll = sim.rentRoll(), c = sim.metric('contrib30');
-    return [crit(roll >= 6200, `Monthly lease rent ${money(roll)}.`, `Monthly lease rent ${money(roll)}; ${money(6200)} earns a star.`),
-      crit(c >= 4750, `Rent less operating costs and payroll ${money(c)} over 30 days.`, `Rent less operating costs and payroll ${money(c)} over 30 days; ${money(4750)} earns a star.`)]; },
+    return [crit(roll >= 6200, `Monthly lease rent ${money(roll)} (star: ${money(6200)} or more).`, `Monthly lease rent ${money(roll)}; ${money(6200)} earns a star.`),
+      crit(c >= 4750, `Rent less operating costs and payroll ${money(c)} over 30 days (star: ${money(4750)} or more).`, `Rent less operating costs and payroll ${money(c)} over 30 days; ${money(4750)} earns a star.`)]; },
   freightlift: (sim) => { const sc = sim.s.scenario, up = sim.metric('upperRoll'), base = Math.round(sc.upper0 || 0), gain = up - base, op = sim.metric('op30');
-    return [crit(gain >= 2500, `Upper-floor rent up ${money(gain)} from your ${money(base)} start.`, `Upper-floor rent up ${money(gain)} from your ${money(base)} start; up ${money(2500)} earns a star.`),
-      crit(op >= 8500, `Operating result ${money(op)} over 30 days.`, `Operating result ${money(op)} over 30 days; ${money(8500)} earns a star.`)]; },
+    return [crit(gain >= 2500, `Upper-floor rent up ${money(gain)} from your ${money(base)} start (star: up ${money(2500)} or more).`, `Upper-floor rent up ${money(gain)} from your ${money(base)} start; up ${money(2500)} earns a star.`),
+      crit(op >= 8500, `Operating result ${money(op)} over 30 days (star: ${money(8500)} or more).`, `Operating result ${money(op)} over 30 days; ${money(8500)} earns a star.`)]; },
   campus: (sim) => { const sc = sim.s.scenario, op = sim.metric('op30');
-    return [crit(sc.endDay <= 48, `Finished on Day ${sc.endDay}.`, `Finished on Day ${sc.endDay}; by Day 48 earns a star.`),
-      crit(op >= 3300, `Operating result ${money(op)} over 30 days.`, `Operating result ${money(op)} over 30 days; ${money(3300)} earns a star.`)]; },
+    return [crit(sc.endDay <= 48, `Finished on Day ${sc.endDay} (star: by Day 48).`, `Finished on Day ${sc.endDay}; by Day 48 earns a star.`),
+      crit(op >= 3300, `Operating result ${money(op)} over 30 days (star: ${money(3300)} or more).`, `Operating result ${money(op)} over 30 days; ${money(3300)} earns a star.`)]; },
 };
 export function scoreCount(id, sc) { if (id === 'comeback') return 0; if (!SCORE[id]) return 0; if ((id === 'vertical' || id === 'climate') && sc && sc.hold !== 7) return 0; return { turnaround: 1 }[id] ?? 2; }
 

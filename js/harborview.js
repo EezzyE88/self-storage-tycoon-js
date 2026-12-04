@@ -218,9 +218,9 @@ function score(sim) {
   const s = sim.s, k = kitOf(sim), notes = [];
   const crews = crewLeases(s).length, boats = boatLeases(s), thefts = k.thefts;
   const fleet = crews >= HV_CREWS - 2, harbor = boats.length >= 3, quiet = thefts <= 1;
-  notes.push(fleet ? `Fleet kept: ${crews} of ${k.start.crew} crews still rent lockers.` : `Fleet: ${crews} of ${k.start.crew} crews left; keeping ${HV_CREWS - 2} earns a star.`);
-  notes.push(harbor ? `Boat business: ${boats.length} bays leased, ${money(boats.reduce((a, L) => a + L.rent, 0))}/mo.` : `Boat business: ${boats.length} bays leased; 3 earns a star.`);
-  notes.push(quiet ? `Quiet winter: ${plural(thefts, 'theft')} on Pier Road.` : `${thefts} thefts on Pier Road; 1 or fewer earns a star.`);
+  notes.push(fleet ? `Fleet kept: ${crews} of ${k.start.crew} crews still rent lockers (star: ${HV_CREWS - 2} or more).` : `Fleet: ${crews} of ${k.start.crew} crews left; keeping ${HV_CREWS - 2} earns a star.`);
+  notes.push(harbor ? `Boat business: ${boats.length} bays leased, ${money(boats.reduce((a, L) => a + L.rent, 0))}/mo (star: 3 or more).` : `Boat business: ${boats.length} bays leased; 3 earns a star.`);
+  notes.push(quiet ? `Quiet winter: ${plural(thefts, 'theft')} on Pier Road (star: 1 or fewer).` : `${thefts} thefts on Pier Road; 1 or fewer earns a star.`);
   return { stars: 1 + Math.min(2, [fleet, harbor, quiet].filter(Boolean).length), notes };
 }
 

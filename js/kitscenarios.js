@@ -206,8 +206,8 @@ function goScore(sim) {
   const s = sim.s, dscr = kitMetric(sim, 'dscr'), day = sim.day, notes = [];
   let stars = 1;
   const strong = dscr >= 1.4, fast = day <= 160;
-  if (strong) notes.push(`Rent covers the loan ${dscr.toFixed(2)} times.`); else notes.push(`Rent covers the loan ${dscr.toFixed(2)} times; 1.4 earns a star.`);
-  if (fast) notes.push(`Leased up by Day ${day}.`); else notes.push(`Finished on Day ${day}; by Day 160 earns a star.`);
+  if (strong) notes.push(`Rent covers the loan ${dscr.toFixed(2)} times (star: 1.4 or more).`); else notes.push(`Rent covers the loan ${dscr.toFixed(2)} times; 1.4 earns a star.`);
+  if (fast) notes.push(`Leased up by Day ${day} (star: by Day 160).`); else notes.push(`Finished on Day ${day}; by Day 160 earns a star.`);
   stars += (strong ? 1 : 0) + (fast ? 1 : 0);
   return { stars, notes };
 }
@@ -390,8 +390,8 @@ function ssUpcoming(sim) {
 function ssScore(sim) {
   const sat = ssMetric(sim, 'sat'), cash = kitMetric(sim, 'netLiquid'), notes = [];
   let stars = 1; const happy = sat >= 0.8, rich = cash >= 14000;
-  notes.push(happy ? `Tenant satisfaction ${pctTxt(sat)} after the storms.` : `Tenant satisfaction ${pctTxt(sat)}; 80% earns a star.`);
-  notes.push(rich ? `${money(cash)} in the bank after bills.` : `${money(cash)} after bills; $14,000 earns a star.`);
+  notes.push(happy ? `Tenant satisfaction ${pctTxt(sat)} after the storms (star: 80% or more).` : `Tenant satisfaction ${pctTxt(sat)}; 80% earns a star.`);
+  notes.push(rich ? `${money(cash)} in the bank after bills (star: $14,000 or more).` : `${money(cash)} after bills; $14,000 earns a star.`);
   stars += (happy ? 1 : 0) + (rich ? 1 : 0);
   return { stars, notes };
 }
@@ -543,8 +543,8 @@ function cnUpcoming(sim) { const c = cnRival(sim), k = sim.s.scenario.kit, day =
 function cnScore(sim) {
   const k = sim.s.scenario.kit, share = cnMetric(sim, 'rollShare'), c = cnRival(sim), notes = [];
   let stars = 1; const full = share >= 1.0, calm = k.wars === 0;
-  notes.push(full ? `Paying rent ${pctTxt(share)} of where you started.` : `Paying rent ${pctTxt(share)} of the start; 100% earns a star.`);
-  notes.push(calm ? 'You never set off a price war.' : `Vaultline cut ${k.wars} time${k.wars > 1 ? 's' : ''} in response to you; no price war earns a star.`);
+  notes.push(full ? `Paying rent ${pctTxt(share)} of where you started (star: 100% or more).` : `Paying rent ${pctTxt(share)} of the start; 100% earns a star.`);
+  notes.push(calm ? 'You set off 0 price wars (star: none).' : `Vaultline cut ${k.wars} time${k.wars > 1 ? 's' : ''} in response to you; no price war earns a star.`);
   stars += (full ? 1 : 0) + (calm ? 1 : 0);
   return { stars, notes };
 }

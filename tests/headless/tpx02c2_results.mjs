@@ -159,6 +159,13 @@ await test('8 star boundaries: each approved threshold earns at exactly its valu
   assert.deepEqual(ok('climate', { roll: 6200, contrib30: 4750 }), [true, true]); assert.deepEqual(ok('climate', { roll: 6199, contrib30: 4749 }), [false, false]);
   assert.deepEqual(ok('freightlift', { upperRoll: 5500, op30: 8500 }), [true, true]); assert.deepEqual(ok('freightlift', { upperRoll: 5499, op30: 8499 }), [false, false]);
   assert.deepEqual(ok('campus', { endDay: 48, op30: 3300 }), [true, true]); assert.deepEqual(ok('campus', { endDay: 49, op30: 3299 }), [false, false]);
+  // Every note, earned or not, states the achieved value and the qualifying threshold.
+  const THR = { turnaround: [/\$7,000/], vertical: [/\$11,000/, /\$9,500/], climate: [/\$6,200/, /\$4,750/], freightlift: [/\$2,500/, /\$8,500/], campus: [/Day 48/, /\$3,300/] };
+  const FAKE = { turnaround: [{ nl: 7400 }, { nl: 6800 }], vertical: [{ roll: 11200, contrib30: 9600 }, { roll: 10800, contrib30: 9400 }], climate: [{ roll: 6300, contrib30: 4800 }, { roll: 6100, contrib30: 4700 }],
+    freightlift: [{ upperRoll: 5600, op30: 8600 }, { upperRoll: 5400, op30: 8400 }], campus: [{ endDay: 37, op30: 3400 }, { endDay: 52, op30: 3200 }] };
+  const VAL = { turnaround: ['$7,400', '$6,800'], vertical: ['$11,200|$9,600', '$10,800|$9,400'], climate: ['$6,300|$4,800', '$6,100|$4,700'], freightlift: ['$2,600|$8,600', '$2,400|$8,400'], campus: ['Day 37|$3,400', 'Day 52|$3,200'] };
+  for (const id of Object.keys(THR)) [0, 1].forEach((k) => { const crit = R.SCORE[id](fake(FAKE[id][k])), vals = VAL[id][k].split('|');
+    crit.forEach((c, i) => { assert.equal(c.ok, k === 0, id + ' earned state'); assert.ok(c.note.includes(vals[i]), `${id} ${k ? 'unearned' : 'earned'} note value: ${c.note}`); assert.match(c.note, THR[id][i], `${id} ${k ? 'unearned' : 'earned'} note threshold: ${c.note}`); }); });
   assert.equal(R.scoreCount('turnaround'), 1); assert.equal(R.scoreCount('comeback'), 0); assert.equal(R.scoreCount('vertical', { hold: 7 }), 2);
   assert.equal(R.scoreCount('vertical', { hold: 0 }), 0, 'old SCENARIOS definitions are not the live path and are unscored');
   for (const id of CLASSIC) { g.newGame('sc:' + id); assert.equal(1 + R.scoreCount(id, g.sim.s.scenario), id === 'turnaround' ? 2 : 3, id + ' live path scored'); }
@@ -183,6 +190,17 @@ await test('10 objective states: the five classes are emitted and the cascade le
   delete u.renderTut; u.scMin = false;
   sc.badDays = 1; u.renderScenario?.(true); assert.match(box.innerHTML, /st-out/); assert.match(box.innerHTML, /class="fail on "/); assert.doesNotMatch(box.innerHTML, /fail on crit/);
   sc.badDays = sc.fail.cashDays - 1; u.renderScenario?.(true); assert.match(box.innerHTML, /fail on crit/);
+});
+
+await test('11 kit victory notes: the existing Grand Opening plan wins with stars and every note states its value and threshold; kit scoring unchanged', async () => {
+  const sim = makeScenario('grandopening', 1), s = sim.s, k = s.scenario.kit, policy = { finance: 1, opening: 0, movers: 0, rival: 1, bulk: 1 };
+  const f = () => { for (const t of s.tasks.filter((t) => !t.assigned && !t.vendor && t.type === 'repair')) if (ROLES.owner.can.includes(t.need)) sim.dispatch({ type: 'ownerTask', task: t.id });
+    for (const c of [...s.convos]) if (c.actions?.length) sim.dispatch({ type: 'convo', id: c.id, i: 0 });
+    if (k.pending) { let i = policy[k.pending.id]; if (i == null) for (const [p, v] of Object.entries(policy)) if (k.pending.id.startsWith(p)) i = v; if (i != null) { const r = sim.dispatch({ type: 'scnChoice', ev: k.pending.id, i }); if (!r.ok) sim.dispatch({ type: 'scnChoice', ev: k.pending.id, i: k.pending.def }); } }
+    if (!s.mkt.ad) sim.dispatch({ type: 'ad', kind: 'local' }); if (sim.financialPosition().netLiquid < -3000 && s.loan.bal < sim.creditLimit() - 2000) sim.dispatch({ type: 'loan', amt: 2000 }); };
+  while (s.scenario.status === 'active') { if (sim.mod === 540) f(); sim.step(); sim.events.length = 0; }
+  const r = k.result; assert.equal(s.scenario.status, 'won'); assert.equal(r.stars, 3, 'tscenario_kit plan, seed 1');
+  assert.match(r.notes[0], /\d\.\d\d times/); assert.match(r.notes[0], /1\.4 or more/); assert.match(r.notes[1], /Day \d+/); assert.match(r.notes[1], /by Day 160/);
 });
 
 console.log(`${n} PX-02C2 results test groups passed`);
