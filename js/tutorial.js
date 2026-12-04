@@ -105,6 +105,30 @@ const waitBuild = (label, doneFn) => ({ t: label || 'Let construction finish', d
 const interiorShell = (sim) => sim.objs('shell').filter((o) => o.cstate === 'operating' && (o.floors || 1) < 2).sort((a, b) => a.id - b.id)[0] || sim.objs('shell').sort((a, b) => a.id - b.id)[0] || null;
 const verticalOrder = (sim) => sim.s.orders.find((o) => o.vertical && o.st === 'construction');
 const upstairsUnits = (sim) => sim.objs('unit').filter((u) => (u.f || 0) >= 1);
+// VT-01: an upstairs unit counts as placed for the coach only when its door opens onto a hallway (finished or ordered).
+// A door facing a wall never opens by itself, so it must not move the coach on to "Let the upstairs unit open".
+const doorOnHall = (sim, u) => sim.unitFront(u).some((c) => !!sim.s.hall[u.f || 0]?.[sim.idx(c.x, c.y)]);
+const upstairsPlaced = (sim) => upstairsUnits(sim).some((u) => doorOnHall(sim, u));
+const doorless = (sim) => !upstairsPlaced(sim) && upstairsUnits(sim).find((x) => !doorOnHall(sim, x));
+const unitDoorLine = (sim) => { const u = doorless(sim); return u ? ` <b>${u.name || 'Your upstairs unit'} has its door facing a wall</b>, so it can never open. Place this one with its door on the hallway: <b>Use suggested placement</b> shows a free spot.` : ''; };
+// When a door-facing-a-wall unit (kept as the player's unfinished construction) blocks the coached spot, the step's
+// highlighted placement moves to the first free hallway-facing spot; otherwise it is the authored one, unchanged.
+const UP_ALT = [{ a: { x: 16, y: 5 }, rotation: 1 }, { a: { x: 16, y: 6 }, rotation: 1 }, { a: { x: 18, y: 6 }, rotation: 3 }, { a: { x: 17, y: 7 }, rotation: 0 }];
+const upstairsPlacement = (sim, P) => {
+  if (!doorless(sim) || sim.plan(P).status === 'valid') return P;
+  const alt = UP_ALT.map(({ a, rotation }) => ({ tool: P.tool, a, b: a, f: P.f, rotation, climate: false })).find((q) => sim.plan(q).status === 'valid');
+  return alt || P;
+};
+// VT-01 safety net: the unit is placed, nothing is still being built, yet no upstairs unit can open. Name the live reason
+// (the unit's own readiness list) instead of waiting forever; the step still completes only when a unit really opens.
+const UP_FIX = [[/dark/, 'Place a working light on the hallway in front of its door.'], [/no route|entrance/, 'Extend the F2 hallway so it connects to the elevator.'],
+  [/elevator|Elevator/, 'The elevator must be finished, powered and working. A repair job appears in <b>Operate</b> if it is broken.'], [/door must face/, 'Place an Interior 5x10 with its door on the hallway.']];
+const upstairsStuck = (sim) => {
+  if (upstairsReady(sim) || !upstairsPlaced(sim) || sim.s.orders.some((o) => o.st === 'construction')) return null;
+  const u = upstairsUnits(sim).find((x) => doorOnHall(sim, x) && x.missing && x.missing.length); if (!u) return null;
+  const why = u.missing[0], fix = (UP_FIX.find(([re]) => re.test(why)) || [null, 'Tap the unit on <b>F2</b> to see what it still needs.'])[1];
+  return { state: 'fix', t: 'Fix the upstairs unit so it can open', d: `<b>${u.name || 'The upstairs unit'}</b> can't open yet: ${why.replace(/</g, '&lt;')}. ${fix} This step continues by itself once the unit opens.` };
+};
 export const upstairsReady = (sim) => upstairsUnits(sim).some((u) => u.cstate === 'operating' && !u.blocked && !(u.missing && u.missing.length) && (u.commercial === 'ready' || !!u.lease));
 const upperFloorDone = (sim) => !verticalOrder(sim) && sim.objs('shell').some((o) => (o.floors || 1) >= 2) && sim.objs('elevator').some((e) => e.cstate === 'operating');
 const verticalStarted = (sim) => !!verticalOrder(sim) || upperFloorDone(sim) || upstairsUnits(sim).length > 0;
@@ -456,16 +480,16 @@ export const BEATS = [
       { t: 'Tap <b>Confirm</b>{verticalMoney}', d: 'Check the cost and the cash after, then tap <b>Confirm</b>. Nothing is charged before this.', sel: '[data-a="verticalConfirm"]', done: verticalStarted },
       waitBuild('Let the new floor and elevator finish', (sim) => upperFloorDone(sim) || upstairsUnits(sim).length > 0),
       ...buildSteps({ cat: 'interior', catName: 'Interior', tool: 'hall', toolName: 'Hallway', cell: { x: 17, y: 5 }, end: { x: 17, y: 6 }, f: 1, after: upperFloorDone,
-        placed: (sim) => hallF2(sim) !== 'missing' || upstairsUnits(sim).length > 0,
+        placed: (sim) => hallF2(sim) !== 'missing' || upstairsPlaced(sim),
         place: 'Tap <b>F2</b>, then drag a short hallway from the elevator', placeD: 'Tap <b>F2</b> on the right rail. Start on the floor just below the new elevator and drag two cells down. Upstairs units open onto a hallway.' })
         .map((st, i) => i === 0 ? { ...st, t: 'Open <b>Build</b> (F2 hallway)' } : st),
       ...buildSteps({ cat: 'security', catName: 'Access & Security', tool: 'light', toolName: 'Light', cell: { x: 17, y: 6 }, f: 1, after: (sim) => hallF2(sim) !== 'missing',
         placed: (sim) => hallLitF2(sim) || lightPendingF2(sim) || upstairsReady(sim), place: 'Tap the new <b>F2</b> hallway to light it', placeD: 'On <b>F2</b>, tap the new hallway. Customers will not use a dark corridor.{lightReach}' })
         .map((st, i) => i === 0 ? { ...st, t: 'Open <b>Build</b> again (Light)' } : st).map((st) => ({ ...st, prereq: hallWait((sim) => hallLitF2(sim) || lightPendingF2(sim) || upstairsReady(sim)) })),
       ...buildSteps({ cat: 'units', catName: 'Units', tool: 'iu5x10', toolName: 'Interior 5x10', cell: { x: 18, y: 5 }, f: 1, axis: 'y', after: hallLitF2,
-        placed: (sim) => upstairsUnits(sim).length > 0, place: 'Place one <b>Interior 5x10</b> facing the F2 hallway', placeD: 'On <b>F2</b>, tap the floor just right of the new hallway. The unit door must face the hallway.' })
-        .map((st, i) => i === 0 ? { ...st, t: 'Open <b>Build</b> again (unit)' } : st).map((st) => ({ ...st, prereq: (sim) => hallWait((x) => upstairsUnits(x).length > 0)(sim) || lightWait((x) => hallLitF2(x) || upstairsUnits(x).length > 0)(sim) })),
-      waitBuild('Let the upstairs unit open', upstairsReady),
+        placed: upstairsPlaced, place: 'Place one <b>Interior 5x10</b> facing the F2 hallway', placeD: 'On <b>F2</b>, tap the floor just right of the new hallway. The unit door must face the hallway; if the preview turns red, tap <b>Use suggested placement</b>.{unitDoor}' })
+        .map((st, i) => i === 0 ? { ...st, t: 'Open <b>Build</b> again (unit)' } : st).map((st) => ({ ...st, prereq: (sim) => hallWait(upstairsPlaced)(sim) || lightWait((x) => hallLitF2(x) || upstairsPlaced(x))(sim) })),
+      { ...waitBuild('Let the upstairs unit open', upstairsReady), prereq: upstairsStuck },
     ],
     check: upstairsReady },
 
@@ -687,7 +711,7 @@ export function beatHeader(i) {
 
 // Current step index: one past the last completed step (so completing a later step implies earlier ones).
 export function tutorialText(sim, value, live = {}) { // `live`: per-card cache, so one card reads each live figure once
-  return typeof value === 'string' ? value.replace(/\{occupancy\}/g, () => occLine(sim)).replace(/\{repairHours\}/g, () => repairHours(sim)).replace(/\{feedbackSat\}/g, () => feedbackSat(sim)).replace(/\{climateDemand\}/g, () => climateDemandLine(sim)).replace(/\{verticalMoney\}/g, () => (live.vm ??= verticalMoneyTag(sim))).replace(/\{act4Account\}/g, () => (live.a4 ??= act4Line(sim))).replace(/\{finMoney\}/g, () => (live.fin ??= finLine(sim))).replace(/\{lightReach\}/g, () => (live.lr ??= lightReachLine(sim))).replace(/Unit (107|203)\b/g, (_, n) => {
+  return typeof value === 'string' ? value.replace(/\{occupancy\}/g, () => occLine(sim)).replace(/\{repairHours\}/g, () => repairHours(sim)).replace(/\{feedbackSat\}/g, () => feedbackSat(sim)).replace(/\{climateDemand\}/g, () => climateDemandLine(sim)).replace(/\{verticalMoney\}/g, () => (live.vm ??= verticalMoneyTag(sim))).replace(/\{act4Account\}/g, () => (live.a4 ??= act4Line(sim))).replace(/\{finMoney\}/g, () => (live.fin ??= finLine(sim))).replace(/\{lightReach\}/g, () => (live.lr ??= lightReachLine(sim))).replace(/\{unitDoor\}/g, () => (live.ud ??= unitDoorLine(sim))).replace(/Unit (107|203)\b/g, (_, n) => {
     const u = unitByRole(sim, n === '107' ? 'mapleTurnover' : 'mapleInteriorMoveout');
     return u ? `Unit ${u.num}` : 'the tutorial unit';
   }) : value;
@@ -697,7 +721,8 @@ export function curBeat(sim) {
   if(b?.id==='expand' && sim.s.layout===MAPLE_PUBLIC) b={...b,body:'Every unit is leased and prospects are still asking. Build two north-facing drive-up units on the highlighted grass inside the yard.',focus:()=>({tool:'du10x10',cell:publicExpansion.cell}),steps:publicExpansionSteps};
   if(!b)return null;
   const live = {}, text = value => tutorialText(sim, value, live);
-  return {...b,title:text(b.title),body:text(typeof b.body === 'function' ? b.body(sim) : b.body)+(b.progress ? b.progress(sim) : ''),steps:b.steps?.map(st=>({...st,t:text(st.t),d:text(st.d)}))};
+  let up = null; const place = (st) => b.id === 'vertical' && st.placement?.tool === 'iu5x10' ? (up ??= upstairsPlacement(sim, st.placement)) : null; // VT-01
+  return {...b,title:text(b.title),body:text(typeof b.body === 'function' ? b.body(sim) : b.body)+(b.progress ? b.progress(sim) : ''),steps:b.steps?.map(st=>{ const P = place(st); return {...st,t:text(st.t),d:text(st.d),...(P && P !== st.placement ? { placement: P, cell: P.a } : {})}; })};
 }
 // Beat 13 guidance inside the Go Vertical review (U7a-r1): the coach card and ring are hidden while a modal is open, so
 // the review shows the current step itself. Only for Beat 13's own review steps; null everywhere else.

@@ -1243,6 +1243,11 @@ export class Sim {
     }
     return false;
   }
+  // VT-01: the tutorial's two coached interior-unit placements (Act III climate units, Act IV Beat 13 upstairs unit) end
+  // in a step that waits for the unit to open. In a secured yard a door facing no hallway is otherwise amber unfinished
+  // construction that can never open by itself, so while one of those beats is current it is refused (red), as on classic
+  // lots. Everywhere else (free play, scenarios, sandbox, a graduated Maple, every other beat) the secured-yard rule stands.
+  coachedDoorRule() { const t = this.s.tut; return this.s.mode === 'tutorial' && !!t?.on && !t.done && (t.beatId === 'climate' || t.beatId === 'vertical'); }
   planUnits(a, R, bad, inc) {
     const s = this.s, D = this.D, T = TOOLS[a.tool], f = T.access === 'drive' ? 0 : (a.f || 0);
     const size = SIZES[T.size];
@@ -1311,7 +1316,7 @@ export class Sim {
       if (cells.some(pub) || fronts.some(pub)) { ok = false; bad('Storage units go inside the secured yard.'); }
       if (T.access === 'interior') {
         if (!fronts.some((c) => s.hall[f][this.idx(c.x, c.y)])) {
-          if (s.secure) inc('Install a hallway at the unit door before opening.');
+          if (s.secure && !this.coachedDoorRule()) inc('Install a hallway at the unit door before opening.');
           else { ok = false; bad('Unit door must face a hallway (build the hallway first)'); }
         }
       } else if (!fronts.some((c) => VEH_GROUND.has(this.groundAt(this.idx(c.x, c.y))))) inc('Door faces no drive aisle yet');
