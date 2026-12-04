@@ -305,10 +305,11 @@ export function installShowcase(game) {
       case 'rent': { if (s.speed > 2) break; const A = sc.rentAgg; if (A && performance.now() - A.t < 900) { A.amt += e.amt; A.el.textContent = `+${money(A.amt)}`; } else { const o = officeAt(); pop(o.x, o.z, 0, `+${money(e.amt)}`, 'rent'); const P = sc.pops[sc.pops.length - 1]; sc.rentAgg = P ? { t: performance.now(), amt: e.amt, el: P.el } : null; } break; }
       case 'repaired': if (e.x != null) pop(e.x + 0.5, e.y + 0.5, e.f, 'Fixed', 'fix'); break;
       case 'rentready': pop(e.x + 0.5, e.y + 0.5, e.f, 'Rent-ready', 'fix'); break;
-      case 'tier_up': celebrate('Promoted', ['', 'Owner-operator', 'Local operator', 'Regional operator', 'Portfolio operator', 'Storage magnate'][e.tier] || 'New level', 'New perks unlocked in Growth'); break;
+      // PX-02C1: the UI decides what is a genuine company promotion (e.career) and a first-time milestone (e.fresh).
+      case 'tier_up': if (e.career) celebrate('Promoted', ['', 'Owner-operator', 'Local operator', 'Regional operator', 'Portfolio operator', 'Storage magnate'][e.tier] || 'New level', 'New perks unlocked in Growth'); break;
       case 'lesson_done': celebrate('Lesson complete', e.title, ''); break;
       case 'drama': celebrate(e.k === 'breakin' ? 'Break-in' : e.k === 'pricewar' ? 'Price war' : 'News', e.title, e.sub, e.x != null ? { x: e.x + 0.5, z: e.y + 0.5, f: e.f } : null, 'warn'); break;
-      case 'milestone': if (MILESTONES[e.k] && !String(e.k).startsWith('scenario_')) celebrate('Milestone', MILESTONES[e.k], milestoneSub(e.k), officeAt()); break;
+      case 'milestone': if (e.fresh !== false && MILESTONES[e.k] && !String(e.k).startsWith('scenario_')) celebrate('Milestone', MILESTONES[e.k], milestoneSub(e.k), officeAt()); break;
       case 'commissioned': if (e.n >= 2) celebrate(
         // UL-2: an expansion of an already-open property is not a grand opening; it adds units to live leasing.
         e.propertyOpen ? 'New units open' : 'Units ready',

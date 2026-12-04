@@ -24,6 +24,7 @@ import { PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, s
 import { operations } from './economics.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { careerGoalPresentation } from './careerhud.js';
+import { ProgressNotices, MILESTONE_REQUIREMENTS, scenarioMilestoneLabel, claimableGoals, careerExplanation } from './progression.js';
 import { businessProgressHtml, investmentCheckinHtml } from './investmentprogress.js';
 import { yardInfill } from './yardinfill.js';
 import { isComeback, comebackProgress, targetUnits, targetInService, targetLeased, unitInService, cedarDemand } from './comeback.js';
@@ -38,7 +39,7 @@ import { fmtTime, dayOf, productKey } from './sim.js';
 import { fmtHours, OFFICE_SERVE_MIN } from './worktime.js';
 import {unitStatus, UNIT_STATUS, loadingStatus} from './status.js';
 import { BEATS, toolUnlocked, unlockBeat, stepState, curBeat, LESSONS, lessonById, offerStands, lessonAllowed, tutBeatIndex, beatHeader, beatGroup, verticalReviewGuide, financingReview } from './tutorial.js';
-import { PLAYABLE_SCENARIOS, scenarioProgress, SB_PRESETS, sbDefaults } from './scenarios.js';
+import { PLAYABLE_SCENARIOS, SCENARIOS, scenarioProgress, SB_PRESETS, sbDefaults } from './scenarios.js';
 import { scenarioRulesHtml } from './newscenarioui.js';
 import { isKit } from './scenariokit.js';
 import { harborGroup } from './harborview.js';
@@ -380,6 +381,7 @@ export class UI {
       case 'goalAcquisitions':
         this.closeModal(); this.select(null); this.setTab('growth', true); this.jumpSection('Acquisitions');
         break;
+      case 'companyGoals': if (!this.title && this.g.refreshCompanyGoals?.()) { this.showCompanyGoals(); this.sfx('click'); } break;
       case 'careerGoal':
         if (!this.title && this.g.refreshCompanyGoals?.()) { this.showCompanyGoals(); break; }
         if (!this.title && careerEligibility(this.sim.s).eligible && this.g.tierInfo?.().cur) {
@@ -695,6 +697,7 @@ export class UI {
     this.reserveWait?.stop('Session changed.');this.reserveNotice=null;this.reserveResult=null;this.reserveOffers=null;
     for (const toast of this.toasts || []) toast.el.remove();
     this.toasts = []; this.heldNotice = null;
+    this.hydrateProgress();
     this.growthProposal = null; this.growthPlanArgs = null;
     this.projectProposal = null;
     this.removalReview = null; this.pricingReview = null; this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.fundingContext = null; this.transferReview = null; this.propertySaleReview = null;
@@ -2644,8 +2647,15 @@ export class UI {
         h += `<div class="goal"><span>Next: <b>${nx.name}</b></span><div class="bar"><i style="width:${Math.round(pr * 100)}%"></i></div><small>Career lease rent ${money(ti.roll)} of ${money(nx.roll)}/mo${nx.props > 1 ? ` · Career properties ${ti.n} of ${nx.props}` : ''}</small>${nx.props > 1 ? `<div class="bar"><i style="width:${Math.round(pp * 100)}%"></i></div>` : ''}<small class="perks">Unlocks: ${nx.perks.map(esc).join(' · ')}</small>${nx.props > ti.n && this.g.company ? '<button class="btn sm" data-a="seeAcquisitions">See Acquisitions</button>' : ''}</div>`; }
       if (ti.excluded?.length) h += `<details class="explanation"><summary>Career participation</summary><p>Only eligible properties count toward promotion.</p>${ti.excluded.map(p => `<p>${esc(p.name || 'Property')}: ${esc(careerEligibility(p.sim.s).reason)}</p>`).join('')}</details>`;
       h += `<small class="perks">Unlocked perks: ${TIERS.filter((T) => T.n <= ti.cur.n).flatMap((T) => T.perks).map(esc).join(' · ')}</small></div>`;
-    }
-    h += `<h3>Milestones</h3><div class="list">${Object.entries(MILESTONES).map(([k, n]) => `<div class="item"><div class="grow"><b>${n}</b>${s.milestones[k] != null ? `<small>Day ${dayOf(s.milestones[k])}</small>` : ''}</div><span class="pill ${s.milestones[k] != null ? 'g' : ''}">${s.milestones[k] != null ? 'Done' : '—'}</span></div>`).join('')}</div>`;
+    } else h += `<h3>Career participation</h3><p class="note career-eligibility">${esc(careerExplanation(s).text)}</p>`;
+    // PX-02C1: company goals in Progress, with the same claim count as the HUD button. Claims stay in the existing modal.
+    const goalView = !this.title && this.g.refreshCompanyGoals?.();
+    if (goalView) { const ready = claimableGoals(goalView).length;
+      h += `<h3>Company goals</h3><div class="list"><div class="item progress-goals"><div class="grow"><b>${ready ? `${ready} reward${ready > 1 ? 's' : ''} ready to claim` : 'No rewards waiting'}</b><small>${goalView.pins.map((row) => esc(row.label + ' ' + this.companyGoalProgress(row))).join(' · ')}</small></div><button class="btn sm${ready ? ' pri' : ''}" data-a="companyGoals">${ready ? 'Claim rewards' : 'View goals'}</button></div></div>`; }
+    // Unearned milestones show what earns them (from the code that records them); earned ones keep their day.
+    const mRow = (k, n, need) => `<div class="item"><div class="grow"><b>${esc(n)}</b>${s.milestones[k] != null ? `<small>Day ${dayOf(s.milestones[k])}</small>` : need ? `<small class="milestone-need">${esc(need)}</small>` : ''}</div><span class="pill ${s.milestones[k] != null ? 'g' : ''}">${s.milestones[k] != null ? 'Done' : '—'}</span></div>`;
+    const scenarioRows = Object.keys(s.milestones).filter((k) => k.startsWith('scenario_')).map((k) => mRow(k, scenarioMilestoneLabel(k, s, Object.fromEntries(Object.entries(SCENARIOS).map(([id, S]) => [id, S.name]))), ''));
+    h += `<h3>Milestones</h3><div class="list">${Object.entries(MILESTONES).map(([k, n]) => mRow(k, n, MILESTONE_REQUIREMENTS[k])).join('')}${scenarioRows.join('')}</div>`;
     h += `<h3>Customer experience</h3><div class="list">${Object.entries(EXP).map(([k, n]) => { const v = s.exp[k]; return `<div class="row" style="font-size:13px"><span style="width:92px;color:var(--muted)">${n}</span><div class="bar"><i class="${v < 0.5 ? 'r' : v < 0.7 ? 'a' : ''}" style="width:${Math.round(v * 100)}%"></i></div><b class="num" style="width:38px;text-align:right">${pct(v)}</b></div>`; }).join('')}</div>
       <p class="note">Reputation ${pct(sim.reputation())}. Built from what customers actually experienced on the property, not from what you built.</p>`;
     if (careerEligibility(s).eligible && !(s.tut && s.tut.on)) {
@@ -2843,10 +2853,13 @@ export class UI {
       case 'convo': this.sfx('attention'); this.renderFeed(true); break;
       case 'tut_skip': { const t = this.root.querySelector('#pname small'); if (t && this.sim.s.mode === 'tutorial') t.textContent = 'Career'; break; }
       case 'milestone': if (e.k === 'graduated') { const t = this.root.querySelector('#pname small'); if (t) t.textContent = 'Career'; }
-        if (MILESTONES[e.k]) { if (!this.g.showcase) this.toast('Milestone: ' + MILESTONES[e.k], 'good'); this.sfx('milestone'); } break;
+        // PX-02C1: one announcement per milestone identity; the showcase banner reads the same decision.
+        e.fresh = this.progressNotices().milestone(e.k);
+        if (MILESTONES[e.k] && e.fresh) { if (!this.g.showcase) this.toast('Milestone: ' + MILESTONES[e.k], 'good'); this.sfx('milestone'); } break;
       case 'hire': this.sfx('confirm'); break;
       case 'weather': if (e.w === 'rain') this.toast('Rain rolling in'); break;
-      case 'tier_up': { const T = TIERS[e.tier - 1]; if (T) { this.toast(`Promoted: ${T.name}. Unlocked ${T.perks.join('; ')}`, 'good'); this.sfx('milestone'); } break; }
+      // PX-02C1: a property's tier sync is not a promotion. Only the company check in pollProgress announces (e.career).
+      case 'tier_up': { const T = e.career && TIERS[e.tier - 1]; if (T) { this.toast(`Career: ${T.name}. Unlocked ${T.perks.join('; ')}`, 'good'); this.sfx('milestone'); } break; }
       case 'lesson_offer': this.sfx('attention'); this.renderTut(true); break;
       case 'lesson_done': this.toast(`Lesson complete: ${e.title}`, 'good'); this.sfx('milestone'); this.renderTut(true); break;
       case 'tut_beat': { const b = curBeat(this.sim); this.tutMin = true; if (b && b.pause) { this.select(null); this.setTab(null); } // paused graduation: close panels so the full final card shows
@@ -3303,7 +3316,7 @@ export class UI {
       <ul class="goals">${prog.map((g) => `<li class="${g.met ? 'met' : ''}"><span class="ck">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${this.fmtGoal(g, g.cur)}</b></li>`).join('')}</ul>
       ${sc.fail?.cashBelow != null ? `<p class="fail ${sc.badDays ? 'on' : ''}">Fail: cash after bills and debt (cash minus unpaid bills and credit-line balance) below ${money(sc.fail.cashBelow)} for ${sc.fail.cashDays} days${sc.badDays ? ` · ${sc.badDays} so far` : ''}${sc.deadline == null ? '' : ', or the deadline passes'}. Reserve is advisory.</p>` : ''}
       ${sc.rules ? scenarioRulesHtml(sim, esc) : ''}
-      ${sc.status !== 'active' ? `<p>${sc.status === 'won' ? `Finished on day ${sc.endDay}. Keep playing this property as a sandbox if you like.` : esc(sc.why || '')}</p><div class="row"><button class="btn pri" data-a="scenarios">Scenarios</button></div>` : ''}</div>`;
+      ${sc.status !== 'active' ? `<p>${sc.status === 'won' ? `Finished on day ${sc.endDay}. Keep playing this property as a sandbox if you like.` : esc(sc.why || '')}</p><p class="note career-eligibility">${esc(careerExplanation(s).text)}</p><div class="row"><button class="btn pri" data-a="scenarios">Scenarios</button></div>` : ''}</div>`;
   }
   renderKit(force) { // SK-01 scenarios: a new decision opens the card (time pauses while it is open)
     const sim = this.sim, s = sim.s, sc = s.scenario, k = sc.kit, box = this.$('tut');
@@ -3339,9 +3352,10 @@ export class UI {
     const key = JSON.stringify([c.status, c.acknowledged, s.rescueOperation, nextText, this.scMin, p, left, !!porter, sim.financialPosition(), s.tasks.map(t=>[t.obj,t.assigned,t.queued])]);
     if (!force && key === this.scKey) return; this.scKey = key; this.rend.setFocus(null);
     const won = c.status === 'won', unavailable = c.status === 'unavailable';
-    const detail = unavailable ? `<p>${esc(c.notice)}</p>` : `
+    const careerLine = unavailable || won ? `<p class="note career-eligibility">${esc(careerExplanation(s).text)}</p>` : '';
+    const detail = unavailable ? `<p>${esc(c.notice)}</p>${careerLine}` : `
       <h4>${won ? 'You brought the yard back.' : esc(next?.label || 'Keep improving the yard')}</h4>
-      <p>${won ? 'Yard rescued. Keep it working and lease ready vacancies. Review demand and cash before investing.' : 'Use your work hours, or pay a Porter to share the workload. No deadline. You can change your approach anytime.'}</p>
+      <p>${won ? 'Yard rescued. Keep it working and lease ready vacancies. Review demand and cash before investing.' : 'Use your work hours, or pay a Porter to share the workload. No deadline. You can change your approach anytime.'}</p>${careerLine}
       <div class="comeback-current">${p.restored}/6 spaces usable now · ${p.ready} vacant ready · ${p.occupied} occupied${p.reserved ? ` · ${p.reserved} reserved` : ''}</div>
       <div class="row wrap"><button class="btn" data-a="comebackWork">${won ? 'Review operations' : 'Review work'}</button>${won?`<button class="btn pri${!c.acknowledged ? ' decision-prompt' : ''}" data-a="rescueLeasing">Review leasing</button>`:''}${won && c.acknowledged ? '<button class="btn" data-a="yardExplore">Explore a row extension</button><button class="btn" data-a="comebackReadiness">Review investment readiness</button><button class="btn" data-a="comebackCareer">View career</button>' : won?'':'<button class="btn" data-a="comebackHire">Review Porter hire</button>'}</div>
       <details class="comeback-details" ${detailOpen?'open':''}><summary>${won && c.acknowledged ? 'Rescue history' : 'Goals and recovery choices'}</summary>
@@ -3428,6 +3442,7 @@ export class UI {
       detail = `<h4>Cedar Creek is back.</h4>
       <p>Finished on Day ${c.endDay} with all six rear units restored, ${leasedT.length} leased and ${money(Math.round(c.endCash))} cash after unpaid bills and debt${p.liquidGoal != null ? ` against the ${money(p.liquidGoal)} goal. You started with ${money(p.cash0)}` : ` against your ${money(p.cash0)} start`}.</p>
       <ul class="cedar-results">${c.targets.map((t, k) => `<li>Unit ${t.num}: ${lines[k]}</li>`).join('')}</ul>
+      <p class="note career-eligibility">${esc(careerExplanation(s).text)}</p>
       <p><b>What next:</b> the back pads are yours to develop. The rear pad takes a row facing the service aisle, and the east pad takes units facing the east lane. Build them in your own time.</p>
       <div class="row wrap">${c.acknowledged ? '<button class="btn" data-a="comebackWork">Review operations</button><button class="btn" data-a="comebackReadiness">Review investment readiness</button><button class="btn" data-a="comebackCareer">View career</button>' : '<button class="btn" data-a="rescueLeasing">Review leasing</button>'}</div>`;
     } else {
@@ -3599,7 +3614,9 @@ export class UI {
     };
     const ladder = prefix => rows.filter(row => new RegExp('^' + prefix + '-[0-9]+$').test(row.id)).map(render).join('');
     const other = rows.filter(row => !/^(built|leased)-[0-9]+$/.test(row.id));
-    const local = other.filter(row => row.id.includes(':') && row.id.endsWith(':' + this.g.company.active));
+    // Property rows are keyed by the property's goal slot, which stays put when another property is sold.
+    const activeSim = this.g.company.props[this.g.company.active]?.sim, slot = activeSim?.s.propertyGoalSlot ?? this.g.company.active;
+    const local = other.filter(row => row.id.includes(':') && row.id.endsWith(':' + slot));
     modal.innerHTML = `<div class="modal-bg"><div class="modal company-goals-modal" role="dialog" aria-modal="true" aria-labelledby="company-goals-title">
       <div class="row"><h2 id="company-goals-title" class="grow">Company goals</h2><button class="x" data-a="modalClose" aria-label="Close company goals">${I.x}</button></div>
       <p class="note">${state.pins.length} / 3 pinned · Company debt ${money(view.debt)}. Construction goals count completed units built since graduation that you still own.</p>
@@ -3613,6 +3630,28 @@ export class UI {
       </div></div>`;
     modal.querySelector('.company-goals-modal').scrollTop = scroll;
   }
+  // PX-02C1 notices: identities live only in this UI session and are re-seeded on new game, load and property switch.
+  progressNotices() { return this.progress ||= new ProgressNotices(); }
+  careerProps() { return this.g?.company ? this.g.company.props : this.sim ? [{ sim: this.sim }] : []; }
+  hydrateProgress() {
+    this.progressQ = []; this.progressT = -Infinity;
+    if (this.sim?.s) this.progressNotices().hydrate({ props: this.careerProps(), s: this.sim.s });
+  }
+  pollProgress(goals) {
+    if (this.title || !this.sim?.s) return;
+    const notices = this.progressNotices().poll({ goals: goals || null, props: this.careerProps() });
+    for (const n of notices) {
+      if (n.kind === 'career') this.onEvent({ type: 'tier_up', tier: n.tier, career: true }); // toast + banner, once
+      else (this.progressQ ||= []).push(n.text);
+    }
+    this.flushProgress();
+  }
+  // Goal notices queue so simultaneous ones show one after another (a phone shows one toast at a time).
+  flushProgress() {
+    const now = performance.now();
+    if (!this.progressQ?.length || now - (this.progressT ?? -Infinity) < 4700) return;
+    this.progressT = now; this.toast(this.progressQ.shift(), 'good'); this.sfx('milestone');
+  }
   renderCareerGoal() {
     const eligible = this.g.tierInfo && !this.title && careerEligibility(this.sim.s).eligible;
     const goal = eligible ? careerGoalPresentation(this.g.tierInfo()) : null;
@@ -3622,11 +3661,16 @@ export class UI {
     const goals = !this.title && this.g.refreshCompanyGoals?.();
     if (goals) {
       button.hidden = false;
-      this.$('careerGoalTitle').textContent = 'Company goals →';
+      // PX-02C1: the one persistent reminder that an earned reward is still waiting to be claimed.
+      const ready = claimableGoals(goals).length;
+      this.$('careerGoalTitle').textContent = ready ? 'Company goals · unclaimed rewards →' : 'Company goals →';
       this.$('careerGoalDetail').textContent = goals.pins.map(row => row.label + ' ' + this.companyGoalProgress(row)).join(' · ');
+      button.classList?.toggle('has-claim', ready > 0);
+      button.setAttribute('aria-label', `Company goals.${ready ? ` ${ready} unclaimed reward${ready > 1 ? 's' : ''}.` : ''} Open Company goals.`);
       if (goal?.progress != null) bar.firstChild.style.width = Math.round(goal.progress * 100) + '%';
-      return;
+      return goals;
     }
+    button.classList?.toggle('has-claim', false);
     if (!goal) return;
     if (goal.progress != null) bar.firstChild.style.width = Math.round(goal.progress * 100) + '%';
     // The decorative bar is explained by a separate native button, never a nested Finance action.
@@ -3642,8 +3686,8 @@ export class UI {
     const cash = Math.round(s.cash);
     const sub = this.cashSub; if (cash !== this.hCash || sub !== this.hSub) { this.hCash = cash; this.hSub = sub; const el = this.$('cash'); el.innerHTML = `${money(cash)}<small title="Cash movement excluding borrowing and principal repayments; includes construction and transfers. Not profit.">${sub || (s.creative ? 'Creative' : 'Cash')}</small>`; el.classList.toggle('neg', cash < 0); }
     if (now - (this.goalT || 0) > 1000) { // next career goal, always visible as a thin bar under the cash
-      this.goalT = now; this.renderCareerGoal();
-    }
+      this.goalT = now; const goals = this.renderCareerGoal(); this.pollProgress(goals || null);
+    } else this.flushProgress();
     const tm = fmtTime(s.t); if (tm !== this.hTime) { this.hTime = tm; this.$('clock').textContent = tm; const d = dayOf(s.t); this.$('date').textContent = `Day ${d} · ${DOW[(d - 1) % 7]}${s.weather === 'rain' ? ' ☂' : ''}`; this.$('date').title = `Day ${d} · ${DOW[(d - 1) % 7]} · ${s.weather === 'rain' ? 'Rain' : 'Clear'}`; }
     // PX-02A: a temporary hold is shown as held (resume speed outlined), never as the player's own Pause.
     const held = this.heldSpeed(), spKey = s.speed + ':' + held + (held ? this.holdReason().what : '');
