@@ -44,7 +44,7 @@ function uiFor(game) {
   Object.defineProperty(u, 'sim', { get: () => game.sim });
   return { u, toasts, banners, nodes };
 }
-const hydrate = (u) => { u.progressQ = []; u.progressNotices().hydrate({ props: u.careerProps(), s: u.sim.s }); };
+const hydrate = (u) => u.hydrateProgress(); // production session-boundary hydration
 const poll = (u) => { u.progressT = -Infinity; const goals = g.refreshCompanyGoals?.(); u.pollProgress(goals); };
 
 await test('every milestone has a readable requirement; scenario keys show the scenario name', () => {
@@ -243,8 +243,11 @@ await test('company goals in Growth > Progress and the modal use the active prop
   const modal = { innerHTML: '', querySelector: () => ({ scrollTop: 0 }), querySelectorAll: () => [] };
   u.$ = id => id === 'modal' ? modal : { hidden: false, textContent: '', setAttribute() {}, firstChild: { style: {} } }; u.pauseForPopup = () => {};
   u.showCompanyGoals();
-  const local = modal.innerHTML.slice(modal.innerHTML.indexOf('<h3>This property</h3>'), modal.innerHTML.indexOf('<h3>Company milestones</h3>'));
+  const h = modal.innerHTML, local = h.slice(h.indexOf('<h3>This property</h3>'), h.indexOf('<h3>Rewards at other properties</h3>'));
   assert.match(local, /data-v="small-start:2"/); assert.doesNotMatch(local, /:0"|:1"/);
+  // Successor: Maple's unclaimed reward (slot 0) is listed with its claim button while Oak Ridge is active.
+  const away = h.slice(h.indexOf('<h3>Rewards at other properties</h3>'), h.indexOf('<h3>Company milestones</h3>'));
+  assert.match(away, /data-a="goalClaim" data-v="small-start:0" data-reward="marketing"/); assert.match(away, /credited to P0/);
 });
 
 await test('notices and explanations are read-only; save files untouched', () => {

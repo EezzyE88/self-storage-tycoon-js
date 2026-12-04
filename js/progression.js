@@ -63,10 +63,12 @@ export function careerExplanation(s) {
 // Hydration seeds what already exists, so loading, switching property or starting a game announces nothing.
 export class ProgressNotices {
   constructor() { this.reset(); }
-  reset() { this.seen = new Set(); this.tier = null; this.eligible = new Map(); this.goalsReady = false; }
-  // Milestones and career are pure reads; company goals hydrate on the first poll of the session.
-  hydrate({ props, s }) {
+  reset() { this.seen = new Set(); this.tier = null; this.eligible = new Map(); }
+  // Everything already earned is seeded at the session boundary itself, before any minute can run, so nothing
+  // earned in play is ever mistaken for initial state (and nothing initial is ever announced).
+  hydrate({ props, s, goals }) {
     this.reset();
+    for (const row of goals?.rows || []) if (row.earned != null) this.seen.add('goal:' + row.id);
     for (const k of Object.keys(s?.milestones || {})) this.seen.add('milestone:' + k);
     const snap = careerSnapshot(props);
     this.tier = snap.tier; this.eligible = snap.eligible;
@@ -74,14 +76,13 @@ export class ProgressNotices {
   }
   // Fixed order: goals, then career. Returns the notices to show, each identity at most once.
   poll({ goals, props }) {
-    const out = [], first = !this.goalsReady;
-    this.goalsReady = true; // the first poll of a session completes hydration, with or without a goal view
+    const out = [];
     if (goals) {
       for (const row of goals.rows) {
         if (row.earned == null) continue;
         const id = 'goal:' + row.id; if (this.seen.has(id)) continue;
         this.seen.add(id);
-        if (!first && row.claimed == null && row.rewards.length) out.push({ id, kind: 'goal', text: `Goal ready: ${goalNoticeName(row)} · Claim in Company goals` });
+        if (row.claimed == null && row.rewards.length) out.push({ id, kind: 'goal', text: `Goal ready: ${goalNoticeName(row)} · Claim in Company goals` });
       }
     }
     const snap = careerSnapshot(props);

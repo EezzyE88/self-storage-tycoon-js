@@ -2651,7 +2651,7 @@ export class UI {
     // PX-02C1: company goals in Progress, with the same claim count as the HUD button. Claims stay in the existing modal.
     const goalView = !this.title && this.g.refreshCompanyGoals?.();
     if (goalView) { const ready = claimableGoals(goalView).length;
-      h += `<h3>Company goals</h3><div class="list"><div class="item progress-goals"><div class="grow"><b>${ready ? `${ready} reward${ready > 1 ? 's' : ''} ready to claim` : 'No rewards waiting'}</b><small>${goalView.pins.map((row) => esc(row.label + ' ' + this.companyGoalProgress(row))).join(' · ')}</small></div><button class="btn sm${ready ? ' pri' : ''}" data-a="companyGoals">${ready ? 'Claim rewards' : 'View goals'}</button></div></div>`; }
+      h += `<h3>Company goals</h3><div class="list"><div class="item progress-goals"><div class="grow"><b>${ready ? `${ready} reward${ready > 1 ? 's' : ''} ready to claim` : 'No rewards waiting'}</b>${ready ? (() => { const at = [...new Set(claimableGoals(goalView).map((row) => row.scope).filter((x) => x && x !== 'Company'))]; return at.length ? `<small>At ${at.map(esc).join(', ')}</small>` : ''; })() : ''}<small>${goalView.pins.map((row) => esc(row.label + ' ' + this.companyGoalProgress(row))).join(' · ')}</small></div><button class="btn sm${ready ? ' pri' : ''}" data-a="companyGoals">${ready ? 'Claim rewards' : 'View goals'}</button></div></div>`; }
     // Unearned milestones show what earns them (from the code that records them); earned ones keep their day.
     const mRow = (k, n, need) => `<div class="item"><div class="grow"><b>${esc(n)}</b>${s.milestones[k] != null ? `<small>Day ${dayOf(s.milestones[k])}</small>` : need ? `<small class="milestone-need">${esc(need)}</small>` : ''}</div><span class="pill ${s.milestones[k] != null ? 'g' : ''}">${s.milestones[k] != null ? 'Done' : '—'}</span></div>`;
     const scenarioRows = Object.keys(s.milestones).filter((k) => k.startsWith('scenario_')).map((k) => mRow(k, scenarioMilestoneLabel(k, s, Object.fromEntries(Object.entries(SCENARIOS).map(([id, S]) => [id, S.name]))), ''));
@@ -2859,7 +2859,7 @@ export class UI {
       case 'hire': this.sfx('confirm'); break;
       case 'weather': if (e.w === 'rain') this.toast('Rain rolling in'); break;
       // PX-02C1: a property's tier sync is not a promotion. Only the company check in pollProgress announces (e.career).
-      case 'tier_up': { const T = e.career && TIERS[e.tier - 1]; if (T) { this.toast(`Career: ${T.name}. Unlocked ${T.perks.join('; ')}`, 'good'); this.sfx('milestone'); } break; }
+      case 'tier_up': { const T = e.career && TIERS[e.tier - 1]; if (T) { this.toast(`Career: ${T.name}. Unlocked ${T.perks.join('; ')}`, 'good', true); this.sfx('milestone'); } break; }
       case 'lesson_offer': this.sfx('attention'); this.renderTut(true); break;
       case 'lesson_done': this.toast(`Lesson complete: ${e.title}`, 'good'); this.sfx('milestone'); this.renderTut(true); break;
       case 'tut_beat': { const b = curBeat(this.sim); this.tutMin = true; if (b && b.pause) { this.select(null); this.setTab(null); } // paused graduation: close panels so the full final card shows
@@ -3617,11 +3617,15 @@ export class UI {
     // Property rows are keyed by the property's goal slot, which stays put when another property is sold.
     const activeSim = this.g.company.props[this.g.company.active]?.sim, slot = activeSim?.s.propertyGoalSlot ?? this.g.company.active;
     const local = other.filter(row => row.id.includes(':') && row.id.endsWith(':' + slot));
+    // A reward earned at another property is claimable from here (it is credited to that property); list it so the
+    // HUD and Progress count always has a visible claim button.
+    const away = claimableGoals(view).filter(row => row.id.includes(':') && !row.id.endsWith(':' + slot));
     modal.innerHTML = `<div class="modal-bg"><div class="modal company-goals-modal" role="dialog" aria-modal="true" aria-labelledby="company-goals-title">
       <div class="row"><h2 id="company-goals-title" class="grow">Company goals</h2><button class="x" data-a="modalClose" aria-label="Close company goals">${I.x}</button></div>
       <p class="note">${state.pins.length} / 3 pinned · Company debt ${money(view.debt)}. Construction goals count completed units built since graduation that you still own.</p>
       ${credits ? `<p class="note">Credits at this property: ${credits}. Pay the full price up front. Credits reimburse eligible work.</p>` : ''}
       <h3>This property</h3>${local.map(render).join('')}
+      ${away.length ? `<h3>Rewards at other properties</h3>${away.map(render).join('')}` : ''}
       <h3>Company milestones</h3>${other.filter(row => !row.id.includes(':')).map(render).join('')}
       <details data-ladder="built" ${expanded.has('built') ? 'open' : ''}><summary>Construction ladder · 150 to 750</summary>${ladder('built')}</details>
       <details data-ladder="leased" ${expanded.has('leased') ? 'open' : ''}><summary>Active lease ladder · 150 to 750</summary>${ladder('leased')}</details>
@@ -3633,13 +3637,20 @@ export class UI {
   // PX-02C1 notices: identities live only in this UI session and are re-seeded on new game, load and property switch.
   progressNotices() { return this.progress ||= new ProgressNotices(); }
   careerProps() { return this.g?.company ? this.g.company.props : this.sim ? [{ sim: this.sim }] : []; }
+  // Seeds every identity synchronously at the session boundary (new game, load, property switch, sale).
+  // Within the same company, notices already due but not yet shown are kept, so a quick switch cannot swallow them.
   hydrateProgress() {
-    this.progressQ = []; this.progressT = -Infinity;
-    if (this.sim?.s) this.progressNotices().hydrate({ props: this.careerProps(), s: this.sim.s });
+    const company = this.g?.company || null, same = !!company && this.progressCompany === company && !!this.progress;
+    const carried = same ? this.progress.poll({ goals: this.g.refreshCompanyGoals?.() || null, props: this.careerProps() }) : [];
+    this.progressPending = same ? [...(this.progressPending || []), ...carried] : [];
+    this.progressQ = same ? this.progressQ || [] : []; this.progressT = -Infinity;
+    this.progressCompany = company;
+    if (this.sim?.s) this.progressNotices().hydrate({ props: this.careerProps(), s: this.sim.s, goals: this.g?.refreshCompanyGoals?.() || null });
   }
   pollProgress(goals) {
     if (this.title || !this.sim?.s) return;
-    const notices = this.progressNotices().poll({ goals: goals || null, props: this.careerProps() });
+    const notices = [...(this.progressPending || []), ...this.progressNotices().poll({ goals: goals || null, props: this.careerProps() })];
+    this.progressPending = [];
     for (const n of notices) {
       if (n.kind === 'career') this.onEvent({ type: 'tier_up', tier: n.tier, career: true }); // toast + banner, once
       else (this.progressQ ||= []).push(n.text);
@@ -3650,7 +3661,8 @@ export class UI {
   flushProgress() {
     const now = performance.now();
     if (!this.progressQ?.length || now - (this.progressT ?? -Infinity) < 4700) return;
-    this.progressT = now; this.toast(this.progressQ.shift(), 'good'); this.sfx('milestone');
+    // Kept: a later routine toast (such as the save notice after a property switch) shows beside it, not over it.
+    this.progressT = now; this.toast(this.progressQ.shift(), 'good', true); this.sfx('milestone');
   }
   renderCareerGoal() {
     const eligible = this.g.tierInfo && !this.title && careerEligibility(this.sim.s).eligible;
