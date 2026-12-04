@@ -43,7 +43,7 @@ function freeSpot(s) {
   return null;
 }
 // The quote minus the UL-2 display fields must equal the parent's quote exactly.
-const strip = (R) => { const c = JSON.parse(JSON.stringify(R)); if (c.upgrades) { delete c.upgrades.omit; delete c.upgrades.asked; } if (c.tool === 'unitRetrofit' && !c.creates.length) c.reasons = c.reasons.slice(0, -1); return JSON.stringify(c); };
+const strip = (R) => { const c = JSON.parse(JSON.stringify(R)); delete c.price; /* CT-01: itemised display lines of the same cost */ if (c.upgrades) { delete c.upgrades.omit; delete c.upgrades.asked; } if (c.tool === 'unitRetrofit' && !c.creates.length) c.reasons = c.reasons.slice(0, -1); return JSON.stringify(c); };
 const finish = (s, id) => { const ord = s.s.orders.find((o) => o.id === id); for (let i = 0; i < 40000 && ord.st === 'construction'; i++) s.step(); assert.equal(ord.st, 'done'); s.ensure(); };
 const sandbox = (M = LOCAL) => { const s = M.makeSandbox({ start: 'starter', cash: 100000 }); s.s.open = false; s.ensure(); return s; };
 const ROW = { tool: 'du5x10', a: { x: 10, y: 3 }, b: { x: 14, y: 3 }, rotation: 2, f: 0 }; // dark sandbox row used by tunit_upgrades
