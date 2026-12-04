@@ -1586,7 +1586,9 @@ export class UI {
       // The coach's recovery action sits directly under the main status line, ahead of optional guidance, so short phones
       // never scroll it under the cash lines. Same conditions and markup as before.
       const suggest = this.currentBlueprintPlan() ? `<button class="btn sm${this.recoCompact&&this.planIsSuggestion()?' suggest-match':''}" data-a="suggestPlacement">Use suggested placement</button>` : '';
-      status = `<div class="status ${R.status}"><span class="ic">${ic}</span><span>${txt}</span></div>` + suggest + (R.status === 'invalid' ? more : '') + (near ? `<div class="status idle near-valid"><span class="ic">&#8599;</span><span>Nearest buildable spot: ${esc(near.label)}${near.missing.length ? ` <small>Still needs: ${esc(near.missing.join('; '))}</small>` : ''}</span><button class="btn sm" data-a="snapPlacement">Move there</button></div>` : '') + (T.unit?`<details class="build-details unit-options" ${unitOptionsOpen?'open':''}><summary>${this.upgradeSummary(R)}</summary>${this.upgradeHtml(R,R.args)}<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p></details>`:'') + projectMarker + compareProjects;
+      status = `<div class="status ${R.status}"><span class="ic">${ic}</span><span>${txt}</span></div>` + suggest + (R.status === 'invalid' ? more : '') + (near ? `<div class="status idle near-valid"><span class="ic">&#8599;</span><span>Nearest buildable spot: ${esc(near.label)}${near.missing.length ? ` <small>Still needs: ${esc(near.missing.join('; '))}</small>` : ''}</span><button class="btn sm" data-a="snapPlacement">Move there</button></div>` : '') + projectMarker + compareProjects;
+      // CT-01: unit equipment options follow the itemised price (status, warnings, price, then options) on every screen.
+      const unitOptions = T.unit?`<details class="build-details unit-options" ${unitOptionsOpen?'open':''}><summary>${this.upgradeSummary(R)}</summary>${this.upgradeHtml(R,R.args)}<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p></details>`:'';
       if (R.warn && R.warn.length) status += `<div class="status incomplete"><span class="ic">!</span><span>${esc(R.warn.join('; '))}</span></div>`;
       if (this.tool === 'demolish' && R.operation?.target) {
         const O=R.operation,t=O.target;
@@ -1595,7 +1597,7 @@ export class UI {
       if(this.tool==='office'&&R.status==='invalid'&&R.siteStep?.tool)status+=`<button class="btn sm" data-a="goTool" data-v="${R.siteStep.tool}">${R.siteStep.btn}</button>`;
       // Hard cash requirement (what the simulation enforces), kept separate from advisory reserve guidance.
       if (R.status !== 'invalid' && R.cost && !this.sim.unlimited() && this.sim.s.cash < R.cost) status += `<div class="status invalid shortfall"><span class="ic">$</span><span>Not enough cash: needs ${money(Math.ceil(R.cost - this.sim.s.cash))} more (${money(Math.floor(this.sim.s.cash))} available, ${money(R.cost)} required).</span></div>`;
-      status += '<!--ct01-price-->'; // CT-01: the itemised quote follows the placement status and any cash shortfall
+      status += '<!--ct01-price-->' + unitOptions; // CT-01: the itemised quote follows the placement status and any cash shortfall
       if (R.status !== 'invalid' && !this.sim.s.creative && R.cost) {
         if(this.sim.financialPosition({spend:R.cost,extraDaily:this.sim.planDailyCost(R)}).available<0){
           status += '<button class="btn sm" data-a="fundingReview">Review funding · optional</button>';
@@ -1625,7 +1627,11 @@ export class UI {
       ? `<p class="note climate-note warn"><b>Turn Climate on first.</b> This step builds climate units: tap <b>Climate off</b> so it reads <b>Climate on</b>, then Confirm.</p>`
       : `<p class="note climate-note">${this.climate ? '<b>Climate on:</b> climate-controlled units. They rent at a premium and need HVAC capacity serving the building.' : '<b>Climate off:</b> standard units. Tap <b>Climate off</b> to build climate-controlled units instead (premium rent; need HVAC capacity).'}</p>`;
     const priceTable = this.tool === 'demolish' ? '' : this.priceHtml(R, { designing, daily, isUnit });
-    const commitment = `<div class="review-commitment">${climateNote}${demandSummary}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}${authorization}</div>`;
+    // CT-01 short screens: only what decides Confirm stays pinned beside it (a blocking climate step and the cash lines);
+    // the climate explanation, matching-demand line and authorization sentence follow the itemised price in the
+    // scrolling review body, so the placement status and the payable total stay in view on a 375 x 667 phone.
+    const pinnedClimate = climateNeeded ? climateNote : '', bodyNotes = (climateNeeded ? '' : climateNote) + demandSummary + authorization;
+    const commitment = `<div class="review-commitment">${pinnedClimate}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}</div>`;
     const wasOpen = !!box.firstChild;
     const peek = isUnit && !!this.placementPeek;
     const peekState = R.status === 'invalid' ? 'Needs changes' : (R.warn?.length ? 'Review warning' : 'Preview only');
@@ -1634,7 +1640,9 @@ export class UI {
       return;
     }
     const reco = !!this.recoCompact;
-    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${secureControls}${status.replace('<!--ct01-price-->', priceTable)}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
+    // CT-01: the payable total sits on the control that charges it (the same native total as the header and price table).
+    const confirmLabel = R && R.cost > 0 && !designing && !this.sim.s.creative && this.tool !== 'demolish' ? `Confirm · ${money(R.cost)}` : 'Confirm';
+    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${status.includes('<!--ct01-price-->') ? status.replace('<!--ct01-price-->', secureControls + priceTable) : secureControls + status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}${bodyNotes}</div>
       ${commitment}<div class="bot">
       ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
       ${this.rotationHtml()}
@@ -1643,7 +1651,7 @@ export class UI {
       ${isInterior ? `<button class="btn sm ${this.climate ? 'pri' : ''}" data-a="climate">Climate ${this.climate ? 'on' : 'off'}</button>` : ''}
       ${this.tool==='demolish'?'<button class="btn" data-a="cancelTool">Cancel review</button>':''}
       ${reco?'<button class="btn sm reco-details" data-a="recoDetails">Details</button>':''}
-      <button class="btn pri" data-a="confirm" ${!R || R.status === 'invalid' || (R.cost && !this.sim.unlimited() && this.sim.s.cash < R.cost) || (this.sim.s.tut && this.sim.s.tut.on && (curBeat(this.sim) || {}).id === 'expand' && R.status !== 'valid') || climateNeeded ? 'disabled' : ''}>Confirm</button></div></div>`;
+      <button class="btn pri" data-a="confirm" ${!R || R.status === 'invalid' || (R.cost && !this.sim.unlimited() && this.sim.s.cash < R.cost) || (this.sim.s.tut && this.sim.s.tut.on && (curBeat(this.sim) || {}).id === 'expand' && R.status !== 'valid') || climateNeeded ? 'disabled' : ''}>${confirmLabel}</button></div></div>`;
   }
 
   // Explicit framing helper; ordinary review/layout updates preserve the player's camera.

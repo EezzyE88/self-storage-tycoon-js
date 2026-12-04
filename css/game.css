@@ -1548,3 +1548,16 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .price-quote td { padding: 2px 0 2px 8px; white-space: nowrap; text-align: right; vertical-align: top; }
 .price-quote tr.tot th, .price-quote tr.tot td { border-top: 1px solid var(--line); font-weight: 800; padding-top: 4px; }
 .price-quote .price-run { margin: 3px 0 0; font-size: 11.5px; }
+
+/* CT-01 short-screen construction review: the payable total row stays in view at the foot of the scrolling review
+   body while the itemised lines scroll above it; the review body keeps room for the placement status and that total;
+   on narrow phones the option buttons share one row with Confirm instead of pushing it onto a clipped second row. */
+#ui .actionbar .review-body .price-quote tr.tot th, #ui .actionbar .review-body .price-quote tr.tot td { position: sticky; bottom: 0; background: var(--paper); z-index: 1; }
+@media (max-width:700px) and (min-height:521px) {
+ #ui .actionbar:not(.placing):not(.idle-strip) .review-body { min-height: 84px; }
+}
+@media (max-width:430px) and (min-height:521px) {
+ #ui .actionbar.unit-review .bot { flex-wrap: nowrap; }
+ #ui .actionbar.unit-review .bot > .btn.sm, #ui .actionbar.unit-review .bot > .build-rotate { flex: 1 1 0; min-width: 44px; height: auto; min-height: 44px; padding: 2px 4px; white-space: normal; line-height: 1.15; font-size: 12px; text-align: center; justify-content: center; }
+ #ui .actionbar.unit-review .bot > [data-a="confirm"] { flex: none; }
+}
