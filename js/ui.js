@@ -834,7 +834,7 @@ export class UI {
     const cards = tools.map(([k, t]) => {
       const locked = !toolUnlocked(this.sim, k);
       // CT-01: catalogue prices are labelled as base prices; the review itemises premiums and options.
-      const cost = k === 'gate' && s.secure ? gatePriceRange() : t.unit ? `${money(t.cost)} base each${t.access === 'interior' ? ' · climate +' + Math.round((CLIMATE_COST_MULT - 1) * 100) + '%' : ''}` : k === 'shell2' && !s.tut?.on ? `${money(t.costPerCell)} / cell · +$26 / cell per floor above 2` : t.cost != null ? money(t.cost) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
+      const cost = k === 'gate' && s.secure ? gatePriceRange() : t.unit ? `${money(t.cost)} base each${t.access === 'interior' ? ' · climate +' + Math.round((CLIMATE_COST_MULT - 1) * 100) + '%' : ''}` : k === 'shell2' && !s.tut?.on ? `${money(t.costPerCell)} / cell · +$26 / cell per floor above 2` : k === 'office' && s.secure && !s.tut?.on ? `${money(t.cost)} for ${t.fw} × ${t.fd} · other sizes priced by area` : t.cost != null ? money(t.cost) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
       return `<button class="tool ${locked ? 'locked' : ''} ${focus && focus.tool === k ? 'pulse' : ''}" data-a="tool" data-v="${k}"><b>${k === 'shell2' && !s.tut?.on ? 'Building Shell (2–5 floors)' : t.name}</b><span class="c">${locked ? (s.tut.on && (k === 'office' || k === 'gate') ? 'Built' : 'Unlocks after the tutorial') : cost}</span><span class="d">${t.desc}</span></button>`;
     }).join('');
     return this.sheet('Build', s.creative ? 'Creative mode: instant and free' : s.sb && (s.sb.unlimited || s.sb.instant) ? [s.sb.unlimited ? 'Free Build funds' : '', s.sb.instant ? 'Instant construction' : ''].filter(Boolean).join(' · ') + '. Costs are still recorded.' : 'Place, preview, then confirm', `<div class="build-help"><button class="btn sm" data-a="handbook">Builder's handbook</button><span>How, why and when to use every build item</span></div><div class="tools">${cards}</div>`, catHtml);
@@ -1486,9 +1486,9 @@ export class UI {
         case 'units': return [`${p.n} × ${name}`, `${money(p.each)} base each`, p.amt];
         case 'climate': return ['Climate construction premium', `+${p.pct}% of the unit base price`, p.amt];
         case 'equip': return [`${eq[p.type] || p.type} × ${p.n}`, `${money(p.each)} each`, p.amt];
-        case 'cells': return [name, `${each(p.n, p.each)} per cell`, p.amt];
-        case 'floors': return [`${p.floors} floors`, `+${money(p.each)} per cell for ${p.extra > 0 ? p.extra + ' extra floor' + (p.extra === 1 ? '' : 's') : 'fewer floors'}`, p.amt];
-        case 'office': return [`Office ${p.w} × ${p.h}`, p.custom ? `${p.w * p.h} tiles · ${money(p.std)} for the standard ${p.stdW} × ${p.stdH}, priced by area` : `standard ${p.stdW} × ${p.stdH}`, p.amt];
+        case 'cells': return /^shell/.test(R.tool) ? ['Building shell', `${p.n} cells × ${money(p.each)} (${TOOLS[R.tool].floors}-floor price)`, p.amt] : [name, `${each(p.n, p.each)} per cell`, p.amt];
+        case 'floors': return [`${p.floors} floors`, `${p.n} cells × +${money(p.each)} for ${p.extra} more floor${p.extra === 1 ? '' : 's'}`, p.amt];
+        case 'office': return [`Office ${p.w} × ${p.h}`, p.custom ? `${p.w * p.h} tiles · ${money(p.std)} for the standard ${p.stdW} × ${p.stdH}, priced by area` : 'standard size', p.amt];
         case 'gate': return [`${p.feet} ft gate`, 'priced by opening width', p.amt];
         case 'base': return [name, 'base price', p.amt];
         case 'floorsAbove': return [`Serves ${p.n} more floor${p.n === 1 ? '' : 's'}`, `${money(p.each)} per floor above 2`, p.amt];

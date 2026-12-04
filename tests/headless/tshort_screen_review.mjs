@@ -4,7 +4,7 @@ import {UI} from '../../js/ui.js';
 import {makeSandbox} from '../../js/scenarios.js';
 const money = (n, decimals=false) => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: decimals ? 2 : 0, maximumFractionDigits: decimals ? 2 : 0 });
 function fixture(cash=100000) {
- const sim=makeSandbox({start:'starter',cash});sim.s.speed=0;
+ const sim=makeSandbox({start:'starter',cash});sim.s.speed=0;sim.s.coTier=2; // CT-01: rush is offered (and charged) only at company tier 2
  const ui=Object.create(UI.prototype),box={innerHTML:'',firstChild:null};
  ui.g={sim,rend:{view:'ext',setPreview(){}},audio:{unlock(){}}};ui.$=()=>box;
  ui.root={querySelector:()=>null};ui.title=false;ui.tool='du5x10';ui.buildRotation=2;
