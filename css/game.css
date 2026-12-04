@@ -1540,3 +1540,11 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
   #ui .title .choices .btn { min-height:48px; }
   #ui .sdk-designer .sdk-fields { gap:10px; }
 }
+/* CT-01: itemised construction quote in the build review (compact, phone-first). */
+.price-quote { margin: 2px 0 6px; }
+.price-quote table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.price-quote th { text-align: left; font-weight: 600; padding: 2px 0; line-height: 1.25; }
+.price-quote th small { display: block; font-weight: 500; color: var(--muted); font-size: 11px; }
+.price-quote td { padding: 2px 0 2px 8px; white-space: nowrap; text-align: right; vertical-align: top; }
+.price-quote tr.tot th, .price-quote tr.tot td { border-top: 1px solid var(--line); font-weight: 800; padding-top: 4px; }
+.price-quote .price-run { margin: 3px 0 0; font-size: 11.5px; }

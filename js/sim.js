@@ -788,6 +788,7 @@ export class Sim {
   }
   plan(a) { // Validate the whole footprint before quoting utility capacity.
     const R = a.tool==='unitRetrofit' ? retrofitPlan(this,a) : this.planCore(a);
+    if (R && R.cost && !R.price && a.tool !== 'demolish') R.price = [{ k: 'item', amt: R.cost }]; // CT-01: single-price items
     if (a.tool === 'office') explainOfficeRefusal(this, R);
     if (!R || R.status === 'invalid') return R;
     const solids = [];
@@ -865,7 +866,7 @@ export class Sim {
         else if (g !== G.GRASS && g !== G.CONCRETE && !(a.tool === 'walk' && g === G.ASPHALT)) { it.ok = false; bad('Blocked: surface already paved'); continue; }
         n++; R.tiles.push({ k: 'ground', i, v: target });
       }
-      R.count = n; R.cost = n * T.costPerCell; R.dur = 60 + n * 6;
+      R.count = n; R.cost = n * T.costPerCell; R.dur = 60 + n * 6; R.price = [{ k: 'cells', n, each: T.costPerCell, amt: R.cost }];
       if (n === 0 && R.status !== 'invalid') bad('Nothing to change here');
       if (a.tool === 'aisle' && R.status !== 'invalid') {
         // AIS-3: a public-lot aisle on the front row meets the street through a driveway (SL-1 V2).
@@ -893,7 +894,7 @@ export class Sim {
         if (DIRS.some(([dx, dy]) => this.inb(c.x + dx, c.y + dy) && D.shellAt[this.idx(c.x + dx, c.y + dy)])) touches = true;
       }
       if (!touches) bad('Canopy must touch a building');
-      const n = R.items.length; R.count = n; R.cost = n * T.costPerCell; R.dur = 300 + n * 20;
+      const n = R.items.length; R.count = n; R.cost = n * T.costPerCell; R.dur = 300 + n * 20; R.price = [{ k: 'cells', n, each: T.costPerCell, amt: R.cost }];
       R.creates.push({ type: 'canopy', x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, f: 0 });
       return R;
     }
@@ -914,6 +915,9 @@ export class Sim {
         if (secureSide(this, c.x, c.y) === 'public') { it.ok = false; bad('Storage buildings go inside the secured yard.'); } // SHL-5
       }
       R.count = w * h; R.cost = R.count * (T.costPerCell + 26 * (floors - T.floors)); R.dur = 600 + R.count * 14 * floors;
+      // CT-01: the same terms as R.cost, itemised for the review (display only).
+      R.price = [{ k: 'cells', n: R.count, each: T.costPerCell, amt: R.count * T.costPerCell }];
+      if (floors !== T.floors) R.price.push({ k: 'floors', floors, extra: floors - T.floors, n: R.count, each: 26 * (floors - T.floors), amt: R.count * 26 * (floors - T.floors) });
       R.creates.push({ type: 'shell', x: x0, y: y0, w, h, floors, f: 0 });
       R.label = `${floors > 2 ? `Building Shell (${floors} floors)` : T.name} ${w}x${h}`;
       inc('Needs hallway, units, a door and lights to earn rent');
@@ -936,7 +940,7 @@ export class Sim {
         n++; R.tiles.push({ k: 'hall', f, i });
       }
       if (!n && R.status !== 'invalid') bad('Nothing to change here');
-      R.count = n; R.cost = n * T.costPerCell; R.dur = 60 + n * 5;
+      R.count = n; R.cost = n * T.costPerCell; R.dur = 60 + n * 5; R.price = [{ k: 'cells', n, each: T.costPerCell, amt: R.cost }];
       return R;
     }
     if (T.unit) return this.planUnits(a, R, bad, inc);
@@ -966,6 +970,7 @@ export class Sim {
         }
         if (this.objs('office').length) bad('This property already has an office');
         R.cost = custom ? Math.round(T.cost * w * h / (T.fw * T.fd)) : T.cost; R.dur = 1440; R.count = 1;
+        R.price = [{ k: 'office', w, h, std: T.cost, stdW: T.fw, stdH: T.fd, custom, amt: R.cost }];
         if (R.status === 'invalid') return R;
         const K = this.frontage();
         if (K && R.items.some(c => K.lanes(c.x,c.y))) {
@@ -1120,6 +1125,7 @@ export class Sim {
         for (let g = 0; g < shell.floors; g++) if (!DIRS.some(([dx, dy]) => this.inb(x + dx, y + dy) && s.hall[g][this.idx(x + dx, y + dy)] === 1)) inc(`No hallway beside the shaft on floor ${g + 1}`);
         R.items = Array.from({length:shell.floors},(_,f)=>({x,y,f,ok:true}));
         R.cost = T.cost + Math.max(0,shell.floors-2)*1900; R.dur = 2160 + Math.max(0,shell.floors-2)*720; R.count = 1; R.opex = OPEX.elevator;
+        R.price = [{ k: 'base', amt: T.cost }]; if (shell.floors > 2) R.price.push({ k: 'floorsAbove', n: shell.floors - 2, each: 1900, amt: (shell.floors - 2) * 1900 });
         R.creates.push({ type: 'elevator', x, y, f: 0, cond: 1, ...(shell.floors>2?{servedFloors:Array.from({length:shell.floors},(_,f)=>f),dispatchMode:'sweep-v1'}:{}) });
         return R;
       }
@@ -1133,6 +1139,7 @@ export class Sim {
         for (let g = 0; g < shell.floors; g++) if (!DIRS.some(([dx, dy]) => this.inb(x + dx, y + dy) && s.hall[g][this.idx(x + dx, y + dy)] === 1)) inc(`No hallway beside the stairs on floor ${g + 1}`);
         R.items = Array.from({length:shell.floors},(_,f)=>({x,y,f,ok:true}));
         R.cost = T.cost + Math.max(0,shell.floors-2)*560; R.dur = 720 + Math.max(0,shell.floors-2)*240; R.count = 1;
+        R.price = [{ k: 'base', amt: T.cost }]; if (shell.floors > 2) R.price.push({ k: 'floorsAbove', n: shell.floors - 2, each: 560, amt: (shell.floors - 2) * 560 });
         R.creates.push({ type: 'stairs', x, y, f: 0, cond: 1, ...(shell.floors>2?{servedFloors:Array.from({length:shell.floors},(_,f)=>f)}:{}) });
         return R;
       }
@@ -1313,6 +1320,9 @@ export class Sim {
     R.count = units.length;
     const unitCost = T.cost * (climate ? CLIMATE_COST_MULT : 1);
     R.cost = Math.round(unitCost * units.length);
+    // CT-01: base price per unit, and the climate construction premium as the exact remainder of the rounded quote.
+    R.price = [{ k: 'units', n: units.length, each: T.cost, amt: T.cost * units.length }];
+    if (climate) R.price.push({ k: 'climate', pct: Math.round((CLIMATE_COST_MULT - 1) * 100), amt: R.cost - T.cost * units.length });
     R.dur = 240 + 110 * units.length * (sz.sqft / 50) ** 0.5;
     R.opex = OPEX.perUnit * units.length + (climate ? OPEX.hvacPerClimateCell * sz.sqft / 25 * units.length : 0);
     R.units = units; R.label = `${units.length} x ${climate ? 'Climate ' : ''}${T.name}`;
@@ -1363,6 +1373,13 @@ export class Sim {
   act_verticalUpgrade(a) { return beginVertical(this,a); }
   act_expandOffice(a) { return expandOffice(this, a); }
   act_speed(a) { this.s.speed = a.v; this.emit('speed', { v: a.v }); return { ok: true }; }
+  // CT-01: the amount Confirm charges for a construction plan (the planner's quote, plus the rush premium when rush
+  // contractors apply). act_build uses exactly this, so the review can show the same total the player pays.
+  payable(R, a = {}) {
+    const rush = !!a.rush && (this.s.coTier || 1) >= 2 && !this.instantOn();
+    const total = rush ? Math.round(R.cost * 1.25) : R.cost;
+    return { rush, quote: R.cost, premium: total - R.cost, total, charged: this.s.creative ? 0 : total };
+  }
   act_build(a) {
     if (a.projectKey && (!matchesProject(a, a.projectKey) || !projectOffers(this).some(p => p.key === a.projectKey))) return { ok: false, msg: 'That project has changed. Review the yard again.' };
     const s = this.s, R = this.plan(a);
@@ -1373,7 +1390,7 @@ export class Sim {
       if (!this.unlimited() && s.cash < R.cost) { this.emit('refuse'); return { ok: false, msg: `Not enough cash (${Math.round(R.cost).toLocaleString()} needed)` }; }
       return this.demolish(R);
     }
-    const rush = !!a.rush && (s.coTier || 1) >= 2 && !this.instantOn(); if (rush) { R.cost = Math.round(R.cost * 1.25); R.dur = R.dur * 0.5; }
+    const pay = this.payable(R, a); if (pay.rush) { R.cost = pay.total; R.dur = R.dur * 0.5; }
     if (!this.unlimited() && s.cash < R.cost) { this.emit('refuse'); return { ok: false, msg: `Not enough cash (${Math.round(R.cost).toLocaleString()} needed)` }; }
     const capacity=numberCapacity(s,R.creates);if(!capacity.ok)return capacity;
     const newFloors = R.creates.find(o => o.type === 'shell')?.floors;

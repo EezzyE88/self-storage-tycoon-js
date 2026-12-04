@@ -228,6 +228,7 @@ export function planGate(sim, action, plan) {
     'The gate can be built now. Complete its secure boundary before use.');
   plan.creates.push(gate);
   plan.cost = GATE_BUILD_PRICES[gate.w * 5];
+  plan.price = [{ k: 'gate', feet: gate.w * 5, amt: plan.cost }];
   plan.dur = 480;
   plan.count = 1;
   return plan;

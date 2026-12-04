@@ -137,6 +137,8 @@ export function addUpgrades(sim, a, R, units, retrofit=false) {
   }
   const cost=creates.reduce((n,o)=>n+UPGRADE[o.type][retrofit?'retrofit':'build'],0), daily=creates.reduce((n,o)=>n+UPGRADE[o.type].daily,0), minutes=creates.reduce((n,o)=>n+UPGRADE[o.type].minutes,0);
   R.creates.push(...creates);R.cost+=cost;R.opex+=daily;R.dur+=minutes;
+  // CT-01: each selected fixture type as its own line of the same quote (display only).
+  for(const t of ['unitLight','light','camera']){const n=creates.filter(o=>o.type===t).length;if(n)(R.price||=[]).push({k:'equip',type:t,n,each:UPGRADE[t][retrofit?'retrofit':'build'],amt:n*UPGRADE[t][retrofit?'retrofit':'build']});}
   R.upgrades={mode,options,pending,notices,omit,asked:{unitLight:['interior','both'].includes(mode),light:['outside','both'].includes(mode),camera:!!a.outsideCameras},cost,daily,minutes,counts:Object.fromEntries(['unitLight','light','camera'].map(t=>[t,creates.filter(o=>o.type===t).length]))};
   // Planned powered fixtures may resolve the dark warning, but never other prerequisites.
   if(['outside','both'].includes(mode)&&!notices.some(n=>/without lighting/.test(n)))R.missing=R.missing.filter(m=>m!=='Hallway is dark - add a light');

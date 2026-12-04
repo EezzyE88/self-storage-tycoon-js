@@ -30,7 +30,7 @@ import { priceAdviceText, pricingActivityHtml } from './pricingguidance.js';
 import { diagnoseComplaint, diagnoseRequest, complaintKey, reportedTarget, reviewRemedy } from './complaints.js';
 import { complaintCopy, requestCopy } from './feedbackcopy.js';
 // HTML UI: HUD, modes, build palette + PLACE→PREVIEW→CONFIRM, inspector, feed, tutorial, overlays, save/load.
-import { TOOLS, CATEGORIES, ROLES, SIZES, MARKETS, CART_COST, OFFICE_HOURS, TIERS, FLOOR_H, WORK, BILLING_CYCLE_DAYS } from './data.js';
+import { TOOLS, CATEGORIES, ROLES, SIZES, MARKETS, CART_COST, OFFICE_HOURS, TIERS, FLOOR_H, WORK, BILLING_CYCLE_DAYS, CLIMATE_COST_MULT } from './data.js';
 import { fmtTime, dayOf, productKey } from './sim.js';
 import { fmtHours, OFFICE_SERVE_MIN } from './worktime.js';
 import {unitStatus, UNIT_STATUS, loadingStatus} from './status.js';
@@ -833,7 +833,8 @@ export class UI {
     const focus = this.tutFocus();
     const cards = tools.map(([k, t]) => {
       const locked = !toolUnlocked(this.sim, k);
-      const cost = k === 'gate' && s.secure ? gatePriceRange() : t.cost != null ? money(t.cost) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
+      // CT-01: catalogue prices are labelled as base prices; the review itemises premiums and options.
+      const cost = k === 'gate' && s.secure ? gatePriceRange() : t.unit ? `${money(t.cost)} base each${t.access === 'interior' ? ' · climate +' + Math.round((CLIMATE_COST_MULT - 1) * 100) + '%' : ''}` : k === 'shell2' && !s.tut?.on ? `${money(t.costPerCell)} / cell · +$26 / cell per floor above 2` : t.cost != null ? money(t.cost) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
       return `<button class="tool ${locked ? 'locked' : ''} ${focus && focus.tool === k ? 'pulse' : ''}" data-a="tool" data-v="${k}"><b>${k === 'shell2' && !s.tut?.on ? 'Building Shell (2–5 floors)' : t.name}</b><span class="c">${locked ? (s.tut.on && (k === 'office' || k === 'gate') ? 'Built' : 'Unlocks after the tutorial') : cost}</span><span class="d">${t.desc}</span></button>`;
     }).join('');
     return this.sheet('Build', s.creative ? 'Creative mode: instant and free' : s.sb && (s.sb.unlimited || s.sb.instant) ? [s.sb.unlimited ? 'Free Build funds' : '', s.sb.instant ? 'Instant construction' : ''].filter(Boolean).join(' · ') + '. Costs are still recorded.' : 'Place, preview, then confirm', `<div class="build-help"><button class="btn sm" data-a="handbook">Builder's handbook</button><span>How, why and when to use every build item</span></div><div class="tools">${cards}</div>`, catHtml);
@@ -1474,6 +1475,47 @@ export class UI {
     const cams=!!args.outsideCameras;
     return `<div class="eq-panel">${retro?'<h3>Lighting &amp; security</h3>':''}<div class="eq-group"><span class="eq-label">Lighting</span><div class="eq-seg" role="group" aria-label="Lighting">${modes.map(([v,label])=>`<button class="btn sm ${mode===v?'pri':''}" data-a="upgradeMode" data-v="${v}" aria-pressed="${mode===v}">${label}</button>`).join('')}</div></div><div class="eq-group"><span class="eq-label">Cameras</span><button class="btn sm eq-cam ${cams?'pri':''}" data-a="upgradeCamera" aria-pressed="${cams}">${cams?'✓ Cameras · added where needed':'○ No outside cameras'}</button></div>${quote}${U&&U.options.length?`<div class="row wrap eq-chips" aria-label="Suggested fixtures: tap to skip or add">${U.options.map(o=>`<button class="btn sm chip" data-a="upgradeFixture" data-v="${o.key}" aria-pressed="${o.selected}" aria-label="${o.selected?'Skip':'Add'} ${chip(o)}">${o.selected?'✓':'○'} ${chip(o)}</button>`).join('')}</div>`:''}${nomount}</div>`;
   }
+  // CT-01: one compact, itemised construction quote. Every line is a term the planner already used for R.cost (R.price),
+  // plus the rush premium from sim.payable(); if the lines ever fail to add up to the native total, only the total is shown.
+  priceLines(R) {
+    const L = (R?.price || []).map((p) => {
+      const each = (n, x) => `${n} × ${money(x)}`;
+      const eq = { unitLight: 'Interior light', light: 'Wall light', camera: 'Outside camera' };
+      const name = TOOLS[R.tool]?.name || R.label;
+      switch (p.k) {
+        case 'units': return [`${p.n} × ${name}`, `${money(p.each)} base each`, p.amt];
+        case 'climate': return ['Climate construction premium', `+${p.pct}% of the unit base price`, p.amt];
+        case 'equip': return [`${eq[p.type] || p.type} × ${p.n}`, `${money(p.each)} each`, p.amt];
+        case 'cells': return [name, `${each(p.n, p.each)} per cell`, p.amt];
+        case 'floors': return [`${p.floors} floors`, `+${money(p.each)} per cell for ${p.extra > 0 ? p.extra + ' extra floor' + (p.extra === 1 ? '' : 's') : 'fewer floors'}`, p.amt];
+        case 'office': return [`Office ${p.w} × ${p.h}`, p.custom ? `${p.w * p.h} tiles · ${money(p.std)} for the standard ${p.stdW} × ${p.stdH}, priced by area` : `standard ${p.stdW} × ${p.stdH}`, p.amt];
+        case 'gate': return [`${p.feet} ft gate`, 'priced by opening width', p.amt];
+        case 'base': return [name, 'base price', p.amt];
+        case 'floorsAbove': return [`Serves ${p.n} more floor${p.n === 1 ? '' : 's'}`, `${money(p.each)} per floor above 2`, p.amt];
+        case 'item': return [R.label || name, '', p.amt];
+        default: return [name, '', p.amt];
+      }
+    });
+    const native = R ? (R.rushPremium ? R.cost - R.rushPremium : R.cost) : 0;
+    if (!L.length || L.reduce((n, l) => n + l[2], 0) !== native) return [[R?.label || 'Construction', '', native]];
+    return L;
+  }
+  // CT-01: the header's one-line version of the same quote, e.g. "3 × $231 base + $243 climate" (units only).
+  priceFormula(R) {
+    const P = R?.price || [], u = P.find((p) => p.k === 'units'); if (!u) return '';
+    const base = R.rushPremium ? R.cost - R.rushPremium : R.cost; if (P.reduce((n, p) => n + p.amt, 0) !== base) return '';
+    const cl = P.find((p) => p.k === 'climate'), eq = P.filter((p) => p.k === 'equip').reduce((n, p) => n + p.amt, 0);
+    return `${u.n} × ${money(u.each)} base${cl ? ` + ${money(cl.amt)} climate` : ''}${eq ? ` + ${money(eq)} equipment` : ''}${R.rushPremium ? ` + ${money(R.rushPremium)} rush` : ''}`;
+  }
+  priceHtml(R, { designing, daily, isUnit } = {}) {
+    if (!R || !R.cost && !(R.price || []).length) return '';
+    const rows = this.priceLines(R);
+    if (R.rushPremium) rows.push(['Rush contractors', '+25%, builds twice as fast', R.rushPremium]);
+    const total = designing || this.sim.s.creative ? 0 : R.cost;
+    const tr = ([a, b, n]) => `<tr><th>${esc(a)}${b ? `<small>${esc(b)}</small>` : ''}</th><td>${money(n)}</td></tr>`;
+    const show = rows.length > 1 || rows[0][1];
+    return `<div class="price-quote" data-total="${total}"><table>${show ? rows.map(tr).join('') : ''}<tr class="tot"><th>${designing || this.sim.s.creative ? 'Payable on Confirm <small>Free in this mode</small>' : 'Total payable on Confirm'}</th><td>${money(total)}</td></tr></table>${daily ? `<p class="note price-run">Running costs, not part of this charge: about +${money(daily, true)}/day once ${isUnit ? 'the units are' : 'it is'} operating.</p>` : ''}</div>`;
+  }
   upgradeSummary(R) {
     // UL-2: the always-visible line (sticky while the options scroll) states the choice and the resulting quote.
     if(!upgradesEnabled(this.sim))return 'Options &amp; guidance';
@@ -1520,7 +1562,9 @@ export class UI {
     if (secureControls && !this.rend.overlay) { this.rend.setOverlay('access'); this.autoAccess = true; }
     const T = TOOLS[this.tool], R0 = this.plan;
     const toolName = this.tool === 'shell2' && this.shellFloors > 2 ? `Building Shell (${this.shellFloors} floors)` : T.name; const rush = this.canRush() && this.rush && R0 && R0.dur;
-    const R = R0 && rush ? { ...R0, cost: Math.round(R0.cost * 1.25), dur: R0.dur * 0.5 } : R0;
+    // CT-01: the total comes from the simulation's own payable(), the same call Confirm charges through.
+    const pay = R0 ? this.sim.payable(R0, { rush: !!rush }) : null;
+    const R = R0 && pay.rush ? { ...R0, cost: pay.total, dur: R0.dur * 0.5, rushPremium: pay.premium } : R0;
     // Once a demolition review is open, retain its exact target across UI-only
     // requotes. Active pointer placement is intentionally left unpinned.
     if (!this.buildPlacing && this.tool === 'demolish' && this.planArgs && R?.operation?.target?.id != null) this.planArgs.targetId = R.operation.target.id;
@@ -1551,6 +1595,7 @@ export class UI {
       if(this.tool==='office'&&R.status==='invalid'&&R.siteStep?.tool)status+=`<button class="btn sm" data-a="goTool" data-v="${R.siteStep.tool}">${R.siteStep.btn}</button>`;
       // Hard cash requirement (what the simulation enforces), kept separate from advisory reserve guidance.
       if (R.status !== 'invalid' && R.cost && !this.sim.unlimited() && this.sim.s.cash < R.cost) status += `<div class="status invalid shortfall"><span class="ic">$</span><span>Not enough cash: needs ${money(Math.ceil(R.cost - this.sim.s.cash))} more (${money(Math.floor(this.sim.s.cash))} available, ${money(R.cost)} required).</span></div>`;
+      status += '<!--ct01-price-->'; // CT-01: the itemised quote follows the placement status and any cash shortfall
       if (R.status !== 'invalid' && !this.sim.s.creative && R.cost) {
         if(this.sim.financialPosition({spend:R.cost,extraDaily:this.sim.planDailyCost(R)}).available<0){
           status += '<button class="btn sm" data-a="fundingReview">Review funding · optional</button>';
@@ -1569,7 +1614,7 @@ export class UI {
     const isUnit = T.unit; const isInterior = isUnit && T.access === 'interior';
     // One daily figure: the header shows the same complete planDailyCost as the added-cost line.
     const daily = this.sim.planDailyCost(R);
-    const costTxt = designing ? 'Free<small>Instant in design mode</small>' : R ? `${money(R.cost)}<small>${R.count ? R.count + (isUnit ? ' unit' + (R.count > 1 ? 's' : '') : T.shape === 'tap' ? '' : ' cells') : ''}${R.dur ? ' · ~' + Math.max(1, Math.round(R.dur / 60)) + 'h build' : ''}${daily ? ' · +' + money(daily, true) + '/day' : ''}</small>` : '&nbsp;';
+    const costTxt = designing ? 'Free<small>Instant in design mode</small>' : R && this.sim.s.creative ? `Free<small>Creative mode: Confirm charges nothing</small>` : R ? `${money(R.cost)}<small>${this.priceFormula(R) || (R.count ? R.count + (isUnit ? ' unit' + (R.count > 1 ? 's' : '') : T.shape === 'tap' ? '' : ' cells') : '')}${R.dur ? ' · ~' + Math.max(1, Math.round(R.dur / 60)) + 'h build' : ''}${daily ? ' · running +' + money(daily, true) + '/day' : ''}</small>` : '&nbsp;';
     // Keep the same financial calculation beside Confirm, outside optional review details.
     const P = this.sim.financialPosition({ spend: R.cost, extraDaily: daily });
     const authorization = !designing && T.unit && this.sim.autoOpenEnabled() ? '<p class="note build-authorization">Confirm authorizes construction. Units open automatically when ready. Opening the property remains your decision.</p>' : '';
@@ -1579,6 +1624,7 @@ export class UI {
     const climateNote = !isInterior ? '' : climateNeeded
       ? `<p class="note climate-note warn"><b>Turn Climate on first.</b> This step builds climate units: tap <b>Climate off</b> so it reads <b>Climate on</b>, then Confirm.</p>`
       : `<p class="note climate-note">${this.climate ? '<b>Climate on:</b> climate-controlled units. They rent at a premium and need HVAC capacity serving the building.' : '<b>Climate off:</b> standard units. Tap <b>Climate off</b> to build climate-controlled units instead (premium rent; need HVAC capacity).'}</p>`;
+    const priceTable = this.tool === 'demolish' ? '' : this.priceHtml(R, { designing, daily, isUnit });
     const commitment = `<div class="review-commitment">${climateNote}${demandSummary}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}${authorization}</div>`;
     const wasOpen = !!box.firstChild;
     const peek = isUnit && !!this.placementPeek;
@@ -1588,7 +1634,7 @@ export class UI {
       return;
     }
     const reco = !!this.recoCompact;
-    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${secureControls}${status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
+    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${secureControls}${status.replace('<!--ct01-price-->', priceTable)}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}</div>
       ${commitment}<div class="bot">
       ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
       ${this.rotationHtml()}
