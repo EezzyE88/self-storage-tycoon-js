@@ -1,99 +1,94 @@
-// Tutorial ring while the panel section menu ("Choose section") is open, and the menu's reachability on short screens.
-// Native UI methods (guideTarget, resolveStep, renderSheet) over a stubbed DOM; layout facts are asserted from the shipped
-// stylesheet source. Real rendered layout/taps are covered by the Playwright reruns, not here. Not physical Safari.
+// MI R2 corrections: panels have no visible section selector, section menu or shortcut row; the named view switcher is
+// the only visible navigation. Section keys stay on the headings for internal routing (jumps, links, diagnostics,
+// tutorial). Tutorial Pricing/Jobs steps ring the owning view's switcher button, and choosing the view records the same
+// read-only flags the section selector used to. Native UI methods (renderSheet, onClick, guideTarget, stepState) over a
+// stubbed DOM plus stylesheet source; rendered taps are covered by the Playwright reruns. Not physical Safari.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { UI } from '../../js/ui.js';
 import { makeMaple } from '../../js/maple.js';
-import { BEATS, LESSONS, stepState, curBeat } from '../../js/tutorial.js';
+import { BEATS, stepState, curBeat } from '../../js/tutorial.js';
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log('PASS ' + name); };
-const stepWhere = (re) => [...BEATS, ...LESSONS].flatMap((b) => b.steps).find((st) => re.test(st.sel || ''));
 const pricing = BEATS.find((b) => b.id === 'pricing').steps[1];
-const hire = stepWhere(/"role":"porter"/), overlay = stepWhere(/data-a="overlay"/), collections = stepWhere(/^\.ladder$/);
-const PICKER = '.sheet [data-section-picker]';
+const jobs = BEATS.find((b) => b.id === 'repair').steps.find((st) => st.section);
 
-// A stub root whose elements are resolved by the exact selectors the production code asks for.
-function fixture({ tab = 'business', menu = null, step = pricing, controlVisible = false, optionVisible = true, available = ['New-tenant rents', 'Hire capacity', 'Overlays', 'Collections'] } = {}) {
-  const sim = makeMaple(11), ui = Object.create(UI.prototype); sim.s.tut = { ...sim.s.tut, on: true };
-  const picker = { id: 'picker', visible: true, disabled: false };
-  const control = { id: 'control', visible: controlVisible };
-  const options = available.map((v) => ({ id: 'opt:' + v, dataset: { a: 'section', v }, visible: optionVisible }));
-  const reveals = [];
-  ui.g = { sim, audio: { unlock() {}, play() {} }, rend: { view: 0, setSelection() {}, setView() {}, setOverlay() {}, setPreview() {} } };
-  ui.title = false; ui.modalOpen = () => false; ui.tab = tab; ui.sectionMenuKey = menu; ui.sel = null; ui.tool = null;
-  ui.guideStep = step; ui.guideKey = 'k';
-  ui.root = {
-    querySelector: (s) => (s === PICKER ? picker : s === step.sel ? control : null),
-    querySelectorAll: (s) => (s === '.sheet [data-section-menu] [data-a="section"]' && menu ? options : []),
-  };
-  ui.guideVisible = (el) => !!el && el.visible !== false; ui.revealedKey = 'k';
-  ui.revealGuideEl = (el) => { reveals.push(el.id); if (el.reveal) { el.visible = true; return true; } return false; };
-  return { ui, sim, picker, control, options, reveals };
+// Production renderSheet over a stub box that keeps the last HTML; querySelector understands the few selectors the
+// view handler asks for (the body, and the first section heading of a view pane).
+function panel(tab, { tut = false, tall = true } = {}) {
+  const sim = makeMaple(32); sim.s.tut = tut ? { ...sim.s.tut, on: true, flags: {} } : { on: false, done: true, flags: {} };
+  let html = ''; const ui = Object.create(UI.prototype), done = [];
+  const firstSection = (view) => { const i = html.indexOf(`data-view="${view}"`); if (i < 0) return null; const m = /<h3 data-section="([^"]+)"/.exec(html.slice(i)); return m ? { dataset: { section: m[1] } } : null; };
+  const bodyEl = { scrollTop: 0, querySelector: (s) => { const m = /data-view="([^"]+)"\] h3\[data-section\]/.exec(s); return m ? firstSection(m[1]) : null; } };
+  const box = { querySelector: (s) => (s === '.body' ? bodyEl : null), querySelectorAll: () => [], firstChild: null };
+  Object.defineProperty(box, 'innerHTML', { get: () => html, set: (v) => { html = v; box.firstChild = v ? { classList: { add() {} } } : null; } });
+  ui.g = { sim, company: null, audio: { unlock() {}, play() {} }, rend: { view: 0, setSelection() {}, setView() {}, setOverlay() {}, setPreview() {} } };
+  ui.tab = tab; ui.sel = null; ui.sheetTall = tall; ui.$ = () => box; ui.root = { querySelector: () => null, querySelectorAll: () => [] };
+  ui.sfx = () => {}; ui.syncFeedbackProperty = () => {}; ui.syncFloorUi = () => {}; ui.do = (cmd) => { done.push(cmd); if (cmd.type === 'tutFlag') sim.s.tut.flags[cmd.flag] = true; };
+  ui.renderSheet(true);
+  const click = (a, v) => ui.onClick({ target: { closest: () => ({ dataset: { a, v } }) } });
+  return { ui, sim, html: () => html, click, done };
 }
-const ringOn = (ui) => ui.guideTarget();
 
-test('Choose Pricing: menu closed keeps the ring on the selector (the tap that opens it)', () => {
-  const f = fixture({ menu: null });
-  const t = ringOn(f.ui); assert.equal(t.el, f.picker); assert.equal(t.lbl, 'Choose Pricing');
-});
-test('Choose Pricing: menu open moves the ring to the Pricing option, never the selector', () => {
-  const f = fixture({ menu: 'business' });
-  const t = ringOn(f.ui); assert.equal(t.el.id, 'opt:New-tenant rents'); assert.equal(t.el.dataset.v, 'New-tenant rents'); assert.equal(t.lbl, 'Tap Pricing'); assert.notEqual(t.el, f.picker);
-});
-test('menu open for another tab, or no option rendered, or no pointer-safe option: falls back to the selector ring', () => {
-  assert.equal(ringOn(fixture({ tab: 'business', menu: 'operate' }).ui).el.id, 'picker');
-  assert.equal(ringOn(fixture({ menu: 'business', available: ['Bills'] }).ui).el.id, 'picker');
-  const f = fixture({ menu: 'business', optionVisible: false }); assert.equal(ringOn(f.ui).el.id, 'picker'); assert.deepEqual(f.reveals, ['opt:New-tenant rents'], 'tried to scroll the option into view first');
-});
-test('a menu option scrolled out of a short sheet is revealed and then ringed', () => {
-  const f = fixture({ menu: 'business' }); f.options[0].visible = false; f.options[0].reveal = true;
-  const t = ringOn(f.ui); assert.equal(t.el.id, 'opt:New-tenant rents'); assert.deepEqual(f.reveals, ['opt:New-tenant rents']);
-});
-test('shared mechanism: Hire, Overlays and Collections steps ring their menu option while the menu is open', () => {
-  for (const [step, v, lbl, tab] of [[hire, 'Hire capacity', 'Tap Hire', 'operate'], [overlay, 'Overlays', 'Tap Overlays', 'operate'], [collections, 'Collections', 'Tap Collections', 'business']]) {
-    assert.ok(step, 'tutorial step exists: ' + v);
-    const open = fixture({ tab, menu: tab, step }), t = ringOn(open.ui);
-    assert.equal(t.el.dataset.v, v); assert.equal(t.lbl, lbl);
-    const redirected = fixture({ tab, menu: tab, step: { ...step, sel: PICKER, redirect: 'section', section: { operate: { 'Hire capacity': ['operate', v, 'Hire'], Overlays: ['operate', v, 'Overlays'] }, business: { Collections: ['business', v, 'Collections'] } }[tab][v] } });
-    assert.equal(ringOn(redirected.ui).el.dataset.v, v, 'redirected (selector) form of the step also rings the option');
-    assert.equal(ringOn(fixture({ tab, menu: null, step: { ...step, sel: PICKER, redirect: 'section', section: [tab, v, lbl] } }).ui).el.id, 'picker', 'menu closed: selector');
+test('no visible section selector, section menu or shortcut row in Operate, Business or Growth (compact and expanded)', () => {
+  for (const tab of ['operate', 'business', 'growth']) for (const tall of [true, false]) {
+    const h = panel(tab, { tall }).html();
+    assert.doesNotMatch(h, /data-section-picker|section-shortcuts|data-section-menu|Choose section/, `${tab} ${tall ? 'expanded' : 'compact'}`);
+    assert.match(h, /<nav class="view-switch"/, `${tab} keeps the view switcher ${tall ? 'expanded' : 'compact'}`);
   }
 });
-test('real control already on screen keeps its own ring even if the menu state is set', () => {
-  const f = fixture({ tab: 'operate', menu: 'operate', step: hire, controlVisible: true });
-  assert.equal(ringOn(f.ui).el, f.control);
+test('internal routing kept: section keys stay on headings, in the views the spec names', () => {
+  const want = { operate: { 'Work queue': 'Today', 'Hire capacity': 'Team', 'Manager log': null, Overlays: 'Property', Carts: 'Property', Policies: 'Property', Staff: 'Team' },
+    business: { 'Bills &amp; reserve': 'Money', Financing: 'Money', Collections: 'Tenants', 'New-tenant rents': 'Prices', 'Your market': 'Prices', 'Operating performance': 'Performance' },
+    growth: { 'Growth Readiness': 'Next step', 'Customer experience': 'Progress', Lessons: 'Progress', 'What needs attention': 'Progress' } };
+  for (const [tab, keys] of Object.entries(want)) {
+    const h = panel(tab).html();
+    for (const [key, view] of Object.entries(keys)) {
+      if (view === null) continue; const at = h.indexOf(`<h3 data-section="${key}"`); assert.ok(at > 0, `${tab}: ${key} tagged`);
+      const pane = h.lastIndexOf('data-view="', at); assert.equal(h.slice(pane + 11, h.indexOf('"', pane + 11)), view, `${key} in ${view}`);
+    }
+  }
 });
-test('ring logic never writes game state', () => {
-  const f = fixture({ menu: 'business' }); const before = JSON.stringify(f.sim.s);
-  for (let i = 0; i < 50; i++) { ringOn(f.ui); stepState(f.sim, { tab: 'business', sel: null, sectionChoice: null }); }
-  assert.equal(JSON.stringify(f.sim.s), before);
+test('the attention and diagnostic jump handler (data-a="section") still opens the owning view', () => {
+  const p = panel('business'); p.ui.panelViews = { business: 'Money' }; p.ui.renderSheet(true);
+  p.ui.$ = () => ({ querySelector: (s) => (s === '.body' ? { querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0 }) } : null), querySelectorAll: () => [] });
+  assert.doesNotThrow(() => p.click('section', 'Collections')); assert.equal(p.ui.sectionChoice.label, 'Collections');
 });
-test('tutorial step is unchanged apart from naming its section: trigger, order, selector and done() intact', () => {
-  assert.deepEqual(pricing.section, ['business', 'New-tenant rents', 'Pricing']); assert.equal(pricing.sel, PICKER); assert.equal(pricing.lbl, 'Choose Pricing');
-  // Campaign Unit 4: the Pricing stop moved out of `expand` into its own Beat 5 (`pricing`); the step itself is unchanged.
+test('tutorial Pricing step rings the Prices view button and names the view', () => {
+  assert.equal(pricing.sel, '.sheet .view-switch [data-v="Prices"]'); assert.equal(pricing.lbl, 'Choose Prices'); assert.match(pricing.d, /tap <b>Prices<\/b> at the top/); assert.doesNotMatch(pricing.d, /section selector/);
+  assert.deepEqual(pricing.section, ['business', 'New-tenant rents', 'Prices']);
+  const sim = makeMaple(11), ui = Object.create(UI.prototype), btn = { id: 'Prices', visible: true }; sim.s.tut = { ...sim.s.tut, on: true };
+  ui.g = { sim, audio: { unlock() {}, play() {} }, rend: { view: 0 } }; ui.title = false; ui.modalOpen = () => false; ui.tab = 'business'; ui.sel = null; ui.tool = null; ui.sectionMenuKey = null;
+  ui.root = { querySelector: (s) => (s === pricing.sel ? btn : null), querySelectorAll: (s) => (s === pricing.sel ? [btn] : []) }; ui.guideVisible = (el) => !!el?.visible; ui.revealGuideEl = () => false;
+  ui.guideStep = pricing; ui.guideKey = 'k'; const t = ui.guideTarget(); assert.equal(t.el, btn); assert.equal(t.lbl, 'Choose Prices');
+});
+test('choosing Prices records the chosen section and pricingSeen (tutorial on); not recorded outside the tutorial', () => {
+  const p = panel('business', { tut: true, tall: false }); p.click('panelView', 'Prices');
+  assert.equal(p.ui.panelViews.business, 'Prices'); assert.equal(p.ui.sheetTall, true, 'choosing a view expands the panel');
+  assert.deepEqual(p.ui.sectionChoice, { tab: 'business', label: 'New-tenant rents' }); assert.equal(p.sim.s.tut.flags.pricingSeen, true);
+  const q = panel('business'); q.click('panelView', 'Prices'); assert.deepEqual(q.done.filter((c) => c.type === 'tutFlag'), [], 'no tutorial flag outside the tutorial');
+});
+test('tutorial Jobs step rings the Today view button; choosing Today records jobsSeen', () => {
+  assert.ok(jobs); assert.equal(jobs.sel, '.sheet .view-switch [data-v="Today"]'); assert.match(jobs.d, /tap <b>Today<\/b> at the top/); assert.doesNotMatch(jobs.d, /section selector/);
+  const p = panel('operate', { tut: true, tall: false }); p.click('panelView', 'Today');
+  assert.deepEqual(p.ui.sectionChoice, { tab: 'operate', label: 'Work queue' }); assert.equal(p.sim.s.tut.flags.jobsSeen, true);
+});
+test('step done() and beat order are unchanged: the Pricing beat completes from the chosen section and its flags', () => {
   const beat = BEATS.find((b) => b.id === 'pricing'); assert.equal(BEATS.indexOf(beat), 4); assert.equal(beat.steps.length, 3);
-  assert.equal(BEATS.find((b) => b.id === 'expand').steps.length, 7, 'expand keeps only its build steps plus the Unit 5 build-status step');
   const sim = makeMaple(20260929); sim.s.tut.beat = 4;
   assert.equal(curBeat(sim).id, 'pricing'); assert.equal(stepState(sim, { tab: 'business', sel: null, sectionChoice: { tab: 'business', label: 'New-tenant rents' } }).cur, 2);
   assert.equal(beat.check(sim), false); sim.s.tut.flags.pricingSeen = true; sim.s.tut.flags.pricingAck = true; assert.equal(beat.check(sim), true);
 });
-test('step section values are real menu options in the production Business and Operate panels', () => {
-  for (const [tab, wanted] of [['business', ['New-tenant rents', 'Collections']], ['operate', ['Hire capacity', 'Overlays', 'Work queue']]]) {
-    const sim = makeMaple(32); sim.s.tut = { on: false, done: true, flags: {} }; let html = '';
-    const ui = Object.create(UI.prototype), box = { querySelector: () => null, querySelectorAll: () => [], firstChild: null };
-    Object.defineProperty(box, 'innerHTML', { get: () => html, set: (v) => { html = v; box.firstChild = v ? { classList: { add() {} } } : null; } });
-    ui.g = { sim, company: null, audio: { unlock() {}, play() {} }, rend: { view: 0, setSelection() {}, setView() {}, setOverlay() {}, setPreview() {} } };
-    ui.tab = tab; ui.sel = null; ui.sheetTall = true; ui.$ = () => box; ui.root = { querySelector: () => null, querySelectorAll: () => [] }; ui.sfx = () => {}; ui.syncFeedbackProperty = () => {}; ui.syncFloorUi = () => {};
-    ui.renderSheet(true); ui.onClick({ target: { closest: () => ({ dataset: { a: 'sectionMenu' } }) } });
-    const menuHtml = html.slice(html.indexOf('data-section-menu'), html.indexOf('</nav>', html.indexOf('data-section-menu')));
-    for (const v of wanted) assert.match(menuHtml, new RegExp(`data-a="section" data-v="${v}"`), `${tab} menu offers ${v}`);
-  }
+test('no tutorial or lesson step text still points at a section selector', () => {
+  const src = readFileSync('js/tutorial.js', 'utf8'); assert.doesNotMatch(src, /section selector/); assert.doesNotMatch(src, /data-section-picker/);
 });
-test('stylesheet: the open section menu shrinks and scrolls inside the sheet instead of overflowing under the tab bar', () => {
-  const css = readFileSync('css/game.css', 'utf8'); const rule = css.split('\n').find((l) => l.startsWith('#ui .section-menu {'));
-  assert.ok(rule, 'rule present'); assert.match(rule, /flex:\s*0 1 auto/); assert.match(rule, /min-height:\s*0/); assert.match(rule, /overflow:\s*auto/); assert.doesNotMatch(rule, /flex-shrink:\s*0/);
-  assert.match(css, /#ui \.sheet:has\(\[data-section-menu\]\) \.body \{ flex-shrink:\s*50;/, 'body yields before the menu does');
+test('view switching writes no game state outside the read-only tutorial flags', () => {
+  const p = panel('operate'); const before = JSON.stringify(p.sim.s); for (const v of ['Team', 'Property', 'Today']) p.click('panelView', v);
+  assert.equal(JSON.stringify(p.sim.s), before);
 });
-console.log(`${n} section-menu ring checks passed (stubbed DOM + stylesheet source, not Safari)`);
+test('stylesheet: the switcher shows in the compact panel too (no compact rule hides it)', () => {
+  const css = readFileSync('css/game.css', 'utf8'); assert.doesNotMatch(css, /\.sheet\.compact \.view-switch \{ display:none/);
+  assert.match(css, /#ui \.view-switch \{[^}]*overflow-x:auto/, 'one row that scrolls if it cannot fit (labels never shortened)');
+});
+console.log(`${n} view-switch ring checks passed (stubbed DOM + stylesheet source, not Safari)`);

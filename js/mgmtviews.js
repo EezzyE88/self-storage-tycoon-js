@@ -21,7 +21,8 @@ const RANK = { decision: 0, critical: 1, waiting: 2 };
 // deadlines are never dismissible, so dismissal cannot hide them.
 export function attentionItems(ui, tab) {
   const sim = ui.sim, s = sim.s, out = [];
-  const add = (kind, item) => out.push({ rank: RANK[kind], kind, dismissible: kind === 'waiting', ...item });
+  // Only waiting work can be dismissed. Decisions and time-critical items cannot, whatever an item says.
+  const add = (kind, item) => out.push({ ...item, rank: RANK[kind], kind, dismissible: kind === 'waiting' && item.dismissible !== false });
   if (tab === 'operate') {
     for (const c of s.convos) {
       if (sim.reviewHeld(c) || c.staffHandling) continue;
@@ -30,7 +31,7 @@ export function attentionItems(ui, tab) {
     const jobs = [...s.tasks].filter((t) => !t.assigned).sort((a, b) => a.created - b.created);
     for (const t of jobs) {
       const urgent = t.pri >= 2, age = Math.max(0, sim.day - dayOf(t.created));
-      add(urgent ? 'critical' : 'waiting', { key: 'job:' + t.id, group: urgent ? 'urgent' : 'job', age, title: `${urgent ? 'Urgent job' : 'Job waiting'}: ${t.label}`, detail: `Unassigned · ${sim.taskHours(t)}h work · waiting ${ageText(age)}`, btn: 'Open', a: 'section', v: 'Work queue', dismissible: true });
+      add(urgent ? 'critical' : 'waiting', { key: 'job:' + t.id, group: urgent ? 'urgent' : 'job', age, title: `${urgent ? 'Urgent job' : 'Job waiting'}: ${t.label}`, detail: `Unassigned · ${sim.taskHours(t)}h work · waiting ${ageText(age)}`, btn: 'Open', a: 'section', v: 'Work queue' }); // urgent jobs are time-critical: never dismissible
     }
   } else if (tab === 'business') {
     const P = sim.financialPosition();
@@ -79,17 +80,21 @@ function groupRows(items) {
 }
 const actAttrs = (it) => `data-a="${esc(it.a)}"${it.v != null ? ` data-v="${esc(String(it.v))}"` : ''}`;
 
-export function stripHtml(items, cap) {
-  if (!items.length) return '';
+export function stripHtml(items, cap, dismissedN = 0) {
+  const hid = dismissedN ? `${dismissedN} dismissed` : '';
+  // Nothing active but some items dismissed: keep a path back to them (restore lives in the full list).
+  if (!items.length) return dismissedN ? `<section class="needs-you quiet" aria-label="Needs you · nothing waiting · ${hid}"><button class="ny-all" data-a="attnAll">Nothing waiting · ${hid} · View</button></section>` : '';
   const rows = groupRows(items), shown = rows.slice(0, cap), N = items.length;
   const listed = shown.reduce((a, r) => a + r.n, 0), folded = shown.some((r) => r.n > 1);
-  return `<section class="needs-you" aria-label="Needs you · ${N} item${N === 1 ? '' : 's'} waiting">${shown.map((r) => `<div class="ny-row r${r.rank}"><span class="ny-mark" aria-hidden="true">!</span><b class="ny-t">${esc(r.title)}</b><button class="btn sm" ${actAttrs(r)}>${esc(r.btn)}</button></div>`).join('')}${listed < N || folded || rows.length > shown.length ? `<button class="ny-all" data-a="attnAll">View all ${N} item${N === 1 ? '' : 's'} waiting</button>` : ''}</section>`;
+  return `<section class="needs-you" aria-label="Needs you · ${N} item${N === 1 ? '' : 's'} waiting">${shown.map((r) => `<div class="ny-row r${r.rank}"><span class="ny-mark" aria-hidden="true">!</span><b class="ny-t">${esc(r.title)}</b><button class="btn sm" ${actAttrs(r)}>${esc(r.btn)}</button></div>`).join('')}${listed < N || folded || rows.length > shown.length || dismissedN ? `<button class="ny-all" data-a="attnAll">View all ${N} item${N === 1 ? '' : 's'} waiting${hid ? ' · ' + hid : ''}</button>` : ''}</section>`;
 }
 
 export function fullListHtml(items, dismissed, view) {
   const N = items.length;
   const row = (it) => `<div class="item attn-item r${it.rank}" data-attn="${esc(it.key)}"><div class="grow"><b>${esc(it.title)}</b><small>${esc(it.detail || '')}</small><small>${it.rank === 0 ? 'Owner decision' : it.rank === 1 ? 'Time-critical' : 'Waiting work'}${it.dismissible ? '' : ' · stays here until resolved'}</small></div><div class="row wrap"><button class="btn sm pri" ${actAttrs(it)}>${esc(it.btn)}</button>${it.dismissible ? `<button class="btn sm" data-a="attnDismiss" data-v="${esc(it.key)}">Dismiss</button>` : ''}</div></div>`;
-  return `<section class="attn-list"><div class="attn-head"><h3>Needs you · ${N} item${N === 1 ? '' : 's'} waiting</h3><button class="btn sm" data-a="attnClose">Back to ${esc(view)}</button></div>${N ? `<div class="list">${items.map(row).join('')}</div>` : '<p class="note">Nothing is waiting for you here.</p>'}${dismissed.length ? `<details class="explanation" data-yard-detail="attn-dismissed"><summary>Dismissed · ${dismissed.length}</summary><p class="note">Dismissed items stay dismissed until they change or you restore them. Decisions and deadlines cannot be dismissed.</p><div class="list">${dismissed.map((it) => `<div class="item"><div class="grow"><b>${esc(it.title)}</b></div><button class="btn sm" data-a="attnRestore" data-v="${esc(it.key)}">Restore</button></div>`).join('')}</div></details>` : ''}</section>`;
+  return `<section class="attn-list"><div class="attn-head"><h3>Needs you · ${N} item${N === 1 ? '' : 's'} waiting</h3><button class="btn sm" data-a="attnClose">Back to ${esc(view)}</button></div>${N ? `<div class="list">${items.map(row).join('')}</div>` : '<p class="note">Nothing is waiting for you here.</p>'}${dismissed.length ? (() => { const note = '<p class="note">Dismissed items stay dismissed until they change or you restore them. Decisions and deadlines cannot be dismissed.</p>', list = `<div class="list">${dismissed.map((it) => `<div class="item"><div class="grow"><b>${esc(it.title)}</b></div><button class="btn sm" data-a="attnRestore" data-v="${esc(it.key)}">Restore</button></div>`).join('')}</div>`;
+    // With nothing active the dismissed items are the whole list: shown open, never behind a closed disclosure.
+    return N ? `<details class="explanation" data-yard-detail="attn-dismissed"><summary>Dismissed · ${dismissed.length}</summary>${note}${list}</details>` : `<h3 class="attn-dismissed-head">Dismissed · ${dismissed.length}</h3>${note}${list}`; })() : ''}</section>`;
 }
 
 export function switcherHtml(tab, view, counts = {}) {

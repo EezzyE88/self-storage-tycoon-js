@@ -307,7 +307,7 @@ export const BEATS = [
     why: 'New-tenant rents affect <b>new leases</b> only. Higher prices can slow leasing; existing tenants keep their signed rent.',
     steps: [
       { t: 'Open <b>Business</b>', d: '{occupancy} Tap <b>Business</b> in the bottom bar.', sel: TAB('business'), done: (sim, ui) => tabIs(ui, 'business') || pricingSeen(sim) },
-      { t: 'Choose <b>Pricing</b>', d: '{occupancy} In Business, open the section selector and choose <b>Pricing</b>.', sel: '.sheet [data-section-picker]', section: ['business', 'New-tenant rents', 'Pricing'], lbl: 'Choose Pricing', done: (sim, ui) => rentsShowing(ui) || pricingSeen(sim) },
+      { t: 'Choose <b>Prices</b>', d: '{occupancy} In Business, tap <b>Prices</b> at the top of the panel. New-tenant rents are listed first.', sel: '.sheet .view-switch [data-v="Prices"]', section: ['business', 'New-tenant rents', 'Prices'], lbl: 'Choose Prices', done: (sim, ui) => rentsShowing(ui) || pricingSeen(sim) },
       { t: 'New-tenant rents apply to <b>future leases</b>', d: 'Changing a new-tenant rent affects only <b>future leases</b>. Tenants with signed leases keep their current rent. You don\'t need to change anything now; tap <b>Got it</b>.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => sim.s.tut.flags.pricingAck },
     ],
     button: 'Got it', buttonWhen: pricingSeen, flag: 'pricingAck',
@@ -327,7 +327,7 @@ export const BEATS = [
     check: (sim) => !!sim.s.milestones.first_expansion },
   { id: 'repair', act: 'II', chapter: 'Stabilize', title: 'A hallway light has failed',
     body: 'The main hallway in the interior building just went dark. Dark hallways feel unsafe and customers notice.',
-    why: 'Equipment wears out over time. Each failure becomes a <b>job</b> in the work queue (<b>Operate &rarr; Jobs</b>), with the hours of work it needs. The Owner does one job at a time and fixes simple things; a Tech or vendor handles the rest.',
+    why: 'Equipment wears out over time. Each failure becomes a <b>job</b> in the work queue (<b>Operate &rarr; Today</b>), with the hours of work it needs. The Owner does one job at a time and fixes simple things; a Tech or vendor handles the rest.',
     enter: (sim) => { const L = hallLight(sim); if (L) { sim.wear(L, L.cond - 0.1); sim.ensureRepairTask(L); sim.markDirty(); } },
     // Ring only: entering this beat never moves the camera or changes the floor view, so the F1 step is a real tap.
     focus: (sim) => { const L = hallLight(sim); return { obj: L && L.id }; }, keepCamera: true,
@@ -335,7 +335,7 @@ export const BEATS = [
       { t: 'Look inside: tap <b>F1</b>', d: 'On the right-hand rail, <b>EXT</b> shows roofs; <b>F1</b> lifts the roof so you see inside floor 1.', sel: '#floors [data-v="0"]', done: (sim, ui) => (ui && ui.rend && ui.rend.view === 0) || sent(sim) || fixed(sim) },
       // The failure is already a job: look at it in the queue first (time is paused while the panel is open), then assign it.
       { t: 'Open <b>Operate</b> to see the job', d: 'The broken light is now a job in the work queue. Tap <b>Operate</b> in the bottom bar (the person icon).', sel: TAB('operate'), done: (sim, ui) => tabIs(ui, 'operate') || flag(sim, 'jobsSeen') || sent(sim) || fixed(sim) },
-      { t: 'Choose <b>Jobs</b>', d: 'In the Operate panel, open the section selector at the top and choose <b>Jobs</b>. It lists every job waiting or in progress.', sel: '.sheet [data-section-picker]', section: ['operate', 'Work queue', 'Jobs'], lbl: 'Choose Jobs', done: (sim, ui) => jobsShowing(ui) || flag(sim, 'jobsSeen') || sent(sim) || fixed(sim) },
+      { t: 'Choose <b>Today</b>', d: 'In the Operate panel, tap <b>Today</b> at the top. Its work queue lists every job waiting or in progress.', sel: '.sheet .view-switch [data-v="Today"]', section: ['operate', 'Work queue', 'Today'], lbl: 'Choose Today', done: (sim, ui) => jobsShowing(ui) || flag(sim, 'jobsSeen') || sent(sim) || fixed(sim) },
       { t: 'Jobs wait in a <b>queue</b>', d: 'Each job shows who has it and the hours of work it needs. <b>Repair Light</b> needs {repairHours} of on-site work, plus walking time, and nobody has it yet. The Owner does one job at a time; anything else waits its turn. Tap <b>Got it</b> on this card.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'jobsAck') || sent(sim) || fixed(sim) },
       { t: 'Tap <b>Back to map</b>', d: 'Time stays paused while the panel is expanded. Tap <b>Back to map</b> at the top of the panel to see the hallway again.', sel: '.sheet [data-a="sheetGrow"][aria-expanded="true"]', lbl: 'Back to map', done: (sim, ui) => !(ui && ui.sheetTall && ui.tab) || (ui && hallLight(sim) && ui.sel === hallLight(sim).id) || sent(sim) || fixed(sim) },
       { t: 'Tap the broken <b>light</b>', d: 'It\'s in the middle of the main hallway, under the orange wrench pin (the ring marks it).', clearMapTap: true, obj: (sim) => hallLight(sim) && hallLight(sim).id, done: (sim, ui) => (ui && hallLight(sim) && ui.sel === hallLight(sim).id) || sent(sim) || fixed(sim) },
@@ -351,7 +351,7 @@ export const BEATS = [
     focus: () => ({ tab: 'operate' }),
     steps: [
       { t: 'Open <b>Operate</b>', d: 'Tap <b>Operate</b> in the bottom bar (the person icon; the red badge counts waiting jobs).', sel: TAB('operate'), done: (sim, ui) => tabIs(ui, 'operate') || sim.s.staff.some((x) => x.role === 'porter') },
-      { t: 'Tap <b>Hire Porter</b>', d: 'In the Operate panel, choose <b>Hire</b> in the section selector at the top, then tap <b>Hire Porter</b>. The button shows the daily wage.', sel: `[data-cmd*='"role":"porter"']`, done: (sim) => sim.s.staff.some((x) => x.role === 'porter') },
+      { t: 'Tap <b>Hire Porter</b>', d: 'In the Operate panel, open <b>Team</b> at the top, then tap <b>Hire Porter</b>. The button shows the daily wage.', sel: `[data-cmd*='"role":"porter"']`, done: (sim) => sim.s.staff.some((x) => x.role === 'porter') },
       // Explained, never required: read while the Hire list (with every role and wage) is still open and time is paused.
       { t: `Other roles: <b>Tech</b> ${wage('tech')}, <b>Clerk</b> ${wage('clerk')}, <b>Manager</b> ${wage('manager')}`, d: `Each role adds a different kind of capacity for its daily wage: a <b>Tech</b> repairs equipment, a <b>Clerk</b> runs the office counter and a <b>Manager</b> handles routine decisions. They are listed under the Porter. You don't need them now. Tap <b>Got it</b> on this card.`, sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'rolesAck') || !!sim.s.milestones.first_delegated },
       { t: 'Watch the Porter work', d: 'Keep time running. The Porter walks out of the office and picks up the cleaning or the unit preparation on their own.', sel: PLAY, run: true, done: (sim) => !!sim.s.milestones.first_delegated },
@@ -478,7 +478,7 @@ export const BEATS = [
     steps: [
       { t: 'Let time run until a payment comes back', d: 'No tenant has a paid rent bill old enough yet. Tap <b>4x</b>; this step continues by itself once one does. The tutorial only uses a real payment; it never invents rent.', sel: FAST, run: true, done: act4Authored },
       { t: 'Open <b>Business</b>{act4Account}', d: 'Tap <b>Business</b> in the bottom bar.', sel: TAB('business'), done: (sim, ui) => (act4Authored(sim) && tabIs(ui, 'business')) || act4Seen(sim) },
-      { t: 'Find <b>Collections</b>{act4Account}', d: 'In the Business panel, choose <b>Collections</b> in the section selector to reach the ladder. Each rung counts accounts at that stage; the list below has actions for each account (notice, plan, waive, unlock).', sel: '.ladder', done: act4Seen },
+      { t: 'Find <b>Collections</b>{act4Account}', d: 'In the Business panel, open <b>Tenants</b> to reach the Collections ladder. Each rung counts accounts at that stage; the list below has actions for each account (notice, plan, waive, unlock).', sel: '.ladder', done: act4Seen },
       { t: 'Tap <b>Got it</b>', d: 'Or act on an account first. The button is on this card.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => act4Seen(sim) && !!ctx(sim).flags.collAck },
     ],
     button: 'Got it', flag: 'collAck', buttonWhen: act4Seen, check: (sim) => act4Seen(sim) && !!ctx(sim).flags.collAck },
@@ -591,7 +591,7 @@ export const LESSONS = [
     why: 'Security coverage feeds your <b>Reputation</b>, which affects how many prospects sign. Overlays show hidden systems: security, carts, HVAC, cleanliness and power.',
     steps: [
       { t: 'Open <b>Operate</b>', d: 'Tap <b>Operate</b> in the bottom bar.', sel: TAB('operate'), done: (sim, ui) => tabIs(ui, 'operate') || (ui && ui.rend && ui.rend.overlay === 'security') || since(sim, (o) => o.type === 'camera' || o.type === 'light') || ordered(sim, 'camera') || ordered(sim, 'light') },
-      { t: 'Turn on the <b>Security</b> overlay', d: 'In the Operate panel, choose <b>Overlays</b> in the section selector, then tap <b>Security</b>. Covered ground glows; uncovered ground stays dark.', sel: '[data-a="overlay"][data-v="security"]', done: (sim, ui) => (ui && ui.rend && ui.rend.overlay === 'security') || ordered(sim, 'camera') || ordered(sim, 'light') },
+      { t: 'Turn on the <b>Security</b> overlay', d: 'In the Operate panel, open <b>Property</b>, then tap <b>Security</b> under Overlays. Covered ground glows; uncovered ground stays dark.', sel: '[data-a="overlay"][data-v="security"]', done: (sim, ui) => (ui && ui.rend && ui.rend.overlay === 'security') || ordered(sim, 'camera') || ordered(sim, 'light') },
       ...buildSteps({ cat: 'security', catName: 'Access & Security', tool: 'camera', toolName: 'Camera', cell: { x: 22, y: 14 }, placed: (sim) => ordered(sim, 'camera') || ordered(sim, 'light'),
         place: '<b>Tap</b> the concrete beside the loading stalls to place it', placeD: 'Tap the concrete just right of the loading stalls, below the interior building. A Light works too if you prefer.' }),
       waitBuild('Let the installer finish', (sim) => since(sim, (o) => (o.type === 'camera' || o.type === 'light') && o.cstate === 'operating')),
@@ -644,7 +644,7 @@ export const LESSONS = [
     offer: (sim) => Object.values(sim.s.leases).some((L) => ['delinquent', 'lien'].includes(L.status)),
     steps: [
       { t: 'Open <b>Business</b>', d: 'Tap <b>Business</b> in the bottom bar.', sel: TAB('business'), done: (sim, ui) => tabIs(ui, 'business') || ctx(sim).flags.collAck },
-      { t: 'Find <b>Collections</b>', d: 'In the Business panel, choose <b>Collections</b> in the section selector to reach the ladder. Each rung counts accounts at that stage; the list below has actions for each account (notice, plan, waive, unlock).', sel: '.ladder', done: (sim) => ctx(sim).flags.collAck },
+      { t: 'Find <b>Collections</b>', d: 'In the Business panel, open <b>Tenants</b> to reach the Collections ladder. Each rung counts accounts at that stage; the list below has actions for each account (notice, plan, waive, unlock).', sel: '.ladder', done: (sim) => ctx(sim).flags.collAck },
       { t: 'Tap <b>Got it</b>', d: 'Or act on an account first. The button is on this card.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => ctx(sim).flags.collAck },
     ],
     button: 'Got it', flag: 'collAck', check: (sim) => ctx(sim).flags.collAck },
@@ -655,7 +655,7 @@ export const LESSONS = [
     offer: () => false,
     steps: [
       { t: 'Open <b>Business</b>', d: 'Tap <b>Business</b> in the bottom bar.', sel: TAB('business'), done: (sim, ui) => tabIs(ui, 'business') || ctx(sim).flags.finAck },
-      { t: 'Find <b>Financing</b>', d: 'Choose <b>Financing</b> in the Business section selector. Review a small credit draw or a term loan; quotes show the debt and cash after. Borrowing is optional. You can tap <b>Continue without borrowing</b> on this lesson.', sel: '[data-a="creditReview"]', lbl: 'Optional credit review', done: (sim) => ctx(sim).flags.finAck },
+      { t: 'Find <b>Financing</b>', d: 'In Business, open <b>Money</b>; Financing follows Bills &amp; reserve. Review a small credit draw or a term loan; quotes show the debt and cash after. Borrowing is optional. You can tap <b>Continue without borrowing</b> on this lesson.', sel: '[data-a="creditReview"]', lbl: 'Optional credit review', done: (sim) => ctx(sim).flags.finAck },
       { t: 'Continue without borrowing', d: 'Borrowing is optional. Use the button on this lesson.', sel: '.tut [data-a="tutNext"]', lbl: 'Continue', done: (sim) => ctx(sim).flags.finAck },
     ],
     button: 'Continue without borrowing', flag: 'finAck', check: (sim) => ctx(sim).flags.finAck },

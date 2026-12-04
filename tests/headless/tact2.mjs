@@ -94,10 +94,10 @@ test('Beat 6 fail-forward: Confirm without Got it, or a valid row built somewher
 });
 
 test('Beat 7: the failure is shown as a queued job in Operate -> Jobs with its live length, then the unchanged repair flow', () => {
-  assert.deepEqual(repair.steps.map((st) => st.t), ['Look inside: tap <b>F1</b>', 'Open <b>Operate</b> to see the job', 'Choose <b>Jobs</b>', 'Jobs wait in a <b>queue</b>', 'Tap <b>Back to map</b>', 'Tap the broken <b>light</b>', 'Tap <b>Send Owner</b>', 'Let the Owner fix it']);
+  assert.deepEqual(repair.steps.map((st) => st.t), ['Look inside: tap <b>F1</b>', 'Open <b>Operate</b> to see the job', 'Choose <b>Today</b>', 'Jobs wait in a <b>queue</b>', 'Tap <b>Back to map</b>', 'Tap the broken <b>light</b>', 'Tap <b>Send Owner</b>', 'Let the Owner fix it']);
   assert.equal(repair.steps[5].clearMapTap, true, 'PR #19 shield kept on the light step'); assert.equal(repair.steps.filter((st) => st.clearMapTap).length, 1);
-  assert.deepEqual(repair.steps[2].section, ['operate', 'Work queue', 'Jobs']); assert.equal(repair.steps[2].sel, '.sheet [data-section-picker]');
-  assert.match(repair.why, /Operate &rarr; Jobs/); assert.match(repair.steps[6].d, /waits its turn/);
+  assert.deepEqual(repair.steps[2].section, ['operate', 'Work queue', 'Today']); assert.equal(repair.steps[2].sel, '.sheet .view-switch [data-v="Today"]');
+  assert.match(repair.why, /Operate &rarr; Today/); assert.match(repair.steps[6].d, /waits its turn/);
   const { sim } = play(20260929, { stopAt: 'repair' }); const t = lightTask(sim);
   assert.equal(t.assigned, null, 'the job waits in the queue, unassigned, when the beat starts');
   assert.equal(sim.taskHours(t), 1.5);
@@ -142,7 +142,7 @@ test('Beat 7 fail-forward: a light fixed through its request (first_repair), or 
 
 test('Beat 8: only the Porter is required; Tech, Clerk and Manager are explained with their wages; Hire step text unchanged', () => {
   assert.deepEqual(hire.steps.map((st) => st.t), ['Open <b>Operate</b>', 'Tap <b>Hire Porter</b>', 'Other roles: <b>Tech</b> $20/day, <b>Clerk</b> $15/day, <b>Manager</b> $25/day', 'Watch the Porter work']);
-  assert.equal(hire.steps[1].d, 'In the Operate panel, choose <b>Hire</b> in the section selector at the top, then tap <b>Hire Porter</b>. The button shows the daily wage.', 'PR #20 card text kept');
+  assert.equal(hire.steps[1].d, 'In the Operate panel, open <b>Team</b> at the top, then tap <b>Hire Porter</b>. The button shows the daily wage.', 'PR #20 card text kept');
   assert.equal(hire.steps[1].sel, `[data-cmd*='"role":"porter"']`);
   const w = (r) => `$${ROLES[r].wage % 1 ? ROLES[r].wage.toFixed(2) : ROLES[r].wage}/day`; // as the Hire list shows it ($12.50)
   for (const r of ['porter', 'tech', 'clerk', 'manager']) assert.ok(hire.why.includes(`<b>${ROLES[r].name}</b> (${w(r)})`), r);

@@ -167,7 +167,7 @@ export const MILESTONES = { first_makeready: 'First unit prepared', first_lease_
 const EXP = { access: 'Access', convenience: 'Convenience', cleanliness: 'Cleanliness', security: 'Security', climate: 'Climate', service: 'Service', value: 'Value', comfort: 'Comfort' };
 
 // The panel section a control lives in, as [tab, section heading (menu option value), short label]; null when none.
-// Hire, Overlays and Collections targets sit inside a section that the section selector may be hiding.
+// Hire, Overlays and Collections targets sit inside a named view (MI R2) that may not be the one shown.
 const sectionOfSel = (sel) => { sel = sel || ''; return /"role":"porter"/.test(sel) ? ['operate', 'Hire capacity', 'Hire'] : /data-a="overlay"/.test(sel) ? ['operate', 'Overlays', 'Overlays'] : sel === '.ladder' ? ['business', 'Collections', 'Collections'] : null; };
 export class UI {
   constructor(game) {
@@ -393,7 +393,9 @@ export class UI {
       case 'officeSection': this.select(null); this.setTab(v, true); this.jumpSection(el.dataset.section); this.sfx('click'); break;
       case 'sectionMenu': this.sectionMenuKey = this.tab; this.sheetTall = true; this.renderSheet(true); this.sfx('click'); break;
       case 'sectionMenuClose': this.closeSectionMenu(); this.sfx('click'); break;
-      case 'panelView': if (PANEL_VIEWS[this.tab]?.includes(v)) { (this.panelViews ||= {})[this.tab] = v; this.attnList = null; this.sectionMenuKey = null; this.sheetTall = true; this.renderSheet(true); const b = this.$('sheet').querySelector('.body'); if (b) b.scrollTop = 0; } this.sfx('click'); break;
+      case 'panelView': if (PANEL_VIEWS[this.tab]?.includes(v)) { (this.panelViews ||= {})[this.tab] = v; this.attnList = null; this.sectionMenuKey = null; this.sheetTall = true; this.renderSheet(true); const b = this.$('sheet').querySelector('.body'); if (b) b.scrollTop = 0;
+        // Choosing a view shows its sections: the first one counts as the chosen section (tutorial Pricing / Jobs hooks).
+        const first = b?.querySelector(`.view-pane[data-view="${v}"] h3[data-section]`)?.dataset.section; if (first) this.recordSection(first); } this.sfx('click'); break;
       case 'attnAll': if (PANEL_VIEWS[this.tab]) { this.attnList = this.tab; this.sectionMenuKey = null; this.sheetTall = true; this.renderSheet(true); const b = this.$('sheet').querySelector('.body'); if (b) b.scrollTop = 0; } this.sfx('click'); break;
       case 'attnClose': this.attnList = null; this.renderSheet(true); this.sfx('click'); break;
       case 'attnDismiss': { const it = PANEL_VIEWS[this.tab] && this.attnAll(this.tab).find((x) => x.key === v); if (it?.dismissible) this.attnDismissedSet().add(v); this.hAttn = null; this.renderBadges(); this.renderSheet(true); this.sfx('click'); break; }
@@ -777,24 +779,31 @@ export class UI {
     this.sectionMenuKey = null; this.renderSheet(true);
   }
   jumpSection(label, { recordTutorial = true } = {}) {
-    this.sectionMenuKey = null; this.sectionChoice = { tab: this.tab, label };
-    if (recordTutorial && this.tab === 'business' && label === 'New-tenant rents' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'pricingSeen' }); // read-only: Beat 5 counts Pricing seen
-    if (recordTutorial && this.tab === 'operate' && label === 'Work queue' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'jobsSeen' }); // read-only: Beat 7 counts Jobs seen
+    this.sectionMenuKey = null;
+    if (recordTutorial) this.recordSection(label); else this.sectionChoice = { tab: this.tab, label };
     if (this.attnList) { this.attnList = null; this.renderSheet(true); }
     const body = this.$('sheet').querySelector('.body'); if (!body) return;
     if(!this.sheetTall) { this.sheetTall=true; this.renderSheet(true); return this.jumpSection(label, { recordTutorial }); }
     // MI R2: a section lives in one named view; jumping to it selects that view first.
     const owner = [...body.querySelectorAll('h3[data-section]')].find((h) => h.dataset.section === label)?.closest?.('.view-pane');
     if (owner && owner.hidden && PANEL_VIEWS[this.tab]?.includes(owner.dataset.view)) { (this.panelViews ||= {})[this.tab] = owner.dataset.view; this.renderSheet(true); return this.jumpSection(label, { recordTutorial: false }); }
-    const picker = this.$('sheet').querySelector('[data-section-picker]'); if (picker) { picker.textContent = label + ' ▾'; picker.setAttribute('aria-expanded', 'false'); }
     const heading = [...body.querySelectorAll('h3[data-section]')].find((h) => h.dataset.section === label);
     if (heading) body.scrollTop += heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 8 - this.stickyInset(body);
   }
   // MI R2: the sticky view switcher covers the top of the panel body; scrolled targets land below it.
   stickyInset(box) { const n = box?.querySelector?.('.panel-nav'); return n && getComputedStyle(n).position === 'sticky' ? Math.max(0, n.offsetHeight - 8) : 0; }
+  // The shown section (internal routing; no visible selector since MI R2 corrections). Tutorial flags are read-only records.
+  recordSection(label) {
+    this.sectionChoice = { tab: this.tab, label };
+    if (this.tab === 'business' && label === 'New-tenant rents' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'pricingSeen' }); // read-only: Beat 5 counts Pricing seen
+    if (this.tab === 'operate' && label === 'Work queue' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'jobsSeen' }); // read-only: Beat 7 counts Jobs seen
+  }
+  // The named view that holds a section (MI R2), or null when it is not rendered.
+  viewOfSection(key) { const r = this.root; if (!r?.querySelectorAll) return null; const h = [...r.querySelectorAll('.sheet h3[data-section]')].find((x) => x.dataset?.section === key); return h?.closest?.('.view-pane')?.dataset?.view || null; }
   // MI R2 §4: one attention list per panel (badge, strip and full list render the same list).
   attnDismissedSet() { this.attnDismissed ||= new WeakMap(); let d = this.attnDismissed.get(this.sim); if (!d) this.attnDismissed.set(this.sim, d = new Set()); return d; }
   attnAll(tab) { return attentionItems(this, tab); }
+  attnDismissedItems(tab) { const d = this.attnDismissedSet(); return this.attnAll(tab).filter((it) => it.dismissible && d.has(it.key)); }
   attnFor(tab) { const d = this.attnDismissedSet(); return this.attnAll(tab).filter((it) => !(it.dismissible && d.has(it.key))); }
   attnCap() { return typeof innerHeight === 'number' && innerHeight < 740 ? 2 : 3; } // MI R2 §8: two rows at 375x667, three at 390x844
   shortPhone() { return typeof innerHeight === 'number' && innerHeight < 740; }
@@ -806,23 +815,18 @@ export class UI {
     const sections = { Operate: [['Work queue', 'Jobs'], ['Staff', 'Staff'], ['Hire capacity', 'Hire'], ['Manager log', 'Decisions'], ['Overlays', 'Overlays'], ['Carts', 'Carts'], ['Policies', 'Policies']], Business: [['Bills &amp; reserve', 'Bills'], ['Financing', 'Financing'], ['Collections', 'Collections'], ['Pending rent notices', 'Notices'], ['New-tenant rents', 'Pricing'], ['Your market', 'Demand'], ['Operating performance', 'Statement'], ['Customer relationships', 'Customers']], Growth: [['Open for business', 'Open'], ['Review next', 'Review next'], ['Your next improvement', 'My yard'], ['Growth Readiness', 'Readiness'], ['Operator career', 'Career'], ['Customer experience', 'Experience'], ['Lessons', 'Lessons'], ['What needs attention', 'Diagnostics'], ['Acquisitions', 'Properties']] }[title];
     const renamed = [['Hire', 'Hire capacity'], ['Manager’s decisions', 'Manager log'], ['Last 30 days: result', 'Operating performance'], ['Ready to grow checklist', 'Growth Readiness']];
     if (sections) {
-      const jumps = [], tagged = new Set();
+      const tagged = new Set();
       body = body.replace(/<h3>(.*?)<\/h3>/g, (html, text) => {
         const key = renamed.find(([shown]) => text.startsWith(shown))?.[1];
         const section = sections.find(([prefix]) => (key || text).startsWith(prefix)); if (!section || tagged.has(section[0])) return html; // one menu entry per section (e.g. "Collections policies" stays a plain heading)
         tagged.add(section[0]);
-        jumps.push(`<button data-a="section" data-v="${section[0]}">${section[1]}</button>`);
         return `<h3 data-section="${section[0]}">${text}</h3>`;
       });
-      const menuOpen = this.sectionMenuKey === this.tab && !!this.sectionMenuKey;
-      const choice = this.sectionChoice?.tab === this.tab ? this.sectionChoice?.label : null;
-      const picker = `<div class="section-picker"><span>${title} section</span><button data-section-picker="true" data-a="sectionMenu" aria-label="${title} section" aria-expanded="${menuOpen}" aria-controls="section-menu">${esc(choice || 'Choose section…')} ▾</button></div>`;
-      // MI R2: the Needs You strip scrolls with the panel; the view switcher (with the section selector) stays pinned above the view.
-      if (panel) lead = (this.attnList === panel ? '' : stripHtml(this.attnFor(panel), this.attnCap())) + `<div class="panel-nav">${this.sheetTall ? (opts.strip || '') + switcherHtml(panel, this.panelView(panel)) : ''}${picker}</div>`;
-      else extra += picker;
-      if (menuOpen) extra += `<nav id="section-menu" class="section-menu" data-section-menu="true" aria-label="Choose ${title.toLowerCase()} section"><div class="section-menu-head"><b>Choose section</b><button class="btn sm" data-a="sectionMenuClose" aria-label="Close section menu">Close</button></div><div class="section-menu-options">${jumps.join('')}</div></nav>`;
-      extra += `<nav class="section-shortcuts" aria-label="${title} sections">${jumps.join('')}</nav>`;
-      if (panel && this.attnList === panel) body = fullListHtml(this.attnFor(panel), this.attnAll(panel).filter((it) => it.dismissible && this.attnDismissedSet().has(it.key)), this.panelView(panel)) + body.replace(/<div class="view-pane" data-view="([^"]*)">/g, '<div class="view-pane" data-view="$1" hidden>');
+      // MI R2 corrections: the view switcher is the panel's only visible navigation (the section selector and shortcut row
+      // were redundant with it). Section headings keep their data-section keys for jumps, links, diagnostics and the tutorial.
+      // The Needs You strip scrolls with the panel; the switcher stays pinned above the view, compact and expanded alike.
+      if (panel) lead = (this.attnList === panel ? '' : stripHtml(this.attnFor(panel), this.attnCap(), this.attnDismissedItems(panel).length)) + `<div class="panel-nav">${this.sheetTall ? (opts.strip || '') : ''}${switcherHtml(panel, this.panelView(panel))}</div>`;
+      if (panel && this.attnList === panel) body = fullListHtml(this.attnFor(panel), this.attnDismissedItems(panel), this.panelView(panel)) + body.replace(/<div class="view-pane" data-view="([^"]*)">/g, '<div class="view-pane" data-view="$1" hidden>');
     }
     const build=title==='Build', office=title==='Office';
     // Keep completion and work assignment controls outside the collapsible information body.
@@ -854,12 +858,12 @@ export class UI {
     if(title==='Build') return '';
     let pairs=[];
     if(title==='Operate') {const oldest=s.tasks.length?Math.max(0,...s.tasks.map(t=>sim.day-dayOf(t.created))):null;pairs=[[oldest==null?'Jobs':'Jobs · oldest',oldest==null?0:`${s.tasks.length} · ${oldest?oldest+'d':'<1d'}`],['Staff',s.staff.length],['Office queue',s.officeQ.length]];}
-    else if(title==='Business') {const o=sim.occupancy();pairs=[['Cash',money(s.cash)],['Occupied',`${o.occ}/${o.n}`],['Vacant ready',sim.objs('unit').filter(u=>u.cstate==='operating'&&u.commercial==='ready'&&!u.blocked).length]];}
+    else if(title==='Business') {const {P,m}=this.positionParts(),rcv=sim.receivables();pairs=[['Available after bills & recommended reserve',m(P.available)],['Cash',money(s.cash)],['Owed to you',rcv.n?`${money(rcv.amt)} · ${rcv.n} behind`:money(rcv.amt)]];} // MI R2 §3: compact financial triage (same figures as the Money position strip)
     else if(title==='Growth') {const review=growthReview(sim,this.g.company,careerDriveOpportunity(sim,this.g.company)),R=sim.growthReadiness(null);pairs=[['Next improvement',review?.title||'None yet'],['Ready to grow',`${R.checks.filter(c=>c.ok).length}/${R.checks.length}`],['Reputation',pct(sim.reputation())]];}
     else if(title==='Customer feedback') pairs=[['Recent reports',s.thoughts.filter(t=>t.kind==='bad').length],['Requests',s.convos.filter(c=>!this.sim.reviewHeld(c)).length]];
     else {const o=typeof this.sel==='number'&&s.objects[this.sel];const status=o?.cstate==='built'?'Built · not ready':o?.cstate==='ready'?'Opening automatically':o?.type==='unit'?UNIT_STATUS[unitStatus(o)].label:null;pairs=o?.type==='unit'?[['Status',status],['Size',o.access==='drive'?o.size:`${o.size} · ${floorName(o.f)}`]]:[['Selected',sub||title]];
       if(o?.type==='unit'&&o.cstate==='operating'&&upgradesEnabled(sim))pairs.push(['Lights & cameras',this.unitEquipmentSummary(o)]);}
-    return `<div class="dock-metrics">${pairs.map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(String(v))}</b></div>`).join('')}</div>`;
+    return `<div class="dock-metrics${title==='Business'?' fin':''}">${pairs.map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(String(v))}</b></div>`).join('')}</div>`;
   }
   // ------------------------------------------------------------ BUILD
   buildSheet() {
@@ -2367,6 +2371,7 @@ export class UI {
     const sim = this.sim, s = sim.s, P = s.policies, day = sim.day;
     const need = (L) => ({ auction: 0, notice: 1 }[L.status] ?? (['pastdue', 'delinquent', 'lien'].includes(L.status) && day - L.dueSince >= 30 ? 2 : { delinquent: 3, lien: 3, pastdue: 4, plan: 5 }[L.status] ?? 6));
     const late = Object.values(s.leases).filter((L) => L.status !== 'current').sort((a, b) => need(a) - need(b) || a.dueSince - b.dueSince);
+    const lateIds = new Set(late.map((L) => L.id));
     const order = ['pastdue', 'plan', 'delinquent', 'lien', 'notice', 'auction'];
     const accounts = Object.values(s.customerAccounts || {});
     const accountOf = new Map(); for (const a of accounts) for (const id of a.leaseIds || []) accountOf.set(id, a);
@@ -2393,17 +2398,19 @@ export class UI {
         planDetails = `<div class="plan-balance"><small>Regular rent still bills during the plan.${projected}</small></div>`;
       }
       // Consequence lines state the action's mechanical effect only (MI R2 §5).
+      const acc = accountOf.get(L.id), others = (acc?.leaseIds || []).filter((id) => id !== L.id).map((id) => s.leases[id]).filter(Boolean);
+      const accountLine = others.length ? `<small class="acct-units">Same customer account (${esc(acc.name)}): ${others.map((o) => `Unit ${esc(String(s.objects[o.unit]?.num ?? o.unit))} · ${lateIds.has(o.id) ? esc(sim.stageOf(o).toLowerCase()) : 'current'}`).join(', ')}. Each rental is billed and collected separately.</small>` : '';
       const effects = [d >= 30 && ['pastdue', 'delinquent', 'lien'].includes(L.status) ? 'Lien notice: sends the legal notice for unpaid rent; the account then shows its auction-eligible day.' : '', ['pastdue', 'delinquent', 'lien', 'notice'].includes(L.status) && !L.planTried ? 'Offer plan: sets a balance-due day; regular rent still bills during the plan.' : '', L.status === 'auction' ? 'Pull from auction: removes the lot from the next auction.' : ''].filter(Boolean);
-      rows.push(`<div class="item stack" data-account-lease="${L.id}"><div class="grow"><div class="acct"><b>${esc(u.name)} · ${esc(tn ? tn.name : 'Tenant')}</b>${this.stagePill(L)}${u.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : ''}</div><small>${d} days late · owes ${money(sim.owed(L))}${when}</small>${planDetails}${effects.length ? `<small class="effects">${effects.map(esc).join(' ')}</small>` : ''}${history(accountOf.get(L.id))}</div><div class="row wrap acts">${acts.join('')}<button class="btn sm" data-a="sel" data-v="${u.id}">View</button></div></div>`);
+      rows.push(`<div class="item stack" data-account-lease="${L.id}"><div class="grow"><div class="acct"><b>${esc(u.name)} · ${esc(tn ? tn.name : 'Tenant')}</b>${this.stagePill(L)}${u.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : ''}</div><small>${d} days late · owes ${money(sim.owed(L))}${when}</small>${accountLine}${planDetails}${effects.length ? `<small class="effects">${effects.map(esc).join(' ')}</small>` : ''}${history(accountOf.get(L.id))}</div><div class="row wrap acts">${acts.join('')}<button class="btn sm" data-a="sel" data-v="${u.id}">View</button></div></div>`);
     }
-    const lateIds = new Set(late.map((L) => L.id));
-    accounts.sort((a,b) => (b.events?.at(-1)?.day ?? 0) - (a.events?.at(-1)?.day ?? 0) || (b.leaseIds?.length || 0) - (a.leaseIds?.length || 0) || String(a.id).localeCompare(String(b.id)));
+    const behindN = (a) => (a.leaseIds || []).filter((id) => lateIds.has(id)).length; // accounts with a late rental first (action needed)
+    accounts.sort((a,b) => behindN(b) - behindN(a) || (b.events?.at(-1)?.day ?? 0) - (a.events?.at(-1)?.day ?? 0) || (b.leaseIds?.length || 0) - (a.leaseIds?.length || 0) || String(a.id).localeCompare(String(b.id)));
+    // Every account is listed with all of its rentals, including accounts with a late rental (the late row above carries the actions).
     for (const a of accounts) {
-      if ((a.leaseIds || []).some((id) => lateIds.has(id))) continue; // shown above with its collections actions
-      const active = (a.leaseIds || []).map(id => s.leases[id]).filter(Boolean);
-      const units = active.map(L => s.objects[L.unit]?.num ?? L.unit).join(', ');
+      const active = (a.leaseIds || []).map(id => s.leases[id]).filter(Boolean), behind = active.filter((L) => lateIds.has(L.id)).length;
+      const units = active.map(L => `${s.objects[L.unit]?.num ?? L.unit}${lateIds.has(L.id) ? ` (${sim.stageOf(L).toLowerCase()})` : ''}`).join(', ');
       const events = (a.events || []).slice(-5).reverse();
-      rows.push(`<details class="item customer-account"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`);
+      rows.push(`<details class="item customer-account" data-account="${esc(String(a.id))}"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}${behind ? ` · ${behind} behind` : ''}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`);
     }
     if (accounts.length) h += `<p class="note">${accounts.length} property-specific customer accounts. Each rental has separate billing and collections. Most recent history is factual, not a loyalty score.</p>`;
     const cap = 8;
@@ -2907,16 +2914,18 @@ export class UI {
     }
     // A let-time-run step is satisfied by any running speed: never ring 1x while the game runs at 2x or 4x.
     if (step.run && this.sim.s.speed > 0) return { ...step, redirect: 'running', sel: null, lbl: '' };
-    // The panels use a section selector: when the required control is not on screen yet, the instruction names the section.
+    // The panels are split into named views: when the required control is not on screen yet, the instruction names its view.
     const section = sectionOfSel(sel);
     if (section && this.tab === section[0] && typeof document !== 'undefined' && this.root.querySelector) {
-      const el = this.root.querySelector(sel), picker = this.root.querySelector('.sheet [data-section-picker]');
+      const el = this.root.querySelector(sel), view = this.viewOfSection(section[1]), viewBtn = view && this.root.querySelector(`.sheet .view-switch [data-v="${view}"]`);
       // Section already chosen and its control rendered but below a short screen's fold: keep the real step (the ring scrolls it into view).
       // A control inside a hidden part of the panel (the compact panel hides its details) has no layout box and cannot be
       // scrolled into view, so it does not count as chosen: the coach asks to choose the section again.
       const laidOut = !!el && (typeof el.getClientRects !== 'function' || el.getClientRects().length > 0);
-      const chosen = laidOut && this.sectionMenuKey !== this.tab && this.sectionChoice?.tab === this.tab && this.sectionChoice?.label === section[1];
-      if (picker && !(el && (this.guideVisible(el) || chosen))) return { ...step, redirect: 'section', section, t: `Choose <b>${section[2]}</b> in the section selector`, d: `The ${section[0] === 'operate' ? 'Operate' : 'Business'} panel is split into sections. Choose <b>${section[2]}</b> in the selector at the top of the panel; then ${step.t.replace(/<[^>]+>/g, '')}.`, sel: '.sheet [data-section-picker]', lbl: 'Choose ' + section[2] };
+      const chosen = laidOut && !!view && this.sheetTall && this.panelViews?.[this.tab] === view;
+      // MI R2: the section lives in a named view. An expanded panel opens that view by itself (revealGuideEl); a compact
+      // panel shows the view switcher, so the coach names the view and rings its button.
+      if (viewBtn && !this.sheetTall && !(el && (this.guideVisible(el) || chosen))) return { ...step, redirect: 'section', section, t: `Open <b>${view}</b>`, d: `The ${section[0] === 'operate' ? 'Operate' : 'Business'} panel is split into views. Tap <b>${view}</b> at the top of the panel; then ${step.t.replace(/<[^>]+>/g, '')}.`, sel: `.sheet .view-switch [data-v="${view}"]`, lbl: 'Open ' + view };
     }
     // An armed tool that differs from the step's tool, or the right tool on the wrong floor: following the map target
     // would quote the wrong thing, so point at the one-tap fix (it arms the right tool on the right floor).
@@ -3038,8 +3047,8 @@ export class UI {
   revealGuideEl(el, sel = null) {
     // MI R2 §6.1: a tutorial target inside another view (or a compact panel's hidden details) opens that view first.
     const pane = el?.closest?.('.view-pane'), sheet = el?.closest?.('#sheet');
-    if (sel && pane && sheet && PANEL_VIEWS[this.tab] && this.sel == null && (pane.hidden || !this.sheetTall)) {
-      (this.panelViews ||= {})[this.tab] = pane.dataset.view; this.attnList = null; this.sheetTall = true; this.renderSheet(true);
+    if (sel && pane && sheet && PANEL_VIEWS[this.tab] && this.sel == null && pane.hidden && this.sheetTall) { // compact: the coach rings the view button instead
+      (this.panelViews ||= {})[this.tab] = pane.dataset.view; this.attnList = null; this.renderSheet(true);
       const again = [...this.root.querySelectorAll(sel)].find((x) => !x.closest('.view-pane[hidden]')); if (again) this.revealGuideEl(again); return true;
     }
     if (!el || el.disabled || this.menuTouch || this.pointerBusy || (el.closest('details:not([open])') && !el.matches('summary'))) return false;
@@ -3192,9 +3201,16 @@ export class UI {
       if (!el && /^\.cats/.test(sel) && this.tab !== 'build') { el = q('#tabs [data-v="build"]'); if (el) return { el, lbl: 'Open Build' }; }
       if (!el && /data-cmd\*='"role"/.test(sel) && this.tab !== 'operate') { el = q('#tabs [data-v="operate"]'); if (el) return { el, lbl: 'Open Operate' }; }
       if (!el && /overlay/.test(sel) && this.tab !== 'operate') { el = q('#tabs [data-v="operate"]'); if (el) return { el, lbl: 'Open Operate' }; }
-      // The current panels use a section selector instead of one long scroll: point at it, naming the section.
+      // The control sits in another view of this panel: point at that view's switcher button.
       const section = sectionOfSel(sel);
-      if (!el && section && this.tab === section[0]) { el = q('.sheet [data-section-picker]'); if (el) return { el, lbl: 'Choose ' + section[2] }; }
+      if (!el && section && this.tab === section[0]) { const view = this.viewOfSection(section[1]); if (!(view && this.sheetTall && this.panelViews?.[this.tab] === view)) { el = view && q(`.sheet .view-switch [data-v="${view}"]`); if (el) return { el, lbl: 'Open ' + view }; } }
+      // Any other control that sits in a view pane of this panel (another view, or the compact panel's hidden part): ring that view's button.
+      if (!el && PANEL_VIEWS[this.tab] && this.sel == null && this.root.querySelectorAll) {
+        const raw = [...this.root.querySelectorAll(sel)].find((e) => e.closest?.('#sheet .view-pane')), pane = raw?.closest('.view-pane'), view = pane?.dataset?.view;
+        // Its view is already open in the expanded panel (the player just chose it): scroll the control into view and ring it.
+        if (view && this.sheetTall && !pane.hidden) { this.revealGuideEl(raw); el = q(sel); if (el) return { el, lbl: step.lbl || 'Tap here' }; }
+        else { el = view && q(`.sheet .view-switch [data-v="${view}"]`); if (el) return { el, lbl: 'Open ' + view }; }
+      }
       if (el) return { el, lbl: step.lbl || (sel === '#speed [data-v="4"]' ? 'Speed up' : 'Tap here') };
     }
     // Never an actionable map ring while the armed tool/floor is wrong: the one-tap fix, else the build bar's ×, else nothing.

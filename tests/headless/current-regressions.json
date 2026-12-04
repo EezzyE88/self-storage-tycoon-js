@@ -575,7 +575,7 @@
           "@node",
           "tests/headless/tlayout_hierarchy.mjs"
         ],
-        "completion": "PASS\\ tighter\\ read\\-only\\ framing,\\ occupied\\ footprint\\ containment,\\ camera\\ suppression,\\ compact\\ advice,\\ complete\\ section\\ chooser\\ and\\ retained\\ save\\ actions",
+        "completion": "PASS\\ tighter\\ read\\-only\\ framing,\\ occupied\\ footprint\\ containment,\\ camera\\ suppression,\\ compact\\ advice,\\ complete\\ view\\ switcher\\ and\\ retained\\ save\\ actions",
         "minimum_pass_lines": 1,
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
@@ -798,7 +798,7 @@
           "@node",
           "tests/headless/tsection32.mjs"
         ],
-        "completion": "9\\ stable\\ section\\-menu\\ checks\\ passed\\ \\(DOM\\ fixture,\\ not\\ physical\\ Safari\\)",
+        "completion": "9\\ stable\\ view\\-switch\\ checks\\ passed\\ \\(DOM\\ fixture,\\ not\\ physical\\ Safari\\)",
         "minimum_pass_lines": 9,
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim",
@@ -1333,11 +1333,11 @@
           "@node",
           "tests/headless/tsection_menu_ring.mjs"
         ],
-        "completion": "10 section-menu ring checks passed \\(stubbed DOM \\+ stylesheet source, not Safari\\)",
+        "completion": "10 view-switch ring checks passed \\(stubbed DOM \\+ stylesheet source, not Safari\\)",
         "minimum_pass_lines": 10,
         "timeout": 180,
         "evidence": "native UI methods over a stubbed DOM plus stylesheet source; rendered taps are covered by separate Playwright reruns",
-        "scope": "Tutorial ring goes to the section-menu option (Pricing, Hire, Overlays, Collections) while the menu is open; menu shrinks/scrolls inside the sheet; step trigger and state untouched"
+        "scope": "MI R2 corrections: no visible section selector/menu/shortcuts in Operate, Business, Growth; section keys kept on headings in their spec views; data-a=section jumps still route; tutorial Pricing/Jobs steps ring the Prices/Today view buttons and choosing the view records pricingSeen/jobsSeen; done() and beat order unchanged; switcher visible in the compact panel"
       },
       {
         "id": "tclimate33",
@@ -1861,7 +1861,8 @@
       {"id":"tderived_freshness","command":["@node","tests/headless/tderived_freshness.mjs"],"completion":"4\\ derived\\ freshness\\ groups\\ passed","minimum_pass_lines":4,"timeout":300,"evidence":"native production methods, production saveCode/prepareLoad in a vm; fixed seeds; no rendered or physical-device claim","scope":"SK-02 C1: lights and HVAC plants wearing past 45% refresh derived lighting/HVAC values at once; stored values equal a fresh recompute daily in Grand Opening, Chain, Storm Season and Cedar Creek; uninterrupted and reloaded runs stay identical"},
       {"id":"tkit_hvac_access","command":["@node","tests/headless/tkit_hvac_access.mjs"],"completion":"4\\ kit\\ HVAC\\ access\\ groups\\ passed","minimum_pass_lines":4,"timeout":300,"evidence":"native production methods, production saveCode/prepareLoad in a vm; fixed seeds; no rendered or physical-device claim","scope":"SK-02 kit HVAC access: every kit HVAC plant (Grand Opening, The Chain Next Door; Storm Season has none) has a Tech service spot route-reachable from the office as startTask walks it; Grand Opening Tech-only repairs (forced wear on seeds 4401, 3, 99 and natural wear) are generated once, started on shift by the Tech and completed with no refusal, unreachable mark or vendor; a save and reload mid-repair completes it"},
       {"id":"tmobile_panels","command":["@node","tests/headless/tmobile_panels.mjs"],"completion":"ALL\\ PASS\\:\\ 6\\ mobile\\ panel\\ groups\\b.*","minimum_pass_lines":6,"timeout":900,"evidence":"native production methods; DOM stubbed; production CSS text; no rendered or physical-device claim","scope":"MP-1 UI only: every mode and selectable object has no removal outside the header More menu, which holds the full removal set naming each exact target; Lights & cameras on the action rail for eligible vacant and occupied units with a status metric; collections on the rail; every removal route opens its paused review and Cancel changes nothing; More closes on select/tab/session/review; phone CSS caps"},
-      {"id":"tct01_construction_price","command":["@node","tests/headless/tct01_construction_price.mjs","@export:1cc84cfcf75ae1f08c36d542acfcef012a44e6d3"],"completion":"ALL\\ PASS\\:\\ 11\\ CT\\-01\\ construction\\ price\\ checks\\b.*","minimum_pass_lines":11,"timeout":600,"evidence":"native production planner, payable and act_build charge; production saveCode/prepareLoad round trip; review table HTML from the production UI with DOM stubbed; 1cc84cf export for quote and charge identity; no rendered or physical-device claim","required_objects":["1cc84cfcf75ae1f08c36d542acfcef012a44e6d3"],"scope":"CT-01 construction cost transparency: itemised lines from the planner's own terms sum to the native quote (units, climate premium, equipment, shell floors, office area, gate width, paving, elevator/stairs); payable total equals the cash charged with and without rush, Creative charges nothing, cancel/undo refunds unchanged, saved state quotes the same; every sampled quote and charge identical to 1cc84cf"}
+      {"id":"tct01_construction_price","command":["@node","tests/headless/tct01_construction_price.mjs","@export:1cc84cfcf75ae1f08c36d542acfcef012a44e6d3"],"completion":"ALL\\ PASS\\:\\ 11\\ CT\\-01\\ construction\\ price\\ checks\\b.*","minimum_pass_lines":11,"timeout":600,"evidence":"native production planner, payable and act_build charge; production saveCode/prepareLoad round trip; review table HTML from the production UI with DOM stubbed; 1cc84cf export for quote and charge identity; no rendered or physical-device claim","required_objects":["1cc84cfcf75ae1f08c36d542acfcef012a44e6d3"],"scope":"CT-01 construction cost transparency: itemised lines from the planner's own terms sum to the native quote (units, climate premium, equipment, shell floors, office area, gate width, paving, elevator/stairs); payable total equals the cash charged with and without rush, Creative charges nothing, cancel/undo refunds unchanged, saved state quotes the same; every sampled quote and charge identical to 1cc84cf"},
+      {"id":"tmi2_corrections","command":["@node","tests/headless/tmi2_corrections.mjs"],"completion":"11\\ MI\\ R2\\ correction\\ checks\\ passed\\ \\(native\\ production\\ methods,\\ DOM\\ stubbed,\\ not\\ Safari\\)","minimum_pass_lines":11,"timeout":300,"evidence":"native production attentionItems/stripHtml/fullListHtml/collectionsHtml/dockSummary/onClick over a Maple save with synthetic display set-up; DOM stubbed; no rendered or physical-device claim","scope":"MI R2 corrections: urgent jobs, owner decisions, lien-notice/auction deadlines and bills above cash never dismissible (handler refuses direct keys); dismissed waiting items recoverable when nothing is active (strip path, open list, Restore); multi-unit customer accounts list every rental when one is late and the late row names the others; Business compact dock shows Available after bills & recommended reserve, Cash, Owed to you; no UI state saved; coach steps whose control sits in another view (or the compact panel) ring that view's switcher button"}
     ],
     "historical": [
       {

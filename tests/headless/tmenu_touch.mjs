@@ -37,10 +37,10 @@ test('held placement stays compact; release restores B+ review without spending'
   ui.finishPlacement(); assert.match(box.innerHTML, /[Bb]ills owed/); assert.match(box.innerHTML, /Available after bills/); assert.match(box.innerHTML, /data-a="confirm"/);
   assert.equal(sim.s.cash, cash); assert.equal(sim.committedBills(), bills);
 });
-test('shortcuts expose sections and keep header outside scroll body', () => {
+test('sections keep internal routing keys (no visible shortcut row, MI R2 corrections) and header stays outside scroll body', () => {
   const { ui } = fixture();
-  for (const [title, heading] of [['Business', 'Financing'], ['Operate', 'Work queue (5)'], ['Growth', 'Growth Readiness']]) {
-    const html = ui.sheet(title, '', `<h3>${heading}</h3><p>Retained detail</p>`); assert.match(html, /section-shortcuts/); assert.match(html, /data-a="section"/); assert.match(html, /Retained detail/);
+  for (const [title, heading, key] of [['Business', 'Financing', 'Financing'], ['Operate', 'Work queue (5)', 'Work queue'], ['Growth', 'Growth Readiness', 'Growth Readiness']]) {
+    const html = ui.sheet(title, '', `<h3>${heading}</h3><p>Retained detail</p>`); assert.doesNotMatch(html, /section-shortcuts|data-section-picker|data-section-menu/); assert.match(html, new RegExp(`<h3 data-section="${key}">`)); assert.match(html, /Retained detail/);
     assert.ok(html.indexOf('aria-label="Close"') < html.indexOf('class="body"'));
   }
 });
