@@ -131,12 +131,14 @@ test('Business: graduated campaign only; reminder for 30 days; hidden when full 
   const tut = withRow(23); assert.equal(businessProgressHtml(tut), '', 'not before graduation');
 });
 
-test('Business sheet integration: block sits after the top cards and before Bills; existing cards unchanged', () => {
+test('Business sheet integration (MI R2 §9): block sits in Money before Bills; existing cards kept in Performance', () => {
   const sim = withRow(25, { grad: true }); sim.s.tut.gradDay = sim.day;
   const html = businessFor(sim, { roll: sim.rentRoll(), next: { name: 'Local operator', roll: 4375 } });
-  const i = html.indexOf('invest-progress'), stats = html.indexOf('<div class="stats">'), bills = html.indexOf('>Bills &amp; reserve</h3>');
-  assert.ok(stats >= 0 && i > stats && i < bills, 'after the stats block, before Bills & reserve');
-  for (const label of ['<small>Cash</small>', '<small>Monthly lease rent</small>', '<small>Rent collected, last 30 days</small>', '<small>Operating cost / day</small>', 'Operating performance · 30 calendar days']) assert.ok(html.includes(label), label);
+  const money = html.indexOf('data-view="Money"'), perf = html.indexOf('data-view="Performance"');
+  const i = html.indexOf('invest-progress'), bills = html.indexOf('>Bills &amp; reserve</h3>'), stats = html.indexOf('<div class="stats perf-summary"');
+  assert.ok(money >= 0 && i > money && i < bills, 'in the Money view, before Bills & reserve');
+  assert.ok(perf >= 0 && stats > perf, 'summary cards live in the Performance view');
+  for (const label of ['<small>Cash</small>', '<small>Monthly lease rent</small>', '<small>Rent collected, last 30 days</small>', '<small>Operating cost / day</small>', 'Last 30 days: result · 30 calendar days']) assert.ok(html.includes(label), label);
   assert.match(html, /Career lease rent<\/b> \$[\d,]+ of \$4,375\/mo for Local operator/);
   const pre = withRow(27); assert.ok(!businessFor(pre).includes('invest-progress'), 'tutorial Business unchanged');
 });

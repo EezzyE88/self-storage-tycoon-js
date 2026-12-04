@@ -308,7 +308,7 @@ export function growthReadiness(sim, plan = null, options = {}) {
   const checks = [
     { label: E.scope === 'selected' ? 'Product demand evidence' : 'Demand observations', ok: E.demandSupported, detail: demandEvidenceText(E) },
     { label: 'Operational stability', ok: !o.equipmentRisk.length && o.makeReady <= 2 && o.oldestUnassigned <= 2, detail: `${o.makeReady} units to prepare; ${o.equipmentRisk.length} failed/unreliable access or climate assets; oldest unassigned work ${Math.floor(o.oldestUnassigned)} days.` },
-    { label: 'Financial readiness', ok: !!I && P.available >= 0, detail: `${I ? 'After selected construction: ' : 'Before selecting a build: '}$${Math.round(P.available).toLocaleString()} available after bills & reserve. Affordability does not establish demand or payback.` },
+    { label: 'Financial readiness', ok: !!I && P.available >= 0, detail: `${I ? 'After selected construction: ' : 'Before selecting a build: '}$${Math.round(P.available).toLocaleString()} available after bills & recommended reserve. Affordability does not establish demand or payback.` },
     { label: 'Capacity headroom', ok: capacityKnown && o.exhausted < 3, detail: `${capacityDetail} ${capacityKnown ? 'Check the work mix before hiring.' : 'Measure seven days first.'}${roleAdvice}` },
     { label: 'Investment payback', ok: !!I?.range && (!options.completePackage || I.range[1] <= 18), detail: paybackText(I) + (I?.range && options.completePackage ? ' Complete-package benchmark: 12–18 months.' : '') },
   ];

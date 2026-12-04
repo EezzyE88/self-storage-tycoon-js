@@ -20,6 +20,8 @@ import { PROJECTS, projectOffers, projectStatus, matchesProject } from './proper
 import { workingYard } from './workreport.js';
 import { careerEligibility } from './career.js';
 import { growthReview } from './growthreview.js';
+import { PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, switcherHtml, panesHtml } from './mgmtviews.js';
+import { operations } from './economics.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { careerGoalPresentation } from './careerhud.js';
 import { businessProgressHtml, investmentCheckinHtml } from './investmentprogress.js';
@@ -159,6 +161,7 @@ export function completeText(e) {
 }
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const NO_AISLE = 'Door faces no drive aisle yet';
+const CASH_CATS = { rent: 'Rent collected', anc: 'Late fees & auctions', opex: 'Operating costs', payroll: 'Payroll', service: 'Vendors / service', marketing: 'Advertising', capex: 'Construction / capital', debt: 'Loan principal', interest: 'Interest', loan: 'Loan proceeds', inject: 'Added funds', subsidy: 'Sandbox funds', insurance: 'Insurance recoveries', retail: 'Retail sales', retailExp: 'Retail delivery fees', inventory: 'Inventory purchases', other: 'Other', property_sale: 'Gross property sale', property_sale_fee: 'Property selling expense', property_sale_transfer: 'Cash transferred from sold property', settle_opex: 'Weekly operating bills', settle_payroll: 'Weekly payroll', settle_interest: 'Weekly credit interest' };
 const LOST = { noSize: 'Size not available', noClimate: 'Wanted climate control', noReady: 'Nothing rent-ready', price: 'Rent too high', convenience: 'Not convenient enough', shopping: 'Kept shopping', ownerDeferred: 'Additional rental deferred by owner', ownerHeld: 'Unit was held (earlier test version)', service: 'No one at the office' };
 export const MILESTONES = { first_makeready: 'First unit prepared', first_lease_after_turnover: 'Leased a turned-over unit', first_expansion: 'First expansion ready', first_cart_trip: 'Interior cart trip completed', first_repair: 'First repair', first_delegated: 'Delegated work completed', first_climate: 'Climate units open', first_upper: 'Upper floor open', graduated: 'Maple Street graduate', first_retention: 'Kept a tenant from leaving', first_auction: 'First lien auction', first_loan: 'Financed growth' };
 const EXP = { access: 'Access', convenience: 'Convenience', cleanliness: 'Cleanliness', security: 'Security', climate: 'Climate', service: 'Service', value: 'Value', comfort: 'Comfort' };
@@ -201,8 +204,8 @@ export class UI {
       <nav class="tabs" id="tabs">
         <button data-a="tab" data-v="build">${I.build}Build</button>
         <button data-a="tab" data-v="operate">${I.operate}Operate<span class="badge" id="taskBadge" hidden>0</span></button>
-        <button data-a="tab" data-v="business">${I.business}Business</button>
-        <button data-a="tab" data-v="growth">${I.growth}Growth</button>
+        <button data-a="tab" data-v="business">${I.business}Business<span class="badge" id="businessBadge" hidden>0</span></button>
+        <button data-a="tab" data-v="growth">${I.growth}Growth<span class="badge" id="growthBadge" hidden>0</span></button>
       </nav>
       <div id="modal"></div>`;
     this.$ = (id) => document.getElementById(id);
@@ -390,6 +393,11 @@ export class UI {
       case 'officeSection': this.select(null); this.setTab(v, true); this.jumpSection(el.dataset.section); this.sfx('click'); break;
       case 'sectionMenu': this.sectionMenuKey = this.tab; this.sheetTall = true; this.renderSheet(true); this.sfx('click'); break;
       case 'sectionMenuClose': this.closeSectionMenu(); this.sfx('click'); break;
+      case 'panelView': if (PANEL_VIEWS[this.tab]?.includes(v)) { (this.panelViews ||= {})[this.tab] = v; this.attnList = null; this.sectionMenuKey = null; this.sheetTall = true; this.renderSheet(true); const b = this.$('sheet').querySelector('.body'); if (b) b.scrollTop = 0; } this.sfx('click'); break;
+      case 'attnAll': if (PANEL_VIEWS[this.tab]) { this.attnList = this.tab; this.sectionMenuKey = null; this.sheetTall = true; this.renderSheet(true); const b = this.$('sheet').querySelector('.body'); if (b) b.scrollTop = 0; } this.sfx('click'); break;
+      case 'attnClose': this.attnList = null; this.renderSheet(true); this.sfx('click'); break;
+      case 'attnDismiss': { const it = PANEL_VIEWS[this.tab] && this.attnAll(this.tab).find((x) => x.key === v); if (it?.dismissible) this.attnDismissedSet().add(v); this.hAttn = null; this.renderBadges(); this.renderSheet(true); this.sfx('click'); break; }
+      case 'attnRestore': this.attnDismissedSet().delete(v); this.hAttn = null; this.renderBadges(); this.renderSheet(true); this.sfx('click'); break;
       case 'section': this.sectionMenuKey = null; this.sheetTall = true; this.renderSheet(true); this.jumpSection(v); this.sfx('click'); break;
       case 'cat': this.cat = v; this.renderSheet(true); this.sfx('click'); break;
       case 'tool': this.pickTool(v); break;
@@ -649,7 +657,7 @@ export class UI {
     this.moreOpen = false;
     if(this.retrofitReview)this.endRetrofit();
     this.reserveWait?.interrupt('Navigation paused waiting.');
-    this.sectionMenuKey = null; this.sectionChoice = null;
+    this.sectionMenuKey = null; this.sectionChoice = null; this.attnList = null;
     if (t === 'growth' && this.plan && this.plan.args) {
       this.growthPlanArgs = structuredClone(this.plan.args);
       this.growthProposal = { sim: this.sim, args: this.growthPlanArgs, view: this.rend.view, yardGuide: this.yardGuide?.sim === this.sim ? this.yardGuide : null, projectKey: this.projectProposal?.sim === this.sim ? this.projectProposal.key : null };
@@ -693,6 +701,7 @@ export class UI {
     this.hCash = null; this.hSub = null; this.hTime = null; this.hSpeed = null;
     this.cashSub = null; this.goalT = -Infinity; this.lastCoach = -Infinity;
     this.sectionMenuKey = null; this.sectionChoice = null;
+    this.panelViews = {}; this.attnList = null; this.hAttn = null;
     this.scMin = true; this.scKey = null;
     if (this.rend.setOverlay) this.rend.setOverlay(null);
     if (this.rend.setPreview) this.rend.setPreview(null);
@@ -771,29 +780,49 @@ export class UI {
     this.sectionMenuKey = null; this.sectionChoice = { tab: this.tab, label };
     if (recordTutorial && this.tab === 'business' && label === 'New-tenant rents' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'pricingSeen' }); // read-only: Beat 5 counts Pricing seen
     if (recordTutorial && this.tab === 'operate' && label === 'Work queue' && this.sim.s.tut?.on) this.do({ type: 'tutFlag', flag: 'jobsSeen' }); // read-only: Beat 7 counts Jobs seen
+    if (this.attnList) { this.attnList = null; this.renderSheet(true); }
     const body = this.$('sheet').querySelector('.body'); if (!body) return;
     if(!this.sheetTall) { this.sheetTall=true; this.renderSheet(true); return this.jumpSection(label, { recordTutorial }); }
+    // MI R2: a section lives in one named view; jumping to it selects that view first.
+    const owner = [...body.querySelectorAll('h3[data-section]')].find((h) => h.dataset.section === label)?.closest?.('.view-pane');
+    if (owner && owner.hidden && PANEL_VIEWS[this.tab]?.includes(owner.dataset.view)) { (this.panelViews ||= {})[this.tab] = owner.dataset.view; this.renderSheet(true); return this.jumpSection(label, { recordTutorial: false }); }
     const picker = this.$('sheet').querySelector('[data-section-picker]'); if (picker) { picker.textContent = label + ' ▾'; picker.setAttribute('aria-expanded', 'false'); }
     const heading = [...body.querySelectorAll('h3[data-section]')].find((h) => h.dataset.section === label);
-    if (heading) body.scrollTop += heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+    if (heading) body.scrollTop += heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 8 - this.stickyInset(body);
   }
-  sheet(title, sub, body, extra = '') {
-    if (title === 'Operate') extra += '<button class="btn" data-a="feedback">Customer feedback</button>';
-    const sections = { Operate: [['Work queue', 'Jobs'], ['Staff', 'Staff'], ['Hire capacity', 'Hire'], ['Manager log', 'Log'], ['Overlays', 'Overlays'], ['Carts', 'Carts'], ['Policies', 'Policies']], Business: [['Bills &amp; reserve', 'Bills'], ['Your market', 'Demand'], ['New-tenant rents', 'Pricing'], ['Collections', 'Collections'], ['Financing', 'Financing'], ['Operating performance', 'Statement'], ['Customer relationships', 'Customers']], Growth: [['Review next', 'Review next'], ['Your next improvement', 'My yard'], ['Growth Readiness', 'Readiness'], ['Operator career', 'Career'], ['Customer experience', 'Experience'], ['Lessons', 'Lessons'], ['Acquisitions', 'Properties']] }[title];
+  // MI R2: the sticky view switcher covers the top of the panel body; scrolled targets land below it.
+  stickyInset(box) { const n = box?.querySelector?.('.panel-nav'); return n && getComputedStyle(n).position === 'sticky' ? Math.max(0, n.offsetHeight - 8) : 0; }
+  // MI R2 §4: one attention list per panel (badge, strip and full list render the same list).
+  attnDismissedSet() { this.attnDismissed ||= new WeakMap(); let d = this.attnDismissed.get(this.sim); if (!d) this.attnDismissed.set(this.sim, d = new Set()); return d; }
+  attnAll(tab) { return attentionItems(this, tab); }
+  attnFor(tab) { const d = this.attnDismissedSet(); return this.attnAll(tab).filter((it) => !(it.dismissible && d.has(it.key))); }
+  attnCap() { return typeof innerHeight === 'number' && innerHeight < 740 ? 2 : 3; } // MI R2 §8: two rows at 375x667, three at 390x844
+  shortPhone() { return typeof innerHeight === 'number' && innerHeight < 740; }
+  panelView(tab) { const views = PANEL_VIEWS[tab]; if (!views) return null; this.panelViews ||= {}; if (!views.includes(this.panelViews[tab])) this.panelViews[tab] = views[0]; return this.panelViews[tab]; }
+  sheet(title, sub, body, extra = '', opts = {}) {
+    let lead = '';
+    const panel = PANEL_OF_TITLE[title] && this.sel == null && this.tab === PANEL_OF_TITLE[title] ? PANEL_OF_TITLE[title] : null;
+    // Section keys keep their established names (tutorial, jumps, diagnostics); MI R2 renamed headings map onto them.
+    const sections = { Operate: [['Work queue', 'Jobs'], ['Staff', 'Staff'], ['Hire capacity', 'Hire'], ['Manager log', 'Decisions'], ['Overlays', 'Overlays'], ['Carts', 'Carts'], ['Policies', 'Policies']], Business: [['Bills &amp; reserve', 'Bills'], ['Financing', 'Financing'], ['Collections', 'Collections'], ['Pending rent notices', 'Notices'], ['New-tenant rents', 'Pricing'], ['Your market', 'Demand'], ['Operating performance', 'Statement'], ['Customer relationships', 'Customers']], Growth: [['Open for business', 'Open'], ['Review next', 'Review next'], ['Your next improvement', 'My yard'], ['Growth Readiness', 'Readiness'], ['Operator career', 'Career'], ['Customer experience', 'Experience'], ['Lessons', 'Lessons'], ['What needs attention', 'Diagnostics'], ['Acquisitions', 'Properties']] }[title];
+    const renamed = [['Hire', 'Hire capacity'], ['Manager’s decisions', 'Manager log'], ['Last 30 days: result', 'Operating performance'], ['Ready to grow checklist', 'Growth Readiness']];
     if (sections) {
-      const jumps = [];
+      const jumps = [], tagged = new Set();
       body = body.replace(/<h3>(.*?)<\/h3>/g, (html, text) => {
-        const section = sections.find(([prefix]) => text.startsWith(prefix)); if (!section) return html;
+        const key = renamed.find(([shown]) => text.startsWith(shown))?.[1];
+        const section = sections.find(([prefix]) => (key || text).startsWith(prefix)); if (!section || tagged.has(section[0])) return html; // one menu entry per section (e.g. "Collections policies" stays a plain heading)
+        tagged.add(section[0]);
         jumps.push(`<button data-a="section" data-v="${section[0]}">${section[1]}</button>`);
         return `<h3 data-section="${section[0]}">${text}</h3>`;
       });
-      const order = title === 'Business' ? ['Customers', 'Bills', 'Financing', 'Pricing', 'Demand', 'Collections', 'Statement'] : sections.map(([, label]) => label);
-      jumps.sort((a, b) => order.findIndex((label) => a.endsWith(`>${label}</button>`)) - order.findIndex((label) => b.endsWith(`>${label}</button>`)));
       const menuOpen = this.sectionMenuKey === this.tab && !!this.sectionMenuKey;
       const choice = this.sectionChoice?.tab === this.tab ? this.sectionChoice?.label : null;
-      extra += `<div class="section-picker"><span>${title} section</span><button data-section-picker="true" data-a="sectionMenu" aria-label="${title} section" aria-expanded="${menuOpen}" aria-controls="section-menu">${esc(choice || 'Choose section…')} ▾</button>${title==='Operate'?'<button class="btn sm" data-a="feedback">Feedback</button>':''}</div>`;
+      const picker = `<div class="section-picker"><span>${title} section</span><button data-section-picker="true" data-a="sectionMenu" aria-label="${title} section" aria-expanded="${menuOpen}" aria-controls="section-menu">${esc(choice || 'Choose section…')} ▾</button></div>`;
+      // MI R2: the Needs You strip scrolls with the panel; the view switcher (with the section selector) stays pinned above the view.
+      if (panel) lead = (this.attnList === panel ? '' : stripHtml(this.attnFor(panel), this.attnCap())) + `<div class="panel-nav">${this.sheetTall ? (opts.strip || '') + switcherHtml(panel, this.panelView(panel)) : ''}${picker}</div>`;
+      else extra += picker;
       if (menuOpen) extra += `<nav id="section-menu" class="section-menu" data-section-menu="true" aria-label="Choose ${title.toLowerCase()} section"><div class="section-menu-head"><b>Choose section</b><button class="btn sm" data-a="sectionMenuClose" aria-label="Close section menu">Close</button></div><div class="section-menu-options">${jumps.join('')}</div></nav>`;
-      extra += `<nav class="section-shortcuts" aria-label="${title} sections">${jumps.join('')}${title==='Operate'?'<button data-a="feedback">Feedback</button>':''}</nav>`;
+      extra += `<nav class="section-shortcuts" aria-label="${title} sections">${jumps.join('')}</nav>`;
+      if (panel && this.attnList === panel) body = fullListHtml(this.attnFor(panel), this.attnAll(panel).filter((it) => it.dismissible && this.attnDismissedSet().has(it.key)), this.panelView(panel)) + body.replace(/<div class="view-pane" data-view="([^"]*)">/g, '<div class="view-pane" data-view="$1" hidden>');
     }
     const build=title==='Build', office=title==='Office';
     // Keep completion and work assignment controls outside the collapsible information body.
@@ -810,7 +839,7 @@ export class UI {
     const moreItems = this.sel != null ? this.removalActions() : '';
     const moreBtn = moreItems ? `<button class="panel-more" data-a="sheetMore" aria-expanded="${!!this.moreOpen}" aria-controls="sheet-more">More</button>` : '';
     const moreMenu = moreItems && this.moreOpen ? `<div id="sheet-more" class="more-menu" role="group" aria-label="More actions for ${esc(title)}"><small>Removal opens a paused review with the exact charge before anything changes.</small>${moreItems}</div>` : '';
-    return `<div class="sheet${this.sheetTall ? ' tall' : ' compact'}${build?' build-dock':''}${office?' office-panel':''}"><header><h2>${esc(title)}<span class="sub">${this.sheetTall?(this.heldSpeed()?`Held · resumes at ${this.heldSpeed()}×`:'Paused'):esc(sub||'')}</span></h2>${moreBtn}<button class="panel-size" data-a="sheetGrow" aria-expanded="${!!this.sheetTall}">${this.sheetTall?'Back to map':'Details'}</button><button class="x" data-a="close" aria-label="Close panel">${I.x}</button></header>${moreMenu}${extra}${actionRail}<div class="body"><div class="dock-summary">${this.dockSummary(title,sub)}</div><div class="detail-content">${body}</div></div></div>`;
+    return `<div class="sheet${this.sheetTall ? ' tall' : ' compact'}${build?' build-dock':''}${office?' office-panel':''}"><header><h2>${esc(title)}<span class="sub">${this.sheetTall?(this.heldSpeed()?`Held · resumes at ${this.heldSpeed()}×`:'Paused'):esc(sub||'')}</span></h2>${moreBtn}<button class="panel-size" data-a="sheetGrow" aria-expanded="${!!this.sheetTall}">${this.sheetTall?'Back to map':'Details'}</button><button class="x" data-a="close" aria-label="Close panel">${I.x}</button></header>${moreMenu}${extra}${actionRail}<div class="body">${lead}<div class="dock-summary">${this.dockSummary(title,sub)}</div><div class="detail-content">${body}</div></div></div>`;
   }
 
   // MP-1: one-line state of a unit's optional lights/cameras for the compact panel (display only).
@@ -824,9 +853,9 @@ export class UI {
     const sim=this.sim,s=sim.s;
     if(title==='Build') return '';
     let pairs=[];
-    if(title==='Operate') pairs=[['Jobs',s.tasks.length],['Staff',s.staff.length],['Office queue',s.officeQ.length]];
+    if(title==='Operate') {const oldest=s.tasks.length?Math.max(0,...s.tasks.map(t=>sim.day-dayOf(t.created))):null;pairs=[[oldest==null?'Jobs':'Jobs · oldest',oldest==null?0:`${s.tasks.length} · ${oldest?oldest+'d':'<1d'}`],['Staff',s.staff.length],['Office queue',s.officeQ.length]];}
     else if(title==='Business') {const o=sim.occupancy();pairs=[['Cash',money(s.cash)],['Occupied',`${o.occ}/${o.n}`],['Vacant ready',sim.objs('unit').filter(u=>u.cstate==='operating'&&u.commercial==='ready'&&!u.blocked).length]];}
-    else if(title==='Growth') pairs=[['Reputation',pct(sim.reputation())],['Properties',this.g.company?.props.length||1]];
+    else if(title==='Growth') {const review=growthReview(sim,this.g.company,careerDriveOpportunity(sim,this.g.company)),R=sim.growthReadiness(null);pairs=[['Next improvement',review?.title||'None yet'],['Ready to grow',`${R.checks.filter(c=>c.ok).length}/${R.checks.length}`],['Reputation',pct(sim.reputation())]];}
     else if(title==='Customer feedback') pairs=[['Recent reports',s.thoughts.filter(t=>t.kind==='bad').length],['Requests',s.convos.filter(c=>!this.sim.reviewHeld(c)).length]];
     else {const o=typeof this.sel==='number'&&s.objects[this.sel];const status=o?.cstate==='built'?'Built · not ready':o?.cstate==='ready'?'Opening automatically':o?.type==='unit'?UNIT_STATUS[unitStatus(o)].label:null;pairs=o?.type==='unit'?[['Status',status],['Size',o.access==='drive'?o.size:`${o.size} · ${floorName(o.f)}`]]:[['Selected',sub||title]];
       if(o?.type==='unit'&&o.cstate==='operating'&&upgradesEnabled(sim))pairs.push(['Lights & cameras',this.unitEquipmentSummary(o)]);}
@@ -2156,12 +2185,30 @@ export class UI {
     const work = Object.entries(R.totals).map(([role,x]) => `<span>${esc(ROLES[role]?.name || (role === 'vendor' ? 'Vendors' : 'Other completions'))}</span><span>${x.jobs} job${x.jobs === 1 ? '' : 's'}${role !== 'vendor' && role !== 'unattributed' ? ` · ${x.hours}h` : ''}</span>`).join('');
     return `<section class="working-yard"><h3>Your working yard</h3><p class="note">Day ${R.first}–${R.today} · today so far${R.partialFirst ? ' · first day partial' : ''}</p><div class="kv">${work || '<span>Completed property work</span><span>None recorded yet</span>'}<span>Wages owed · this period</span><span>${money(R.payroll,true)}</span><span>Cash now</span><span>${money(P.cash,true)}</span><span>Bills owed, not yet paid</span><span>${money(P.committed,true)}</span><span>Recommended cash cushion (reserve)</span><span>${money(P.reserve,true)}</span><span>Available after bills &amp; reserve</span><span class="${P.available < 0 ? 'neg' : ''}">${money(P.available,true)}</span></div><details><summary>About this summary</summary><p class="note">Reporting began Day ${dayOf(R.fromT)} at ${fmtTime(R.fromT)}. Rolling 30 calendar days. No earlier completions or payroll are backfilled. Jobs are credited to the role that finished them. Hours show each completed job’s standard work requirement, not measured time saved. Office service and travel are excluded. Vendor completions carry no employee hours. Payroll accrues at 7:00 AM and is paid with weekly bills; it is not an extra cash charge. Staffing does not guarantee profit.</p></details><div class="yard-next"><small>${esc(R.next.detail)}</small><button class="btn" data-a="workingNext" data-v="${esc(R.next.tab)}">${esc(R.next.text)}</button></div></section>`;
   }
+  // MI R2 Today: one-line yard status replaces the working-yard money block (its figures live in Business · Money).
+  yardStatusHtml() {
+    const sim = this.sim, s = sim.s, R = workingYard(sim), un = operations(sim).unavailable.length;
+    const waiting = s.tasks.filter((t) => !t.assigned).length;
+    return `<section class="yard-status" aria-label="Yard status"><p class="note"><b>Yard:</b> ${waiting} job${waiting === 1 ? '' : 's'} waiting · ${un} unit${un === 1 ? '' : 's'} unavailable · office queue ${s.officeQ.length}</p><div class="row wrap"><button class="btn sm" data-a="officeSection" data-v="business" data-section="Bills &amp; reserve">Money</button><button class="btn sm" data-a="workingNext" data-v="${esc(R.next.tab)}">${esc(R.next.text)}</button></div><small class="note">${esc(R.next.detail)}</small></section>`;
+  }
+  // Diagnostics have one home (Growth · Progress); other views carry a link while one is active.
+  diagnosticLinkHtml() {
+    const n = this.sim.diagnostics().length; if (!n) return '';
+    return `<p class="note diag-link"><b>${n} condition${n === 1 ? ' needs' : 's need'} attention.</b> <button class="btn sm" data-a="officeSection" data-v="growth" data-section="What needs attention">View in Progress</button></p>`;
+  }
+  feedbackCardHtml() {
+    const s = this.sim.s, bad = s.thoughts.filter((t) => t.kind === 'bad').length, req = s.convos.filter((c) => !this.sim.reviewHeld(c)).length;
+    return `<h3>Customer feedback</h3><section class="feedback-card"><p class="note">${bad} recent report${bad === 1 ? '' : 's'} · ${req} request${req === 1 ? '' : 's'}. Each report says what happened and where.</p><button class="btn" data-a="feedback">Feedback</button></section>`;
+  }
   operateSheet() {
     const sim = this.sim, s = sim.s;
     const staffName = (id) => { const st = s.staff.find((x) => x.id === id); return st ? `${ROLES[st.role].name} ${st.role === 'owner' ? '' : esc(st.name)}` : ''; };
     const tasks = [...s.tasks].sort((a, b) => (b.pri - a.pri) || (a.created - b.created));
     const owner = s.staff.find((x) => x.role === 'owner'), ownerLeft = owner ? sim.workRemaining(owner) : 0;
-    let h = this.projectProgressHtml() + this.workingYardHtml() + this.statusLegendHtml() + this.diagnosticHtml() + this.officeCoverageHtml() + `<h3>Work queue (${tasks.length})</h3><div class="list">`;
+    // MI R2 Operate: Today (yard status, work queue, requests, feedback), Team (staff, hire, manager), Property (overlays, carts, policies).
+    const C = []; const chunk = (view, html) => { if (html) C.push({ view, html }); };
+    chunk('Today', this.yardStatusHtml() + this.diagnosticLinkHtml());
+    let h = `<h3>Work queue (${tasks.length})</h3>${this.statusLegendHtml()}<div class="list">`;
     if (!tasks.length) h += `<p class="note">Nothing waiting. Equipment wear, move-outs, dirt and stranded carts create work here.</p>`;
     for (const t of tasks.slice(0, 14)) {
       const ownerCan = sim.roleCan('owner', t), hrs = sim.taskHours(t);
@@ -2177,8 +2224,14 @@ export class UI {
         ${!t.assigned && (t.need === 'repair_complex' || t.need === 'repair_simple') ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'callVendor', task: t.id })}'>Vendor</button>` : ''}
         <button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'taskPri', task: t.id, pri: t.pri >= 2 ? 0 : 2 })}'>${t.pri >= 2 ? 'Normal' : 'Urgent'}</button></div></div>`;
     }
+    h += `</div>`;
+    h += `<h3>Customer requests</h3><p class="note">${s.policies.manualRequests ? 'Owner reviews every request.' : 'Clerks and Managers handle eligible requests using existing policies.'} Owner decisions pause the game.</p><button class="btn" data-a="requests" data-v="settings">Requests &amp; staff responses</button>`;
+    h += this.feedbackCardHtml();
+    const todayDetails = this.projectProgressHtml() + this.officeCoverageHtml();
+    if (todayDetails) h += `<details class="explanation today-details" data-yard-detail="today-details"><summary>Details · project and office coverage</summary>${todayDetails}</details>`;
+    chunk('Today', h);
     const backlog = adminBacklog(sim), worked = staffWorkCategories(sim, 1);
-    h += `</div><h3>Staff</h3><p class="note">${backlog.pending.length} administrative items waiting · ${backlog.lapsed.length} automatic defaults applied, not done by staff.</p>
+    h = `<h3>Staff</h3><p class="note">${backlog.pending.length} administrative items waiting · ${backlog.lapsed.length} automatic defaults applied, not done by staff.</p>
       ${backlog.pending.length ? `<details><summary>Waiting work</summary><ul>${backlog.pending.map(r => `<li>${esc(r.label || r.kind)} · ${Math.max(0, sim.day - r.day)} days waiting</li>`).join('')}</ul></details>` : ''}<div class="list">`;
     for (const st of s.staff) {
       const ag = s.agents.find((a) => a.sid === st.id); const t = ag && ag.task && s.tasks.find((x) => x.id === ag.task);
@@ -2191,11 +2244,11 @@ export class UI {
     if (Object.keys(worked).length) h += `<div class="item"><div class="grow"><b>Worked today by role</b>${Object.entries(worked).map(([r, row]) => `<small>${esc(ROLES[r]?.name || r)} · ${Object.entries(row).map(([k,m]) => `${esc(k)} ${m}m`).join(' · ')}</small>`).join('')}</div></div>`;
     const focus = this.tutFocus();
     const roleWhy = { porter: 'Adds another 8h/day for unit preparation, cleaning and carts.', tech: 'Adds another 8h/day for repairs, including elevators and HVAC.', clerk: `Handles office shoppers so those ${OFFICE_SERVE_MIN}-minute services stop consuming Owner capacity.`, manager: 'Eight hours per day for policies and delegated inspections.' };
-    h += `</div><h3>Hire capacity</h3><div class="list">${['porter', 'tech', 'clerk', 'manager'].sort((a, b) => Number(b === this.hireRoleFocus) - Number(a === this.hireRoleFocus)).map((r) => { const E = sim.staffingEvidence(r); return `<div class="item"><div class="grow"><b>${ROLES[r].name} · ${money(ROLES[r].wage, true)}/day</b><small>${roleWhy[r]} ${esc(E.evidence)} </small><small>Last 7 days (observed, not promised): ${Object.entries(E.categories).map(([k,m]) => `${esc(k)} ${m}m`).join(' · ')}. Payroll ${money(E.monthlyWages)} per 30 employed days.</small>${this.spendingHtml(0, ROLES[r].wage, 'after hire')}</div><button class="btn ${r === 'porter' && focus && focus.tab === 'operate' ? 'pri pulse' : ''}" data-a="cmd" data-cmd='${JSON.stringify({ type: 'hire', role: r })}'>Hire</button></div>`; }).join('')}</div>
+    h += `</div><h3>Hire</h3><div class="list">${['porter', 'tech', 'clerk', 'manager'].sort((a, b) => Number(b === this.hireRoleFocus) - Number(a === this.hireRoleFocus)).map((r) => { const E = sim.staffingEvidence(r); return `<div class="item"><div class="grow"><b>${ROLES[r].name} · ${money(ROLES[r].wage, true)}/day</b><small>${roleWhy[r]} ${esc(E.evidence)} </small><small>Last 7 days (observed, not promised): ${Object.entries(E.categories).map(([k,m]) => `${esc(k)} ${m}m`).join(' · ')}. Payroll ${money(E.monthlyWages)} per 30 employed days.</small>${this.spendingHtml(0, ROLES[r].wage, 'after hire')}</div><button class="btn ${r === 'porter' && focus && focus.tab === 'operate' ? 'pri pulse' : ''}" data-a="cmd" data-cmd='${JSON.stringify({ type: 'hire', role: r })}'>Hire</button></div>`; }).join('')}</div>
       <p class="note">Owner, Porters, Techs and Managers each have 8 work hours per day. Clerks work office hours and serve customers first. Each in-person office shopper costs the Owner ${OFFICE_SERVE_MIN} minutes without a Clerk. Employed at 7:00 AM: one daily wage accrues. Hire after 7:00 AM: first wage tomorrow. Letting someone go still owes today's wage already earned. Routine bills settle weekly.</p>`;
-    h += `<h3>Customer requests</h3><p class="note">${s.policies.manualRequests ? 'Owner reviews every request.' : 'Clerks and Managers handle eligible requests using existing policies.'} Owner decisions pause the game.</p><button class="btn" data-a="requests" data-v="settings">Requests &amp; staff responses</button>`;
-    if (sim.hasManager() || s.mgrLog.length) h += `<h3>Manager log</h3><div class="kv">${s.mgrLog.length ? s.mgrLog.slice(0, 8).map((l) => `<span>Day ${dayOf(l.t)} ${fmtTime(l.t)}</span><span>${esc(l.msg)}</span>`).join('') : '<span>No decisions yet</span><span></span>'}</div>`;
-    h += `<h3>Overlays</h3><div class="row wrap">${[['security', 'Security'], ['carts', 'Carts'], ['hvac', 'HVAC'], ['clean', 'Cleanliness'], ['power', 'Power'], ...(s.secure ? [['access','Access']] : [])].map(([k, n]) => `<button class="btn sm ${this.rend.overlay === k ? 'pri' : ''}" data-a="overlay" data-v="${k}">${n}</button>`).join('')}</div>`;
+    if (sim.hasManager() || s.mgrLog.length) h += `<h3>Manager’s decisions</h3><div class="kv">${s.mgrLog.length ? s.mgrLog.slice(0, 8).map((l) => `<span>Day ${dayOf(l.t)} ${fmtTime(l.t)}</span><span>${esc(l.msg)}</span>`).join('') : '<span>No decisions yet</span><span></span>'}</div>`;
+    chunk('Team', h);
+    h = `<h3>Overlays</h3><div class="row wrap">${[['security', 'Security'], ['carts', 'Carts'], ['hvac', 'HVAC'], ['clean', 'Cleanliness'], ['power', 'Power'], ...(s.secure ? [['access','Access']] : [])].map(([k, n]) => `<button class="btn sm ${this.rend.overlay === k ? 'pri' : ''}" data-a="overlay" data-v="${k}">${n}</button>`).join('')}</div>`;
     if (this.rend.overlay === 'security') h += `<p class="note legend">Each patch shows a mark as well as a color. <b>No mark</b> (green): lit and on camera. <b>Dot</b> (blue): camera only. <b>One stripe</b> (yellow): lit only. <b>Cross</b> (red): dark and unwatched.</p><p class="note legend">The bar at each unit door is what thieves check. <b>Check</b> (green): the whole door front is lit or watched. <b>Half</b> (amber): partly covered, still a target. <b>Cross</b> (red): dark door, a target.</p><p class="note legend">A built gate and building-door keypads raise the security score tenants give the property, which makes ordinary break-ins a little rarer. They never choose which unit is hit and do not protect a dark door.</p>`;
     if (this.rend.overlay === 'clean') h += `<p class="note legend"><b>No mark</b> (green): clean. <b>One stripe</b> (amber): getting dirty. <b>Cross</b> (red): dirty - customers notice.</p>`;
     if (this.rend.overlay === 'hvac') h += `<p class="note legend"><b>Blue, no mark</b>: building has climate capacity. <b>Cross</b> (red): HVAC overloaded. <b>One stripe</b> (grey): no HVAC. Outlined boxes are climate units; filled circles are HVAC plants.</p>`;
@@ -2209,7 +2262,8 @@ export class UI {
       <div class="item"><div class="grow"><b>Porters recover carts</b><small>Porters return stranded carts to their corral</small></div><button class="toggle ${s.policies.porterCarts ? 'on' : ''}" data-a="policy" data-v="porterCarts" aria-label="Toggle"></button></div>
       <div class="item"><div class="grow"><b>Owner handles chores</b><small>When the office is quiet, hired staff get routine work first. The Owner fills unit-preparation, cleaning, cart and simple-repair gaps using available daily hours. Owner repairs are quick fixes in normal business play; HVAC and elevator repairs still need a Tech or vendor. Jobs wait when the Owner is busy or out of hours.</small></div><button class="toggle ${s.policies.ownerChores ? 'on' : ''}" data-a="policy" data-v="ownerChores" aria-label="Toggle"></button></div>
       <div class="item"><div class="grow"><b>Preventive maintenance</b><small>Techs service equipment before it fails</small></div><button class="toggle ${s.policies.preventive ? 'on' : ''}" data-a="policy" data-v="preventive" aria-label="Toggle"></button></div>${this.walkPolicyItem()}${sim.hasManager() ? [['managerVendor','Vendor escalation'],['managerCarts','Cart purchases'],['managerBands','New-tenant pricing'],['managerNotices','Lien notice handling']].map(([key,label]) => `<div class="item"><div class="grow"><b>${label}</b></div>${this.cmdBtn(s.policies[key] === false ? 'Off' : 'Manager', {type:'policy',key,v:s.policies[key] === false})}</div>`).join('') : ''}</div>`;
-    return this.sheet('Operate', `${s.staff.length} staff · ${tasks.length} tasks`, h);
+    chunk('Property', h);
+    return this.sheet('Operate', `${s.staff.length} staff · ${tasks.length} tasks`, panesHtml('operate', this.panelView('operate'), C));
   }
 
   // ------------------------------------------------------------ BUSINESS
@@ -2284,60 +2338,96 @@ export class UI {
     }
     if (!s.mkt.comp.length) h += `<div class="item"><div class="grow"><b>No direct competitors yet</b><small>Developers watch busy markets. A new facility nearby would take shoppers and push prices down.</small></div></div>`;
     h += `</div>`;
-    h += this.advertisingHtml();
-    // why shoppers didn't sign
+    return h;
+  }
+  // MI R2 Prices: why shoppers didn't sign sits beside the rent steppers; the all-time lost-demand figures fold in here.
+  whyShoppersHtml() {
+    const sim = this.sim, s = sim.s;
+    let h = '';
+    if (sim.pressureOn()) {
     const lost = sim.lostRecent(30); const tot = Object.values(lost).reduce((a, b) => a + b, 0);
     const WHY = { noReady: ['Nothing ready to rent', 'Review the requested size: occupied/reserved, unfinished, not-yet-prepared and blocked units are different causes. Check access and unit preparation before expanding.'], noSize: ['Size not offered', 'No suitable ready unit of the requested size was available. Review inventory and repeated size demand before building.'], noClimate: ['Needed climate control', 'Review ready climate inventory and existing HVAC capacity/eligibility before adding climate units.'], price: ['Too expensive', 'This shopper rejected the new-tenant rent. Compare market rents and quality; one refusal does not require a price cut.'], competitor: ['Went to a competitor', 'A cheaper facility nearby. Close the price gap or out-compete on quality.'], convenience: ['Inconvenient', 'Long walks, cart shortages or elevator waits.'], reputation: ['Put off by reputation', 'Low reputation and reviews. Fix what customers complain about.'], shopping: ['Kept shopping', 'Normal: some shoppers always compare.'], ownerDeferred: ['Owner deferred returning request', 'The customer asked about another unit. You chose not to pursue the existing prospect opportunity; no new lease was signed.'], ownerHeld: ['Unit was held (earlier test version)', 'Recorded by a test version that could hold the last suitable unit for a returning customer. Units are no longer held.'], service: ['Gave up waiting', 'Check office coverage, hours and Owner capacity. A Clerk serves during office hours; hiring does not recover departed shoppers.'] };
     h += `<h3>Why shoppers didn't sign · rolling 30-day window</h3><p class="note">${periodText(rollingShopperPeriod(sim.day))} · today so far. Recorded losses across all sizes and climate preferences; separate from the saved monthly report.</p>`;
     if (!tot) h += `<p class="note">No lost shoppers in the last 30 days.</p>`;
     else h += `<div class="list">${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const w = WHY[k] || [k, '']; return `<div class="item"><div class="grow"><b>${w[0]}</b><small>${w[1]}</small></div><b class="num">${n}</b></div>`; }).join('')}</div>`;
-    // reviews
+    }
+    const lostAll = Object.entries(s.lost).sort((a, b) => b[1] - a[1]);
+    if (lostAll.length) h += `<details class="explanation lost-all" data-yard-detail="lost-all"><summary>All recorded lost demand · since Day 1</summary><div class="kv">${lostAll.map(([k, v]) => `<span>${LOST[k] || k}</span><span>${v}</span>`).join('')}</div></details>`;
+    return h;
+  }
+  reviewsHtml() {
+    const sim = this.sim, s = sim.s; if (!sim.pressureOn()) return '';
+    let h = '';
     const rv = (s.mkt.reviews || []).slice(-3).reverse(); const r = sim.rating();
     h += `<h3>Reviews${r != null ? ` · ${r.toFixed(1)} ★` : ''}</h3>`;
     h += rv.length ? `<div class="list">${rv.map((x) => `<div class="item"><div class="grow"><b class="stars">${'★'.repeat(x.stars)}<i>${'★'.repeat(5 - x.stars)}</i></b><small>"${esc(x.text)}" · ${esc(x.name)}, Day ${dayOf(x.t)}</small>${reviewRemedy(x.dim) ? `<small>Property-wide feedback · ${esc(reviewRemedy(x.dim))} Exact complaint locations are in Customer feedback.</small>` : ''}</div></div>`).join('')}</div><p class="note">About 40% of shoppers look online first. Good reviews bring more of them in; bad ones turn them away.</p>` : `<p class="note">Tenants post reviews over time. Scores use tenant satisfaction and property-wide service measures; reviews do not record an exact fault location.</p>`;
     return h;
   }
-  collectionsHtml() { // GDD §36
+  collectionsHtml() { // GDD §36 · MI R2 Tenants: accounts and collections as one list, sorted by the action needed
     const sim = this.sim, s = sim.s, P = s.policies, day = sim.day;
-    const late = Object.values(s.leases).filter((L) => L.status !== 'current').sort((a, b) => a.dueSince - b.dueSince);
+    const need = (L) => ({ auction: 0, notice: 1 }[L.status] ?? (['pastdue', 'delinquent', 'lien'].includes(L.status) && day - L.dueSince >= 30 ? 2 : { delinquent: 3, lien: 3, pastdue: 4, plan: 5 }[L.status] ?? 6));
+    const late = Object.values(s.leases).filter((L) => L.status !== 'current').sort((a, b) => need(a) - need(b) || a.dueSince - b.dueSince);
     const order = ['pastdue', 'plan', 'delinquent', 'lien', 'notice', 'auction'];
-    const counts = order.map((k) => [k, late.filter((L) => L.status === k).length]).filter(([, n]) => n);
-    let h = `<h3>Collections</h3>`;
+    const accounts = Object.values(s.customerAccounts || {});
+    const accountOf = new Map(); for (const a of accounts) for (const id of a.leaseIds || []) accountOf.set(id, a);
+    const history = (a) => { const events = (a?.events || []).slice(-5).reverse(); return events.length ? `<details class="acct-history"><summary>Account history</summary><ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul></details>` : ''; };
+    let h = `<h3>Collections and customer accounts</h3>`;
     h += `<div class="ladder">${order.map((k) => { const n = late.filter((L) => L.status === k).length; return `<div class="rung ${n ? 'on' : ''}"><b>${n}</b><small>${sim.stageOf({ status: k })}</small></div>`; }).join('')}</div>`;
-    if (!late.length) h += `<p class="note">Every tenant is current. Missed payments move through past due, behind on rent (unit locked at 15 days), lien-eligible (30 days), a 14-day lien notice (the legal notice for unpaid rent), then the Saturday auction.</p>`;
-    else {
-      h += `<div class="list">`;
-      for (const L of late.slice(0, 8)) {
-        const u = s.objects[L.unit], tn = s.tenants[L.tenant]; if (!u) continue;
-        const d = day - L.dueSince, acts = [];
-        if (['pastdue', 'delinquent', 'lien'].includes(L.status) && d >= 30) acts.push(this.cmdBtn('Lien notice', { type: 'collect', op: 'notice', lease: L.id }, 'pri'));
-        if (['pastdue', 'delinquent', 'lien', 'notice'].includes(L.status) && !L.planTried) acts.push(this.cmdBtn('Offer plan', { type: 'collect', op: 'plan', lease: L.id }));
-        if (L.fees > 0) acts.push(this.cmdBtn('Waive fees', { type: 'collect', op: 'waive', lease: L.id }));
-        if (u.overlock && L.status !== 'auction') acts.push(this.cmdBtn('Unlock unit', { type: 'collect', op: 'unlock', lease: L.id }));
-        if (L.status === 'auction') acts.push(this.cmdBtn('Pull from auction', { type: 'collect', op: 'hold', lease: L.id }));
-        const when = L.status === 'notice' ? ` · auction eligible Day ${L.noticeUntil}` : L.status === 'auction' ? ` · auction Day ${L.auctionDay}, 10 AM` : L.status === 'plan' ? ` · balance due Day ${L.planDue}` : '';
-        let planDetails = '';
-        if (L.status === 'plan') {
-          const billDay = Math.max(L.nextBill, firstFinancialDay(sim));
-          const projected = billDay <= L.planDue
-            ? `<br>${money(L.rent)} rent bills on Day ${billDay}. Projected balance due Day ${L.planDue}: <strong>${money(sim.owed(L) + L.rent)}</strong>.`
-            : '';
-          planDetails = `<div class="plan-balance"><small>Regular rent still bills during the plan.${projected}</small></div>`;
-        }
-        h += `<div class="item stack"><div class="grow"><div class="acct"><b>${esc(u.name)} · ${esc(tn ? tn.name : 'Tenant')}</b>${this.stagePill(L)}${u.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : ''}</div><small>${d} days late · owes ${money(sim.owed(L))}${when}</small>${planDetails}</div><div class="row wrap acts">${acts.join('')}<button class="btn sm" data-a="sel" data-v="${u.id}">View</button></div></div>`;
+    h += `<p class="note">Missed payments move through past due, behind on rent (unit locked at 15 days), lien-eligible (30 days), a 14-day lien notice (the legal notice for unpaid rent), then the Saturday auction.${late.length ? '' : ' Every tenant is current.'}</p>`;
+    const rows = [];
+    for (const L of late) {
+      const u = s.objects[L.unit], tn = s.tenants[L.tenant]; if (!u) continue;
+      const d = day - L.dueSince, acts = [];
+      if (['pastdue', 'delinquent', 'lien'].includes(L.status) && d >= 30) acts.push(this.cmdBtn('Lien notice', { type: 'collect', op: 'notice', lease: L.id }, 'pri'));
+      if (['pastdue', 'delinquent', 'lien', 'notice'].includes(L.status) && !L.planTried) acts.push(this.cmdBtn('Offer plan', { type: 'collect', op: 'plan', lease: L.id }));
+      if (L.fees > 0) acts.push(this.cmdBtn('Waive fees', { type: 'collect', op: 'waive', lease: L.id }));
+      if (u.overlock && L.status !== 'auction') acts.push(this.cmdBtn('Unlock unit', { type: 'collect', op: 'unlock', lease: L.id }));
+      if (L.status === 'auction') acts.push(this.cmdBtn('Pull from auction', { type: 'collect', op: 'hold', lease: L.id }));
+      const when = L.status === 'notice' ? ` · auction eligible Day ${L.noticeUntil}` : L.status === 'auction' ? ` · auction Day ${L.auctionDay}, 10 AM` : L.status === 'plan' ? ` · balance due Day ${L.planDue}` : '';
+      let planDetails = '';
+      if (L.status === 'plan') {
+        const billDay = Math.max(L.nextBill, firstFinancialDay(sim));
+        const projected = billDay <= L.planDue
+          ? `<br>${money(L.rent)} rent bills on Day ${billDay}. Projected balance due Day ${L.planDue}: <strong>${money(sim.owed(L) + L.rent)}</strong>.`
+          : '';
+        planDetails = `<div class="plan-balance"><small>Regular rent still bills during the plan.${projected}</small></div>`;
       }
-      h += `</div>`;
+      // Consequence lines state the action's mechanical effect only (MI R2 §5).
+      const effects = [d >= 30 && ['pastdue', 'delinquent', 'lien'].includes(L.status) ? 'Lien notice: sends the legal notice for unpaid rent; the account then shows its auction-eligible day.' : '', ['pastdue', 'delinquent', 'lien', 'notice'].includes(L.status) && !L.planTried ? 'Offer plan: sets a balance-due day; regular rent still bills during the plan.' : '', L.status === 'auction' ? 'Pull from auction: removes the lot from the next auction.' : ''].filter(Boolean);
+      rows.push(`<div class="item stack" data-account-lease="${L.id}"><div class="grow"><div class="acct"><b>${esc(u.name)} · ${esc(tn ? tn.name : 'Tenant')}</b>${this.stagePill(L)}${u.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : ''}</div><small>${d} days late · owes ${money(sim.owed(L))}${when}</small>${planDetails}${effects.length ? `<small class="effects">${effects.map(esc).join(' ')}</small>` : ''}${history(accountOf.get(L.id))}</div><div class="row wrap acts">${acts.join('')}<button class="btn sm" data-a="sel" data-v="${u.id}">View</button></div></div>`);
     }
+    const lateIds = new Set(late.map((L) => L.id));
+    accounts.sort((a,b) => (b.events?.at(-1)?.day ?? 0) - (a.events?.at(-1)?.day ?? 0) || (b.leaseIds?.length || 0) - (a.leaseIds?.length || 0) || String(a.id).localeCompare(String(b.id)));
+    for (const a of accounts) {
+      if ((a.leaseIds || []).some((id) => lateIds.has(id))) continue; // shown above with its collections actions
+      const active = (a.leaseIds || []).map(id => s.leases[id]).filter(Boolean);
+      const units = active.map(L => s.objects[L.unit]?.num ?? L.unit).join(', ');
+      const events = (a.events || []).slice(-5).reverse();
+      rows.push(`<details class="item customer-account"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`);
+    }
+    if (accounts.length) h += `<p class="note">${accounts.length} property-specific customer accounts. Each rental has separate billing and collections. Most recent history is factual, not a loyalty score.</p>`;
+    const cap = 8;
+    if (rows.length) h += `<div class="list tenant-list">${(this.accountListAll ? rows : rows.slice(0, Math.max(cap, late.length))).join('')}</div>`;
+    if (rows.length > Math.max(cap, late.length)) h += `<button class="btn sm" data-a="accountList">${this.accountListAll ? 'Show fewer' : `Show all ${rows.length} tenants and accounts`}</button>`;
     const A = s.auction; const res = A && (A.result || A.prev);
     if (A && !A.done) h += `<p class="note"><b>Next auction:</b> Day ${A.day}, 10 AM at the office · ${late.filter((L) => L.status === 'auction').length} lot(s)</p>`;
     if (res && res.sold && res.sold.length) h += `<p class="note">Last ${res.mode === 'auction' ? 'auction' : 'clean-out'}: ${res.sold.map((x) => `Unit ${x.num}${res.mode === 'auction' ? ' ' + money(x.price) : ''}`).join(', ')}${res.mode === 'auction' ? ` · total ${money(res.total)}` : ''}</p>`;
-    h += `<div class="list">
+    h += this.rentNoticesHtml();
+    h += `<h3>Collections policies</h3><div class="list">
       <div class="item"><div class="grow"><b>Late fee</b><small>Added once, 5 days after a missed payment</small></div><div class="row">${[0, 20, 40].map((v) => this.cmdBtn(v ? money(v) : 'None', { type: 'policy', key: 'lateFee', v }, P.lateFee === v ? 'pri' : '')).join('')}</div></div>
       <div class="item"><div class="grow"><b>Lock unit at 15 days late</b><small>Tenants 15 or more days behind on rent can't access their unit until they pay</small></div><button class="toggle ${P.overlock ? 'on' : ''}" data-a="policy" data-v="overlock" aria-label="Toggle locking units for unpaid rent"></button></div>
       <div class="item"><div class="grow"><b>Automatic lien notices</b><small>Send the notice at 30 days without asking. A Manager does this anyway.</small></div><button class="toggle ${P.autoNotice ? 'on' : ''}" data-a="policy" data-v="autoNotice" aria-label="Toggle automatic notices"></button></div>
       <div class="item"><div class="grow"><b>Resolution</b><small>Auction recovers money; clean-out and donate costs $120 but is quieter</small></div><div class="row">${this.cmdBtn('Auction', { type: 'policy', key: 'resolution', v: 'auction' }, P.resolution === 'auction' ? 'pri' : '')}${this.cmdBtn('Clean-out', { type: 'policy', key: 'resolution', v: 'clearout' }, P.resolution === 'clearout' ? 'pri' : '')}</div></div>
       <div class="item"><div class="grow"><b>Retention offers</b><small>Staff offer 10% off to tenants leaving over price</small></div><button class="toggle ${P.retention ? 'on' : ''}" data-a="policy" data-v="retention" aria-label="Toggle retention offers"></button></div></div>`;
     return h;
+  }
+  rentNoticesHtml() {
+    const sim = this.sim, s = sim.s, rentNotices = Object.values(s.leases).filter(L => L.rentNotice);
+    if (!rentNotices.length) return '';
+    return `<h3>Pending rent notices · ${rentNotices.length}</h3><div class="list">${rentNotices.slice(0, 12).map(L => {
+        const N = L.rentNotice, u = s.objects[L.unit];
+        return `<div class="item"><div class="grow"><b>Unit ${esc(u?.num ?? L.unit)}${harborGroup(s, L) ? ' · ' + esc(harborGroup(s, L)) : ''}</b><small>${money(L.rent)} now · ${money(N.rent)} proposed · originally Day ${N.effectiveDay} · expires after Day ${N.expiresDay}${L.status !== 'current' ? ' · suspended (' + esc(sim.stageOf(L)) + ')' : ''}</small></div></div>`;
+      }).join('')}</div>${rentNotices.length > 12 ? `<p class="note">${rentNotices.length - 12} additional notices pending.</p>` : ''}<p class="note">Rent reviews are sent from Prices. <button class="btn sm" data-a="section" data-v="New-tenant rents">Open Prices</button></p>`;
   }
   financingHtml() { // GDD §37: a simple, readable loan model
     const sim = this.sim, s = sim.s, ox = sim.dailyOpex(), pay = s.staff.reduce((a, st) => a + st.wage, 0);
@@ -2382,46 +2472,54 @@ export class UI {
     if (B.log && B.log.length) h += `<details class="sb-log"><summary>Sandbox log (${B.log.length})</summary>${B.log.slice(-8).reverse().map((e) => `<div>Day ${e.day}: ${esc(e.msg)}</div>`).join('')}</details>`;
     return h + '</div>';
   }
+  // MI R2 §3: the reserve is a recommended cushion, never a lock; due amounts carry their date.
+  positionParts() {
+    const sim = this.sim, P = sim.financialPosition(), day = sim.nextSettlementDay();
+    const whole = [P.cash, P.committed, P.reserve].every((v) => Number.isInteger(v)), m = (v) => money(v, !whole);
+    return { P, day, m, gloss: `Cash ${m(P.cash)} − ${m(P.committed)} due Day ${day} − ${m(P.reserve)} recommended reserve (recommended cushion, not a spending limit)` };
+  }
+  positionStripHtml() {
+    const sim = this.sim, s = sim.s, rcv = sim.receivables(), { P, m, gloss } = this.positionParts();
+    return `<section class="position-strip" aria-label="Money position"><div class="ps-head"><small>Available after bills &amp; recommended reserve</small><b class="${P.available < 0 ? 'neg' : ''}">${m(P.available)}</b></div>${this.shortPhone() ? '' : `<p class="ps-gloss">${esc(gloss)}</p>`}<div class="ps-row"><span><small>Cash</small> <b class="${s.cash < 0 ? 'neg' : ''}">${money(s.cash)}</b> <small>Money you have now. Unpaid rent is not included.</small></span></div><div class="ps-row"><span><small>Owed to you</small> <b>${money(rcv.amt)}</b> <small>${rcv.n ? `${rcv.n} account${rcv.n > 1 ? 's' : ''} behind · not cash until paid` : 'Every tenant is paid up'}</small></span>${rcv.n ? '<button class="btn sm" data-a="section" data-v="Collections">Collect</button>' : ''}</div></section>`;
+  }
+  moneyBillsHtml() {
+    const sim = this.sim, P = sim.financialPosition(), F = sim.scheduledOutlook(), sh = sim.s.shop && shopSummary(sim), { gloss } = this.positionParts();
+    const W = [1, 7, 30].map((d) => [d, this.cashWindow(d)]), grouped = W[2][1].categories;
+    const groupHtml = Object.entries(grouped).sort((a,b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k,v]) => `<span>${esc(CASH_CATS[k] || k)}</span><span class="${v < 0 ? 'neg' : ''}">${v >= 0 ? '+' : ''}${money(v)}</span>`).join('');
+    const R = workingYard(sim), work = Object.entries(R.totals).map(([role,x]) => `<span>${esc(ROLES[role]?.name || (role === 'vendor' ? 'Vendors' : 'Other completions'))}</span><span>${x.jobs} job${x.jobs === 1 ? '' : 's'}${role !== 'vendor' && role !== 'unattributed' ? ` · ${x.hours}h` : ''}</span>`).join('');
+    return `${this.shortPhone() ? `<p class="note ps-gloss">${esc(gloss)}</p>` : ''}<h3>Bills &amp; reserve</h3><div class="kv"><span>Bills owed, not yet paid</span><span>${money(P.committed)} due Day ${sim.nextSettlementDay()}</span><span>Next weekly settlement</span><span>Day ${sim.nextSettlementDay()} · 7:00 AM</span><span>Recommended cash cushion (recommended reserve)</span><span>${money(P.reserve)}</span><span>Available after bills &amp; recommended reserve</span><span class="${P.available < 0 ? 'neg' : ''}">${money(P.available)}</span><span>Cash after unpaid bills and debt</span><span>${money(P.netLiquid)}</span></div>
+      <p class="note">A cushion we recommend keeping. Spending below it is allowed; bills still settle first.</p>
+      <details class="explanation" data-yard-detail="money-reserve"><summary>How the recommended reserve is calculated</summary><p class="note">Recommended reserve: $500 + 14 future financial days of predictable costs and scheduled loan payments. Bills already owed are separate. Cash after unpaid bills and debt subtracts those bills and any credit-line balance; it does not subtract the recommended reserve.</p></details>
+      <details class="explanation" data-yard-detail="money-scheduled"><summary>Scheduled next 30 days</summary><div class="kv"><span>Current-tenant bills</span><span>${money(F.inflow)}</span><span>Weekly bills &amp; loan payments</span><span>${money(-F.outflow)}</span><span>Scheduled cash in minus out</span><span class="${F.net < 0 ? 'neg' : ''}">${money(F.net)}</span><span>Cash at end</span><span>${money(F.cashAfter)}</span><span>Bills still owed at end</span><span>${money(F.committedAfter)}</span><span>Unpaid rent owed to you</span><span>${money(F.atRisk)}</span></div><p class="note">${F.averageBill ? `If one average tenant misses a scheduled payment: ${money(F.downside)} scheduled cash in minus out, ${money(F.averageBill)} less cushion.` : 'No current-tenant bills scheduled; there is no payment cushion to model.'} Current leases only. New rentals, overdue collections and optional future spending excluded; existing staffing/assets held constant. Scheduled payments are not guaranteed collections.</p></details>
+      <details class="explanation" data-yard-detail="money-movement"><summary>Actual cash movement</summary><div class="kv">${W.map(([d,w]) => `<span>${d} calendar day${d === 1 ? '' : 's'}${w.complete ? '' : ' (partial history)'}</span><span class="${w.net < 0 ? 'neg' : ''}">${w.net >= 0 ? '+' : ''}${money(w.net)} · in ${money(w.incoming)} / out ${money(w.outgoing)}</span>`).join('')}</div><p class="note">Rent arrives monthly. Routine expenses build up at 7:00 AM and are paid weekly. Construction, vendors and advertising spend cash immediately.</p></details>
+      <details class="explanation" data-yard-detail="money-where"><summary>Where 30 calendar days of cash went</summary><div class="kv">${groupHtml || '<span>No transactions yet</span><span></span>'}</div></details>
+      <details class="explanation" data-yard-detail="money-work"><summary>Work done &amp; wages · Day ${R.first}–${R.today}</summary><div class="kv">${work || '<span>Completed property work</span><span>None recorded yet</span>'}<span>Wages owed · this period</span><span>${money(R.payroll,true)}</span></div><p class="note">Reporting began Day ${dayOf(R.fromT)} at ${fmtTime(R.fromT)}. Rolling 30 calendar days. Jobs are credited to the role that finished them. Hours show each completed job’s standard work requirement, not measured time saved. Payroll accrues at 7:00 AM and is paid with weekly bills; it is not an extra cash charge.</p></details>`
+      + (sh ? `<details class="explanation" data-yard-detail="money-shop"><summary>Shop stock &amp; orders</summary><div class="kv"><span>Shop stock at cost (not counted as cash)</span><span>${fmtC(sh.invC)}</span><span>Shop orders committed, not yet received</span><span>${fmtC(sh.commitC)}</span></div><p class="note">Shop orders are paid on delivery. Commitments are not a bill and do not change cash after bills and debt.</p></details>` : '');
+  }
   businessSheet() {
     const sim = this.sim, s = sim.s; const occ = sim.occupancy(), roll = sim.rentRoll(), ox = sim.dailyOpex();
     const pay = s.staff.reduce((a, st) => a + st.wage, 0);
-    const paying = sim.rentRollPaying(), rcv = sim.receivables();
+    const paying = sim.rentRollPaying();
     const last = s.days.slice(-29); const sum = (k) => last.reduce((a, d) => a + (d[k] || 0), 0) + (s.today[k] || 0);
-    const collected = sum('rent'), costs = sum('opex') + sum('payroll'), capex = sum('capex');
-    let h = s.sb ? this.sandboxHtml() : '';
-    h += `<div class="stats">
-      <div class="stat"><small>Cash</small><b class="${s.cash < 0 ? 'neg' : ''}">${money(s.cash)}</b><div class="n">Money you have now. Unpaid rent is not included.</div></div>
-      <div class="stat"><small>Owed to you</small><b>${money(rcv.amt)}</b><div class="n">${rcv.n ? `${rcv.n} account${rcv.n > 1 ? 's' : ''} behind · not cash until paid` : 'Every tenant is paid up'}</div></div>
-      <div class="stat"><small>Monthly lease rent</small><b>${money(roll)}</b><div class="n">${money(paying)} from paying tenants${roll - paying > 0 ? ` · ${money(roll - paying)}/mo from tenants behind` : ''} · ${occ.occ} of ${occ.n} units leased (${pct(occ.pct)})</div></div>
-      <div class="stat"><small>Rent collected, last 30 days</small><b>${money(collected)}</b><div class="n">Received, already in cash</div></div>
-      <div class="stat"><small>Operating cost / day</small><b>${money(ox.total + pay)}</b><div class="n">${money(ox.total, true)} ops${ox.tax ? ` (incl. ${money(ox.tax, true)} tax & insurance)` : ''} + ${money(pay)} payroll</div></div>
-      </div>`;
-    h += businessProgressHtml(sim, this.g && this.g.tierInfo && careerEligibility(s).eligible ? this.g.tierInfo() : null); // read-only Investment Progress (graduated campaign only)
-    h += this.financialHtml() + this.diagnosticHtml() + this.customerAccountsHtml();
-    h += this.reportHtml() + this.marketHtml();
-    // GDD §63.1–63.2: operating contribution, with capital and financing shown separately
-    const anc = sum('anc'), svc = sum('service'), marketing = sum('marketing');
-    const retail = sum('retail'), cogs = sum('cogs'), retailExp = sum('retailExp'), shop = !!s.shop; // Office Retail §12
-    const result = collected + anc - costs - svc - marketing - sum('interest') + retail - cogs - retailExp;
-    const C = sim.cashWindow(30);
-    h += `<h3>Operating performance · 30 calendar days</h3><div class="kv stmt">
-      <span>Rent and fees collected</span><span>${money(collected + anc)}</span>${shop ? `
-      <span>Retail sales</span><span>${money(retail, true)}</span>
-      <span>Cost of goods sold</span><span>${money(-cogs, true)}</span>
-      <span>Retail delivery fees</span><span>${money(-retailExp, true)}</span>` : ''}
-      <span>Operating expenses incurred</span><span>${money(-sum('opex'))}</span>
-      <span>Payroll incurred</span><span>${money(-sum('payroll'))}</span>
-      <span>Vendors and advertising</span><span>${money(-svc - marketing)}</span>
-      <span>Interest incurred</span><span>${money(-sum('interest'))}</span>
-      <span class="tot">Operating result</span><span class="tot ${result < 0 ? 'neg' : ''}">${money(result)}</span></div>
-      <p class="note">Collected rent and fees minus expenses incurred. Rent remains monthly and lumpy. Weekly payment does not record the same expense again. Construction, principal payments, loans and added funds are separate cash movements.</p>
-      <h3>Actual cash flow · 30 calendar days</h3><div class="kv"><span>Cash in</span><span>${money(C.incoming)}</span><span>Cash out</span><span>${money(-C.outgoing)}</span>${shop ? `<span>Inventory purchases (in cash out)</span><span>${money(C.categories.inventory || 0, true)}</span>` : ''}<span>Net cash change${C.complete ? '' : ' (retained history only)'}</span><span>${money(C.net)}</span></div>`;
-    h += this.collectionsHtml();
-    if (!sim.unlimited()) h += this.financingHtml();
-    h += `
-      <h3>Last 14 days</h3><canvas class="chart" width="520" height="120"></canvas><p class="note">Bars above the line: rent collected (green). Below the line: operating + payroll (solid red), then construction (grey with stripes). A monthly-billing business looks lumpy day to day.</p>`;
-    h += `<h3>New-tenant rents</h3><div class="list">`;
-    const M = MARKETS[s.market.id];
+    const collected = sum('rent'), costs = sum('opex') + sum('payroll');
+    const C = []; const chunk = (view, html) => { if (html) C.push({ view, html }); };
+    // Money: sandbox (unchanged), investment progress, bills & recommended reserve, financing, utilities.
+    if (s.sb) chunk('Money', this.sandboxHtml()); // MI R2 §9: sandbox panel stays at the top of Money, unchanged
+    chunk('Money', businessProgressHtml(sim, this.g && this.g.tierInfo && careerEligibility(s).eligible ? this.g.tierInfo() : null)); // read-only Investment Progress (graduated campaign only)
+    chunk('Money', this.positionStripHtml() + this.moneyBillsHtml() + this.diagnosticLinkHtml());
+    if (!sim.unlimited()) chunk('Money', this.financingHtml());
+    const PW = sim.D.power;
+    if (PW) {
+      const shells = sim.objs('shell').filter((o) => o.cstate === 'operating');
+      chunk('Money', `<h3>Utilities</h3><div class="kv"><span>Electrical service</span><span class="${PW.demand > PW.cap ? 'neg' : ''}">${PW.demand.toFixed(1)} / ${PW.cap} kW${PW.shed.length ? ` · ${PW.shed.length} shut off` : PW.demand > PW.cap * 0.85 ? ' · near limit' : ''}</span>
+        ${shells.map((sh, k) => `<span>Water · Building ${k + 1}</span><span>${sim.D.water.has(sh.id) ? 'Connected' : 'None'}</span>`).join('')}</div>
+        <p class="note">Elevators and HVAC plants draw the most power. When demand exceeds service, amenities shut off first, then HVAC, then elevators.</p>`);
+    }
+    // Tenants: one list of accounts and collections, rent notices, collections policies.
+    chunk('Tenants', this.collectionsHtml());
+    // Prices: new-tenant rents first, why shoppers didn't sign beside them, rent review, market, reviews, advertising.
+    let h = `<h3>New-tenant rents</h3><div class="list">`;
+    const M = MARKETS[s.market.id]; void M;
     const products = new Set(sim.objs('unit').map((u) => productKey(u.size, u.env)));
     for (const k of Object.keys(s.market.ask)) {
       if (!products.has(k) && !k.endsWith('std')) continue;
@@ -2433,6 +2531,7 @@ export class UI {
     }
     h += `</div><p class="note">New-tenant rent is the price for new rentals and affects how strongly shoppers respond. Existing leases keep their rent unless you run a rent review.</p>`;
     h += pricingActivityHtml(sim);
+    h += this.whyShoppersHtml();
     const rv = [...products].map((k) => ({ k, p5: sim.rentReviewPreview(k, 0.05), p10: sim.rentReviewPreview(k, 0.1) })).filter((r) => r.p5.n || r.p10.n);
     h += `<h3>Existing-tenant rent review</h3>`;
     if (!rv.length) h += `<p class="note">No tenants are eligible. Tenants qualify after 6 months without an increase, when they pay below your new-tenant rent.</p>`;
@@ -2441,24 +2540,39 @@ export class UI {
         <div class="rent-review-actions">${p5.n ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'rentReview', key: k, pct: 0.05 })}'>Notify +5% (+${money(p5.delta)}/mo)</button>` : ''}${p10.n ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'rentReview', key: k, pct: 0.1 })}'>Notify +10% (+${money(p10.delta)}/mo)</button>` : ''}</div></div>`; }).join('')}</div>
         <p class="note">Notice requires 30 full game days; the increase starts on each lease’s next eligible bill. Rent never exceeds the new-tenant rent when notified. Satisfaction and 60-day departure pressure begin when the new rate takes effect.</p>`;
     }
-    const rentNotices = Object.values(s.leases).filter(L => L.rentNotice);
-    if (rentNotices.length) {
-      h += `<h3>Pending rent notices · ${rentNotices.length}</h3><div class="list">${rentNotices.slice(0, 12).map(L => {
-        const N = L.rentNotice, u = s.objects[L.unit];
-        return `<div class="item"><div class="grow"><b>Unit ${esc(u?.num ?? L.unit)}${harborGroup(s, L) ? ' · ' + esc(harborGroup(s, L)) : ''}</b><small>${money(L.rent)} now · ${money(N.rent)} proposed · originally Day ${N.effectiveDay} · expires after Day ${N.expiresDay}${L.status !== 'current' ? ' · suspended (' + esc(sim.stageOf(L)) + ')' : ''}</small></div></div>`;
-      }).join('')}</div>${rentNotices.length > 12 ? `<p class="note">${rentNotices.length - 12} additional notices pending.</p>` : ''}`;
-    }
-    const P = sim.D.power;
-    if (P) {
-      const shells = sim.objs('shell').filter((o) => o.cstate === 'operating');
-      h += `<h3>Utilities</h3><div class="kv"><span>Electrical service</span><span class="${P.demand > P.cap ? 'neg' : ''}">${P.demand.toFixed(1)} / ${P.cap} kW${P.shed.length ? ` · ${P.shed.length} shut off` : P.demand > P.cap * 0.85 ? ' · near limit' : ''}</span>
-        ${shells.map((sh, k) => `<span>Water · Building ${k + 1}</span><span>${sim.D.water.has(sh.id) ? 'Connected' : 'None'}</span>`).join('')}</div>
-        <p class="note">Elevators and HVAC plants draw the most power. When demand exceeds service, amenities shut off first, then HVAC, then elevators.</p>`;
-    }
-    const lost = Object.entries(s.lost).sort((a, b) => b[1] - a[1]);
-    if (lost.length) h += `<h3>Lost demand</h3><div class="kv">${lost.map(([k, v]) => `<span>${LOST[k] || k}</span><span>${v}</span>`).join('')}</div>`;
-    h += `<h3>Recent ledger</h3><div class="kv">${s.ledger.slice(-8).reverse().map((l) => `<span>Day ${dayOf(l.t)} · ${esc(l.note || l.cat)}</span><span style="color:${l.info ? 'inherit' : l.amt < 0 ? 'var(--red)' : 'var(--green)'}">${l.info ? '— info' : money(l.amt)}</span>`).join('')}</div>`;
-    return this.sheet('Business', `${MARKETS[s.market.id].name}`, h);
+    const noticeN = Object.values(s.leases).filter(L => L.rentNotice).length;
+    if (noticeN) h += `<p class="note">${noticeN} rent notice${noticeN === 1 ? '' : 's'} pending. <button class="btn sm" data-a="section" data-v="Pending rent notices">View in Tenants</button></p>`;
+    h += this.marketHtml() + this.reviewsHtml() + (sim.pressureOn() ? this.advertisingHtml() : '');
+    chunk('Prices', h);
+    // Performance: monthly report first, then the 30-day summary, result, cash in and out, chart, ledger.
+    h = this.reportHtml();
+    h += `<div class="stats perf-summary" aria-label="Performance summary">
+      <div class="stat"><small>Monthly lease rent</small><b>${money(roll)}</b><div class="n">${money(paying)} from paying tenants${roll - paying > 0 ? ` · ${money(roll - paying)}/mo from tenants behind` : ''} · ${occ.occ} of ${occ.n} units leased (${pct(occ.pct)})</div></div>
+      <div class="stat"><small>Rent collected, last 30 days</small><b>${money(collected)}</b><div class="n">Received, already in cash</div></div>
+      <div class="stat"><small>Operating cost / day</small><b>${money(ox.total + pay)}</b><div class="n">${money(ox.total, true)} ops${ox.tax ? ` (incl. ${money(ox.tax, true)} tax & insurance)` : ''} + ${money(pay)} payroll</div></div>
+      </div>`;
+    // GDD §63.1–63.2: operating contribution, with capital and financing shown separately
+    const anc = sum('anc'), svc = sum('service'), marketing = sum('marketing');
+    const retail = sum('retail'), cogs = sum('cogs'), retailExp = sum('retailExp'), shop = !!s.shop; // Office Retail §12
+    const result = collected + anc - costs - svc - marketing - sum('interest') + retail - cogs - retailExp;
+    const CW = sim.cashWindow(30);
+    h += `<h3>Last 30 days: result · 30 calendar days</h3><div class="kv stmt">
+      <span>Rent and fees collected</span><span>${money(collected + anc)}</span>${shop ? `
+      <span>Retail sales</span><span>${money(retail, true)}</span>
+      <span>Cost of goods sold</span><span>${money(-cogs, true)}</span>
+      <span>Retail delivery fees</span><span>${money(-retailExp, true)}</span>` : ''}
+      <span>Operating expenses incurred</span><span>${money(-sum('opex'))}</span>
+      <span>Payroll incurred</span><span>${money(-sum('payroll'))}</span>
+      <span>Vendors and advertising</span><span>${money(-svc - marketing)}</span>
+      <span>Interest incurred</span><span>${money(-sum('interest'))}</span>
+      <span class="tot">Operating result</span><span class="tot ${result < 0 ? 'neg' : ''}">${money(result)}</span></div>
+      <p class="note">Collected rent and fees minus expenses incurred. Rent remains monthly and lumpy. Weekly payment does not record the same expense again. Construction, principal payments, loans and added funds are separate cash movements.</p>
+      <h3>Cash in and out · 30 calendar days</h3><div class="kv"><span>Cash in</span><span>${money(CW.incoming)}</span><span>Cash out</span><span>${money(-CW.outgoing)}</span>${shop ? `<span>Inventory purchases (in cash out)</span><span>${money(CW.categories.inventory || 0, true)}</span>` : ''}<span>Net cash change${CW.complete ? '' : ' (retained history only)'}</span><span>${money(CW.net)}</span></div>`;
+    h += `
+      <h3>Last 14 days</h3><canvas class="chart" width="520" height="120"></canvas><p class="note">Bars above the line: rent collected (green). Below the line: operating + payroll (solid red), then construction (grey with stripes). A monthly-billing business looks lumpy day to day.</p>`;
+    h += `<details class="explanation" data-yard-detail="recent-ledger"><summary>Recent ledger</summary><div class="kv">${s.ledger.slice(-8).reverse().map((l) => `<span>Day ${dayOf(l.t)} · ${esc(l.note || l.cat)}</span><span style="color:${l.info ? 'inherit' : l.amt < 0 ? 'var(--red)' : 'var(--green)'}">${l.info ? '— info' : money(l.amt)}</span>`).join('')}</div></details>`;
+    chunk('Performance', h);
+    return this.sheet('Business', `${MARKETS[s.market.id].name}`, panesHtml('business', this.panelView('business'), C));
   }
   drawChart(cv) {
     const s = this.sim.s, g = cv.getContext('2d'), W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
@@ -2481,6 +2595,8 @@ export class UI {
   // ------------------------------------------------------------ GROWTH
   growthSheet() {
     const sim = this.sim, s = sim.s;
+    // MI R2 Growth: Next step (context, Review next, improvements, readiness), Progress (career, milestones, experience, lessons, diagnostics, tutorial), Portfolio.
+    const C = []; const chunk = (view, html) => { if (html) C.push({ view, html }); };
     let h = '';
     // not open yet: the opening checklist comes first (the coach sends players here; on phones it used to sit below the fold)
     if (!s.open) {
@@ -2510,7 +2626,10 @@ export class UI {
       growthPlan.cost = Math.round(growthPlan.cost * 1.25); growthPlan.dur *= 0.5;
     }
     const readiness = sim.growthReadiness(growthPlan);
-    h += `<h3>Growth Readiness</h3>${growthPlan ? `<p class="note">Selected proposal: ${esc(growthPlan.label)} · ${money(growthPlan.cost)}. Includes selected construction only.</p>${this.growthProposal?.sim === sim ? '<button class="btn" data-a="returnGrowthProposal">Return to placement</button>' : ''}` : ''}<p class="note"><b>${readiness.title}</b></p><div class="list">${readiness.checks.map((c) => `<div class="item"><div class="grow"><b>${c.ok ? '&#10003;' : '!'} ${c.label}</b><small>${esc(c.detail)}</small></div></div>`).join('')}</div><p class="note">LAYOUT → OPERATIONS → ECONOMICS → GROWTH. Complete expansion packages aim for 12–18 months; reuse of existing infrastructure and spare capacity can pay back faster. Evidence is advisory, not a hidden score or build restriction.</p>`;
+    const readyLink = { 'Product demand evidence': ['business', 'Your market', 'Review demand'], 'Demand observations': ['business', 'Your market', 'Review demand'], 'Operational stability': ['operate', 'Work queue', 'Review work queue'], 'Financial readiness': ['business', 'Bills &amp; reserve', 'Review money'], 'Capacity headroom': ['operate', 'Hire capacity', 'Review staffing'] };
+    const readyBtn = (c) => { const L = readyLink[c.label]; return L ? `<button class="btn sm" data-a="officeSection" data-v="${L[0]}" data-section="${L[1]}">${L[2]}</button>` : c.label === 'Investment payback' ? '<button class="btn sm" data-a="tab" data-v="build">Open Build</button>' : ''; };
+    h += `<h3>Ready to grow checklist</h3>${growthPlan ? `<p class="note">Selected proposal: ${esc(growthPlan.label)} · ${money(growthPlan.cost)}. Includes selected construction only.</p>${this.growthProposal?.sim === sim ? '<button class="btn" data-a="returnGrowthProposal">Return to placement</button>' : ''}` : ''}<p class="note"><b>${readiness.title}</b></p><div class="list">${readiness.checks.map((c) => `<div class="item"><div class="grow"><b>${c.ok ? '&#10003;' : '!'} ${c.label}</b><small>${esc(c.detail)}</small></div>${readyBtn(c)}</div>`).join('')}</div><p class="note">LAYOUT → OPERATIONS → ECONOMICS → GROWTH. Complete expansion packages aim for 12–18 months; reuse of existing infrastructure and spare capacity can pay back faster. Evidence is advisory, not a hidden score or build restriction.</p>`;
+    chunk('Next step', h); h = '';
     if (this.g.tierInfo && careerEligibility(s).eligible) {
       const ti = this.g.tierInfo(), nx = ti.next;
       h += `<h3>Operator career</h3><div class="career"><div class="tier"><small>Level ${ti.cur.n} of ${TIERS.length}</small><b>${ti.cur.name}</b></div>`;
@@ -2519,20 +2638,21 @@ export class UI {
       if (ti.excluded?.length) h += `<details class="explanation"><summary>Career participation</summary><p>Only eligible properties count toward promotion.</p>${ti.excluded.map(p => `<p>${esc(p.name || 'Property')}: ${esc(careerEligibility(p.sim.s).reason)}</p>`).join('')}</details>`;
       h += `<small class="perks">Unlocked perks: ${TIERS.filter((T) => T.n <= ti.cur.n).flatMap((T) => T.perks).map(esc).join(' · ')}</small></div>`;
     }
+    h += `<h3>Milestones</h3><div class="list">${Object.entries(MILESTONES).map(([k, n]) => `<div class="item"><div class="grow"><b>${n}</b>${s.milestones[k] != null ? `<small>Day ${dayOf(s.milestones[k])}</small>` : ''}</div><span class="pill ${s.milestones[k] != null ? 'g' : ''}">${s.milestones[k] != null ? 'Done' : '—'}</span></div>`).join('')}</div>`;
     h += `<h3>Customer experience</h3><div class="list">${Object.entries(EXP).map(([k, n]) => { const v = s.exp[k]; return `<div class="row" style="font-size:13px"><span style="width:92px;color:var(--muted)">${n}</span><div class="bar"><i class="${v < 0.5 ? 'r' : v < 0.7 ? 'a' : ''}" style="width:${Math.round(v * 100)}%"></i></div><b class="num" style="width:38px;text-align:right">${pct(v)}</b></div>`; }).join('')}</div>
       <p class="note">Reputation ${pct(sim.reputation())}. Built from what customers actually experienced on the property, not from what you built.</p>`;
-    h += this.diagnosticHtml();
-    h += `<h3>Milestones</h3><div class="list">${Object.entries(MILESTONES).map(([k, n]) => `<div class="item"><div class="grow"><b>${n}</b>${s.milestones[k] != null ? `<small>Day ${dayOf(s.milestones[k])}</small>` : ''}</div><span class="pill ${s.milestones[k] != null ? 'g' : ''}">${s.milestones[k] != null ? 'Done' : '—'}</span></div>`).join('')}</div>`;
-    if (s.mode === 'tutorial') {
-      const chapters = [...new Set(BEATS.map(beatGroup))];
-      h += `<h3>Tutorial</h3><div class="list">${chapters.map((c) => { const idx = BEATS.map((b, i) => beatGroup(b) === c ? i : -1).filter((i) => i >= 0); const at = tutBeatIndex(s); const done = s.tut.done || idx.every((i) => i < at); const cur = !done && idx.includes(at); return `<div class="item"><div class="grow"><b>${c}</b></div><span class="pill ${done ? 'g' : cur ? 'a' : ''}">${done ? 'Done' : cur ? 'Now' : 'Later'}</span></div>`; }).join('')}</div>`;
-    }
     if (careerEligibility(s).eligible && !(s.tut && s.tut.on)) {
       const avail = LESSONS.filter((L) => lessonAllowed(sim, L)); const lessonsDone = s.lessonsDone || {};
       if (avail.length) h += `<h3>Lessons</h3><div class="list">${avail.map((L) => `<div class="item"><div class="grow"><b>${L.title}</b><small>${L.steps.length} steps${lessonsDone[L.id] ? ` · done Day ${lessonsDone[L.id]}` : ''}</small></div>${s.lesson && s.lesson.id === L.id ? '<span class="pill b">In progress</span>' : `<button class="btn sm ${lessonsDone[L.id] ? '' : 'pri'}" data-a="lessonStart" data-v="${L.id}" ${s.lesson ? 'disabled' : ''}>${lessonsDone[L.id] ? 'Replay' : 'Start'}</button>`}</div>`).join('')}</div>`;
     }
-    h += this.portfolioHtml();
-    return this.sheet('Growth', `Reputation ${pct(sim.reputation())}`, h);
+    h += this.diagnosticHtml();
+    if (s.mode === 'tutorial') {
+      const chapters = [...new Set(BEATS.map(beatGroup))];
+      h += `<h3>Tutorial</h3><div class="list">${chapters.map((c) => { const idx = BEATS.map((b, i) => beatGroup(b) === c ? i : -1).filter((i) => i >= 0); const at = tutBeatIndex(s); const done = s.tut.done || idx.every((i) => i < at); const cur = !done && idx.includes(at); return `<div class="item"><div class="grow"><b>${c}</b></div><span class="pill ${done ? 'g' : cur ? 'a' : ''}">${done ? 'Done' : cur ? 'Now' : 'Later'}</span></div>`; }).join('')}</div>`;
+    }
+    chunk('Progress', h);
+    chunk('Portfolio', this.portfolioHtml());
+    return this.sheet('Growth', `Reputation ${pct(sim.reputation())}`, panesHtml('growth', this.panelView('growth'), C));
   }
 
   // ------------------------------------------------------------ FEED / TOASTS / BUBBLES
@@ -2915,13 +3035,20 @@ export class UI {
     if(this.frameOutline()) this.autoPanKey=this.guideKey; else this.autoPanKey=null;
   }
   // Bring a required control into view inside its own scroller (e.g. a build card off-screen to the right on iPhone).
-  revealGuideEl(el) {
+  revealGuideEl(el, sel = null) {
+    // MI R2 §6.1: a tutorial target inside another view (or a compact panel's hidden details) opens that view first.
+    const pane = el?.closest?.('.view-pane'), sheet = el?.closest?.('#sheet');
+    if (sel && pane && sheet && PANEL_VIEWS[this.tab] && this.sel == null && (pane.hidden || !this.sheetTall)) {
+      (this.panelViews ||= {})[this.tab] = pane.dataset.view; this.attnList = null; this.sheetTall = true; this.renderSheet(true);
+      const again = [...this.root.querySelectorAll(sel)].find((x) => !x.closest('.view-pane[hidden]')); if (again) this.revealGuideEl(again); return true;
+    }
     if (!el || el.disabled || this.menuTouch || this.pointerBusy || (el.closest('details:not([open])') && !el.matches('summary'))) return false;
     let moved = false;
     for (let box = el.parentElement; box && box !== this.root; box = box.parentElement) {
       const cs = getComputedStyle(box), r = el.getBoundingClientRect(), br = box.getBoundingClientRect();
       if (/(auto|scroll)/.test(cs.overflowX) && box.scrollWidth > box.clientWidth + 1 && (r.left < br.left || r.right > br.right || r.right > innerWidth || r.left < 0)) { box.scrollLeft += (r.left + r.width / 2) - (br.left + br.width / 2); moved = true; }
-      if (/(auto|scroll)/.test(cs.overflowY) && box.scrollHeight > box.clientHeight + 1 && (r.top < br.top || r.bottom > br.bottom)) { box.scrollTop += r.top - br.top - 8; moved = true; }
+      const inset = this.stickyInset(box);
+      if (/(auto|scroll)/.test(cs.overflowY) && box.scrollHeight > box.clientHeight + 1 && (r.top < br.top + inset || r.bottom > br.bottom)) { box.scrollTop += r.top - br.top - 8 - inset; moved = true; }
     }
     return moved;
   }
@@ -3052,7 +3179,7 @@ export class UI {
     let sel = step.sel;
     if (sel) {
       let el = q(sel);
-      if (!el && this.revealedKey !== this.guideKey) { const raw = this.root.querySelector(sel); if (raw) { this.revealedKey = this.guideKey; if (this.revealGuideEl(raw)) el = q(sel); } }
+      if (!el && this.revealedKey !== this.guideKey) { const raw = this.root.querySelector(sel); if (raw) { this.revealedKey = this.guideKey; if (this.revealGuideEl(raw, sel)) el = q(sel); } }
       // The section menu is already open: the next tap is on its option, so the ring goes there, never back on the selector.
       const target = this.sectionMenuOption(step, el); if (target) return target;
       const tm = /data-a="tool"\]\[data-v="(\w+)"/.exec(sel);
@@ -3511,7 +3638,7 @@ export class UI {
       const pz = chip.querySelector('[data-v="0"]'); if (pz) pz.setAttribute('aria-label', held ? `Time held; resumes at ${held}×` : 'Pause');
     }
     const maxFloor=Math.max(this.verticalQuote?this.verticalQuote.f+1:1,...this.sim.objs('shell').map(o=>o.floors));if(Number.isInteger(this.rend.view)&&this.rend.view>=maxFloor)this.setView(0);this.syncFloorUi();
-    const open = s.tasks.filter((t) => !t.assigned).length; if (open !== this.hTasks) { this.hTasks = open; const b = this.$('taskBadge'); b.hidden = !open; b.textContent = open; }
+    if (now - (this.attnT || 0) > 400 || this.attnSim !== this.sim) { this.attnT = now; this.attnSim = this.sim; this.renderBadges(); }
     this.root.classList.toggle('has-sheet', !!(this.$('sheet').firstChild || this.$('abar').firstChild));
     document.body.classList.toggle('sheet-open', this.root.classList.contains('has-sheet')); // lets the milestone banner move clear of the sheet
     if (now - this.lastSheet > 400) { this.lastSheet = now; if (!this.pointerBusy && !this.menuTouch && now >= (this.menuScrollUntil || 0)) this.renderSheet(); this.renderFeed(); this.renderTut(); if (this.tool && this.plan && s.structV !== this.planV) { this.planV = s.structV; this.replan(); } }
@@ -3525,6 +3652,12 @@ export class UI {
     inspectionNotice.hidden = !visibleText;
     this.syncControlLayout();
     this.updateBubbles(); this.updatePins(); this.frameStep(); this.updateGuide(); this.updateBlueprint();
+  }
+  // MI R2 §4: each tab badge counts the same list its Needs You strip and full list show.
+  renderBadges() {
+    const n = this.title ? { operate: 0, business: 0, growth: 0 } : { operate: this.attnFor('operate').length, business: this.attnFor('business').length, growth: this.attnFor('growth').length };
+    const key = `${n.operate}:${n.business}:${n.growth}`; if (key === this.hAttn) return; this.hAttn = key;
+    for (const [tab, id] of [['operate', 'taskBadge'], ['business', 'businessBadge'], ['growth', 'growthBadge']]) { const b = this.$(id); if (!b) continue; b.hidden = !n[tab]; b.textContent = n[tab]; b.setAttribute('aria-label', `${n[tab]} item${n[tab] === 1 ? '' : 's'} waiting`); }
   }
   setMeta(name, mode) {
     this.$('pname').innerHTML = `${esc(name)}<small>${esc(mode)}</small>`;
@@ -3812,12 +3945,14 @@ export class UI {
   }
   spendingHtml(spend, extraDaily = 0, label = 'after action') {
     const P = this.sim.financialPosition({ spend, extraDaily });
-    return `<p class="note spending">Cash ${label}: <b>${money(P.cash)}</b> · bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · <b class="${P.available < 0 ? 'neg' : ''}">Available after bills &amp; reserve: ${money(P.available)}</b>${extraDaily ? ' (includes added daily obligations once operating/employed)' : ''}.</p>`;
+    return `<p class="note spending">Cash ${label}: <b>${money(P.cash)}</b> · bills owed ${money(P.committed)} · recommended reserve ${money(P.reserve)} · <b class="${P.available < 0 ? 'neg' : ''}">Available after bills &amp; recommended reserve: ${money(P.available)}</b>${extraDaily ? ' (includes added daily obligations once operating/employed)' : ''}.</p>`;
   }
   diagnosticHtml(obj = null) {
-    const rows = this.sim.diagnostics().filter((d) => obj == null || d.obj === obj).slice(0, obj == null ? 4 : 2);
+    const rows = this.sim.diagnostics().filter((d) => obj == null || d.obj === obj).slice(0, obj == null ? Infinity : 2);
     if (!rows.length) return '';
-    return `<h3>What needs attention</h3><p class="note">Current conditions now. Shopper losses: rolling 30-day window · ${periodText(rollingShopperPeriod(this.sim.day))}, today so far. Availability counts separate standard and climate requests; saved monthly size advice combines them and lists climate losses separately.</p><div class="list">${rows.map((d) => `<div class="item"><div class="grow"><b>${esc(d.cause)}</b><small>${esc(d.effect)} → ${esc(d.consequence)}</small><small><b>Action:</b> ${esc(d.action)}</small></div></div>`).join('')}</div>`;
+    // MI R2 §6.3: in the panel home each diagnostic links to the place that explains or fixes it.
+    const link = (d) => { if (obj != null) return ''; const o = d.obj != null && this.sim.s.objects[d.obj]; if (o && d.section !== 'Overlays') return `<button class="btn sm" data-a="reviewObject" data-v="${o.id}">Inspect</button>`; return d.tab && d.section ? `<button class="btn sm" data-a="officeSection" data-v="${esc(d.tab)}" data-section="${esc(d.section)}">${esc({ Overlays: 'Review power', Staff: 'Review staffing', Carts: 'Review carts', 'Growth Readiness': 'Review readiness', 'Work queue': 'Review work queue' }[d.section] || 'Review')}</button>` : ''; };
+    return `<h3>What needs attention</h3><p class="note">Current conditions now. Shopper losses: rolling 30-day window · ${periodText(rollingShopperPeriod(this.sim.day))}, today so far. Availability counts separate standard and climate requests; saved monthly size advice combines them and lists climate losses separately.</p><div class="list">${rows.map((d) => `<div class="item"><div class="grow"><b>${esc(d.cause)}</b><small>${esc(d.effect)} → ${esc(d.consequence)}</small><small><b>Action:</b> ${esc(d.action)}</small></div>${link(d)}</div>`).join('')}</div>`;
   }
   customerAccountsHtml() {
     const s = this.sim.s, accounts = Object.values(s.customerAccounts || {});
