@@ -1,0 +1,207 @@
+// PX-02D2 company management: read-only derivations for Growth > Portfolio.
+// Every figure comes from an existing authoritative source (property books, finance.js, career.js,
+// propertysales.js, growthreview.js, economics.js, monthly reports). Nothing here writes state,
+// draws random numbers, saves, charges or schedules anything.
+import { cents, committed, reserve, firstFinancialDay } from './finance.js';
+import { portfolioCareer, careerEligibility } from './career.js';
+import { investmentSummary, saleBlock, propertyCondition } from './propertysales.js';
+import { growthReview } from './growthreview.js';
+import { careerDriveOpportunity } from './careeropportunity.js';
+import { investmentEvidence } from './economics.js';
+import { lossesInPeriod, rollingShopperPeriod } from './reporting.js';
+
+const DRIVE_SIZES = ['5x5', '5x10', '10x10', '10x20'];
+const OP_DAYS = 30;
+const SALE_HISTORY = 90, SALE_PHASE_IN = 180;
+
+// Live failures that stop customers or service now. Same works() checks as diagnostics and growthReview.
+export function liveIssue(sim) {
+  for (const type of ['gate', 'elevator', 'hvac']) {
+    const obj = sim.objs(type).find(o => o.cstate === 'operating' && !sim.works(o));
+    if (obj) return { kind: 'equipment', obj, text: `${{ gate: 'Gate', elevator: 'Elevator', hvac: 'HVAC' }[type]} is ${obj.unpowered ? 'without power' : 'out of service'}` };
+  }
+  const blocked = sim.objs('unit').filter(u => u.lease && u.cstate === 'operating' && u.blocked);
+  if (blocked.length) return { kind: 'access', obj: blocked[0], text: `${blocked.length} leased unit${blocked.length > 1 ? 's have' : ' has'} no customer access` };
+  return null;
+}
+
+// One property's books, read from its own Sim at the current company minute.
+export function propertyFacts(company, k) {
+  const p = company.props[k], sim = p.sim, s = sim.s, o = sim.occupancy();
+  const bills = committed(sim), cushion = reserve(sim);
+  const op = sim.opResult(OP_DAYS);
+  const late = Object.values(s.leases).filter(L => L.status !== 'current' && L.status !== 'plan').length;
+  const inv = s.propertyInvestment;
+  return {
+    k, name: p.name, sim, viewing: k === company.active, ownerHere: company.props.length > 1 && k === (company.ownerSite ?? 0),
+    units: o.n, leased: o.occ, late, roll: cents(sim.rentRoll()), cash: cents(s.cash), committed: bills, reserve: cushion,
+    available: cents(s.cash - bills - cushion), credit: cents(s.loan.bal), term: cents(s.debt.reduce((a, d) => a + d.bal, 0)),
+    termPayment: cents(s.debt.reduce((a, d) => a + d.pmt, 0)), op: { amt: op.amt, days: op.n },
+    open: !!s.open, career: careerEligibility(s), condition: propertyCondition(s),
+    acquired: inv ? { day: inv.day, price: inv.price, observed: inv.lastDay == null ? 0 : inv.lastDay - inv.firstDay + 1 } : null,
+    live: liveIssue(sim),
+  };
+}
+
+// Company totals from one completed company-clock snapshot. Cash is counted once per property;
+// transfers between properties net to zero here. Operating result is the existing opResult, not NOI.
+export function companyPosition(company) {
+  const facts = company.props.map((_, k) => propertyFacts(company, k));
+  const sum = key => cents(facts.reduce((a, f) => a + f[key], 0));
+  const units = facts.reduce((a, f) => a + f.units, 0), leased = facts.reduce((a, f) => a + f.leased, 0);
+  const comparable = facts.every(f => f.op.days >= OP_DAYS);
+  const times = new Set(company.props.map(p => p.sim.s.t));
+  return {
+    facts, n: facts.length, t: company.props[0].sim.s.t, sameMinute: times.size === 1,
+    cash: sum('cash'), committed: sum('committed'), reserve: sum('reserve'), available: sum('available'),
+    credit: sum('credit'), term: sum('term'), termPayment: sum('termPayment'), roll: sum('roll'),
+    units, leased, occupancy: units ? leased / units : null, late: facts.reduce((a, f) => a + f.late, 0),
+    op: { amt: facts.reduce((a, f) => a + f.op.amt, 0), comparable, minDays: Math.min(...facts.map(f => f.op.days)), maxDays: Math.max(...facts.map(f => f.op.days)) },
+    short: facts.filter(f => f.available < 0).map(f => f.name),
+    career: portfolioCareer(company.props),
+  };
+}
+
+// Display order only. Never reorders company.props or changes the active index.
+export const SORTS = { attention: 'Attention', result: 'Operating result', occupancy: 'Occupancy', cash: 'Cash' };
+export function sortOrder(facts, key = 'attention', attention = () => null) {
+  const rank = f => {
+    if (key === 'result') return -f.op.amt;
+    if (key === 'occupancy') return f.units ? -(f.leased / f.units) : 1;
+    if (key === 'cash') return -f.cash;
+    return f.live ? 0 : attention(f) ? 1 : 2;
+  };
+  return facts.map(f => ({ k: f.k, r: rank(f) })).sort((a, b) => a.r - b.r || a.k - b.k).map(x => x.k);
+}
+
+// Monthly report suggestions are saved as text. Recheck each one against the property's facts now.
+const FOCUS = [
+  { kind: 'build', re: /wanted an? (\S+) and found none/, check(sim, m) { const e = investmentEvidence(sim).products.filter(p => p.size === m[1] && p.env === 'std'); const ready = e.reduce((a, p) => a + p.readyVacancies, 0), lost = e.reduce((a, p) => a + p.losses, 0); return ready ? { current: false, now: `${ready} ${m[1]} ready to rent now` } : { current: lost > 0, now: `${lost} matching turnaways in the last 30 days` }; }, route: ['growth', 'Growth Readiness', 'Review demand'] },
+  { kind: 'climate', re: /climate/i, check(sim) { const n = lossesInPeriod(sim.s.mkt.lostLog, rollingShopperPeriod(sim.day)).noClimate || 0; return { current: n >= 2, now: `${n} climate turnaways in the last 30 days` }; }, route: ['business', 'Your market', 'Review demand'] },
+  { kind: 'price', re: /left over price/, check(sim) { const L = lossesInPeriod(sim.s.mkt.lostLog, rollingShopperPeriod(sim.day)); const n = (L.price || 0) + (L.competitor || 0); return { current: n >= 3, now: `${n} price or competitor losses in the last 30 days` }; }, route: ['business', 'New-tenant rents', 'Review prices'] },
+  { kind: 'staff', re: /jobs are waiting in Operate/, check(sim) { const n = sim.s.tasks.filter(t => !t.assigned).length; return { current: n >= 3, now: `${n} job${n === 1 ? '' : 's'} waiting now` }; }, route: ['operate', 'Work queue', 'Review jobs'] },
+  { kind: 'security', re: /^Security is weak/, exp: 'security', route: ['operate', 'Overlays', 'Review security'] },
+  { kind: 'cleanliness', re: /^Cleanliness is slipping/, exp: 'cleanliness', route: ['operate', 'Work queue', 'Review jobs'] },
+  { kind: 'convenience', re: /^Interior convenience is low/, exp: 'convenience', route: ['operate', 'Carts', 'Review carts'] },
+  { kind: 'access', re: /^Access problems/, exp: 'access', route: ['operate', 'Work queue', 'Review jobs'] },
+  { kind: 'reviews', re: /^Reviews average/, check(sim) { const r = sim.rating(); return { current: r != null && r < 3.6, now: r == null ? 'Too few recent reviews to rate' : `Reviews average ${r.toFixed(1)} stars now` }; }, route: ['growth', 'Customer experience', 'Review experience'] },
+  { kind: 'rent', re: /pay well under market/, check(sim) { const n = Object.values(sim.s.leases).filter(L => sim.s.objects[L.unit] && L.status === 'current' && L.rent < 0.9 * sim.marketRent(sim.s.objects[L.unit])).length; return { current: n >= 3, now: `${n} tenant${n === 1 ? '' : 's'} under 90% of market now` }; }, route: ['business', 'New-tenant rents', 'Review rent'] },
+  { kind: 'collect', re: /seriously behind/, check(sim) { const n = Object.values(sim.s.leases).filter(L => ['delinquent', 'lien', 'notice'].includes(L.status)).length; return { current: n >= 2, now: `${n} account${n === 1 ? '' : 's'} seriously behind now` }; }, route: ['business', 'Collections', 'Review collections'] },
+  { kind: 'repair', re: /need(s)? repair/, check(sim) { const n = Object.values(sim.s.objects).filter(o => o.cstate === 'operating' && o.cond < 0.45 && (['light', 'camera', 'hvac', 'elevator', 'gate', 'fountain'].includes(o.type) || (o.type === 'door' && o.kind === 'auto'))).length; return { current: n > 0, now: n ? `${n} piece${n > 1 ? 's' : ''} of equipment below repair condition now` : 'No equipment below repair condition now' }; }, route: ['operate', 'Work queue', 'Review jobs'] },
+  { kind: 'comp', re: /competitor is open nearby/, check(sim) { const n = sim.openComps().length; return { current: n > 0, now: n ? `${n} competitor${n > 1 ? 's' : ''} open now` : 'No competitor open now' }; }, route: ['business', 'Your market', 'Review market'] },
+];
+export function monthlyFocus(sim) {
+  const R = sim.s.mkt?.reports?.at(-1);
+  if (!R || !Array.isArray(R.sug)) return null;
+  const items = R.sug.map(text => {
+    const f = FOCUS.find(x => x.re.test(text));
+    if (!f) return { text, kind: 'other', current: null, now: 'Not rechecked automatically' };
+    const r = f.exp ? (v => ({ current: v < 0.62, now: `${f.exp[0].toUpperCase() + f.exp.slice(1)} ${Math.round(v * 100)}% now` }))(sim.s.exp[f.exp]) : f.check(sim, text.match(f.re));
+    return { text, kind: f.kind, route: f.route, ...r };
+  });
+  return { month: R.month, day: R.day, age: sim.day - R.day, roll: R.roll, occN: R.occN, units: R.units, items };
+}
+
+// The capital decision: one recommended move plus other supported options. Each option names its
+// funding property, status (now / conditional / locked) and exact blocker, and routes to an existing
+// review or view. No return estimates, no automatic spending.
+export function capitalOptions(game, { attention = () => null, preview = null } = {}) {
+  const C = game.company; if (!C?.props?.length) return null;
+  const P = companyPosition(C), active = C.active, sim = C.props[active].sim, s = sim.s;
+  const F = P.facts[active], out = [];
+  const excluded = s.creative || s.sb?.unlimited || (s.mode === 'tutorial' && !s.tut?.done) || !!s.scenario;
+  const add = o => out.push({ site: active, status: 'now', ...o });
+
+  // Live problems anywhere in the company come first: they cost rent and customers now.
+  for (const f of P.facts) if (f.live) add({ kind: 'restore', site: f.k, title: `Restore service at ${f.name}`, why: f.live.text + '.', tradeoff: 'Uses Owner time, staff or vendor money now. Customers who cannot get in or get climate service can move out.', cta: { a: 'portfolioAttention', v: f.k, label: f.k === active ? 'Review problem' : `Go to ${f.name}` }, priority: 0 });
+
+  const careerOffer = careerDriveOpportunity(sim, C);
+  const review = !excluded ? growthReview(sim, C, careerOffer) : null;
+  if (review && /^(Restore existing stock|Review repair|Check power)$/.test(review.title) && !F.live) add({ kind: 'restore', title: review.title, why: review.why, tradeoff: 'Restoring units you already own costs work or repair money, not construction.', cta: { a: review.action, v: review.value, section: review.heading, label: review.label }, priority: 2 });
+  if (F.available < 0) add({ kind: 'hold', title: 'Hold cash: bills and reserve come first', why: `${F.name} is ${money(-F.available)} below its recommended cushion after bills already owed.`, tradeoff: 'Optional spending waits. Filling ready units or trimming future costs rebuilds the cushion.', cta: { a: 'officeSection', v: 'business', section: 'Bills &amp; reserve', label: 'Review money' }, priority: 1 });
+
+  // Leasing what exists comes before building more of it.
+  if (review?.title === 'Lease existing space first') add({ kind: 'lease', title: review.title, why: review.why, tradeoff: 'A lower new-tenant rent can fill units sooner but earns less per lease. Existing tenants keep their rent.', cta: { a: review.action, v: review.value, section: review.heading, label: review.label }, priority: 3 });
+
+  // Expansion: the Career opportunity when it exists, otherwise the demand evidence that supports one.
+  if (!excluded && s.open) {
+    if (careerOffer) {
+      const after = sim.financialPosition({ spend: careerOffer.plan.cost, extraDaily: careerOffer.daily });
+      const e = careerOffer.evidence;
+      add({ kind: 'expand', title: `Build one ${careerOffer.size} standard drive-up unit`, why: `${e.matchingLosses} matching shoppers turned away on Days ${e.period.start}–${e.period.end} and no matching unit was free.`, evidence: { start: e.period.start, end: e.period.end }, cost: careerOffer.plan.cost, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Build cost leaves this property now. New units start empty; future rentals are not guaranteed.', cta: { a: 'careerDrivePreview', label: 'Preview build' }, priority: after.available >= 0 ? 4 : 6, status: s.cash >= careerOffer.plan.cost ? 'now' : 'conditional', blocker: s.cash >= careerOffer.plan.cost ? null : `Needs ${money(careerOffer.plan.cost - s.cash)} more cash here` });
+    } else {
+      const e = investmentEvidence(sim);
+      const p = e.products.filter(x => x.env === 'std' && DRIVE_SIZES.includes(x.size) && x.demandSupported).sort((a, b) => b.losses - a.losses)[0];
+      if (p) add({ kind: 'expand', title: `Consider more ${p.size} standard units`, why: `${p.losses} matching shoppers turned away on Days ${e.period.start}–${e.period.end}; ${Math.round(p.occupancy * 100)}% of ${p.operatingStock} ${p.size} units are leased and none is ready.`, evidence: { start: e.period.start, end: e.period.end }, cost: null, tradeoff: 'Cost and cash after are shown when you choose a placement in Build. New units start empty; future rentals are not guaranteed.', cta: { a: 'tab', v: 'build', label: 'Open Build' }, priority: F.available >= 0 ? 4 : 6, status: 'conditional', blocker: 'Choose a valid placement to see its exact cost' });
+    }
+  }
+
+  // Debt: quote the actual balances. Credit-line interest accrues daily on the balance.
+  if (F.credit > 0) {
+    const amt = Math.min(F.credit, Math.floor(Math.max(0, s.cash)));
+    const after = sim.financialPosition({ spend: amt });
+    add({ kind: 'repay', title: `Repay the credit line at ${F.name}`, why: `${money(F.credit)} owed. Interest accrues on the balance every day (about ${money(cents(F.credit * 0.0004), true)}/day now).`, cost: amt, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Lowers interest cost. That cash is no longer available for building or buying.', cta: { a: 'officeSection', v: 'business', section: 'Financing', label: 'Open Financing' }, priority: after.available >= 0 ? 5 : 8, status: amt > 0 ? 'now' : 'conditional', blocker: amt > 0 ? null : 'No cash available to repay' });
+  }
+  for (const d of s.debt.filter(d => d.bal > 0)) {
+    const after = sim.financialPosition({ spend: d.bal });
+    add({ kind: 'repay', title: `Pay off a term loan at ${F.name}`, why: `Payoff today ${money(d.bal, true)} (${(d.rate * 100).toFixed(1)}%, ${money(d.pmt, true)}/mo payment).`, cost: cents(d.bal), cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Ends the monthly payment and future interest. Uses cash that could fund other moves.', cta: { a: 'officeSection', v: 'business', section: 'Financing', label: 'Open Financing' }, priority: 9, status: s.cash >= d.bal ? 'now' : 'conditional', blocker: s.cash >= d.bal ? null : `Needs ${money(d.bal - s.cash, true)} more cash here` });
+  }
+
+  // Acquisition: paid from the viewed property's cash. A transfer or loan stays a separate decision.
+  if (!excluded) {
+    const offer = C.props.length < 5 ? game.offers().find(o => o.kind === 'facility' && o.market === 'maple') : null;
+    if (C.props.length >= 5) add({ kind: 'acquire', title: 'Buy another property', why: 'The company already owns 5 properties, the limit.', tradeoff: '', status: 'locked', blocker: 'Portfolio is limited to 5 properties', cta: null, priority: 99 });
+    else if (offer) {
+      const short = cents(offer.price - s.cash), after = sim.financialPosition({ spend: offer.price });
+      const elsewhere = P.facts.filter(f => f.k !== active && f.available > 0).reduce((a, f) => a + f.available, 0);
+      const lim = sim.loanLimit();
+      const ways = short > 0 ? [elsewhere >= short ? `other properties hold ${money(elsewhere)} above their own cushions (transfers are separate)` : '', lim >= short ? `Financing approves up to ${money(lim)} here (a loan is a separate decision)` : ''].filter(Boolean) : [];
+      const nextTier = P.career.next, careerProps = nextTier && P.career.eligible.length && nextTier.props > P.career.n;
+      // An acquisition is recommended only from an established, positive operating record at the funding property.
+      const record = F.op.days >= 30 && F.op.amt > 0;
+      const pvc = preview && preview.name === offer.fac ? preview.career : null;
+      add({ kind: 'acquire', title: `Buy ${offer.fac}`, why: `${offer.desc} Price ${money(offer.price)} includes ${money(5000)} opening cash for the new property.${pvc?.next && P.career.eligible.length ? ` Career after purchase (current rules): ${pvc.next.name} needs ${money(pvc.next.roll)}/mo lease rent and ${pvc.next.props} propert${pvc.next.props === 1 ? 'y' : 'ies'}; you would have ${money(pvc.roll)}/mo and ${pvc.n}.` : careerProps ? ` Career properties after purchase: ${P.career.n + 1} of ${nextTier.props} for ${nextTier.name}.` : ''}${record ? '' : ` ${F.name} has ${F.op.days < 30 ? `only ${F.op.days} completed day${F.op.days === 1 ? '' : 's'} of results` : 'a negative 30-day operating result'}, so buying is not recommended yet.`}`, cost: offer.price, cashAfter: short > 0 ? null : after.cash, availableAfter: short > 0 ? null : after.available,
+        tradeoff: `Uses ${F.name}'s cash. Adds another property's rent, costs and work; its future results are not guaranteed.`, cta: short > 0 ? null : { a: 'acquire', v: 'facility', m: 'maple', label: `Review ${money(offer.price)}` },
+        status: short > 0 ? 'conditional' : 'now', blocker: short > 0 ? `Needs ${money(short)} more cash at ${F.name}${ways.length ? '; ' + ways.join('; ') : ''}` : null, priority: short > 0 ? 50 : after.available >= 0 && record ? 7 : 40 });
+    }
+  }
+
+  // Sale review for each eligible acquired facility. Never recommended by default.
+  if (C.props.length > 1) for (const f of P.facts) {
+    if (saleBlock(C, f.k)) continue;
+    const v = investmentSummary(C, f.k)?.valuation; if (!v) continue;
+    add({ kind: 'sale', site: f.k, title: `Review sale of ${f.name}`, why: `Indicative net sale proceeds ${money(v.net)} plus its ${money(v.cash)} cash. Sale gain after basis and improvements ${money(v.saleGain)}.`, cost: null, tradeoff: 'Converts the property to cash once. The company gives up its future rent.', cta: { a: 'propertyInvestment', v: f.k, label: 'Investment &amp; Sale' }, priority: 90 });
+  }
+
+  // Holding cash is always a valid move.
+  if (!out.some(o => o.kind === 'hold')) {
+    const thin = !out.some(o => o.kind === 'expand' || o.kind === 'restore' || o.kind === 'lease');
+    add({ kind: 'hold', title: 'Hold cash and keep operating', why: thin ? 'No supported expansion or restoration from current observations. Check again as shoppers visit.' : 'Every listed move is optional.', tradeoff: 'Keeps a cushion and options open. Idle cash earns nothing.', cta: { a: 'officeSection', v: 'business', section: 'Your market', label: 'Review demand' }, priority: 30 });
+  }
+  const ranked = out.filter(o => o.status !== 'locked').sort((a, b) => a.priority - b.priority);
+  const recommended = ranked.find(o => o.status === 'now') || ranked[0];
+  return { position: P, funding: F, recommended, others: out.filter(o => o !== recommended), excluded, focus: monthlyFocus(sim) };
+}
+
+// D2-04: valuation story from the existing sale record. Unavailable is not zero.
+export function valuationStory(company, k) {
+  const summary = investmentSummary(company, k); if (!summary) return null;
+  const s = company.props[k].sim.s, inv = s.propertyInvestment, v = summary.valuation;
+  if (!v) return { available: false, reason: k === 0 ? 'The starting property has no purchase record, so no valuation is shown. It is not worth zero.' : 'No verified acquisition record or condition is available, so no valuation is shown.', blocked: summary.reason };
+  const closed = inv.lastDay == null ? 0 : inv.lastDay - inv.firstDay + 1;
+  return { available: true, v, closed, summary, blocked: summary.reason,
+    weightDay: Math.min(SALE_HISTORY, closed), premiumFrom: SALE_HISTORY, premiumFull: SALE_HISTORY + SALE_PHASE_IN,
+    premiumShare: Math.max(0, Math.min(1, (closed - SALE_HISTORY) / SALE_PHASE_IN)) };
+}
+
+// Weekly bill settlement opens the only window in which accrued bills are zero (existing sale rule).
+export function saleWindow(company, k) {
+  const p = company?.props[k]; if (!p || saleBlock(company, k) !== 'Wait until the property’s accrued bills are settled.') return null;
+  const sim = p.sim, day = firstFinancialDay(sim) + Math.max(0, 6 - (sim.s.finance.cycle || 0));
+  return `Bills here settle weekly at 7:00 AM. The next settlement is Day ${day}; a sale can be reviewed from then until 7:00 AM on Day ${day + 1}.`;
+}
+
+export function money(v, cents2 = false) {
+  const n = Number(v) || 0, a = Math.abs(n);
+  return (n < 0 ? '-$' : '$') + (cents2 ? a.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(a).toLocaleString('en-US'));
+}

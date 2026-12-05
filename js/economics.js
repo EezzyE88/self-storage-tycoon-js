@@ -133,7 +133,7 @@ export function diagnostics(sim) {
     const names = { gate: 'Gate', elevator: 'Elevator', hvac: 'HVAC' };
     add(`${names[x.type]} ${sim.works(x) ? 'unreliable' : 'not working'}`, x.type === 'hvac' ? 'Climate service degraded' : 'Customer access degraded', 'Customer experience suffers; renewals and leasing are at risk', x.unpowered ? 'Check power capacity' : `Repair ${names[x.type].toLowerCase()}`, 'operate', x.id, x.unpowered ? 'Overlays' : 'Work queue');
   }
-  if (o.unavailable.length) add(`${o.unavailable.length} units unavailable`, `${o.makeReady} await preparation; ${o.leasedBlocked.length} leased units have access problems`, `${o.askingOffline ? `$${Math.round(o.askingOffline).toLocaleString()}/mo of new-tenant rent unavailable (not guaranteed revenue). ` : ''}${o.contractedAffected ? `$${Math.round(o.contractedAffected).toLocaleString()}/mo contracted rent affected by access.` : ''}`, 'Restore routes or use Owner, Porter or vendor work');
+  if (o.unavailable.length) add(`${o.unavailable.length} unit${o.unavailable.length === 1 ? '' : 's'} unavailable`, `${o.makeReady} await preparation; ${o.leasedBlocked.length} leased units have access problems`, `${o.askingOffline ? `$${Math.round(o.askingOffline).toLocaleString()}/mo of new-tenant rent unavailable (not guaranteed revenue). ` : ''}${o.contractedAffected ? `$${Math.round(o.contractedAffected).toLocaleString()}/mo contracted rent affected by access.` : ''}`, 'Restore routes or use Owner, Porter or vendor work');
   const bySize = {};
   const period = rollingShopperPeriod(sim.day);
   for (const x of s.mkt.lostLog) if (x.d >= period.start && x.d <= period.end && ['noSize', 'noReady', 'noClimate'].includes(x.r)) {

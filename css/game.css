@@ -1668,3 +1668,16 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .scn-next small { color: var(--muted); font-weight: 700; }
 .scn-next p { margin: 2px 0 6px; font-size: 13px; }
 .scn-next .btn { min-height: 44px; }
+/* PX-02D2 Portfolio: compact company figures, decision card and 44px targets on phones. */
+.cp-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+.cp-tile { background: var(--paper2); border-radius: 10px; padding: 6px 10px; min-width: 0; }
+.cp-tile small { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-tile b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+.company-position .company-career, .company-position .career-eligibility { margin: 4px 0; }
+.capital-decision .decision-kicker { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
+.capital-decision > b { display: block; font-size: 15px; margin: 2px 0; }
+.monthly-focus { margin: 8px 0; padding: 6px 0; border-top: 1px solid var(--line); }
+.monthly-focus > small { color: var(--muted); font-size: 12px; }
+.view-pane[data-view="Portfolio"] .btn, .portfolio-sort .btn { min-height: 44px; min-width: 44px; }
+.portfolio-sort { margin: 4px 0 8px; }
+.capital-options .item small { display: block; }

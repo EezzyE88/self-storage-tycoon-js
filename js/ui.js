@@ -23,6 +23,7 @@ import { growthReview } from './growthreview.js';
 import { PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, switcherHtml, panesHtml } from './mgmtviews.js';
 import { operations } from './economics.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
+import { capitalOptions, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
 import { careerGoalPresentation } from './careerhud.js';
 import { ProgressNotices, MILESTONE_REQUIREMENTS, scenarioMilestoneLabel, claimableGoals, careerExplanation } from './progression.js';
 import { businessProgressHtml, investmentCheckinHtml } from './investmentprogress.js';
@@ -47,7 +48,7 @@ import { kitCardHtml, kitCardKey, kitEndHtml, kitMenuCard, readKitRecords, recor
 import { recordScenarioResult } from './scenarioresults.js';
 import { scenarioEndHtml, noResultHtml, classicMenuRecord } from './scenarioresultsui.js';
 import { scenarioListHtml, scenarioDetailHtml, nextChallengeHtml, allRecords } from './scenarioselectui.js'; // PX-02C3
-import { financialTime, firstFinancialDay } from './finance.js';
+import { financialTime, firstFinancialDay, cents } from './finance.js';
 import { rollingShopperPeriod, monthlyReportPeriods, periodText } from './reporting.js';
 import { guideFor } from './handbook.js';
 import { WALK_FREQ, WALK_FREQ_LABEL, WALKERS, walkSummary } from './walks.js';
@@ -349,6 +350,8 @@ export class UI {
     if (this.g.saveStartup) return;
     if (a.startsWith('designer')) { this.g.designer?.action(a, v); return; }
     if (this.g.designer?.active && ['new','replaceYes','sandboxSetup','scenarios','loadOpen','restoreKept','archiveOpen','saveCode','saveFile','continue','acquire','switchProp','propertySale','ownerWorkHere'].includes(a)) { this.toast('Return to the title before changing your regular game.', 'bad'); return; }
+    // PX-02D2: a property button acts only on the property it was rendered for (a sale can shift the list).
+    if (el.dataset.pt && String(this.propIndex(el.dataset.pt)) !== el.dataset.ptk) { this.toast('Portfolio changed. Review the current properties.', 'bad'); this.renderSheet(true); return; }
     // Only the matching confirmation or a speed choice preserves a transaction review.
     for (const [field, confirm] of [['acquisitionReview','acquisitionConfirm'], ['creditReview','creditConfirm'], ['termLoanReview','termLoanConfirm'], ['transferReview','transferConfirm']]) {
       if (a !== confirm && a !== 'speed') this[field] = null;
@@ -544,6 +547,7 @@ export class UI {
         }
         this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
       case 'switchProp': this.g.switchProperty(+v); this.sfx('tab'); break;
+      case 'portfolioSort': if (SORTS[v]) { this.portfolioSort = v; this.renderSheet(true); } this.sfx('click'); break;
       case 'portfolioAttention': this.openPortfolioAttention(+v); break;
       case 'ownerWorkHere': {
         const result = this.g.workHere(+v);
@@ -1075,15 +1079,25 @@ export class UI {
       <span>Income weight</span><b>${pct(v.weight)}</b>
       <span>Indicative gross value</span><b>${money(v.gross,true)}</b>
       <span>Estimated net sale proceeds</span><b>${money(v.net,true)}</b>
-    </div><p class="note">${v.n < 90 ? 'Through day 89, valuation is limited to basis plus recognized improvements. ' : ''}Existing property cash is separate from sale value.</p>` : '';
+    </div><p class="note">${v.n < 90 ? 'Through day 89, valuation is limited to basis plus recognized improvements. ' : ''}Existing property cash is separate from sale value.</p>${this.valuationExplainHtml(index)}` : `<p class="note">${esc(valuationStory(this.g.company, index)?.reason || 'No valuation is available.')}</p>`;
     this.investmentDialog('Investment & Sale', `<h3>${esc(summary.name)}</h3><div class="kv">
       <span>Days owned</span><b>${summary.age ?? 'Unrecorded'}</b>
       <span>Leased</span><b>${summary.occupancy.occ}/${summary.occupancy.n}</b>
       <span>Contracted lease rent</span><b>${money(summary.roll,true)}/mo</b>
-    </div>${valuation}<p class="note">${summary.reason ? esc(summary.reason) : 'Eligible for sale.'}</p>
+    </div>${valuation}<p class="note">${summary.reason ? esc(summary.reason) : 'Eligible for sale.'}${summary.reason && saleWindow(this.g.company, index) ? ` ${esc(saleWindow(this.g.company, index))}` : ''}</p>
     <div class="row wrap"><button class="btn" data-a="modalClose">Close</button>
       ${summary.reason ? '' : `<button class="btn pri" data-a="propertySaleReview" data-v="${index}">Review sale</button>`}
     </div>`);
+  }
+  // D2-04: how the existing sale formula reaches this value (propertysales.js; no second appraisal).
+  valuationExplainHtml(index) {
+    const st = valuationStory(this.g.company, index); if (!st?.available) return '';
+    const v = st.v;
+    return `<details class="explanation valuation-explain"><summary>How this value is reached</summary>
+      <p>Value starts from the purchase price minus the ${money(this.g.company.props[index].sim.s.propertyInvestment.workingCash)} opening cash (${money(v.basis, true)}), plus 75% of paid improvements that still exist (${money(v.improvementCredit, true)}), adjusted for condition (${pct(v.acquisitionCondition)} at purchase, ${pct(v.currentCondition)} now).</p>
+      <p>Observed operating income gains weight over the first ${st.premiumFrom} closed days (now ${st.weightDay} of ${st.premiumFrom}, weight ${pct(v.weight)}, up to 50%). Any value above that limit phases in from closed day ${st.premiumFrom} to ${st.premiumFull} (now ${pct(st.premiumShare)})${this.g.company.props[index].sim.s.propertyInvestment.market === 'distressed' ? '' : ', and only for income above the purchase estimate'}.</p>
+      <p>Selling expense is 5% of the gross price. The sale gain (${money(v.saleGain, true)}) compares net proceeds with basis and improvements. It excludes the property's own cash and rent collected while owned, so it is not the total return.</p>
+      <p>${st.blocked ? `A value can be shown while a sale is not possible: ${esc(st.blocked)}` : 'Every sale is re-quoted when you confirm.'}</p></details>`;
   }
   showPropertySale(index, receiver = null) {
     const company = this.g.company;
@@ -3566,41 +3580,115 @@ export class UI {
     }
     this.sfx('click');
   }
+  // PX-02D2: a stable per-session identity for each property, so a button rendered for one property can
+  // never act on another after a sale shifts the list. UI-only; never saved.
+  propToken(sim) { this.propTokens ??= new WeakMap(); if (!this.propTokens.has(sim)) this.propTokens.set(sim, String(this.propTokenSeq = (this.propTokenSeq || 0) + 1)); return this.propTokens.get(sim); }
+  propIndex(token) { const C = this.g.company; const k = C?.props.findIndex(p => this.propToken(p.sim) === token); return k >= 0 ? k : null; }
+  ptAttr(k) { const p = this.g.company?.props[k]; return p ? ` data-pt="${this.propToken(p.sim)}" data-ptk="${k}"` : ''; }
   portfolioHtml() {
     const C = this.g.company; if (!C) return '';
     const cur = C.active, ownerSite = C.ownerSite ?? 0;
     const ownerSim = C.props[ownerSite].sim, owner = ownerSim.s.staff.find(st => st.role === 'owner');
-    let h = `<h3>Portfolio</h3>`;
+    const acqOpen = !this.sim.s.creative && (this.sim.s.mode !== 'tutorial' || this.sim.s.tut.done);
+    const pv = acqOpen && this.g.facilityPreview ? this.g.facilityPreview() : null; // one read-only preview, shared below
+    const D = this.g.offers ? capitalOptions(this.g, { attention: f => this.portfolioAttention(f.sim), preview: pv }) : null;
+    let h = D ? this.portfolioPositionHtml(D) + this.portfolioDecisionHtml(D) + (this.portfolioCareerLine || '') : '';
+    h += `<h3>Portfolio</h3>`;
     if (C.props.length > 1 && owner) {
       const used = owner.workDay === ownerSim.day ? owner.workUsed || 0 : 0;
       const left = Math.max(0, ownerSim.workCapacity(owner) - used);
-      h += `<p class="note">Owner at ${esc(C.props[ownerSite].name)} · ${fmtHours(left)} left in the company workday.</p>`;
+      h += `<p class="note">Owner at ${esc(C.props[ownerSite].name)} · ${fmtHours(left)} left in the company workday. Viewing a property never moves the Owner.</p>`;
     }
-    h += '<div class="list">';
-    C.props.forEach((p, k) => {
-      const sm = p.sim, o = sm.occupancy();
-      const priority = this.portfolioAttention(sm);
-      const waiting = k === cur ? 0 : sm.s.convos.filter(c => !c.staffHandling && !sm.reviewHeld(c)).length;
-      h += `<div class="item portfolio-property"><div class="grow"><b>${esc(p.name)}${k === cur ? ' <span class="pill b">Viewing</span>' : ''}${k === ownerSite && C.props.length > 1 ? ' <span class="pill">Owner here</span>' : ''}</b><small>${money(sm.s.cash)} cash · ${o.occ}/${o.n} leased · ${money(sm.rentRoll())}/mo · rep ${pct(sm.reputation())}</small>${waiting ? `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>` : ''}${priority ? `<small class="portfolio-attention">Needs Attention · ${esc(priority.cause)}</small>` : ''}</div><div class="row wrap portfolio-actions">
-        ${priority ? `<button class="btn sm" data-a="portfolioAttention" data-v="${k}" aria-label="${esc(priority.label)} at ${esc(p.name)}">${esc(priority.label)}</button>` : ''}
-        ${k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${k}" aria-label="View ${esc(p.name)}">View</button>` : ''}
-        ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}" aria-label="Work Here at ${esc(p.name)}">Work Here</button>` : ''}
-        ${C.props.length > 1 ? `<button class="btn sm" data-a="propertyInvestment" data-v="${k}" aria-label="Investment &amp; Sale for ${esc(p.name)}">Investment &amp; Sale</button>` : ''}
-        ${k !== cur && this.sim.s.cash >= 10000 ? `<button class="btn sm" data-a="transfer" data-from="${cur}" data-to="${k}" data-v="10000">Review $10k transfer</button>` : ''}</div></div>`;
-    });
-    const total = C.props.reduce((a, p) => a + p.sim.s.cash, 0), roll = C.props.reduce((a, p) => a + p.sim.rentRoll(), 0);
-    h += `</div><p class="note">Company: ${C.props.length} propert${C.props.length > 1 ? 'ies' : 'y'} · ${money(total)} total cash · ${money(roll)}/mo lease rent. All properties run on the same clock; each keeps its own books.</p>`;
+    const facts = D ? D.position.facts : C.props.map((p, k) => ({ k, name: p.name, sim: p.sim }));
+    const key = SORTS[this.portfolioSort] ? this.portfolioSort : 'attention';
+    if (D && C.props.length > 1) h += `<div class="row wrap portfolio-sort" role="group" aria-label="Sort properties">${Object.entries(SORTS).map(([k, label]) => `<button class="btn sm${k === key ? ' pri' : ''}" data-a="portfolioSort" data-v="${k}" aria-pressed="${k === key}">${label}</button>`).join('')}</div>`;
+    const order = D ? sortOrder(facts, key, f => this.portfolioAttention(f.sim)) : facts.map(f => f.k);
+    h += '<div class="list">' + order.map(k => this.portfolioCardHtml(C, facts[k], cur, ownerSite, D)).join('') + '</div>';
+    if (!D) { const total = C.props.reduce((a, p) => a + p.sim.s.cash, 0), roll = C.props.reduce((a, p) => a + p.sim.rentRoll(), 0);
+      h += `<p class="note">Company: ${C.props.length} propert${C.props.length > 1 ? 'ies' : 'y'} · ${money(total)} total cash · ${money(roll)}/mo lease rent. All properties run on the same clock; each keeps its own books.</p>`; }
+    else h += `<p class="note">All properties run on the same clock; each keeps its own books.</p>`;
     if (C.propertySales?.archive.length) h += '<div class="row"><button class="btn sm" data-a="propertySaleHistory">Sale history</button></div>';
-    if (C.feed.length) h += `<h3>Company attention</h3><div class="list">${C.feed.slice(0, 6).map((e) => `<div class="item"><div class="grow"><b>${esc(e.prop)}</b><small>Day ${dayOf(e.t)} · ${esc(e.msg)}</small></div>${C.props[e.k] && e.k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${e.k}">Go</button>` : ''}</div>`).join('')}</div>`;
+    if (C.feed.length) h += `<h3>Company attention</h3><div class="list">${C.feed.slice(0, 6).map((e) => `<div class="item"><div class="grow"><b>${esc(e.prop)}</b><small>Day ${dayOf(e.t)} · ${esc(e.msg)}</small></div>${C.props[e.k] && e.k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${e.k}"${this.ptAttr(e.k)}>Go</button>` : ''}</div>`).join('')}</div>`;
     if (!this.sim.s.creative && (this.sim.s.mode !== 'tutorial' || this.sim.s.tut.done)) {
       const offers = this.g.offers();
-      const fg = this.g.facilityPreview && offers.some((of) => of.kind === 'facility') ? facilityGuidance(this.sim, this.g.facilityPreview(), offers.find((of) => of.kind === 'facility').price, careerEligibility(this.sim.s).eligible) : null;
+      const fg = this.g.facilityPreview && offers.some((of) => of.kind === 'facility') ? facilityGuidance(this.sim, pv ?? this.g.facilityPreview(), offers.find((of) => of.kind === 'facility').price, careerEligibility(this.sim.s).eligible) : null;
       const df = this.g.facilityPreview && offers.find(of => of.market === 'distressed');
       const dg = df ? facilityGuidance(this.sim, this.g.facilityPreview('distressed'), df.price, careerEligibility(this.sim.s).eligible) : null;
       h += `<h3>Acquisitions</h3><div class="list">${offers.map((of) => `<div class="item${of.kind === 'facility' && ((of.market === 'maple' && fg) || (of.market === 'distressed' && dg)) ? ' acq-facility' : ''}" data-acquisition-offer="${of.kind}:${of.market}"><div class="grow"><b>${esc(of.name)}</b><small>${esc(of.desc)}</small>${this.sim.s.cash < of.price ? `<p class="note acquisition-shortfall">Need <strong>${money(of.price-this.sim.s.cash,true)}</strong> more at this property.</p><button class="btn sm" data-a="acquisitionFinancing" aria-label="View Financing for ${esc(of.name)}">View Financing</button>` : ''}</div><button class="btn sm ${this.sim.s.cash >= of.price ? 'pri' : ''}" data-a="acquire" data-v="${of.kind}" data-m="${of.market}" ${this.sim.s.cash >= of.price ? '' : 'disabled'}>Review ${money(of.price)}</button>${of.market === 'distressed' && dg ? `<details class="explanation facility-details"><summary>What comes with it</summary>${facilityGuidanceHtml(dg)}</details>` : ''}${of.kind === 'facility' && of.market === 'maple' && fg ? `<details class="explanation facility-details"><summary>What comes with it</summary>${facilityGuidanceHtml(fg)}</details>` : ''}</div>`).join('')}</div>
         <p class="note">Paid from this property's cash. Prices include ${money(ACQUISITION_OPENING_CASH)} of opening working cash. The Owner stays at their current property. You can move them or hire staff after purchase.</p>`;
     } else if (this.sim.s.mode === 'tutorial' && !this.sim.s.tut.done) h += `<p class="note">Finish the tutorial to unlock acquisitions and a multi-property company.</p>`;
     return h;
+  }
+  // D2-01 Company position: one completed company minute. Aggregates are labeled; per-property books stay separate.
+  portfolioPositionHtml(D) {
+    const P = D.position, F = D.funding, multi = P.n > 1;
+    const kv = (a, b, cls = '') => `<span>${a}</span><b class="${cls}">${b}</b>`;
+    const tile = (label, value, cls = '') => `<div class="cp-tile"><small>${label}</small><b class="${cls}">${value}</b></div>`;
+    const owed = cents(P.credit + P.term);
+    let h = `<h3>Company position</h3><section class="company-position" data-company-position><div class="cp-tiles">`;
+    h += multi ? tile(`Cash · ${P.n} properties`, money(P.cash), P.cash < 0 ? 'neg' : '') + tile('Lease rent', money(P.roll) + '/mo') + tile('Leased', P.units ? `${P.leased}/${P.units} · ${pct(P.occupancy)}` : 'No units') + tile('Debt owed', money(owed))
+      : tile('Cash', money(F.cash), F.cash < 0 ? 'neg' : '') + tile('Available after bills', money(F.available), F.available < 0 ? 'neg' : '') + tile('Lease rent', money(F.roll) + '/mo') + tile('Debt owed', money(owed));
+    h += '</div>';
+    const ti = P.career;
+    const career = D.excluded ? `<p class="note career-eligibility">${esc(careerExplanation(this.sim.s).text)}</p>`
+      : ti.cur && ti.next ? `<p class="note company-career"><b>Career:</b> ${esc(ti.cur.name)} · next ${esc(ti.next.name)}: lease rent ${money(ti.roll)} of ${money(ti.next.roll)}/mo · properties ${ti.n} of ${ti.next.props}${ti.excluded.length ? ` (${ti.excluded.length} not counted)` : ''}.</p>`
+      : ti.cur ? `<p class="note company-career"><b>Career:</b> ${esc(ti.cur.name)}, the top level.</p>` : '';
+    const op = P.op.comparable ? `${money(P.op.amt)} <small>(30 days, every property)</small>` : `${money(P.op.amt)} <small>(partial: ${P.op.minDays}–${P.op.maxDays} days by property)</small>`;
+    h += `<details class="explanation company-figures"><summary>All company figures</summary><div class="kv">${multi ? kv(`Cash across ${P.n} properties`, money(P.cash, true), P.cash < 0 ? 'neg' : '') + kv('Monthly lease rent', money(P.roll) + '/mo') : ''}${kv('Bills owed, not yet paid', money(P.committed, true))}${kv(multi ? 'Recommended cushions (sum)' : 'Recommended cushion', money(P.reserve, true))}${kv('Available after bills &amp; cushion' + (multi ? 's' : ''), money(P.available, true), P.available < 0 ? 'neg' : '')}${kv('Credit line owed', money(P.credit, true))}${kv('Term loans owed', money(P.term, true) + (P.termPayment ? ` <small>(${money(P.termPayment, true)}/mo)</small>` : ''))}${kv('Operating result', multi ? op : F.op.days ? `${money(F.op.amt)} <small>(${F.op.days} days)</small>` : 'No completed days', (multi ? P.op.amt : F.op.amt) < 0 ? 'neg' : '')}</div>`;
+    h += multi ? `<p class="note">A company total, not one account: each property pays from its own cash, and transfers between properties do not change it.${P.short.length ? ` Below its cushion: ${P.short.map(esc).join(', ')}.` : ''}${P.late ? ` ${P.late} lease${P.late > 1 ? 's are' : ' is'} behind on rent (still counted as leased).` : ''}</p>` : '';
+    h += `<p class="note">The recommended cushion covers 14 days of costs and loan payments plus $500. It is guidance, not a spending limit.</p></details>`;
+    this.portfolioCareerLine = career; // shown after the decision so the decision fits the first screen on phones
+    return h + '</section>';
+  }
+  // D2-03 + D2-05: one recommended move, the monthly report rechecked, and the other supported options.
+  portfolioDecisionHtml(D) {
+    const r = D.recommended; if (!r) return '';
+    const fig = o => [o.cost != null ? `Cost ${money(o.cost, o.kind === 'repay')}` : '', o.cashAfter != null ? `cash after ${money(o.cashAfter, true)}` : '', o.availableAfter != null ? `<span class="${o.availableAfter < 0 ? 'neg' : ''}">available after bills &amp; cushion ${money(o.availableAfter, true)}</span>` : ''].filter(Boolean).join(' · ');
+    const site = o => this.g.company.props[o.site]?.name || '';
+    const cta = (o, pri) => o.cta ? `<button class="btn sm${pri ? ' pri' : ''}" data-a="${o.cta.a}"${o.cta.v != null ? ` data-v="${esc(String(o.cta.v))}"` : ''}${o.cta.m ? ` data-m="${o.cta.m}"` : ''}${o.cta.section ? ` data-section="${o.cta.section}"` : ''}${o.cta.a === 'portfolioAttention' || o.cta.a === 'propertyInvestment' ? this.ptAttr(o.site) : ''}>${o.cta.label}</button>` : '';
+    const status = o => o.status === 'now' ? 'Can do now' : o.status === 'conditional' ? 'Not yet' : 'Locked';
+    const F0 = D.funding;
+    let h = `<h3>Capital decision</h3><section class="yard-loop capital-decision" data-capital-decision="${r.kind}"><small class="decision-kicker">Recommended now · ${esc(site(r))}</small><b>${esc(r.title)}</b><p class="note">${esc(r.why)}</p>${fig(r) ? `<p class="note">${fig(r)}</p>` : ''}${r.blocker ? `<p class="note"><b>${status(r)}:</b> ${esc(r.blocker)}</p>` : ''}<p class="note"><b>Trade-off:</b> ${esc(r.tradeoff)}</p>${cta(r, true)}<p class="note funding-site"><b>Spending from ${esc(F0.name)}:</b> ${money(F0.cash)} cash · ${money(F0.available)} after bills and cushion. Purchases and builds use the viewed property's cash.</p></section>`;
+    const F = D.focus;
+    if (F) {
+      const live = F.items.find(i => i.current), done = F.items.filter(i => i.current === false);
+      const route = i => i.route ? `<button class="btn sm" data-a="officeSection" data-v="${i.route[0]}" data-section="${esc(i.route[1])}">${i.route[2]}</button>` : '';
+      h += `<section class="monthly-focus" data-monthly-focus><small>Month ${F.month} report · Day ${F.day}${F.age > 0 ? ` · ${F.age} day${F.age > 1 ? 's' : ''} ago` : ''} · rechecked now</small>`;
+      if (r.kind === 'restore' && r.priority === 0) h += `<p class="note">A live problem outranks the report's advice.</p>`;
+      h += live ? `<p class="note"><b>Still applies:</b> ${esc(live.text)} <i>${esc(live.now)}.</i></p>${route(live)}` : F.items.length ? `<p class="note">The report's advice no longer applies to current conditions.</p>` : `<p class="note">The report had no suggestions.</p>`;
+      if (done.length) h += `<details class="explanation"><summary>Resolved since the report (${done.length})</summary>${done.map(i => `<p>${esc(i.text)} <i>Now: ${esc(i.now)}.</i></p>`).join('')}</details>`;
+      if (F.roll != null) { const p = D.funding; h += `<p class="note">Since that report: lease rent ${money(F.roll)} → ${money(p.roll)}/mo · leased ${F.occN}/${F.units} → ${p.leased}/${p.units}. Changes are observed, not attributed to one decision.</p>`; }
+      h += `</section>`;
+    }
+    const others = D.others.filter(o => o.kind !== 'hold' || o.status !== 'now' || r.kind !== 'hold');
+    if (others.length) h += `<details class="explanation capital-options" data-capital-options><summary>Other options (${others.length})</summary><div class="list">${others.map(o => `<div class="item" data-capital-option="${o.kind}"><div class="grow"><b>${esc(o.title)}</b><small>${status(o)} · ${esc(site(o))}${o.blocker ? ' · ' + esc(o.blocker) : ''}</small><small>${esc(o.why)}</small>${fig(o) ? `<small>${fig(o)}</small>` : ''}${o.tradeoff ? `<small><b>Trade-off:</b> ${esc(o.tradeoff)}</small>` : ''}</div>${cta(o, false)}</div>`).join('')}</div></details>`;
+    return h;
+  }
+  // D2-02 + D2-04: compact card, secondary figures behind a disclosure, existing actions kept.
+  portfolioCardHtml(C, f, cur, ownerSite, D) {
+    const k = f.k, p = C.props[k], sm = p.sim, multi = C.props.length > 1;
+    const priority = this.portfolioAttention(sm);
+    const waiting = k === cur ? 0 : sm.s.convos.filter(c => !c.staffHandling && !sm.reviewHeld(c)).length;
+    const pt = this.ptAttr(k);
+    const op = D ? (f.op.days ? `${money(f.op.amt)} op. result (${f.op.days} day${f.op.days > 1 ? 's' : ''}${f.op.days < 30 ? ', partial' : ''})` : 'No completed days yet') : '';
+    let h = `<div class="item portfolio-property" data-portfolio-property="${pt ? this.propToken(sm) : ''}"><div class="grow"><b>${esc(p.name)}${k === cur ? ' <span class="pill b">Viewing</span>' : ''}${k === ownerSite && multi ? ' <span class="pill">Owner here</span>' : ''}</b>`;
+    h += D ? `<small>${f.units ? `${f.leased}/${f.units} leased · ${pct(f.leased / f.units)}` : 'No operating units'} · ${money(f.roll)}/mo · ${money(f.cash)} cash</small><small class="${f.op.amt < 0 ? 'neg' : ''}">${op}</small>` : `<small>${money(sm.s.cash)} cash · ${sm.occupancy().occ}/${sm.occupancy().n} leased · ${money(sm.rentRoll())}/mo · rep ${pct(sm.reputation())}</small>`;
+    if (waiting) h += `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>`;
+    if (priority) h += `<small class="portfolio-attention">Needs Attention · ${esc(priority.cause)}</small>`;
+    if (D) h += this.portfolioDetailHtml(C, f);
+    h += `</div><div class="row wrap portfolio-actions">
+        ${priority ? `<button class="btn sm" data-a="portfolioAttention" data-v="${k}"${pt} aria-label="${esc(priority.label)} at ${esc(p.name)}">${esc(priority.label)}</button>` : ''}
+        ${k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${k}"${pt} aria-label="View ${esc(p.name)}">View</button>` : ''}
+        ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}"${pt} aria-label="Work Here at ${esc(p.name)}">Work Here</button>` : ''}
+        ${multi ? `<button class="btn sm" data-a="propertyInvestment" data-v="${k}"${pt} aria-label="Investment &amp; Sale for ${esc(p.name)}">Investment &amp; Sale</button>` : ''}
+        ${k !== cur && this.sim.s.cash >= 10000 ? `<button class="btn sm" data-a="transfer" data-from="${cur}" data-to="${k}" data-v="10000"${pt}>Review $10k transfer</button>` : ''}</div></div>`;
+    return h;
+  }
+  portfolioDetailHtml(C, f) {
+    const kv = (a, b, cls = '') => `<span>${a}</span><b class="${cls}">${b}</b>`;
+    const story = valuationStory(C, f.k);
+    const val = !story ? '' : !story.available ? kv('Valuation', 'Unavailable') : kv('Indicative net sale proceeds', money(story.v.net, true)) + kv('Sale', story.blocked ? 'Not available now' : 'Eligible to review');
+    return `<details class="explanation portfolio-detail"><summary>Details</summary><div class="kv">${kv('Bills owed, not yet paid', money(f.committed, true))}${kv('Recommended cushion', money(f.reserve, true))}${kv('Available after bills &amp; cushion', money(f.available, true), f.available < 0 ? 'neg' : '')}${kv('Credit line owed', money(f.credit, true))}${kv('Term loans owed', money(f.term, true))}${kv('Condition', f.condition == null ? 'Not rated' : pct(f.condition))}${f.acquired ? kv('Owned since', `Day ${f.acquired.day} · ${f.acquired.observed} closed day${f.acquired.observed === 1 ? '' : 's'} observed`) : ''}${val}</div>${story && !story.available ? `<p class="note">${esc(story.reason)}</p>` : story?.blocked ? `<p class="note">${esc(story.blocked)}</p>` : ''}${f.late ? `<p class="note">${f.late} lease${f.late > 1 ? 's are' : ' is'} behind on rent and still counted as leased.</p>` : ''}</details>`;
   }
 
   // ------------------------------------------------------------ HUD (per frame, cheap)
