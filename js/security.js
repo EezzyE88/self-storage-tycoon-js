@@ -260,7 +260,7 @@ const gateTraffic = (lanes, x, y) => lanes.some(lane => laneNear(lane, x, y, 5) 
 // Admit opposite flows only when their remaining gate approaches do not
 // share a single lane. Reserve at the trip origin so neither driver is
 // stopped nose-to-nose in an approach with nowhere to pull aside.
-export function opposingGateRoute(sim, path, vehicle, inboundPath) {
+export function opposingGateRoute(sim, path, vehicle, inboundPath, live = null) {
   const { s, D } = sim;
   const near = i => gateTraffic(D.security.lanes, i % s.W + .5, Math.floor(i / s.W) + .5);
   const edges = new Set();
@@ -283,6 +283,7 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath) {
   }
   return s.vehicles.some(other => {
     if (other === vehicle || !other.path) return false;
+    if (live && !live(other)) return false; // OPS-01: a stalled vehicle is not traffic to wait for
     const start = index(s, Math.floor(other.x), Math.floor(other.y));
     const remaining = other.path.slice(other.pi).concat(inboundPath(other));
     const peer = (publicApproach?.size || compactTurns?.size) && s.agents.find(a => a.veh === other.id);
@@ -307,6 +308,18 @@ export function releaseClearedLaneLocks(sim, veh) {
   }
 }
 
+// OPS-01: a vehicle that has been unable to move for `minutes` gives up lane claims it made on its approach while it
+// is still short of the gate row (more than one cell from the gate line). It claims them again on its next allowed
+// step. A vehicle standing in the gate row keeps its claim, so opposing traffic never meets it head-on there.
+export function releaseStalledLaneLocks(sim, veh) {
+  if (!veh.laneLocks) return;
+  for (const lock of Object.keys(veh.laneLocks)) {
+    const lane = sim.D.security.lanes.find(l => l.gate.id + ':' + l.panel === lock);
+    if (!lane || !laneNear(lane,veh.x,veh.y,1)) delete veh.laneLocks[lock];
+  }
+}
+
+const REAR_SWING_MIN = 10, REAR_SWING_AREA = 0.1;
 export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
   const { s, D } = sim;
   const current = index(s, Math.floor(veh.x), Math.floor(veh.y));
@@ -335,6 +348,9 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
     }
     const other = vehicleFootprint(v), after = overlapArea(proposed,other);
     if (after <= 1e-8) return false;
+    // OPS-01: a vehicle stopped for REAR_SWING_MIN minutes may pull away from a vehicle behind it although its
+    // turning hull brushes that vehicle's nose; otherwise a follower that closed up during a turn holds both forever.
+    if (veh.stall != null && s.t - veh.stall >= REAR_SWING_MIN && after < REAR_SWING_AREA && (v.x - veh.x) * dx + (v.y - veh.y) * dy < 0) return false;
     const before = overlapArea(currentHull,other);
     if (before <= 1e-8 || after > before + 1e-8) return true;
     if (after < before - 1e-8) return false;

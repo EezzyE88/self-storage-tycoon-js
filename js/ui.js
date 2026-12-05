@@ -53,7 +53,7 @@ import { scenarioListHtml, scenarioDetailHtml, nextChallengeHtml, allRecords } f
 import { financialTime, firstFinancialDay, cents } from './finance.js';
 import { rollingShopperPeriod, monthlyReportPeriods, periodText } from './reporting.js';
 import { guideFor } from './handbook.js';
-import { WALK_FREQ, WALK_FREQ_LABEL, WALKERS, walkSummary } from './walks.js';
+import { WALK_FREQ, WALK_FREQ_LABEL, WALKERS, walkSummary, walkAdvice } from './walks.js';
 import { officeSiteStep, openingSteps, openingStepsNote, openNeeds } from './openingguide.js';
 import { cancelLineOutcome, cancelLineNotice } from './securityline.js';
 import { verticalLayout, verticalDone, verticalCheck, authoredPlacement } from './blueprint.js';
@@ -2307,7 +2307,9 @@ export class UI {
       : L ? (L.state === 'done' ? `Last walk, day ${L.day}: ${L.checked} of ${L.total} checked in ${L.min}m · ${L.found} found${esc(skipText(L))}` : `Last walk, day ${L.day}: not done (${esc(L.why || 'closed')})`)
       : (w.freq === 'off' ? 'Walks are off' : 'First walk at 8 AM');
     const help = w.freq === 'off' ? 'Walks are off. Worn equipment and dirt are found only when they fail outright or a customer complains.' : `The ${who} checks each light, camera, door, gate, HVAC unit, elevator, restroom and area at 8 AM when free: 1 minute each, plus 1 for each problem found. Failures below 20% are reported at once.`;
-    return `<div class="item" aria-label="Property walk"><div class="grow"><b>Property walk</b><small>${help}</small><small style="display:block;margin-top:4px">${status}</small></div><div class="row wrap">${this.cmdBtn(WALK_FREQ_LABEL[w.freq], { type: 'policy', key: 'walk', v: next })}${this.cmdBtn(who, { type: 'policy', key: 'walker', v: WALKERS[(WALKERS.indexOf(w.who) + 1) % WALKERS.length] })}</div></div>`;
+    const adv = walkAdvice(sim); // OPS-01: the designated walker can never walk here; say so and offer the walkers this property has
+    const advice = adv ? `<div class="walk-advice" role="note"><small><b>${esc(adv.text)}</b> ${esc(adv.next)}</small>${adv.options.length ? `<div class="row wrap">${adv.options.map((r) => this.cmdBtn(`${ROLES[r].name} walks`, { type: 'policy', key: 'walker', v: r }, 'pri')).join('')}</div>` : ''}</div>` : '';
+    return `<div class="item" aria-label="Property walk" data-walk-item><div class="grow"><b>Property walk</b><small>${help}</small><small style="display:block;margin-top:4px">${status}</small>${advice}</div><div class="row wrap">${this.cmdBtn(WALK_FREQ_LABEL[w.freq], { type: 'policy', key: 'walk', v: next })}${this.cmdBtn(who, { type: 'policy', key: 'walker', v: WALKERS[(WALKERS.indexOf(w.who) + 1) % WALKERS.length] })}</div></div>`;
   }
   cmdBtn(label, cmd, cls = '', dis = false) { return `<button class="btn sm ${cls}" data-a="cmd" data-cmd='${JSON.stringify(cmd).replace(/'/g, '&#39;')}' ${dis ? 'disabled' : ''}>${label}</button>`; }
   stagePill(L) {

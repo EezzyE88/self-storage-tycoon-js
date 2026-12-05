@@ -1692,3 +1692,7 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .pp-card .pp-product .grow small { display: block; }
 .pp-card .pp-tradeoff { color: var(--muted); }
 .portfolio-pricing { display: block; color: var(--muted); overflow-wrap: anywhere; }
+/* OPS-01: property walks that cannot start */
+.walk-advice { margin-top: 6px; padding: 6px 8px; border-left: 3px solid #c0392b; background: rgba(192, 57, 43, 0.08); border-radius: 4px; }
+.walk-advice .row { margin-top: 6px; }
+.walk-advice .btn { min-height: 44px; }

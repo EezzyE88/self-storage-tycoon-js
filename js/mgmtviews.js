@@ -1,6 +1,7 @@
 // Management Interface Revision 2: named views inside Operate, Business and Growth, and the
 // Needs You attention list. Presentation only: nothing here changes simulation state, time or saves.
 import { dayOf } from './sim.js';
+import { walkAdvice } from './walks.js';
 
 // Fixed view names (MI R2 §8): identical at every phone size, in headings, switcher, badges and links.
 export const PANEL_VIEWS = {
@@ -28,6 +29,8 @@ export function attentionItems(ui, tab) {
       if (sim.reviewHeld(c) || c.staffHandling) continue;
       add('decision', { key: 'req:' + c.id, group: 'req:' + c.id, title: `Tenant request waiting: ${c.who || 'Tenant'}`, detail: c.text ? `"${c.text}"` : 'Waiting for your decision.', btn: 'Review', a: 'requests', dismissible: false });
     }
+    const walk = walkAdvice(sim); // OPS-01: walks that can never start are waiting work the player can fix in Policies
+    if (walk) add('waiting', { key: 'walks:' + walk.who, group: 'walks', title: `Property walks not happening: ${walk.why}`, detail: walk.next, btn: 'Choose walker', a: 'section', v: 'Policies', dismissible: true });
     const jobs = [...s.tasks].filter((t) => !t.assigned).sort((a, b) => a.created - b.created);
     for (const t of jobs) {
       const urgent = t.pri >= 2, age = Math.max(0, sim.day - dayOf(t.created));

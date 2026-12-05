@@ -1,5 +1,5 @@
 import { expandOffice } from './officeexpansion.js';
-import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, opposingGateRoute, laneNear, accessNotices } from './security.js';
+import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, releaseStalledLaneLocks, opposingGateRoute, laneNear, accessNotices } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
 import { normalizePP, ensurePP, policyScope, bandsOn, activeStrategy, delegatedBand, strategyPlan, policyReviewTick, ppNote, STRATEGIES, STRATEGY_IDS, REVIEW_IDS, REVIEW_POLICIES, } from './pricingpolicy.js'; // PX-02D3
@@ -49,6 +49,13 @@ import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const sMode = (sim, dir, gate = null) => sim.s.secure ? { dir, gate } : gate;
+// OPS-01: a vehicle refused every step for this many minutes is stalled; departures stop waiting for it.
+const STALL_MIN = 30;
+// The mark is transient (not enumerable, so never saved): ordinary saves stay byte-identical, and after a load a
+// vehicle that is still blocked starts its count again.
+const markStall = (v, t) => Object.defineProperty(v, 'stall', { value: t, writable: true, configurable: true, enumerable: false });
+// The grid cell a vehicle stands on.
+const vehicleCell = (sim, v) => sim.idx(Math.floor(v.x), Math.floor(v.y));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const productKey = (size, env) => `${size}|${env}`;
 export const fmtTime = (t) => {
@@ -3183,7 +3190,7 @@ export class Sim {
     return dest == null ? [] : this.bfs([start], n => n === dest,
       n => this.vehNbr(n,{dir:'in',gate:ag.gateId})) || [];
   }
-  opposedAtGate(path, veh) {
+  opposedAtGate(path, veh, live = null) {
     return opposingGateRoute(this,path,veh,other => {
       const ag = this.s.agents.find(agent => agent.veh === other.id);
       if (!ag || !['arrive','gateq','gateroute'].includes(ag.st)) return [];
@@ -3192,7 +3199,7 @@ export class Sim {
       // A driver whose destination is unavailable may back out after keypad
       // service. Keep the shared public approach clear until that is decided.
       return other.approachPath?.slice().reverse() || [];
-    });
+    }, live);
   }
   approachingGate(a, gateId) {
     if (a.gateId !== gateId) return false;
@@ -3235,6 +3242,8 @@ export class Sim {
       if (this.s.secure && d < 1e-8) { veh.x = tx; veh.y = ty; veh.pi++; continue; }
       if (this.s.secure && !vehicleStepAllowed(this, veh, tx, ty, n, rem)) {
         const s = this.s;
+        if (veh.stall == null) markStall(veh, s.t); // OPS-01: since when this vehicle has been unable to move
+        else if (veh.laneLocks && s.t - veh.stall >= STALL_MIN) releaseStalledLaneLocks(this, veh);
         if (veh.lastRepath !== s.t && s.vehicles.some(v => v !== veh && v.parked === n)) {
           const ag = s.agents.find(a => a.veh === veh.id);
           const start = this.idx(Math.floor(veh.x), Math.floor(veh.y)), dest = veh.path.at(-1);
@@ -3270,6 +3279,7 @@ export class Sim {
       if (d <= rem) { veh.x = tx; veh.y = ty; rem -= d; veh.pi++; if (d > 0.01) { veh.hx = dx / d; veh.hy = dy / d; } }
       else { veh.x += dx / d * rem; veh.y += dy / d * rem; veh.hx = dx / d; veh.hy = dy / d; rem = 0; }
       if (this.s.secure) releaseClearedLaneLocks(this,veh);
+      if (veh.stall != null) delete veh.stall;
     }
     return veh.pi >= veh.path.length;
   }
@@ -3847,19 +3857,35 @@ export class Sim {
       const crossing = path.findIndex((n, k) => k && s.secure[n] !== s.secure[path[k-1]]);
       const lane = crossing > 0 ? boundaryLane(this.D.security,path[crossing-1],path[crossing]) : null;
       ag.exitGate = lane?.gate.id ?? null;
-      const laneBusy = lane?.direction === 'two-way' &&
-        s.agents.some(a => a !== ag && this.approachingGate(a,lane.gate.id));
-      const publicDriveBusy = ag.publicVisit && s.agents.some(a => {
-        if (a === ag || !a.publicVisit || !['drive','leave'].includes(a.st)) return false;
-        const car = this.vehAt(a.veh);
-        return car && (a.st === 'drive' || car.y < p.y1 + 2);
-      });
-      if (laneBusy || publicDriveBusy || this.opposedAtGate(path,veh)) {
-        ag.st = 'waitForExit';
-        veh.parked = parkedBefore; veh.dest = destBefore; veh.moving = false;
-        this.setVehPath(veh,null); return;
+      const held = (route, live) => {
+        const laneBusy = lane?.direction === 'two-way' &&
+          s.agents.some(a => a !== ag && this.approachingGate(a,lane.gate.id) && live(this.vehAt(a.veh)));
+        const publicDriveBusy = ag.publicVisit && s.agents.some(a => {
+          if (a === ag || !a.publicVisit || !['drive','leave'].includes(a.st)) return false;
+          const car = this.vehAt(a.veh);
+          return car && live(car) && (a.st === 'drive' || car.y < p.y1 + 2);
+        });
+        return laneBusy || publicDriveBusy || this.opposedAtGate(route,veh,live);
+      };
+      let route = path;
+      if (held(path, () => true)) {
+        // OPS-01: a driver may not wait forever for vehicles that have not moved for STALL_MIN minutes: they can
+        // be stopped by this driver's own parked car. Leave by a route clear of them, when one exists.
+        const live = v => !v || v.stall == null || s.t - v.stall < STALL_MIN;
+        const stalled = s.vehicles.filter(v => v !== veh && !live(v));
+        const blocked = new Set(stalled.map(v => vehicleCell(this, v)));
+        route = stalled.length && !blocked.has(start) ? this.bfs([start], n => n === goal, n => {
+          const next = this.vehNbr(n,mode).filter(j => !blocked.has(j));
+          return publicTaken ? next.filter(j => !publicTaken.has(j)) : next;
+        }) : null;
+        if (!route || held(route, live)) {
+          ag.st = 'waitForExit';
+          veh.parked = parkedBefore; veh.dest = destBefore; veh.moving = false;
+          this.setVehPath(veh,null); return;
+        }
+        this.emit('exit_unstall', { veh: veh.id, around: stalled.map(v => v.id) });
       }
-      this.setVehPath(veh, path);
+      this.setVehPath(veh, route);
       return;
     }
     const path = this.bfs([this.idx(Math.floor(veh.x), Math.floor(veh.y))], n=>n===goal, n=>this.vehNbr(n,ag.publicVisit ? publicDrive : ag.gateId));

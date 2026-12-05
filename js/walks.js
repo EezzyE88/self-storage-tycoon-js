@@ -137,7 +137,7 @@ export function walkTick(sim) {
     s.walk = { key: `walk:${day}:0`, day, state: 'waiting', who: walkWho(s), cps: null, i: 0, need: 0, done: false, min: 0, checked: 0, found: [], skipped: [], started: null, ended: null, why: null };
   }
   const w = s.walk; if (!w) return;
-  if (mod === WALK_CLOSE_MIN && w.state === 'waiting') { const r = walkWorker(sim); log(sim, w, 'closed', r.why === 'no Porter employed' ? r.why : 'not started today'); return; }
+  if (mod === WALK_CLOSE_MIN && w.state === 'waiting') { const r = walkWorker(sim); log(sim, w, 'closed', STRUCTURAL.has(r.why) ? r.why : 'not started today'); return; } // OPS-01: keep a reason the player can act on
   const r = walkWorker(sim);
   if (!r.st) { if (w.state === 'active') w.state = 'paused'; w.why = r.why; return; }
   if (!w.cps) {
@@ -164,6 +164,22 @@ export function walkTick(sim) {
     w.need = made.length;
   }
   if (w.need === 0 && w.done) { w.i++; w.done = false; if (w.i >= w.cps.length) log(sim, w, 'done', null); }
+}
+
+// OPS-01: reasons no walk can ever start while they last (as opposed to a busy day), and what the player can do.
+const STRUCTURAL = new Set(['no Owner on site', 'no Porter employed', 'no Manager employed']);
+const WHO_NAME = { owner: 'Owner', porter: 'Porter', manager: 'Manager' };
+// Null while walks can happen. Otherwise: why the designated walker can never walk here, and which other
+// walkers this property actually has. Nothing is changed: the player chooses (walker setting, hiring, moving the Owner).
+export function walkAdvice(sim) {
+  const s = sim.s; if (!sim.walkDetection() || walkFreq(s) === 'off') return null;
+  const who = walkWho(s); if (s.staff.some((st) => st.role === who)) return null;
+  const why = who === 'manager' ? 'no Manager employed' : who === 'porter' ? 'no Porter employed' : 'no Owner on site';
+  const options = WALKERS.filter((r) => r !== who && s.staff.some((st) => st.role === r));
+  const text = `Property walks are not happening: ${why}. Dirt and worn equipment are found only when they fail outright or a customer complains.`;
+  const next = options.length ? `Choose who walks. This property has a ${options.map((r) => WHO_NAME[r]).join(' and a ')}.`
+    : `Hire a Porter or Manager here${who === 'owner' ? '' : ', or set the Owner as walker when the Owner works here'}, or turn walks off.`;
+  return { who, why, options, text, next };
 }
 
 // A short summary for the Operate sheet.
