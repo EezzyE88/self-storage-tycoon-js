@@ -46,6 +46,7 @@ import { harborGroup } from './harborview.js';
 import { kitCardHtml, kitCardKey, kitEndHtml, kitMenuCard, readKitRecords, recordKitResult, kitFmt } from './kitui.js';
 import { recordScenarioResult } from './scenarioresults.js';
 import { scenarioEndHtml, noResultHtml, classicMenuRecord } from './scenarioresultsui.js';
+import { scenarioListHtml, scenarioDetailHtml, nextChallengeHtml, allRecords } from './scenarioselectui.js'; // PX-02C3
 import { financialTime, firstFinancialDay } from './finance.js';
 import { rollingShopperPeriod, monthlyReportPeriods, periodText } from './reporting.js';
 import { guideFor } from './handbook.js';
@@ -605,6 +606,8 @@ export class UI {
       case 'scnProject': { const r = this.do({ type: 'scnProject', id: v }); if (r && r.msg) this.toast(r.msg, r.ok ? 'good' : 'bad'); if (r && r.ok) this.sfx('confirm'); this.renderTut(true); break; }
       case 'scnResults': this.showScenarioEnd(); break;
       case 'scnKeep': this.closeModal(); break;
+      case 'scnDetail': this.showScenarioDetail(v); this.sfx('click'); break;
+      case 'scnBack': this.showScenarios(true); this.sfx('click'); break;
       case 'saveCode': this.showSave(); break;
       case 'saveFile': this.g.saveFile(); break;
       case 'loadOpen': this.showLoad(); break;
@@ -3336,12 +3339,12 @@ export class UI {
     const s = this.sim.s; if (!s.scenario || s.scenario.status === 'active' || s.scenario.status === 'unavailable') return;
     if (isKit(s)) { this.showKitEnd(); return; }
     const r = s.scenario.result; if (r) recordScenarioResult(r);
-    this.$('modal').innerHTML = r ? scenarioEndHtml(this.sim) : noResultHtml(this.sim); this.pauseForPopup('modal');
+    this.$('modal').innerHTML = r ? scenarioEndHtml(this.sim, undefined, nextChallengeHtml(r.id, r.won)) : noResultHtml(this.sim); this.pauseForPopup('modal');
   }
   showKitEnd() {
     const s = this.sim.s; if (!isKit(s) || !s.scenario.kit.result) return;
     recordKitResult(s.scenario.kit.result);
-    this.$('modal').innerHTML = kitEndHtml(this.sim); this.pauseForPopup('modal');
+    this.$('modal').innerHTML = kitEndHtml(this.sim, nextChallengeHtml(s.scenario.id, s.scenario.kit.result.won)); this.pauseForPopup('modal');
   }
   renderComeback(force = false) {
     if (this.pointerBusy && !force) return;
@@ -3477,11 +3480,18 @@ export class UI {
     if (box.firstElementChild) box.firstElementChild.scrollTop = scroll;
     if (won && c.result) recordScenarioResult(c.result); // PX-02C2: counted once per rescue (seen list)
   }
-  showScenarios() {
-    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Scenarios</h2><button class="x" data-a="${this.title ? 'showTitleBack' : 'modalClose'}" aria-label="Close">${I.x}</button></div>
-      <p class="note">Cedar Creek has no deadline; it completes the moment all its goals hold together. Other scenarios use morning checkpoints and the limits shown below.</p>
-      <div class="menu-list">${Object.entries(PLAYABLE_SCENARIOS).map(([id, S]) => S.kit ? kitMenuCard(id, S, readKitRecords()[id]) : `<div class="scen-card"><b>${esc(S.name)}</b><p>${esc(S.blurb)}</p>${classicMenuRecord(id, S)}<ul>${S.goals.map(g => `<li>${esc(g.label)}</li>`).join('')}${id==='comeback'?'<li>No deadline · keep playing after the rescue</li>':`<li>Deadline: day ${S.deadline}</li><li class="f">Fail: cash after unpaid bills and credit-line balance below ${money(S.fail.cashBelow)} for ${S.fail.cashDays} days</li>`}${(S.extra || []).map(x => `<li${/^Fail/.test(x) ? ' class="f"' : ''}>${esc(x)}</li>`).join('')}${S.perRun ? '<li>Each new start draws its own layout seed and one starting variant</li>' : ''}</ul><button class="btn pri" data-a="new" data-v="sc:${id}">Start ${esc(S.name)}</button></div>`).join('')}</div></div></div>`;
-    const x = this.root.querySelector('[data-a="showTitleBack"]'); if (x) x.onclick = () => this.showTitle();
+  // PX-02C3: grouped compact list -> detail sheet with a fixed Start. Opening either adds no clock rule of its own.
+  scenarioClose() { return `<button class="x" data-a="${this.title ? 'showTitleBack' : 'modalClose'}" aria-label="Close">${I.x}</button>`; }
+  bindTitleBack() { const x = this.root.querySelector('[data-a="showTitleBack"]'); if (x) x.onclick = () => this.showTitle(); }
+  showScenarios(back = false) {
+    this.$('modal').innerHTML = scenarioListHtml(allRecords(), this.scenarioClose());
+    this.bindTitleBack();
+    const m = this.$('modal').querySelector?.('.modal'); if (m && back && this.scnScroll) m.scrollTop = this.scnScroll;
+  }
+  showScenarioDetail(id) {
+    const m = this.$('modal').querySelector?.('.modal.scn-sel'); if (m) this.scnScroll = m.scrollTop;
+    const html = scenarioDetailHtml(id, allRecords(), this.scenarioClose()); if (!html) return;
+    this.$('modal').innerHTML = html; this.bindTitleBack();
   }
   showSandbox() {
     this.sb ||= sbDefaults('business');

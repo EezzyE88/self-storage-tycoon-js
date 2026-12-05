@@ -52,7 +52,7 @@ export function kitCardHtml(sim, scMin, again) {
 // ---------------------------------------------------------------- results screen
 const WIN_TITLE = { grandopening: 'Leased up, and the bank is happy.', stormseason: 'You weathered the season.', chainnextdoor: 'You held your ground against the chain.', ratereset: 'Harborview pays its way again.' };
 const LOSS_TITLE = { grandopening: 'The lease-up ran out of road.', stormseason: 'The storms won this season.', chainnextdoor: 'Vaultline took the neighborhood.', ratereset: 'Harborview never caught up with the market.' };
-export function kitEndHtml(sim) {
+export function kitEndHtml(sim, extra = '') { // extra: PX-02C3 next-challenge block (optional)
   const s = sim.s, sc = s.scenario, k = sc.kit, r = k.result, def = kitDef(s); if (!r) return '';
   const won = r.won, start = k.start || {};
   const tiles = [
@@ -74,6 +74,7 @@ export function kitEndHtml(sim) {
     <h3>Goals</h3><ul class="goals kit-goals">${goals}</ul>
     ${notes}
     ${choices ? `<details><summary>Your key decisions</summary><ul class="kit-notes">${choices}</ul></details>` : ''}
+    ${extra}
     <p class="note career-eligibility">${esc(careerExplanation(s).text)}</p>
     <p class="note">Every new start of this scenario is different: event days, ${sc.id === 'stormseason' ? 'storm strength, ' : ''}tenants and timing change.</p>
     <div class="row wrap kit-end-btns"><button class="btn ${won ? '' : 'pri'}" data-a="new" data-v="sc:${esc(sc.id)}">Try again</button><button class="btn ${won ? 'pri' : ''}" data-a="scnKeep">Keep playing</button><button class="btn" data-a="scenarios">Scenarios</button></div>
@@ -92,6 +93,12 @@ export function recordKitResult(r) {
     if (r.won) { cur.wins++; cur.best = Math.max(cur.best, r.stars); cur.bestDay = cur.bestDay == null ? r.day : Math.min(cur.bestDay, r.day); }
     all[r.id] = cur; localStorage.setItem(REC_KEY, JSON.stringify(all)); return true;
   } catch { return false; }
+}
+// PX-02C3: the kit record line as plain text (the selection sheet); kitMenuCard keeps its original markup.
+export function kitRecordLine(rec) {
+  if (!rec || !rec.plays) return '';
+  if (!rec.wins) return `${rec.plays} run${rec.plays > 1 ? 's' : ''}, no win yet`;
+  return `Best ${rec.best} of 3 stars · ${rec.wins} win${rec.wins > 1 ? 's' : ''} in ${rec.plays} run${rec.plays > 1 ? 's' : ''}${rec.bestDay ? ` · fastest Day ${rec.bestDay}` : ''}`;
 }
 export function kitMenuCard(id, S, rec) {
   const best = rec && rec.wins ? `<p class="kit-rec">Best ${starRow(rec.best)} · ${rec.wins} win${rec.wins > 1 ? 's' : ''} in ${rec.plays} run${rec.plays > 1 ? 's' : ''}${rec.bestDay ? ` · fastest Day ${rec.bestDay}` : ''}</p>` : rec && rec.plays ? `<p class="kit-rec">${rec.plays} run${rec.plays > 1 ? 's' : ''}, no win yet</p>` : '';

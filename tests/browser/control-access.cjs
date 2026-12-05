@@ -21,7 +21,7 @@ const root=path.resolve(__dirname,'../..');
   await page.locator('[data-a="loadOpen"]').tap();await page.locator('#loadTa').fill('DISPOSABLE_INVALID_CODE');
   assert.equal(await page.locator('#loadTa').inputValue(),'DISPOSABLE_INVALID_CODE');
   await page.locator('[data-a="modalClose"]').tap();
-  await page.locator('[data-a="scenarios"]').tap();await page.locator('[data-a="new"][data-v="sc:comeback"]').tap();
+  await page.locator('[data-a="scenarios"]').tap();await page.locator('[data-a="scnDetail"][data-v="comeback"]').tap();await page.locator('[data-a="new"][data-v="sc:comeback"]').tap();
   await page.locator('#tabs [data-v="build"]').tap();
   await page.waitForTimeout(350);
   const geometry=await page.evaluate(()=>{

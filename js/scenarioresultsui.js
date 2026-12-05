@@ -28,7 +28,7 @@ export function daysTile(r) {
   return r.day <= r.deadline ? `${r.day} of ${r.deadline}` : `Ended Day ${r.day} · deadline Day ${r.deadline}`;
 }
 
-export function scenarioEndHtml(sim, store) {
+export function scenarioEndHtml(sim, store, extra = '') { // extra: PX-02C3 next-challenge block (optional)
   const s = sim.s, sc = s.scenario, r = sc && sc.result; if (!r) return '';
   const cedar = r.family === 'cedar', won = r.won;
   const tiles = [['Days', daysTile(r)]];
@@ -53,6 +53,7 @@ export function scenarioEndHtml(sim, store) {
     <h3>Goals</h3>${finalGoalsHtml(r.goals)}
     ${lesson}
     ${line ? `<p class="kit-rec">${esc(line)}</p>` : ''}
+    ${extra}
     <p class="note career-eligibility">${esc(careerExplanation(s).text)}</p>
     <p class="note">${esc(after)}</p>
     <div class="row wrap kit-end-btns"><button class="btn ${won ? '' : 'pri'}" data-a="new" data-v="sc:${esc(r.id)}">Try again</button><button class="btn ${won ? 'pri' : ''}" data-a="scnKeep">${cedar ? 'Close' : 'Keep playing'}</button><button class="btn" data-a="scenarios">Scenarios</button></div>
