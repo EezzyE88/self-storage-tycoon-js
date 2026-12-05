@@ -4,6 +4,7 @@
 import { kitView, kitDef, validResult } from './scenariokit.js';
 import { scenarioProgress } from './scenarios.js';
 import { careerExplanation } from './progression.js';
+import { eachRunLine } from './scenariocatalog.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const money = (v) => (v < 0 ? '-' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US');
@@ -76,7 +77,7 @@ export function kitEndHtml(sim, extra = '') { // extra: PX-02C3 next-challenge b
     ${choices ? `<details><summary>Your key decisions</summary><ul class="kit-notes">${choices}</ul></details>` : ''}
     ${extra}
     <p class="note career-eligibility">${esc(careerExplanation(s).text)}</p>
-    <p class="note">Every new start of this scenario is different: event days, ${sc.id === 'stormseason' ? 'storm strength, ' : ''}tenants and timing change.</p>
+    <p class="note">${esc(eachRunLine(sc.id))}</p>
     <div class="row wrap kit-end-btns"><button class="btn ${won ? '' : 'pri'}" data-a="new" data-v="sc:${esc(sc.id)}">Try again</button><button class="btn ${won ? 'pri' : ''}" data-a="scnKeep">Keep playing</button><button class="btn" data-a="scenarios">Scenarios</button></div>
   </div></div>`;
 }

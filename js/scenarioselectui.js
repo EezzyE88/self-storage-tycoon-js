@@ -5,7 +5,7 @@
 import { PLAYABLE_SCENARIOS } from './scenarios.js';
 import { readKitRecords, kitRecordLine } from './kitui.js';
 import { readClassicRecords, recordLine } from './scenarioresults.js';
-import { CATALOG, GROUPS, LEVELS, LEVEL_NOTE, VARIETY, maxStars, nextChallenge, warmUp, suggestedNext } from './scenariocatalog.js';
+import { CATALOG, GROUPS, LEVELS, LEVEL_NOTE, eachRunLine, maxStars, nextChallenge, warmUp, suggestedNext } from './scenariocatalog.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (v) => (v < 0 ? '-' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US');
@@ -32,11 +32,6 @@ export function ruleLines(id, S = PLAYABLE_SCENARIOS[id]) {
 export function holdLines(id, S = PLAYABLE_SCENARIOS[id]) {
   if (S.kit) return [`Goals count from Day ${S.winFrom} and must all hold ${S.hold} mornings in a row`];
   return (S.extra || []).filter((x) => !FAIL.test(x));
-}
-// The old card's replay line, verbatim, kept in "About this property".
-function oldReplayLine(id, S) {
-  if (S.kit) return 'Decisions along the way; every start is different';
-  return S.perRun ? 'Each new start draws its own layout seed and one starting variant' : '';
 }
 const deadlineText = (S) => S.deadline == null ? 'No deadline' : `Deadline Day ${S.deadline}`;
 
@@ -74,7 +69,6 @@ export function scenarioDetailHtml(id, records = allRecords(), closeBtn = '<butt
   const L = LEVELS[C.level], rules = ruleLines(id, S), holds = holdLines(id, S), cedar = id === 'comeback';
   const starList = C.stars ? `<ul class="scn-stars"><li><span aria-hidden="true">★</span> Win the scenario</li>${C.stars.map((x) => `<li><span aria-hidden="true">★</span> ${esc(x.text)}</li>`).join('')}</ul>${C.starsNote ? `<p class="note">${esc(C.starsNote)}</p>` : ''}`
     : '<p>Unscored: the rescue is the result.</p>';
-  const replay = oldReplayLine(id, S);
   return `<div class="modal-bg"><div class="modal scn-sheet" role="dialog" aria-modal="true" aria-labelledby="scn-sheet-title">
     <div class="row scn-head"><button class="btn sm scn-back" data-a="scnBack">‹ Scenarios</button><span style="flex:1"></span>${closeBtn}</div>
     <h2 id="scn-sheet-title">${esc(S.name)}</h2>
@@ -90,9 +84,9 @@ export function scenarioDetailHtml(id, records = allRecords(), closeBtn = '<butt
     <h3>Ends the run if</h3>${rules.length ? `<ul class="scn-rules">${rules.map((x) => `<li class="f">${esc(x)}</li>`).join('')}</ul>` : '<p>Nothing ends the run.</p>'}
     <h3>Stars</h3>${starList}
     <h3>Suggested level</h3><p>${levelChip(L)}. ${esc(L.basis)}</p><p class="note">${esc(LEVEL_NOTE)}</p>
-    <h3>Each run</h3><p>${esc(VARIETY[C.variety])}</p>
+    <h3>Each run</h3><p>${esc(eachRunLine(id))}</p>
     <h3>Your record</h3><p class="kit-rec">${esc(fullRecord(id, records[id]))}</p>
-    <details class="scn-about"><summary>About this property</summary><p>${esc(S.blurb)}</p>${replay ? `<p class="note">${esc(replay)}</p>` : ''}</details>
+    <details class="scn-about"><summary>About this property</summary><p>${esc(S.blurb)}</p></details>
     <div class="scn-foot"><button class="btn pri" data-a="new" data-v="sc:${id}">Start ${esc(S.name)}</button></div>
   </div></div>`;
 }

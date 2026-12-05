@@ -60,13 +60,13 @@ await test('2 original content preserved: every goal, rule, hold line, deadline 
     for (const goal of S.goals) assert.ok(h.includes(esc(goal.label)), id + ' goal ' + goal.label);
     assert.ok(h.includes(esc(S.blurb)), id + ' blurb verbatim');
     if (S.deadline != null) assert.ok(h.includes(`Day ${S.deadline}.`), id + ' deadline'); else assert.match(h, /completes the moment all its goals hold together; keep playing after the rescue/);
-    if (S.kit) { assert.ok(h.includes(esc(S.failText)), id + ' kit rule'); assert.ok(h.includes(`Goals count from Day ${S.winFrom} and must all hold ${S.hold} mornings in a row`)); assert.match(h, /every start is different/); }
+    if (S.kit) { assert.ok(h.includes(esc(S.failText)), id + ' kit rule'); assert.ok(h.includes(`Goals count from Day ${S.winFrom} and must all hold ${S.hold} mornings in a row`)); assert.ok(!/every start is different/.test(h), id + ' legacy replay line removed'); }
     else if (id !== 'comeback') {
       assert.ok(h.includes(`Cash after unpaid bills and credit-line balance below ${money(S.fail.cashBelow)} for ${S.fail.cashDays} days`), id + ' cash rule');
       for (const x of S.extra || []) { const t = x.replace(/^Fail:?\s*/, ''); assert.ok(h.includes(esc(t.charAt(0).toUpperCase() + t.slice(1))), id + ' extra ' + x); }
-      if (S.perRun) assert.match(h, /Each new start draws its own layout seed and one starting variant/);
     } else assert.match(h, /Nothing ends the run/);
     assert.match(h, /data-a="new" data-v="sc:/); assert.ok(h.includes(`data-v="sc:${id}"`), id + ' start path');
+    assert.ok(h.includes(`<h3>Each run</h3><p>${esc(C.EACH_RUN[id])}</p>`), id + ' each-run line'); assert.ok(!/layout seed/.test(h), id + ' no layout-seed claim');
     assert.match(h, /<dt>Deadline<\/dt>/); assert.match(h, /<dt>Expected finish<\/dt>/); assert.match(h, /\(guidance\)/);
     assert.match(h, /guidance from test play, not a calibrated rating/);
     assert.ok(!/class="[^"]*\bst-(fail|warn|done|prog)\b/.test(h), id + ' no objective status classes on selection');
@@ -147,6 +147,37 @@ await test('7 UI: list -> sheet -> back keeps the scroll; Start asks before repl
 
 await test('8 every Start path launches its own scenario through newGame', async () => {
   for (const id of IDS) { const h = SEL.scenarioDetailHtml(id, {}), v = /data-a="new" data-v="([^"]+)"/.exec(h)[1]; g.newGame(v); assert.equal(g.sim.s.scenario.id, id, id); assert.equal(g.sim.s.scenario.status, 'active'); }
+});
+
+await test('9 replay descriptions match verified behavior: starts from six seeds, and the kit results line', async () => {
+  const lay = (sim) => JSON.stringify(sim.objs('unit').map((u) => [u.x, u.y, u.f || 0, u.size, u.climate ? 1 : 0]).sort());
+  const ten = (sim) => JSON.stringify(Object.values(sim.s.leases).map((l) => [l.unitId, l.rent]).sort());
+  const evs = (sim) => JSON.stringify((sim.s.scenario.kit?.events || []).filter((e) => e.id !== 'opening' && e.id !== 'finance' && e.id !== 'insure').map((e) => [e.id, e.day]));
+  const storms = (sim) => JSON.stringify((sim.s.scenario.kit?.storms || []).map((x) => [x.day, x.sev]));
+  const opens = (sim) => JSON.stringify((sim.s.scenario.kit?.events || []).filter((e) => e.opens).map((e) => e.opens));
+  const wave = (sim) => JSON.stringify((sim.s.scenario.kit?.events || []).filter((e) => e.id === 'watch').map((e) => e.wave));
+  for (const id of IDS) {
+    const line = C.EACH_RUN[id], sims = [3, 27, 101, 555, 9001, 42].map((sd) => catalogueScenario(id, sd)), varies = (f) => new Set(sims.map(f)).size > 1;
+    assert.ok(line && !/layout seed|every start is different/i.test(line), id);
+    assert.equal(varies(lay), false, id + ': no start redraws the layout');
+    const perStart = PLAYABLE_SCENARIOS[id].kit || PLAYABLE_SCENARIOS[id].perRun;
+    assert.equal(line === 'Same start every run.', !perStart, id + ' fixed iff the start takes a fixed seed');
+    if (!perStart) continue;
+    assert.equal(/starting conditions|market conditions/.test(line), varies((s) => String(s.s.scenario.variant ?? '-')), id + ' starting condition');
+    assert.equal(/starting tenants/.test(line), varies(ten), id + ' starting tenants');
+    assert.equal(/event days/.test(line), id !== 'stormseason' && id !== 'ratereset' && varies(evs), id + ' event days');
+    if (id === 'stormseason') assert.ok(/storm days and strength/.test(line) && varies(storms), 'storm days and strength');
+    if (id === 'chainnextdoor') assert.ok(/opening day/.test(line) && varies(opens), 'chain opening day');
+    if (id === 'ratereset') assert.ok(/theft-wave day/.test(line) && varies(wave), 'theft-wave day');
+    const v = sims[0].s.scenario.variant; if (v) assert.equal((/one of three/.test(line)), true, id + ' three variants');
+  }
+  // The kit results screen uses the same verified line (no legacy "every new start is different" claim).
+  for (const id of ['grandopening', 'stormseason', 'chainnextdoor', 'ratereset']) {
+    const { kitEndHtml } = await import('../../js/kitui.js'); g.newGame('sc:' + id); const s = g.sim.s; s.scenario.status = 'won';
+    s.scenario.kit.result = { won: true, day: 90, deadline: 150, cash: 1000, occ: 0.9, rep: 0.8, roll: 9000, decisions: 2, goals: [], stars: 1, notes: [], why: '' }; // tpx02c1 fixture shape
+    const h = kitEndHtml(g.sim);
+    assert.ok(h.includes(esc(C.EACH_RUN[id])), id + ' kit results line'); assert.ok(!/Every new start of this scenario is different/.test(h), id);
+  }
 });
 
 console.log(`${n} PX-02C3 selection test groups passed`);

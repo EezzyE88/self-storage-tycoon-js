@@ -27,6 +27,22 @@ export const VARIETY = {
   events: 'Same layout every run; event days, tenants and timing change.',
 };
 
+// PX-02C3 successor: what changes between new starts, per scenario, as verified by starting several seeds
+// (tests/headless/tpx02c3_selection.mjs group 9 rechecks it). No start redraws the layout.
+export const EACH_RUN = {
+  comeback: 'Same start every run.',
+  turnaround: 'Same start every run.',
+  vertical: 'Same start every run.',
+  climate: 'Same start every run.',
+  campus: 'Same layout every run. Each new start draws one of three starting conditions (move-out count and rush day), and the starting tenants change.',
+  freightlift: 'Same layout every run. Each new start draws one of three starting conditions (elevator condition or upstairs tenants), and the starting tenants change.',
+  ratereset: 'Same layout every run. Each new start draws one of three market conditions, and the starting tenants and theft-wave day change.',
+  grandopening: 'Same empty facility every run; event days change.',
+  stormseason: 'Same layout every run; storm days and strength, and the starting tenants, change.',
+  chainnextdoor: 'Same layout every run; event days, the chain’s opening day and the starting tenants change.',
+};
+export const eachRunLine = (id) => EACH_RUN[id] || '';
+
 export const CATALOG = {
   comeback: {
     level: 'start', hook: 'Rescue a tired yard with $1,150 and six units to restore.', focus: 'Repairs on a budget', variety: 'fixed',
