@@ -1681,3 +1681,14 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .view-pane[data-view="Portfolio"] .btn, .portfolio-sort .btn { min-height: 44px; min-width: 44px; }
 .portfolio-sort { margin: 4px 0 8px; }
 .capital-options .item small { display: block; }
+/* PX-02D3 property pricing strategy card (Business > Prices) */
+.pp-card { border: 1px solid var(--line, #ddd); border-radius: 12px; padding: 10px; margin: 4px 0 10px; }
+.pp-card .pp-head { margin: 0 0 6px; overflow-wrap: anywhere; }
+.pp-card .btn, .pp-modal .btn { min-height: 44px; min-width: 44px; }
+.pp-card .pp-modes .btn { flex: 1 1 auto; }
+.pp-card .pp-rec { margin: 6px 0; overflow-wrap: anywhere; }
+.pp-card .pp-warn { color: var(--bad, #b42318); }
+.pp-card details { margin-top: 6px; }
+.pp-card .pp-product .grow small { display: block; }
+.pp-card .pp-tradeoff { color: var(--muted); }
+.portfolio-pricing { display: block; color: var(--muted); overflow-wrap: anywhere; }

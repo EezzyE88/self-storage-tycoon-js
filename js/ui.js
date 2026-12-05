@@ -24,6 +24,8 @@ import { PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, s
 import { operations } from './economics.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { capitalOptions, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
+import { strategyCardHtml, ppAction } from './pricingpolicyui.js'; // PX-02D3
+import { policyScope, policyLine, REVIEW_POLICIES } from './pricingpolicy.js';
 import { careerGoalPresentation } from './careerhud.js';
 import { ProgressNotices, MILESTONE_REQUIREMENTS, scenarioMilestoneLabel, claimableGoals, careerExplanation } from './progression.js';
 import { businessProgressHtml, investmentCheckinHtml } from './investmentprogress.js';
@@ -352,6 +354,7 @@ export class UI {
     if (this.g.designer?.active && ['new','replaceYes','sandboxSetup','scenarios','loadOpen','restoreKept','archiveOpen','saveCode','saveFile','continue','acquire','switchProp','propertySale','ownerWorkHere'].includes(a)) { this.toast('Return to the title before changing your regular game.', 'bad'); return; }
     // PX-02D2: a property button acts only on the property it was rendered for (a sale can shift the list).
     if (el.dataset.pt && String(this.propIndex(el.dataset.pt)) !== el.dataset.ptk) { this.toast('Portfolio changed. Review the current properties.', 'bad'); this.renderSheet(true); return; }
+    if (a.startsWith('pp') && ppAction(this, a, el)) { this.sfx('click'); return; } // PX-02D3 pricing strategy card
     // Only the matching confirmation or a speed choice preserves a transaction review.
     for (const [field, confirm] of [['acquisitionReview','acquisitionConfirm'], ['creditReview','creditConfirm'], ['termLoanReview','termLoanConfirm'], ['transferReview','transferConfirm']]) {
       if (a !== confirm && a !== 'speed') this[field] = null;
@@ -547,6 +550,7 @@ export class UI {
         }
         this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
       case 'switchProp': this.g.switchProperty(+v); this.sfx('tab'); break;
+      case 'pricesFor': if (+v !== this.g.company?.active) this.g.switchProperty(+v); (this.panelViews ||= {}).business = 'Prices'; this.setTab('business', true); this.renderSheet(true); this.sfx('tab'); break; // PX-02D3: viewing never moves the Owner
       case 'portfolioSort': if (SORTS[v]) { this.portfolioSort = v; this.renderSheet(true); } this.sfx('click'); break;
       case 'portfolioAttention': this.openPortfolioAttention(+v); break;
       case 'ownerWorkHere': {
@@ -2547,7 +2551,7 @@ export class UI {
     // Tenants: one list of accounts and collections, rent notices, collections policies.
     chunk('Tenants', this.collectionsHtml());
     // Prices: new-tenant rents first, why shoppers didn't sign beside them, rent review, market, reviews, advertising.
-    let h = `<h3>New-tenant rents</h3><div class="list">`;
+    let h = strategyCardHtml(this) + `<h3>New-tenant rents</h3><div class="list">`; // PX-02D3: empty outside career business play
     const M = MARKETS[s.market.id]; void M;
     const products = new Set(sim.objs('unit').map((u) => productKey(u.size, u.env)));
     for (const k of Object.keys(s.market.ask)) {
@@ -2562,11 +2566,14 @@ export class UI {
     h += pricingActivityHtml(sim);
     h += this.whyShoppersHtml();
     const rv = [...products].map((k) => ({ k, p5: sim.rentReviewPreview(k, 0.05), p10: sim.rentReviewPreview(k, 0.1) })).filter((r) => r.p5.n || r.p10.n);
+    // PX-02D3: with a standing review instruction, a manual review above its cap is confirmed as a one-off override.
+    const standing = s.pp && REVIEW_POLICIES[s.pp.review]?.cap != null && policyScope(sim).ok;
+    const reviewBtn = (k, pct, text) => standing ? `<button class="btn sm" data-a="ppManualReview" data-k="${k}" data-pct="${pct}">${text}</button>` : `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'rentReview', key: k, pct })}'>${text}</button>`;
     h += `<h3>Existing-tenant rent review</h3>`;
     if (!rv.length) h += `<p class="note">No tenants are eligible. Tenants qualify after 6 months without an increase, when they pay below your new-tenant rent.</p>`;
     else {
       h += `<div class="list">${rv.map(({ k, p5, p10 }) => { const [sz, env] = k.split('|'); return `<div class="item rent-review-card"><div class="grow"><b>${sz}${env === 'climate' ? ' climate' : ''}</b><small>${Math.max(p5.n, p10.n)} eligible tenant${Math.max(p5.n, p10.n) > 1 ? 's' : ''} for at least one increase</small></div>
-        <div class="rent-review-actions">${p5.n ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'rentReview', key: k, pct: 0.05 })}'>Notify +5% (+${money(p5.delta)}/mo)</button>` : ''}${p10.n ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'rentReview', key: k, pct: 0.1 })}'>Notify +10% (+${money(p10.delta)}/mo)</button>` : ''}</div></div>`; }).join('')}</div>
+        <div class="rent-review-actions">${p5.n ? reviewBtn(k, 0.05, `Notify +5% (+${money(p5.delta)}/mo)`) : ''}${p10.n ? reviewBtn(k, 0.1, `Notify +10% (+${money(p10.delta)}/mo)`) : ''}</div></div>`; }).join('')}</div>
         <p class="note">Notice requires 30 full game days; the increase starts on each lease’s next eligible bill. Rent never exceeds the new-tenant rent when notified. Satisfaction and 60-day departure pressure begin when the new rate takes effect.</p>`;
     }
     const noticeN = Object.values(s.leases).filter(L => L.rentNotice).length;
@@ -3675,10 +3682,12 @@ export class UI {
     h += D ? `<small>${f.units ? `${f.leased}/${f.units} leased · ${pct(f.leased / f.units)}` : 'No operating units'} · ${money(f.roll)}/mo · ${money(f.cash)} cash</small><small class="${f.op.amt < 0 ? 'neg' : ''}">${op}</small>` : `<small>${money(sm.s.cash)} cash · ${sm.occupancy().occ}/${sm.occupancy().n} leased · ${money(sm.rentRoll())}/mo · rep ${pct(sm.reputation())}</small>`;
     if (waiting) h += `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>`;
     if (priority) h += `<small class="portfolio-attention">Needs Attention · ${esc(priority.cause)}</small>`;
+    const ppl = policyLine(sm); if (ppl) h += `<small class="portfolio-pricing">${esc(ppl)}</small>`; // PX-02D3
     if (D) h += this.portfolioDetailHtml(C, f);
     h += `</div><div class="row wrap portfolio-actions">
         ${priority ? `<button class="btn sm" data-a="portfolioAttention" data-v="${k}"${pt} aria-label="${esc(priority.label)} at ${esc(p.name)}">${esc(priority.label)}</button>` : ''}
         ${k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${k}"${pt} aria-label="View ${esc(p.name)}">View</button>` : ''}
+        ${ppl ? `<button class="btn sm" data-a="pricesFor" data-v="${k}"${pt} aria-label="Pricing for ${esc(p.name)}">Pricing</button>` : ''}
         ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}"${pt} aria-label="Work Here at ${esc(p.name)}">Work Here</button>` : ''}
         ${multi ? `<button class="btn sm" data-a="propertyInvestment" data-v="${k}"${pt} aria-label="Investment &amp; Sale for ${esc(p.name)}">Investment &amp; Sale</button>` : ''}
         ${k !== cur && this.sim.s.cash >= 10000 ? `<button class="btn sm" data-a="transfer" data-from="${cur}" data-to="${k}" data-v="10000"${pt}>Review $10k transfer</button>` : ''}</div></div>`;
@@ -4395,7 +4404,7 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.propertySaleReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.propertySaleReview=null; this.ppReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     if (this.g.designer?.active) { this.g.designer.panel(); return; }
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null;

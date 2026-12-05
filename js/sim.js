@@ -2,6 +2,7 @@ import { expandOffice } from './officeexpansion.js';
 import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, opposingGateRoute, laneNear, accessNotices } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
+import { normalizePP, ensurePP, policyScope, bandsOn, activeStrategy, delegatedBand, strategyPlan, policyReviewTick, ppNote, STRATEGIES, STRATEGY_IDS, REVIEW_IDS, REVIEW_POLICIES, } from './pricingpolicy.js'; // PX-02D3
 import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
 import { spendCompanyGoalCredit } from './companygoals.js';
 import { recordUnitBuild, dropUnitBuild, noteUnitRent, noteUnitsRemoved, noteBuildCredit } from './investmentresults.js';
@@ -132,6 +133,7 @@ export class Sim {
     state.mgrLog ||= []; state.debt ||= []; if (state.auction === undefined) state.auction = null;
     const P = state.policies; if (P.lateFee == null) P.lateFee = 20; if (P.autoNotice == null) P.autoNotice = false; if (!P.resolution) P.resolution = 'auction'; if (P.retention == null) P.retention = true; if (P.overlock == null) P.overlock = true;
     for (const L of Object.values(state.leases || {})) { if (L.fees == null) L.fees = 0; }
+    if (state.pp !== undefined) normalizePP(state); // PX-02D3: only games that opted in carry s.pp
     normalizeSupplies(state); // older saves: sales on from the next counter lease; nothing retroactive
     if (state.shop !== undefined) normalizeShop(state); // Office Retail A1: only games that set up the shop carry s.shop
     // saves from before Round 11 (no market state) used the 12-part tutorial; move them to the matching part of the 8-part one
@@ -1704,21 +1706,31 @@ export class Sim {
     let delta = 0;
     for (const L of c) {
       const nr = Math.min(Math.round(L.rent * (1 + pct)), ask);
-      let effectiveDay = L.nextBill;
-      // The financial batch is at 7:00 game time; notice requires 30 *complete* 24-hour days.
-      while (financialTime(effectiveDay) < s.t + 30 * MIN_PER_DAY) effectiveDay += BILLING_CYCLE_DAYS;
-      L.rentNotice = { rent: nr, previousRent: L.rent, issuedAt: s.t, effectiveDay, expiresDay: effectiveDay + 60, pct, valueHit: 0.1 / Math.max(1, Object.keys(s.leases).length), asked: false };
-      adminRecord(this, `rentnotice:${L.id}:${s.t}`, 'rentnotice', ADMIN_MINUTES.rentnotice, { subject: L.id }); // OCS-07A
-      delta += nr - L.rent;
+      delta += this.issueRentNotice(L, nr, pct);
     }
+    if (s.pp) ppNote(this, 'noticeOwner', { n: c.length, v: delta, p: Math.round(pct * 100), key: a.key }); // PX-02D3 observed outcome (opt-in only)
     this.emit('rent_review', { n: c.length, delta });
     return { ok: true, msg: `${c.length} tenant${c.length > 1 ? 's' : ''} notified of +$${delta.toLocaleString()}/mo, effective on each lease's first eligible bill after 30 full days.` };
+  }
+  // The first bill at least 30 complete 24-hour days after now (financial batch at 7:00 game time).
+  noticeEffectiveDay(L) {
+    let effectiveDay = L.nextBill;
+    while (financialTime(effectiveDay) < this.s.t + 30 * MIN_PER_DAY) effectiveDay += BILLING_CYCLE_DAYS;
+    return effectiveDay;
+  }
+  // PX-02D3: the one per-lease notice primitive shared by the manual batch and the delegated policy.
+  // Issuing changes no rent or receivable. pct is the increase used for satisfaction when it takes effect.
+  issueRentNotice(L, nr, pct, extra = null) {
+    const s = this.s, effectiveDay = this.noticeEffectiveDay(L);
+    L.rentNotice = { rent: nr, previousRent: L.rent, issuedAt: s.t, effectiveDay, expiresDay: effectiveDay + 60, pct, valueHit: 0.1 / Math.max(1, Object.keys(s.leases).length), asked: false, ...(extra || {}) };
+    adminRecord(this, `rentnotice:${L.id}:${s.t}`, 'rentnotice', ADMIN_MINUTES.rentnotice, { subject: L.id }); // OCS-07A
+    return nr - L.rent;
   }
   // The expiry day's billing opportunity is valid. No back charges, duplicate application, or auto-reissue.
   applyRentNotice(L, day) {
     const N = L.rentNotice;
     if (!N) return;
-    if (day > N.expiresDay) { delete L.rentNotice; this.dropConvo('rate' + L.id); return; }
+    if (day > N.expiresDay) { delete L.rentNotice; this.dropConvo('rate' + L.id); if (this.s.pp) ppNote(this, 'expired', { l: L.id }); return; }
     if (L.status === 'current' && day >= N.effectiveDay && day >= L.nextBill && financialTime(day) >= N.issuedAt + 30 * MIN_PER_DAY) {
       const old = L.rent;
       if (N.rent > old) {
@@ -1726,9 +1738,10 @@ export class Sim {
         const tn = this.s.tenants[L.tenant]; if (tn) tn.sat = clamp(tn.sat - N.pct * 1.6, 0, 1);
         this.s.exp.value = clamp(this.s.exp.value - N.valueHit, 0, 1);
         this.emit('rent_effective', { lease: L.id, delta: N.rent - old });
+        if (this.s.pp) ppNote(this, 'effective', { l: L.id, v: N.rent - old, by: N.by || 'owner' });
       }
       delete L.rentNotice;
-    } else if (day >= N.expiresDay) { delete L.rentNotice; this.dropConvo('rate' + L.id); }
+    } else if (day >= N.expiresDay) { delete L.rentNotice; this.dropConvo('rate' + L.id); if (this.s.pp) ppNote(this, 'expired', { l: L.id }); }
   }
   // ---------------------------------------------------------------- Manager automation (GDD §46.3)
   hasManager() { return this.s.staff.some((x) => x.role === 'manager'); }
@@ -1737,11 +1750,13 @@ export class Sim {
     const s = this.s;
     const h = this.hour; if (h < OFFICE_HOURS[0] || h >= OFFICE_HOURS[1]) return;
     const reserve = (c) => this.unlimited() || this.financialPosition({ spend: c }).available >= 0;
+    const bands = s.pp ? bandsOn(this) : s.policies.managerBands !== false, strat = s.pp ? activeStrategy(this) : null; // PX-02D3
     for (const r of Object.values(s.adminWork?.recs || {})) {
       if (r.state !== 'pending') continue;
       if (r.kind === 'vendor' && (s.policies.managerVendor === false || !s.tasks.some(t => t.id === r.subject && !t.vendor))) closePendingAdmin(this, r.key);
       if (r.kind === 'cart' && (s.policies.managerCarts === false || !s.objects[r.subject] || this.cartsAt(r.subject).length)) closePendingAdmin(this, r.key);
-      if (r.kind === 'band' && s.policies.managerBands === false) closePendingAdmin(this, r.key);
+      if (r.kind === 'band' && !bands) closePendingAdmin(this, r.key);
+      if (r.kind === 'tenantreview' && (!s.pp || !s.pp.cur || s.pp.cur.key !== r.key)) closePendingAdmin(this, r.key);
       if (r.kind === 'convo' && !s.convos.some(c => c.id === r.subject && !c.ownerReview)) closePendingAdmin(this, r.key);
     }
     if (!this.hasManager()) return;
@@ -1778,7 +1793,8 @@ export class Sim {
     const day = dayOf(s.t);
     const dueBand = Math.floor(h) === 9 && day % 30 === 0 && s.mgrBand !== day;
     const waitingBands = Object.values(s.adminWork?.recs || {}).filter(r => r.kind === 'band' && r.state === 'pending');
-    if (s.policies.managerBands !== false && (dueBand || waitingBands.length)) {
+    if (bands && (dueBand || waitingBands.length)) {
+      const changes = [];
       if (dueBand) s.mgrBand = day;
       const by = {}; for (const u of this.objs('unit')) if (u.cstate === 'operating') { const k = productKey(u.size, u.env); (by[k] ||= { n: 0, occ: 0 }).n++; if (u.lease) by[k].occ++; }
       for (const row of waitingBands) if (!by[row.subject]) closePendingAdmin(this, row.key);
@@ -1789,16 +1805,55 @@ export class Sim {
         const key = pending?.key ?? `band:${day}:${k}`;
         const occ = v.occ / v.n, [sz, env] = k.split('|');
         const mk = this.marketRent({ size: sz, env }), cur = s.market.ask[k];
-        let nv = cur;
-        if (occ >= 0.92) nv = Math.min(Math.round(cur * 1.03 / 5) * 5, Math.round(mk * 1.3));
+        let nv = cur, why = null;
+        if (strat) ({ nv, reason: why } = delegatedBand(this, k, v)); // PX-02D3: the chosen posture replaces the legacy band, same cadence and minutes
+        else if (occ >= 0.92) nv = Math.min(Math.round(cur * 1.03 / 5) * 5, Math.round(mk * 1.3));
         else if (occ < 0.75) nv = Math.max(Math.round(cur * 0.97 / 5) * 5, Math.round(mk * 0.8));
         if (nv === cur) { if (pending) closePendingAdmin(this, key); continue; }
         const worker = availableDelegate(this, 'manager', POLICY_MINUTES.band);
         if (!worker) { pendingAdmin(this, key, 'band', k, 'Review new-tenant rent'); continue; }
         asActor(this, worker, () => adminRecord(this, key, 'band', POLICY_MINUTES.band, { subject: k }));
-        if (nv !== cur) { s.market.ask[k] = nv; this.mgr(`${nv > cur ? 'Raised' : 'Lowered'} ${sz} ${env === 'climate' ? 'climate ' : ''}new-tenant rent to $${nv} (${Math.round(occ * 100)}% occupied)`); }
+        if (nv !== cur) { s.market.ask[k] = nv; this.mgr(`${nv > cur ? 'Raised' : 'Lowered'} ${sz} ${env === 'climate' ? 'climate ' : ''}new-tenant rent to $${nv} (${Math.round(occ * 100)}% occupied)`); if (strat) { changes.push({ k, from: cur, to: nv, why }); ppNote(this, 'ask', { key: k, from: cur, to: nv, by: 'manager' }); } }
       }
+      if (strat && dueBand) strat.price = { day, by: 'manager', mode: strat.mode, changes, waiting: Object.values(s.adminWork?.recs || {}).filter(r => r.kind === 'band' && r.state === 'pending').length };
+      else if (strat && changes.length) strat.price = { ...(strat.price || { day }), changes: [...(strat.price?.changes || []), ...changes], waiting: Object.values(s.adminWork?.recs || {}).filter(r => r.kind === 'band' && r.state === 'pending').length };
     }
+    if (s.pp) policyReviewTick(this); // PX-02D3 standing existing-tenant review (opt-in only)
+  }
+  // ---------------------------------------------------------------- PX-02D3 player actions (validated; refusals change nothing)
+  act_pricePlan(a) { // apply the previewed new-tenant price changes now (the player's own decision)
+    if (!policyScope(this).ok) return { ok: false, msg: 'Pricing strategies are not available here.' };
+    if (!STRATEGY_IDS.includes(a.mode) || a.mode === 'manual' || !Array.isArray(a.changes) || a.changes.length > 64) return { ok: false, msg: 'Invalid pricing plan.' };
+    const plan = strategyPlan(this, a.mode), want = JSON.stringify(plan.changes), got = JSON.stringify(a.changes.map(c => ({ k: c?.k, from: c?.from, to: c?.to })));
+    if (want !== got) return { ok: false, stale: true, msg: 'Prices or property conditions changed since the preview. Review again.' };
+    const P = ensurePP(this); P.mode = a.mode;
+    for (const c of plan.changes) { this.s.market.ask[c.k] = clamp(Math.round(c.to), 10, 2000); ppNote(this, 'ask', { key: c.k, from: c.from, to: c.to, by: 'owner' }); }
+    P.price = { day: this.day, by: 'owner', mode: a.mode, changes: plan.changes.map(c => ({ ...c, why: plan.rows.find(r => r.k === c.k).d.reason })), waiting: 0 };
+    return { ok: true, msg: plan.changes.length ? `${plan.changes.length} new-tenant price${plan.changes.length > 1 ? 's' : ''} updated. Existing tenants keep their rent.` : `${STRATEGIES[a.mode].label} chosen. No price change needed today.` };
+  }
+  act_pricePolicy(a) { // choose the property's pricing posture and who carries out the monthly review
+    if (!policyScope(this).ok) return { ok: false, msg: 'Pricing strategies are not available here.' };
+    if (!STRATEGY_IDS.includes(a.mode) || typeof a.delegate !== 'boolean') return { ok: false, msg: 'Invalid pricing setting.' };
+    if (a.mode === 'manual' && !this.s.pp) return { ok: true, msg: 'Manual pricing is already in use.' };
+    if (a.delegate && a.mode !== 'manual' && !this.hasManager()) return { ok: false, msg: 'Hire a Manager first. Only a Manager carries out monthly price reviews.' };
+    const P = ensurePP(this), was = P.mode;
+    P.mode = a.mode; P.delegated = a.mode !== 'manual' && a.delegate;
+    if (was !== P.mode || !P.delegated) for (const r of Object.values(this.s.adminWork?.recs || {})) if (r.kind === 'band' && r.state === 'pending') closePendingAdmin(this, r.key); // its pending jobs close; prices stay
+    return { ok: true, msg: a.mode === 'manual' ? 'Manual pricing restored. Prices stay where they are.' : P.delegated ? `${STRATEGIES[a.mode].label}: your Manager reviews new-tenant rents monthly.` : `${STRATEGIES[a.mode].label} chosen. You apply its price changes yourself.` };
+  }
+  act_priceHold(a) { // keep one product at the player's own price during delegated reviews
+    const P = this.s.pp; if (!P || !policyScope(this).ok || typeof a.key !== 'string' || !(a.key in this.s.market.ask) || typeof a.v !== 'boolean') return { ok: false, msg: 'Invalid price hold.' };
+    if (a.v) P.holds[a.key] = true; else delete P.holds[a.key];
+    return { ok: true, msg: a.v ? 'Held at your price. Reviews will skip it.' : 'Hold removed. The next review may adjust it.' };
+  }
+  act_reviewPolicy(a) { // standing existing-tenant rent review instruction for the Manager
+    if (!policyScope(this).ok) return { ok: false, msg: 'Standing rent reviews are not available here.' };
+    if (!REVIEW_IDS.includes(a.policy)) return { ok: false, msg: 'Invalid review policy.' };
+    if (a.policy === 'off' && !this.s.pp) return { ok: true, msg: 'Reviews are already manual only.' };
+    const P = ensurePP(this);
+    if (P.cur) { closePendingAdmin(this, P.cur.key); const { ids, ...rest } = P.cur; P.rev = { ...rest, n: ids.length, end: 'Policy changed', endDay: this.day }; P.cur = null; }
+    P.review = a.policy;
+    return { ok: true, msg: REVIEW_POLICIES[a.policy].cap == null ? `${REVIEW_POLICIES[a.policy].label}: no new delegated notices. Pending notices stay scheduled.` : `${REVIEW_POLICIES[a.policy].label} review set. ${this.hasManager() ? 'Your Manager reviews' : 'A Manager will review'} eligible tenants at the next monthly review.` };
   }
   act_hire(a) {
     const s = this.s, R = ROLES[a.role]; if (!R || a.role === 'owner') return { ok: false, msg: 'Cannot hire that role' };
@@ -2154,6 +2209,7 @@ export class Sim {
       const cpx = this.compPrice(); const hazard = (1 / 320) * (1 + clamp(0.72 - tn.sat, 0, 1) * 5) * (1 + 1.5 * clamp(0.6 - s.exp.access, 0, 0.6) + 0.9 * clamp(0.6 - s.exp.security, 0, 0.6)) /* broken gates and dark lots drive tenants out */ * clamp(L.rent / mk, 0.8, 1.6) ** 2 * (L.incT != null && s.t - L.incT < 60 * MIN_PER_DAY ? 1.5 : 1) * (cpx != null && L.rent / mk > cpx + 0.05 ? 1 + this.compShare() * 2 : 1) * (0.85 + 0.15 * this.season(day));
       if (this.rnd() < hazard) {
         tn.leaving = true; const when = this.randomAccessTime(day + 2); this.schedule({ kind: 'moveout', tenant: tn.id, unit: u.id }, when);
+        if (s.pp) ppNote(this, L.rent / mk > 1.04 ? 'leavingPrice' : 'leaving', { l: L.id });
         if (this.rnd() < 0.5) this.postReview(tn, true);
         if (this.rnd() < 0.65) this.moveoutConvo(tn, L, u, L.rent / mk > 1.04);
       }
@@ -2717,7 +2773,7 @@ export class Sim {
       case 'rateHold': {
         const L = s.leases[a.lease], tn = L && s.tenants[L.tenant]; if (!L || (!L.rentNotice && L.prevRent == null)) return { ok: false, msg: 'That lease has changed' };
         const N = L.rentNotice, was = N ? N.rent : L.rent;
-        if (N) { delete L.rentNotice; } else { L.rent = L.prevRent; L.incT = null; }
+        if (N) { delete L.rentNotice; if (s.pp) ppNote(this, 'canceled', { l: L.id, why: 'hold' }); } else { L.rent = L.prevRent; L.incT = null; }
         L.prevRent = null; L.holdUntil = s.t + 180 * MIN_PER_DAY; if (tn) tn.sat = clamp(tn.sat + 0.08, 0, 1);
         return { ok: true, msg: N ? `Increase notice canceled. Current rent of ${this.fmtMoney(L.rent)}/mo protected for 6 months.`
           : `Rate held at ${this.fmtMoney(L.rent)} (−${this.fmtMoney(was - L.rent)}/mo). They're grateful.` };
@@ -2726,12 +2782,14 @@ export class Sim {
         const tn = s.tenants[a.tenant], L = tn && s.leases[tn.lease]; if (!tn || !L || !tn.leaving) return { ok: false, msg: 'Too late: they have already moved out' };
         if (tn.retainTried) return { ok: false, msg: 'Already made them an offer' }; tn.retainTried = true;
         if (this.rnd() < clamp(0.1 + tn.sat * 0.55, 0.15, 0.7)) {
-          if (L.rentNotice) { delete L.rentNotice; this.dropConvo('rate' + L.id); }
+          if (L.rentNotice) { delete L.rentNotice; this.dropConvo('rate' + L.id); if (s.pp) ppNote(this, 'canceled', { l: L.id, why: 'retention' }); }
           L.rent = Math.round(L.rent * 0.9); tn.leaving = false; tn.sat = clamp(tn.sat + 0.1, 0, 1);
           s.visits = s.visits.filter((v) => !(v.kind === 'moveout' && v.tenant === tn.id));
           this.milestone('first_retention'); this.emit('retained', { unit: L.unit });
+          if (s.pp) ppNote(this, 'retainOk', { l: L.id, v: L.rent });
           return { ok: true, msg: `${tn.name} is staying at ${this.fmtMoney(L.rent)}/mo.` };
         }
+        if (s.pp) ppNote(this, 'retainNo', { l: L.id });
         return { ok: false, resolved: true, msg: `${tn.name} declined the offer and is still moving out. Move-out steps: empty the unit, sweep it, and return the lock.` };
       }
       case 'moveoutOk': return { ok: true, msg: 'Move-out explained: empty the unit, sweep it, and return the lock.' };
@@ -2913,6 +2971,7 @@ export class Sim {
     const mr = this.addTask({ type: 'makeready', need: 'makeready', obj: u.id, label: why === 'auction' ? `Clean out ${u.name}` : `Prepare ${u.name}`, work: turnoverWork(s, WORK.makeready * (why === 'auction' ? 2 : 1)) });
     if (why !== 'auction') noteMoveOutJob(this, mr);
     s.today.moveouts++;
+    if (s.pp) ppNote(this, 'moveout', { l: L.id, why: why || 'moveout' });
     this.emit('moveout', { unit: u.id });
   }
 
