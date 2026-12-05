@@ -37,22 +37,33 @@ function load() {
     $: id => boxes[id] ||= element(), sfx() {}, toast: (t, k) => toasts.push(t), renderSheet() {}, renderTut() {}, renderActionBar() {}, setMeta() {}, renderFeed() {}, pauseForPopup() {}, closeModal() {}, select() {}, setTab() {}, jumpSection() {}, setView() {}});
   g.ui = ui;
   vm.runInContext(cut('const BG_EVENTS', 'let last = performance.now') + 'globalThis.stepTicks=stepTicks;', ctx);
-  return {g, ui, toasts, boxes, step: n => { g.sim.s.speed ||= 1; ctx.stepTicks(n); }};
+  return {g, ui, ctx, toasts, boxes, step: n => { g.sim.s.speed ||= 1; ctx.stepTicks(n); }};
 }
 const click = (H, a, v, data = {}) => H.ui.onClick({target: {closest: () => ({dataset: {a, v, ...data}, closest: () => null})}});
 const snap = H => H.g.saveJSON();
 let n = 0; async function test(name, fn) { await fn(); n++; console.log('PASS ' + name); }
 
-// One real two-property company: starter facility, 35 days of operation, purchase through the UI review, 35 more days.
-function company() {
-  const H = load(); H.g.newGame('custom', {kind: 'business', start: 'starter', cash: 250000}); H.step(35 * MIN_PER_DAY);
-  return H;
+// Fixtures. Each expensive setup is played once through production stepTicks and recorded as its exact save JSON.
+// A test gets its own copy: a fresh VM game, restored through the game's own load path with the load-time text
+// sanitizer bypassed (these states never went through it), then checked byte-identical to the recording.
+// No objects are shared between tests; the recording is an immutable string.
+async function restore(json) {
+  const R = load(); vm.runInContext('sanitizeSave = v => v;', R.ctx);
+  const prep = await R.g.prepareLoad(json); assert.ok(prep.ok, 'fixture restore: ' + prep.msg); assert.ok(R.g.applyLoad(prep));
+  const o = JSON.parse(json); R.g.company.props.forEach((p, i) => { p.sim.s.speed = o.props[i].s.speed; }); // load stores sessions paused
+  assert.equal(R.g.saveJSON(), json, 'fixture restore is byte-identical to the recorded setup');
+  return R;
 }
-const base = company();
+// One real company: starter facility, 35 days of operation (recorded as COMPANY).
+const base = load(); base.g.newGame('custom', {kind: 'business', start: 'starter', cash: 250000}); base.step(35 * MIN_PER_DAY);
+const COMPANY = base.g.saveJSON();
+const company = () => restore(COMPANY);
 const preCash = base.g.company.props.reduce((a, p) => a + p.sim.s.cash, 0), price = base.g.offers().find(o => o.kind === 'facility' && o.market === 'maple').price;
 click(base, 'acquire', 'facility', {m: 'maple'}); click(base, 'acquisitionConfirm');
 const postCash = base.g.company.props.reduce((a, p) => a + p.sim.s.cash, 0);
 base.step(35 * MIN_PER_DAY);
+// The same company after a purchase through the UI review and 35 more days (recorded as BOUGHT).
+const BOUGHT = base.g.saveJSON();
 
 await test('purchase reconciles: company cash falls by price net of the opening cash credited once', () => {
   assert.equal(base.g.company.props.length, 2);
@@ -111,8 +122,8 @@ await test('sort is display-only with stable ties; company order and active inde
   H.ui.portfolioSort = 'attention';
 });
 
-await test('acquisition option: executable with exact cash after; conditional with exact shortfall and separate funding routes; locked at five', () => {
-  const H = company(), sim = H.g.sim;
+await test('acquisition option: executable with exact cash after; conditional with exact shortfall and separate funding routes; locked at five', async () => {
+  const H = await company(), sim = H.g.sim;
   let D = capitalOptions(H.g); const acq = [D.recommended, ...D.others].find(o => o.kind === 'acquire');
   const offer = H.g.offers().find(o => o.kind === 'facility' && o.market === 'maple');
   assert.equal(acq.status, 'now'); assert.equal(acq.cost, offer.price); assert.equal(acq.cashAfter, position(sim, {spend: offer.price}).cash);
@@ -134,8 +145,8 @@ await test('acquisition is not recommended without an established positive recor
   assert.equal(acq.status, 'now'); assert.notEqual(D.recommended.kind, 'acquire'); assert.match(acq.why, /only \d+ completed days? of results/);
 });
 
-await test('hold cash when the funding property is below its cushion; live failure anywhere outranks everything', () => {
-  const H = company(), sim = H.g.sim; sim.s.cash = 100;
+await test('hold cash when the funding property is below its cushion; live failure anywhere outranks everything', async () => {
+  const H = await company(), sim = H.g.sim; sim.s.cash = 100;
   let D = capitalOptions(H.g); assert.equal(D.recommended.kind, 'hold'); assert.match(D.recommended.title, /bills and reserve come first/);
   sim.s.cash = 50000; const gate = sim.objs('gate')[0]; gate.cond = 0; sim.markDirty(); sim.rebuild();
   assert.equal(sim.works(gate), false);
@@ -143,8 +154,8 @@ await test('hold cash when the funding property is below its cushion; live failu
   const html = H.ui.portfolioHtml(); assert.match(html, /A live problem outranks the report|Recommended now/);
 });
 
-await test('debt options quote actual balances: credit line daily interest, term-loan payoff equals balance', () => {
-  const H = company(), sim = H.g.sim;
+await test('debt options quote actual balances: credit line daily interest, term-loan payoff equals balance', async () => {
+  const H = await company(), sim = H.g.sim;
   assert.equal(sim.dispatch({type: 'loan', amt: 6000}).ok, true); assert.equal(sim.dispatch({type: 'borrow', amt: 20000}).ok, true);
   const D = capitalOptions(H.g), all = [D.recommended, ...D.others];
   const credit = all.find(o => o.kind === 'repay' && /credit line/.test(o.title)), term = all.find(o => o.kind === 'repay' && /term loan/.test(o.title));
@@ -155,10 +166,10 @@ await test('debt options quote actual balances: credit line daily interest, term
 });
 
 const opts = D => [D.recommended, ...D.others];
-// A real two-property company: 35 days, a purchase through the UI review, then 35 more days.
-function bought() { const H = company(); click(H, 'acquire', 'facility', {m: 'maple'}); click(H, 'acquisitionConfirm'); assert.equal(H.g.company.props.length, 2); H.step(35 * MIN_PER_DAY); return H; }
-await test('stewardship: problems at a property you are not viewing come before spending and block a purchase recommendation', () => {
-  const H = bought(), C = H.g.company; H.g.switchProperty(0);
+// A real two-property company: 35 days, a purchase through the UI review, then 35 more days (the BOUGHT recording).
+async function bought() { const H = await restore(BOUGHT); assert.equal(H.g.company.props.length, 2); return H; }
+await test('stewardship: problems at a property you are not viewing come before spending and block a purchase recommendation', async () => {
+  const H = await bought(), C = H.g.company; H.g.switchProperty(0);
   // Real state: 35 days after purchase the unstaffed property is already losing shoppers over service.
   const real = capitalOptions(H.g); assert.equal(real.recommended.kind, 'manage'); assert.equal(real.recommended.site, 1); assert.match(real.recommended.why, /Service \d+% now; \d+ shoppers left over service/);
   // Fixture (labeled): service restored, so the purchase is judged on its own merits.
@@ -181,8 +192,8 @@ await test('stewardship: problems at a property you are not viewing come before 
   const html = H.ui.portfolioHtml(); assert.match(html, /Fix operations at /); assert.match(html, /data-capital-decision="manage"/);
 });
 
-await test('stewardship: an acquired property earning under 75% of its purchase estimate, or worn 10 points, is flagged with its own figures', () => {
-  const H = bought(), C = H.g.company; C.props[1].sim.s.exp.service = 0.9; const inv = C.props[1].sim.s.propertyInvestment, noi = investmentSummary(C, 1).valuation.noi;
+await test('stewardship: an acquired property earning under 75% of its purchase estimate, or worn 10 points, is flagged with its own figures', async () => {
+  const H = await bought(), C = H.g.company; C.props[1].sim.s.exp.service = 0.9; const inv = C.props[1].sim.s.propertyInvestment, noi = investmentSummary(C, 1).valuation.noi;
   assert.ok(noi > 0); const keep = inv.openingNOI;
   inv.openingNOI = cents(noi / (UNDERPERFORM - 0.01)); let n = propertyNeeds(C, 1); assert.ok(n.under); assert.equal(n.under.noi, cents(noi)); assert.equal(n.under.opening, inv.openingNOI);
   inv.openingNOI = cents(noi / (UNDERPERFORM + 0.01)); n = propertyNeeds(C, 1); assert.equal(n.under, null);
@@ -195,8 +206,8 @@ await test('stewardship: an acquired property earning under 75% of its purchase 
   assert.equal(propertyNeeds(C, 0).under, null, 'the starting property has no purchase estimate');
 });
 
-await test('affordability vs attractiveness: a second purchase waits for 30 closed days at the first; a recent loss sale holds it 90 days', () => {
-  const H = load(); H.g.newGame('custom', {kind: 'business', start: 'starter', cash: 250000}); H.step(35 * MIN_PER_DAY);
+await test('affordability vs attractiveness: a second purchase waits for 30 closed days at the first; a recent loss sale holds it 90 days', async () => {
+  const H = await company();
   click(H, 'acquire', 'facility', {m: 'maple'}); click(H, 'acquisitionConfirm'); assert.equal(H.g.company.props.length, 2); H.g.switchProperty(0);
   let acq = opts(capitalOptions(H.g)).find(o => o.kind === 'acquire');
   assert.equal(acq.status, 'now'); assert.equal(acq.attractive, false); assert.match(acq.why, /has only 0 closed days of results since purchase/);
@@ -216,8 +227,8 @@ await test('affordability vs attractiveness: a second purchase waits for 30 clos
     C.propertySales.archive[0].saleDay = H.g.sim.day - LOSS_SALE_DAYS; acq = opts(capitalOptions(H.g)).find(o => o.kind === 'acquire'); assert.equal(acq.attractive, true); }
 });
 
-await test('condition only: a bought property worn 10 points below purchase, with no other problem, gets management guidance and holds a purchase recommendation', () => {
-  const H = bought(), C = H.g.company; H.g.switchProperty(0);
+await test('condition only: a bought property worn 10 points below purchase, with no other problem, gets management guidance and holds a purchase recommendation', async () => {
+  const H = await bought(), C = H.g.company; H.g.switchProperty(0);
   // Fixture (labeled): clear every other operating problem at both properties so condition alone decides.
   for (const p of C.props) {
     const far = p.sim; for (const key of ['service', 'cleanliness']) far.s.exp[key] = 0.9;
@@ -247,8 +258,8 @@ await test('condition only: a bought property worn 10 points below purchase, wit
   inv.condition = cond; D = capitalOptions(H.g); assert.ok(!opts(D).some(o => o.kind === 'manage')); assert.equal(opts(D).find(o => o.kind === 'acquire').attractive, true);
 });
 
-await test('reserves: credit repayment uses only cash above the cushion; payoff that would breach the cushion is not executable', () => {
-  const H = bought(), sim = H.g.sim; H.g.switchProperty(0);
+await test('reserves: credit repayment uses only cash above the cushion; payoff that would breach the cushion is not executable', async () => {
+  const H = await bought(), sim = H.g.sim; H.g.switchProperty(0);
   assert.equal(sim.dispatch({type: 'loan', amt: 6000}).ok, true);
   const base = position(sim); sim.s.cash = cents(sim.s.cash - base.available + 2000.4);
   let all = opts(capitalOptions(H.g)), credit = all.find(o => /credit line/.test(o.title));
@@ -271,8 +282,8 @@ await test('excluded modes: no acquisition or career advance suggested; existing
   assert.match(html, /Finish the tutorial to unlock acquisitions/); assert.ok(capitalOptions(T.g).excluded);
 });
 
-await test('monthly focus rechecks the newest report: stale advice resolved, current advice kept, dated', () => {
-  const H = company(), sim = H.g.sim; sim.s.mkt.reports.push({day: sim.day - 3, month: 9, roll: 1000, occN: 1, units: 2, sug: ['5 jobs are waiting in Operate. Hire a Porter or Tech, or call vendors, before customers notice.', 'Security is weak. Add lights or cameras where the Security overlay is dark.']});
+await test('monthly focus rechecks the newest report: stale advice resolved, current advice kept, dated', async () => {
+  const H = await company(), sim = H.g.sim; sim.s.mkt.reports.push({day: sim.day - 3, month: 9, roll: 1000, occN: 1, units: 2, sug: ['5 jobs are waiting in Operate. Hire a Porter or Tech, or call vendors, before customers notice.', 'Security is weak. Add lights or cameras where the Security overlay is dark.']});
   for (const t of sim.s.tasks) t.assigned = 1; sim.s.exp.security = 0.4;
   let F = monthlyFocus(sim); assert.equal(F.month, 9); assert.equal(F.age, 3);
   assert.equal(F.items[0].kind, 'staff'); assert.equal(F.items[0].current, false); assert.equal(F.items[1].current, true);
@@ -307,14 +318,14 @@ await test('sale timing: an accrued-bills block names the next weekly settlement
   H.step(1); assert.equal(saleBlock(C, 1), ACCRUED);
 });
 
-await test('single property: one card, no sort, no redundant totals, funding site and next decision shown', () => {
-  const H = company(), html = H.ui.portfolioHtml();
+await test('single property: one card, no sort, no redundant totals, funding site and next decision shown', async () => {
+  const H = await company(), html = H.ui.portfolioHtml();
   assert.equal((html.match(/portfolio-property"/g) || []).length, 1); assert.doesNotMatch(html, /portfolioSort/); assert.doesNotMatch(html, /Cash across/);
   assert.match(html, /Spending from Starter Facility:<\/b>/); assert.match(html, /Recommended now/);
 });
 
 await test('sale through the existing review shifts indexes safely; stale cards cannot act; save/load keeps the company', async () => {
-  const H = company(); H.g.sim.s.cash = 600000;
+  const H = await company(); H.g.sim.s.cash = 600000;
   for (let i = 0; i < 2; i++) { H.g.switchProperty(0); click(H, 'acquire', 'facility', {m: 'maple'}); click(H, 'acquisitionConfirm'); }
   assert.equal(H.g.company.props.length, 3); H.step(3 * MIN_PER_DAY);
   const C = H.g.company, mid = C.props[1].sim, last = C.props[2].sim, staleToken = H.ui.propToken(last);
