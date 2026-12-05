@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import * as fo1cat from '../../js/fo1catalogue.js';
 import {foDemo} from '../../js/fo1demos.js';
 import {validSecurity} from '../../js/security.js';
-import {settlePropertySale, investmentSummary, saleBlock} from '../../js/propertysales.js';
+import {settlePropertySale, investmentSummary, saleBlock, propertyCondition} from '../../js/propertysales.js';
 import {companyGoals, companyGoalLevelOffer} from '../../js/companygoals.js';
 import {portfolioCareer} from '../../js/career.js';
 import {FINANCIAL_MINUTE, position, committed, reserve, cents} from '../../js/finance.js';
@@ -20,7 +20,7 @@ import {installTutorial} from '../../js/tutorial.js';
 import {localsave} from '../../js/localsave.js';
 import {savearchive} from '../../js/savearchive.js';
 import {UI} from '../../js/ui.js';
-import {companyPosition, capitalOptions, sortOrder, monthlyFocus, valuationStory, propertyFacts, saleWindow} from '../../js/portfolio.js';
+import {companyPosition, capitalOptions, sortOrder, monthlyFocus, valuationStory, propertyFacts, saleWindow, propertyNeeds, UNDERPERFORM, LOSS_SALE_DAYS} from '../../js/portfolio.js';
 
 function load() {
   const main = readFileSync('js/main.js', 'utf8'), cut = (a, b) => main.slice(main.indexOf(a), main.indexOf(b));
@@ -152,6 +152,82 @@ await test('debt options quote actual balances: credit line daily interest, term
   assert.equal(term.cost, cents(sim.s.debt[0].bal)); assert.equal(term.cashAfter, position(sim, {spend: sim.s.debt[0].bal}).cash);
   const P = companyPosition(H.g.company); assert.equal(P.credit, 6000); assert.equal(P.term, 20000);
   assert.equal(position(sim).netLiquid, cents(sim.s.cash - committed(sim) - 6000), 'netLiquid subtracts credit principal only');
+});
+
+const opts = D => [D.recommended, ...D.others];
+// A real two-property company: 35 days, a purchase through the UI review, then 35 more days.
+function bought() { const H = company(); click(H, 'acquire', 'facility', {m: 'maple'}); click(H, 'acquisitionConfirm'); assert.equal(H.g.company.props.length, 2); H.step(35 * MIN_PER_DAY); return H; }
+await test('stewardship: problems at a property you are not viewing come before spending and block a purchase recommendation', () => {
+  const H = bought(), C = H.g.company; H.g.switchProperty(0);
+  // Real state: 35 days after purchase the unstaffed property is already losing shoppers over service.
+  const real = capitalOptions(H.g); assert.equal(real.recommended.kind, 'manage'); assert.equal(real.recommended.site, 1); assert.match(real.recommended.why, /Service \d+% now; \d+ shoppers left over service/);
+  // Fixture (labeled): service restored, so the purchase is judged on its own merits.
+  C.props[1].sim.s.exp.service = 0.9;
+  const clean = capitalOptions(H.g, {preview: H.g.facilityPreview()});
+  assert.equal(clean.recommended.kind, 'acquire', 'baseline: affordable, established record, no problems'); assert.equal(clean.recommended.attractive, true);
+  // Fixture (labeled): the bought property's cleanliness collapses and its lights fall below repair condition.
+  const far = C.props[1].sim, lights = far.objs('light').slice(0, 2);
+  far.s.exp.cleanliness = 0.3; for (const l of lights) l.cond = 0.3;
+  const before = H.g.saveJSON(), D = capitalOptions(H.g, {preview: H.g.facilityPreview()});
+  assert.equal(H.g.saveJSON(), before, 'decision stays read-only');
+  assert.equal(D.recommended.kind, 'manage'); assert.equal(D.recommended.site, 1); assert.deepEqual(D.recommended.cta, {a: 'switchProp', v: 1, label: `Go to ${C.props[1].name}`});
+  assert.match(D.recommended.why, /Cleanliness 30% now/); assert.match(D.recommended.why, /2 pieces of equipment below repair condition now/);
+  const acq = opts(D).find(o => o.kind === 'acquire');
+  assert.equal(acq.status, 'now', 'still affordable'); assert.equal(acq.attractive, false); assert.equal(acq.priority, 40);
+  assert.match(acq.why, new RegExp(`Affordable now, but not recommended yet: ${C.props[1].name} needs operating attention first`));
+  assert.match(acq.why, /Listing: \d+ of \d+ units leased, lease rent \$[\d,]+\/mo, operating costs about \$[\d,]+ per 30 days/);
+  assert.match(acq.why, new RegExp(`Your purchases so far \\(operating income\\): ${C.props[1].name} \\$[\\d,]+/mo vs \\$[\\d,]+/mo estimated at purchase`));
+  H.g.switchProperty(1); const here = capitalOptions(H.g); assert.equal(here.recommended.kind, 'manage'); assert.equal(here.recommended.cta.a, 'portfolioAttention');
+  const html = H.ui.portfolioHtml(); assert.match(html, /Fix operations at /); assert.match(html, /data-capital-decision="manage"/);
+});
+
+await test('stewardship: an acquired property earning under 75% of its purchase estimate, or worn 10 points, is flagged with its own figures', () => {
+  const H = bought(), C = H.g.company; C.props[1].sim.s.exp.service = 0.9; const inv = C.props[1].sim.s.propertyInvestment, noi = investmentSummary(C, 1).valuation.noi;
+  assert.ok(noi > 0); const keep = inv.openingNOI;
+  inv.openingNOI = cents(noi / (UNDERPERFORM - 0.01)); let n = propertyNeeds(C, 1); assert.ok(n.under); assert.equal(n.under.noi, cents(noi)); assert.equal(n.under.opening, inv.openingNOI);
+  inv.openingNOI = cents(noi / (UNDERPERFORM + 0.01)); n = propertyNeeds(C, 1); assert.equal(n.under, null);
+  inv.openingNOI = keep; const cond = n.worn; assert.equal(cond, null);
+  inv.condition = propertyCondition(C.props[1].sim.s) + 0.11; n = propertyNeeds(C, 1); assert.ok(n.worn); assert.equal(n.worn.purchase, inv.condition);
+  inv.openingNOI = cents(noi / 0.5); H.g.switchProperty(0);
+  const D = capitalOptions(H.g); assert.equal(D.recommended.kind, 'manage');
+  assert.match(D.recommended.why, /[Oo]perating income \$[\d,]+\/mo over its last \d+ closed days, against \$[\d,]+\/mo estimated at purchase/);
+  assert.match(D.recommended.why, /condition \d+% \(\d+% at purchase\), which lowers its sale value/); assert.match(D.recommended.why, /Preventive maintenance/);
+  assert.equal(propertyNeeds(C, 0).under, null, 'the starting property has no purchase estimate');
+});
+
+await test('affordability vs attractiveness: a second purchase waits for 30 closed days at the first; a recent loss sale holds it 90 days', () => {
+  const H = load(); H.g.newGame('custom', {kind: 'business', start: 'starter', cash: 250000}); H.step(35 * MIN_PER_DAY);
+  click(H, 'acquire', 'facility', {m: 'maple'}); click(H, 'acquisitionConfirm'); assert.equal(H.g.company.props.length, 2); H.g.switchProperty(0);
+  let acq = opts(capitalOptions(H.g)).find(o => o.kind === 'acquire');
+  assert.equal(acq.status, 'now'); assert.equal(acq.attractive, false); assert.match(acq.why, /has only 0 closed days of results since purchase/);
+  H.step(31 * MIN_PER_DAY); H.g.switchProperty(0);
+  const C = H.g.company;
+  if (propertyNeeds(C, 1).items.length || propertyNeeds(C, 1).under) assert.equal(opts(capitalOptions(H.g)).find(o => o.kind === 'acquire').attractive, false);
+  // Fixture (labeled): clear the bought property's operating problems so only the record and sale history decide.
+  const far = C.props[1].sim; for (const key of ['service', 'cleanliness']) far.s.exp[key] = 0.9;
+  for (const o of Object.values(far.s.objects)) if (Number.isFinite(o.cond) && o.cond < 0.45) o.cond = 0.9;
+  if (far.s.propertyInvestment.openingNOI) far.s.propertyInvestment.openingNOI = Math.min(far.s.propertyInvestment.openingNOI, investmentSummary(C, 1).valuation.noi);
+  far.s.tasks = far.s.tasks.filter(t => t.assigned); for (const L of Object.values(far.s.leases)) if (['delinquent', 'lien', 'notice'].includes(L.status)) L.status = 'current';
+  const D = capitalOptions(H.g); acq = opts(D).find(o => o.kind === 'acquire');
+  { assert.deepEqual(propertyNeeds(C, 1).items, []); assert.equal(acq.attractive, true, acq.why); assert.equal(D.recommended, acq);
+    // Fixture (labeled): a recent sale archived with a loss, as settlePropertySale records it.
+    C.propertySales = {...(C.propertySales || {}), archive: [{name: 'Old Yard', acquisition: {id: -1}, saleDay: H.g.sim.day - 10, saleGain: -4321.5}]};
+    acq = opts(capitalOptions(H.g)).find(o => o.kind === 'acquire'); assert.equal(acq.attractive, false); assert.match(acq.why, /Old Yard sold on Day \d+ with a \$4,322 sale loss/);
+    C.propertySales.archive[0].saleDay = H.g.sim.day - LOSS_SALE_DAYS; acq = opts(capitalOptions(H.g)).find(o => o.kind === 'acquire'); assert.equal(acq.attractive, true); }
+});
+
+await test('reserves: credit repayment uses only cash above the cushion; payoff that would breach the cushion is not executable', () => {
+  const H = bought(), sim = H.g.sim; H.g.switchProperty(0);
+  assert.equal(sim.dispatch({type: 'loan', amt: 6000}).ok, true);
+  const base = position(sim); sim.s.cash = cents(sim.s.cash - base.available + 2000.4);
+  let all = opts(capitalOptions(H.g)), credit = all.find(o => /credit line/.test(o.title));
+  assert.equal(credit.status, 'now'); assert.equal(credit.cost, 2000); assert.match(credit.title, /^Repay \$2,000 of the credit line/); assert.ok(credit.availableAfter >= 0);
+  sim.s.cash = cents(sim.s.cash - 2000.4 - 50); all = opts(capitalOptions(H.g)); credit = all.find(o => /credit line/.test(o.title));
+  assert.equal(credit.status, 'conditional'); assert.match(credit.blocker, /No cash above .* cushion after bills/);
+  assert.equal(sim.dispatch({type: 'borrow', amt: 20000}).ok, true); sim.s.cash = cents(sim.s.debt[0].bal + 500);
+  const D = capitalOptions(H.g), term = opts(D).find(o => /term loan/.test(o.title));
+  assert.ok(position(sim, {spend: sim.s.debt[0].bal}).available < 0);
+  assert.equal(term.status, 'conditional'); assert.match(term.blocker, /Would leave .* below its cushion after bills/); assert.notEqual(D.recommended, term);
 });
 
 await test('excluded modes: no acquisition or career advance suggested; existing access kept', () => {

@@ -102,6 +102,28 @@ export function monthlyFocus(sim) {
   return { month: R.month, day: R.day, age: sim.day - R.day, roll: R.roll, occN: R.occN, units: R.units, items };
 }
 
+// PX-02D2 stewardship: current operating problems at any property, from the same checks the monthly
+// recheck uses, plus an acquired property's income against its own purchase estimate and its condition.
+const NEED_KINDS = ['repair', 'cleanliness', 'staff', 'collect'];
+export const UNDERPERFORM = 0.75, CONDITION_DROP = 0.10, LOSS_SALE_DAYS = 90;
+export function propertyNeeds(company, k) {
+  const p = company.props[k], sim = p.sim, s = sim.s, items = [];
+  for (const f of FOCUS.filter(x => NEED_KINDS.includes(x.kind))) {
+    const r = f.exp ? { current: s.exp[f.exp] < 0.62, now: `${f.exp[0].toUpperCase() + f.exp.slice(1)} ${Math.round(s.exp[f.exp] * 100)}% now` } : f.check(sim, null);
+    if (r.current) items.push({ kind: f.kind, now: r.now });
+  }
+  const service = lossesInPeriod(s.mkt?.lostLog || [], rollingShopperPeriod(sim.day)).service || 0;
+  if (s.exp.service < 0.62 && service >= 3) items.push({ kind: 'service', now: `Service ${Math.round(s.exp.service * 100)}% now; ${service} shoppers left over service in the last 30 days` });
+  const inv = s.propertyInvestment, v = inv ? investmentSummary(company, k)?.valuation : null;
+  const closed = inv && inv.lastDay != null ? inv.lastDay - inv.firstDay + 1 : 0;
+  const under = v && closed >= OP_DAYS && Number.isFinite(inv.openingNOI) && inv.openingNOI > 0 && v.noi < UNDERPERFORM * inv.openingNOI
+    ? { noi: cents(v.noi), opening: inv.openingNOI, days: Math.min(SALE_HISTORY, inv.days.length) } : null;
+  const cond = propertyCondition(s);
+  const worn = inv && cond != null && Number.isFinite(inv.condition) && cond <= inv.condition - CONDITION_DROP ? { now: cond, purchase: inv.condition } : null;
+  const tech = s.staff.some(x => x.role === 'tech');
+  return { k, name: p.name, items, under, worn, preventive: !!(s.policies.preventive && tech), closed, acquired: !!inv };
+}
+
 // The capital decision: one recommended move plus other supported options. Each option names its
 // funding property, status (now / conditional / locked) and exact blocker, and routes to an existing
 // review or view. No return estimates, no automatic spending.
@@ -115,6 +137,18 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
   // Live problems anywhere in the company come first: they cost rent and customers now.
   for (const f of P.facts) if (f.live) add({ kind: 'restore', site: f.k, title: `Restore service at ${f.name}`, why: f.live.text + '.', tradeoff: 'Uses Owner time, staff or vendor money now. Customers who cannot get in or get climate service can move out.', cta: { a: 'portfolioAttention', v: f.k, label: f.k === active ? 'Review problem' : `Go to ${f.name}` }, priority: 0 });
 
+  // Operating problems at any property, including ones not being viewed, come before new spending.
+  const needs = P.facts.map(f => propertyNeeds(C, f.k));
+  for (const n of needs) {
+    if (P.facts[n.k].live || (!n.items.length && !n.under)) continue;
+    const facts = n.items.slice(0, 3).map(i => i.kind === 'repair' ? `${i.now} (inspect it to assign a Tech or call a vendor)` : i.now);
+    if (n.under) facts.push(`operating income ${money(n.under.noi)}/mo over its last ${n.under.days} closed days, against ${money(n.under.opening)}/mo estimated at purchase`);
+    if (n.worn) facts.push(`condition ${Math.round(n.worn.now * 100)}% (${Math.round(n.worn.purchase * 100)}% at purchase), which lowers its sale value`);
+    const remedy = n.worn && !n.preventive ? ' Repair jobs appear only when equipment drops below 45%; with a Tech and Preventive maintenance on (Operate › Policies), service starts below 68%.' : '';
+    add({ kind: 'manage', site: n.k, title: `Fix operations at ${n.name}`, why: facts.join('; ').replace(/^./, c => c.toUpperCase()) + '.' + remedy,
+      tradeoff: 'Repairs, cleaning, staff or vendor work cost money and Owner time now. Neglected service and upkeep lose tenants and lower sale value.',
+      cta: { a: n.k === active ? 'portfolioAttention' : 'switchProp', v: n.k, label: n.k === active ? 'Review problem' : `Go to ${n.name}` }, priority: 2 });
+  }
   const careerOffer = careerDriveOpportunity(sim, C);
   const review = !excluded ? growthReview(sim, C, careerOffer) : null;
   if (review && /^(Restore existing stock|Review repair|Check power)$/.test(review.title) && !F.live) add({ kind: 'restore', title: review.title, why: review.why, tradeoff: 'Restoring units you already own costs work or repair money, not construction.', cta: { a: review.action, v: review.value, section: review.heading, label: review.label }, priority: 2 });
@@ -128,7 +162,7 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
     if (careerOffer) {
       const after = sim.financialPosition({ spend: careerOffer.plan.cost, extraDaily: careerOffer.daily });
       const e = careerOffer.evidence;
-      add({ kind: 'expand', title: `Build one ${careerOffer.size} standard drive-up unit`, why: `${e.matchingLosses} matching shoppers turned away on Days ${e.period.start}–${e.period.end} and no matching unit was free.`, evidence: { start: e.period.start, end: e.period.end }, cost: careerOffer.plan.cost, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Build cost leaves this property now. New units start empty; future rentals are not guaranteed.', cta: { a: 'careerDrivePreview', label: 'Preview build' }, priority: after.available >= 0 ? 4 : 6, status: s.cash >= careerOffer.plan.cost ? 'now' : 'conditional', blocker: s.cash >= careerOffer.plan.cost ? null : `Needs ${money(careerOffer.plan.cost - s.cash)} more cash here` });
+      add({ kind: 'expand', title: `Build one ${careerOffer.size} standard drive-up unit`, why: `${e.matchingLosses} matching shoppers turned away on Days ${e.period.start}–${e.period.end} and no matching unit was free.`, evidence: { start: e.period.start, end: e.period.end }, cost: careerOffer.plan.cost, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Build cost leaves this property now. New units start empty; future rentals are not guaranteed.', cta: { a: 'careerDrivePreview', label: 'Preview build' }, priority: 4, status: after.available >= 0 ? 'now' : 'conditional', blocker: after.available >= 0 ? null : s.cash >= careerOffer.plan.cost ? `Would leave ${F.name} ${money(-after.available)} below its cushion after bills` : `Needs ${money(careerOffer.plan.cost - s.cash)} more cash here` });
     } else {
       const e = investmentEvidence(sim);
       const p = e.products.filter(x => x.env === 'std' && DRIVE_SIZES.includes(x.size) && x.demandSupported).sort((a, b) => b.losses - a.losses)[0];
@@ -138,13 +172,13 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
 
   // Debt: quote the actual balances. Credit-line interest accrues daily on the balance.
   if (F.credit > 0) {
-    const amt = Math.min(F.credit, Math.floor(Math.max(0, s.cash)));
+    const amt = Math.min(F.credit, Math.floor(Math.max(0, F.available)));
     const after = sim.financialPosition({ spend: amt });
-    add({ kind: 'repay', title: `Repay the credit line at ${F.name}`, why: `${money(F.credit)} owed. Interest accrues on the balance every day (about ${money(cents(F.credit * 0.0004), true)}/day now).`, cost: amt, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Lowers interest cost. That cash is no longer available for building or buying.', cta: { a: 'officeSection', v: 'business', section: 'Financing', label: 'Open Financing' }, priority: after.available >= 0 ? 5 : 8, status: amt > 0 ? 'now' : 'conditional', blocker: amt > 0 ? null : 'No cash available to repay' });
+    add({ kind: 'repay', title: amt > 0 && amt < F.credit ? `Repay ${money(amt)} of the credit line at ${F.name}` : `Repay the credit line at ${F.name}`, why: `${money(F.credit)} owed${amt > 0 && amt < F.credit ? `; ${money(amt)} is the cash above the cushion` : ''}. Interest accrues on the balance every day (about ${money(cents(F.credit * 0.0004), true)}/day now).`, cost: amt, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Lowers interest cost. That cash is no longer available for building or buying.', cta: { a: 'officeSection', v: 'business', section: 'Financing', label: 'Open Financing' }, priority: 5, status: amt > 0 ? 'now' : 'conditional', blocker: amt > 0 ? null : `No cash above ${F.name}'s cushion after bills` });
   }
   for (const d of s.debt.filter(d => d.bal > 0)) {
     const after = sim.financialPosition({ spend: d.bal });
-    add({ kind: 'repay', title: `Pay off a term loan at ${F.name}`, why: `Payoff today ${money(d.bal, true)} (${(d.rate * 100).toFixed(1)}%, ${money(d.pmt, true)}/mo payment).`, cost: cents(d.bal), cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Ends the monthly payment and future interest. Uses cash that could fund other moves.', cta: { a: 'officeSection', v: 'business', section: 'Financing', label: 'Open Financing' }, priority: 9, status: s.cash >= d.bal ? 'now' : 'conditional', blocker: s.cash >= d.bal ? null : `Needs ${money(d.bal - s.cash, true)} more cash here` });
+    add({ kind: 'repay', title: `Pay off a term loan at ${F.name}`, why: `Payoff today ${money(d.bal, true)} (${(d.rate * 100).toFixed(1)}%, ${money(d.pmt, true)}/mo payment).`, cost: cents(d.bal), cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Ends the monthly payment and future interest. Uses cash that could fund other moves.', cta: { a: 'officeSection', v: 'business', section: 'Financing', label: 'Open Financing' }, priority: 9, status: after.available >= 0 ? 'now' : 'conditional', blocker: after.available >= 0 ? null : s.cash >= d.bal ? `Would leave ${F.name} ${money(-after.available)} below its cushion after bills` : `Needs ${money(d.bal - s.cash, true)} more cash here` });
   }
 
   // Acquisition: paid from the viewed property's cash. A transfer or loan stays a separate decision.
@@ -160,9 +194,22 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
       // An acquisition is recommended only from an established, positive operating record at the funding property.
       const record = F.op.days >= 30 && F.op.amt > 0;
       const pvc = preview && preview.name === offer.fac ? preview.career : null;
-      add({ kind: 'acquire', title: `Buy ${offer.fac}`, why: `${offer.desc} Price ${money(offer.price)} includes ${money(5000)} opening cash for the new property.${pvc?.next && P.career.eligible.length ? ` Career after purchase (current rules): ${pvc.next.name} needs ${money(pvc.next.roll)}/mo lease rent and ${pvc.next.props} propert${pvc.next.props === 1 ? 'y' : 'ies'}; you would have ${money(pvc.roll)}/mo and ${pvc.n}.` : careerProps ? ` Career properties after purchase: ${P.career.n + 1} of ${nextTier.props} for ${nextTier.name}.` : ''}${record ? '' : ` ${F.name} has ${F.op.days < 30 ? `only ${F.op.days} completed day${F.op.days === 1 ? '' : 's'} of results` : 'a negative 30-day operating result'}, so buying is not recommended yet.`}`, cost: offer.price, cashAfter: short > 0 ? null : after.cash, availableAfter: short > 0 ? null : after.available,
+      // Affordability (cash and cushion) is separate from attractiveness: the company's own results with
+      // properties it already bought, its open operating problems, and any recent loss-making sale.
+      const affordable = short <= 0 && after.available >= 0, wait = [];
+      if (!record) wait.push(`${F.name} has ${F.op.days < 30 ? `only ${F.op.days} completed day${F.op.days === 1 ? '' : 's'} of results` : 'a negative 30-day operating result'}`);
+      for (const n of needs) {
+        if (n.items.length || n.under) wait.push(`${n.name} needs operating attention first`);
+        else if (n.acquired && n.closed < OP_DAYS) wait.push(`${n.name} has only ${n.closed} closed day${n.closed === 1 ? '' : 's'} of results since purchase`);
+      }
+      const lost = (C.propertySales?.archive || []).filter(x => x.saleGain < 0 && sim.day - x.saleDay < LOSS_SALE_DAYS).at(-1);
+      if (lost) wait.push(`${lost.name} sold on Day ${lost.saleDay} with a ${money(-lost.saleGain)} sale loss`);
+      const listing = preview && preview.name === offer.fac ? ` Listing: ${preview.leased} of ${preview.units} units leased, lease rent ${money(preview.roll)}/mo, operating costs about ${money(30 * preview.opexDay)} per 30 days before staff, repairs and loan payments.` : '';
+      const bought = needs.filter(n => n.acquired && n.closed >= OP_DAYS).map(n => { const v = investmentSummary(C, n.k)?.valuation, inv = C.props[n.k].sim.s.propertyInvestment; return v && Number.isFinite(inv.openingNOI) ? `${n.name} ${money(v.noi)}/mo vs ${money(inv.openingNOI)}/mo estimated at purchase` : null; }).filter(Boolean);
+      const track = bought.length ? ` Your purchases so far (operating income): ${bought.join('; ')}.` : '';
+      add({ kind: 'acquire', title: `Buy ${offer.fac}`, why: `${offer.desc} Price ${money(offer.price)} includes ${money(5000)} opening cash for the new property.${pvc?.next && P.career.eligible.length ? ` Career after purchase (current rules): ${pvc.next.name} needs ${money(pvc.next.roll)}/mo lease rent and ${pvc.next.props} propert${pvc.next.props === 1 ? 'y' : 'ies'}; you would have ${money(pvc.roll)}/mo and ${pvc.n}.` : careerProps ? ` Career properties after purchase: ${P.career.n + 1} of ${nextTier.props} for ${nextTier.name}.` : ''}${listing}${track}${affordable ? (wait.length ? ` Affordable now, but not recommended yet: ${wait.join('; ')}.` : '') : ''}`, cost: offer.price, cashAfter: short > 0 ? null : after.cash, availableAfter: short > 0 ? null : after.available,
         tradeoff: `Uses ${F.name}'s cash. Adds another property's rent, costs and work; its future results are not guaranteed.`, cta: short > 0 ? null : { a: 'acquire', v: 'facility', m: 'maple', label: `Review ${money(offer.price)}` },
-        status: short > 0 ? 'conditional' : 'now', blocker: short > 0 ? `Needs ${money(short)} more cash at ${F.name}${ways.length ? '; ' + ways.join('; ') : ''}` : null, priority: short > 0 ? 50 : after.available >= 0 && record ? 7 : 40 });
+        status: affordable ? 'now' : 'conditional', blocker: short > 0 ? `Needs ${money(short)} more cash at ${F.name}${ways.length ? '; ' + ways.join('; ') : ''}` : affordable ? null : `Would leave ${F.name} ${money(-after.available)} below its cushion after bills`, priority: short > 0 ? 50 : affordable && !wait.length ? 7 : 40, attractive: !wait.length, wait });
     }
   }
 
@@ -175,7 +222,7 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
 
   // Holding cash is always a valid move.
   if (!out.some(o => o.kind === 'hold')) {
-    const thin = !out.some(o => o.kind === 'expand' || o.kind === 'restore' || o.kind === 'lease');
+    const thin = !out.some(o => ['expand', 'restore', 'lease', 'manage'].includes(o.kind));
     add({ kind: 'hold', title: 'Hold cash and keep operating', why: thin ? 'No supported expansion or restoration from current observations. Check again as shoppers visit.' : 'Every listed move is optional.', tradeoff: 'Keeps a cushion and options open. Idle cash earns nothing.', cta: { a: 'officeSection', v: 'business', section: 'Your market', label: 'Review demand' }, priority: 30 });
   }
   const ranked = out.filter(o => o.status !== 'locked').sort((a, b) => a.priority - b.priority);
