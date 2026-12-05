@@ -20,7 +20,7 @@ import {installTutorial} from '../../js/tutorial.js';
 import {localsave} from '../../js/localsave.js';
 import {savearchive} from '../../js/savearchive.js';
 import {UI} from '../../js/ui.js';
-import {companyPosition, capitalOptions, sortOrder, monthlyFocus, valuationStory, propertyFacts, saleWindow, propertyNeeds, UNDERPERFORM, LOSS_SALE_DAYS} from '../../js/portfolio.js';
+import {companyPosition, capitalOptions, sortOrder, monthlyFocus, valuationStory, propertyFacts, saleWindow, propertyNeeds, needsAttention, UNDERPERFORM, CONDITION_DROP, LOSS_SALE_DAYS} from '../../js/portfolio.js';
 
 function load() {
   const main = readFileSync('js/main.js', 'utf8'), cut = (a, b) => main.slice(main.indexOf(a), main.indexOf(b));
@@ -214,6 +214,37 @@ await test('affordability vs attractiveness: a second purchase waits for 30 clos
     C.propertySales = {...(C.propertySales || {}), archive: [{name: 'Old Yard', acquisition: {id: -1}, saleDay: H.g.sim.day - 10, saleGain: -4321.5}]};
     acq = opts(capitalOptions(H.g)).find(o => o.kind === 'acquire'); assert.equal(acq.attractive, false); assert.match(acq.why, /Old Yard sold on Day \d+ with a \$4,322 sale loss/);
     C.propertySales.archive[0].saleDay = H.g.sim.day - LOSS_SALE_DAYS; acq = opts(capitalOptions(H.g)).find(o => o.kind === 'acquire'); assert.equal(acq.attractive, true); }
+});
+
+await test('condition only: a bought property worn 10 points below purchase, with no other problem, gets management guidance and holds a purchase recommendation', () => {
+  const H = bought(), C = H.g.company; H.g.switchProperty(0);
+  // Fixture (labeled): clear every other operating problem at both properties so condition alone decides.
+  for (const p of C.props) {
+    const far = p.sim; for (const key of ['service', 'cleanliness']) far.s.exp[key] = 0.9;
+    for (const o of Object.values(far.s.objects)) if (Number.isFinite(o.cond) && o.cond < 0.45) o.cond = 0.9;
+    far.s.tasks = far.s.tasks.filter(t => t.assigned); for (const L of Object.values(far.s.leases)) if (['delinquent', 'lien', 'notice'].includes(L.status)) L.status = 'current';
+  }
+  const inv = C.props[1].sim.s.propertyInvestment, noi = investmentSummary(C, 1).valuation.noi, cond = propertyCondition(C.props[1].sim.s);
+  inv.openingNOI = Math.min(inv.openingNOI, cents(noi)); assert.ok(noi > 0);
+  // Just inside the boundary: condition 9.9 points below purchase is not flagged; the purchase is recommended.
+  inv.condition = cond + CONDITION_DROP - 0.001; let n = propertyNeeds(C, 1);
+  assert.deepEqual(n.items, []); assert.equal(n.under, null); assert.equal(n.worn, null);
+  let D = capitalOptions(H.g), acq = opts(D).find(o => o.kind === 'acquire');
+  assert.ok(!opts(D).some(o => o.kind === 'manage')); assert.equal(acq.attractive, true, acq.why); assert.equal(D.recommended, acq);
+  // Just past it (the reported 91% -> 80% case is 11 points): condition alone triggers guidance and acquisition caution.
+  inv.condition = cond + CONDITION_DROP + 0.001; n = propertyNeeds(C, 1);
+  assert.deepEqual(n.items, []); assert.equal(n.under, null); assert.ok(n.worn); assert.equal(needsAttention(n), true);
+  const before = H.g.saveJSON(); D = capitalOptions(H.g); assert.equal(H.g.saveJSON(), before, 'decision stays read-only');
+  const pct = x => Math.round(x * 100);
+  assert.equal(D.recommended.kind, 'manage'); assert.equal(D.recommended.site, 1); assert.equal(D.recommended.cta.a, 'switchProp');
+  assert.equal(D.recommended.why, `Condition ${pct(n.worn.now)}% (${pct(n.worn.purchase)}% at purchase), which lowers its sale value.` + (n.preventive ? '' : ' Repair jobs appear only when equipment drops below 45%; with a Tech and Preventive maintenance on (Operate › Policies), service starts below 68%.'));
+  acq = opts(D).find(o => o.kind === 'acquire');
+  assert.equal(acq.status, 'now', 'still affordable'); assert.equal(acq.attractive, false); assert.equal(acq.priority, 40);
+  assert.match(acq.why, new RegExp(`Affordable now, but not recommended yet: ${C.props[1].name} condition is ${pct(n.worn.now)}%, down from ${pct(n.worn.purchase)}% at purchase`));
+  assert.ok(!opts(D).some(o => o.kind === 'hold' && /No supported expansion or restoration/.test(o.why)));
+  assert.match(H.ui.portfolioHtml(), /Fix operations at /);
+  // Restored condition clears both.
+  inv.condition = cond; D = capitalOptions(H.g); assert.ok(!opts(D).some(o => o.kind === 'manage')); assert.equal(opts(D).find(o => o.kind === 'acquire').attractive, true);
 });
 
 await test('reserves: credit repayment uses only cash above the cushion; payoff that would breach the cushion is not executable', () => {

@@ -123,6 +123,9 @@ export function propertyNeeds(company, k) {
   const tech = s.staff.some(x => x.role === 'tech');
   return { k, name: p.name, items, under, worn, preventive: !!(s.policies.preventive && tech), closed, acquired: !!inv };
 }
+// Any of these is a management need: current operating problems, income under its purchase estimate,
+// or condition fallen CONDITION_DROP or more below purchase.
+export const needsAttention = n => !!(n && (n.items.length || n.under || n.worn));
 
 // The capital decision: one recommended move plus other supported options. Each option names its
 // funding property, status (now / conditional / locked) and exact blocker, and routes to an existing
@@ -140,7 +143,7 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
   // Operating problems at any property, including ones not being viewed, come before new spending.
   const needs = P.facts.map(f => propertyNeeds(C, f.k));
   for (const n of needs) {
-    if (P.facts[n.k].live || (!n.items.length && !n.under)) continue;
+    if (P.facts[n.k].live || !needsAttention(n)) continue;
     const facts = n.items.slice(0, 3).map(i => i.kind === 'repair' ? `${i.now} (inspect it to assign a Tech or call a vendor)` : i.now);
     if (n.under) facts.push(`operating income ${money(n.under.noi)}/mo over its last ${n.under.days} closed days, against ${money(n.under.opening)}/mo estimated at purchase`);
     if (n.worn) facts.push(`condition ${Math.round(n.worn.now * 100)}% (${Math.round(n.worn.purchase * 100)}% at purchase), which lowers its sale value`);
@@ -200,6 +203,7 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
       if (!record) wait.push(`${F.name} has ${F.op.days < 30 ? `only ${F.op.days} completed day${F.op.days === 1 ? '' : 's'} of results` : 'a negative 30-day operating result'}`);
       for (const n of needs) {
         if (n.items.length || n.under) wait.push(`${n.name} needs operating attention first`);
+        else if (n.worn) wait.push(`${n.name} condition is ${Math.round(n.worn.now * 100)}%, down from ${Math.round(n.worn.purchase * 100)}% at purchase`);
         else if (n.acquired && n.closed < OP_DAYS) wait.push(`${n.name} has only ${n.closed} closed day${n.closed === 1 ? '' : 's'} of results since purchase`);
       }
       const lost = (C.propertySales?.archive || []).filter(x => x.saleGain < 0 && sim.day - x.saleDay < LOSS_SALE_DAYS).at(-1);
