@@ -6,6 +6,7 @@ import { normalizePP, ensurePP, policyScope, bandsOn, activeStrategy, delegatedB
 import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
 import { spendCompanyGoalCredit } from './companygoals.js';
 import { recordUnitBuild, dropUnitBuild, noteUnitRent, noteUnitsRemoved, noteBuildCredit } from './investmentresults.js';
+import { recordDevelopment, noteDevCancelled, normalizeDevLog } from './reinvestment.js';
 import { explainOfficeRefusal } from './openingguide.js';
 import { accessState, classicOfficeAccess, classicOfficeParking, classicOfficeWalkingField, lostMapleAccess, publicDrive, recessed, staffLanding, publicOfficeAccess, publicOfficeBays } from './mapleaccess.js';
 import { frontageOf, knownLayout } from './frontage.js';
@@ -141,6 +142,7 @@ export class Sim {
     const P = state.policies; if (P.lateFee == null) P.lateFee = 20; if (P.autoNotice == null) P.autoNotice = false; if (!P.resolution) P.resolution = 'auction'; if (P.retention == null) P.retention = true; if (P.overlock == null) P.overlock = true;
     for (const L of Object.values(state.leases || {})) { if (L.fees == null) L.fees = 0; }
     if (state.pp !== undefined) normalizePP(state); // PX-02D3: only games that opted in carry s.pp
+    if (state.devLog !== undefined) normalizeDevLog(state); // PX-02D4: only games with a recorded renovation or retrofit
     normalizeSupplies(state); // older saves: sales on from the next counter lease; nothing retroactive
     if (state.shop !== undefined) normalizeShop(state); // Office Retail A1: only games that set up the shop carry s.shop
     // saves from before Round 11 (no market state) used the 12-part tutorial; move them to the matching part of the 8-part one
@@ -1484,6 +1486,7 @@ export class Sim {
     const lineOut = cancelLineOutcome(this, ord);
     if (lineOut?.action === 'restore') { if (lineOut.to == null) delete s.secLine; else s.secLine = lineOut.to; }
     if(ord.retrofit && s.objects[ord.retrofit]?.retrofitOrder===ord.id)delete s.objects[ord.retrofit].retrofitOrder;
+    if(ord.retrofit)noteDevCancelled(this,ord,s.creative?0:refund); // PX-02D4 observational record
     if (ord.keypadDoor) { const d = s.objects[ord.keypadDoor]; if (d) { d.keypad = null; } }
     for (const tl of ord.tiles) if (tl.k === 'hall' && s.hall[tl.f][tl.i] === 2) s.hall[tl.f][tl.i] = 0;
     s.orders = s.orders.filter((o) => o !== ord);
@@ -2045,6 +2048,7 @@ export class Sim {
     if(R.occupied)ord.tenantSafe=true; // SI-1: outside only; the lease, tenant and access are untouched
     for(const c of R.creates){const o={...c,mount:{...c.mount},id:this.id(),order:ord.id,cstate:'construction'};this.s.objects[o.id]=o;ord.objs.push(o.id);}
     u.retrofitOrder=ord.id;this.s.orders.push(ord);if(!this.s.creative)this.money(-R.cost,'capex',R.label);this.markDirty();
+    recordDevelopment(this,{k:'retrofit',u:[u.id],c:R.cost,o:ord.id}); // PX-02D4 observational record
     if(this.instantOn())this.completeOrder(ord);return {ok:true,order:ord.id,msg:'Upgrade installation confirmed'};
   }
   renovateOptions(u) { // what a vacant unit can be turned into (after the tutorial)
@@ -2061,18 +2065,27 @@ export class Sim {
     const s = this.s, u = s.objects[a.unit]; this.ensure();
     const op = this.renovateOptions(u).find((x) => x.kind === a.kind); if (!op) return { ok: false, msg: 'Only vacant units can be renovated' };
     if (!op.ok) return { ok: false, msg: op.why };
+    // PX-02D4: a reviewed quote must still match the live option (stale reviews never charge a different price).
+    if (a.expectCost != null && a.expectCost !== op.cost) return { ok: false, msg: 'The renovation quote changed. Review it again.' };
     if (!this.unlimited() && s.cash < op.cost) return { ok: false, msg: 'Not enough cash' };
     if(a.kind==='split'){const cap=numberCapacity(s,[{type:'unit',f:u.f||0}]);if(!cap.ok)return cap;}
     if (!s.creative) this.money(-op.cost, 'capex', `${op.label} - ${u.name}`);
-    s.tasks = s.tasks.filter((t) => !(t.obj === u.id && t.type === 'makeready'));
+    const from = { size: u.size, env: u.env || 'std', num: u.num };
+    // PX-02D4: the unit's pending preparation is replaced, so release it the way removed equipment does:
+    // a worker walking to it goes idle and booked work time for today is returned (was silently consumed).
+    const dropped = new Set(s.tasks.filter((t) => t.obj === u.id && t.type === 'makeready').map((t) => t.id));
+    for (const ag of s.agents) { if (dropped.has(ag.task)) { ag.task = null; ag.st = 'idle'; } if (ag.queue) ag.queue = ag.queue.filter((id) => !dropped.has(id)); }
+    for (const t of s.tasks.filter((t) => dropped.has(t.id))) if (t.workBooked) this.refundTaskWork(s.staff.find((st) => st.id === t.workBooked), t);
+    s.tasks = s.tasks.filter((t) => !dropped.has(t.id));
     const ready = (o) => { o.commercial = 'unready'; o.vacatedAt = s.t; this.addTask({ type: 'makeready', need: 'makeready', obj: o.id, label: `Prepare ${o.name}`, work: WORK.makeready }); };
-    if (a.kind === 'climate') { u.env = 'climate'; ready(u); recordUnitRenovation(s, u, a.kind, [u.id], op.cost); }
+    if (a.kind === 'climate') { u.env = 'climate'; ready(u); recordUnitRenovation(s, u, a.kind, [u.id], op.cost); recordDevelopment(this, { k: 'climate', u: [u.id], c: op.cost, from }); }
     else {
       const dx = u.dir && u.dir[0] !== 0; const parts = dx ? [{ x: u.x, y: u.y, w: 2, h: 1 }, { x: u.x, y: u.y + 1, w: 2, h: 1 }] : [{ x: u.x, y: u.y, w: 1, h: 2 }, { x: u.x + 1, y: u.y, w: 1, h: 2 }];
       const fixtures=mountedOn(this,u.id),replacements=[];
       delete s.objects[u.id];
       parts.forEach((p, k) => { const o = { ...u, ...p, id: this.id(), size: '5x10', lease: null }; if (k) nameUnit(s,o); s.objects[o.id] = o; replacements.push(o); ready(o); });
       recordUnitRenovation(s, u, a.kind, replacements.map(o => o.id), op.cost);
+      recordDevelopment(this, { k: 'split', u: replacements.map(o => o.id), c: op.cost, from });
       for(const fixture of fixtures){const host=[...replacements].sort((a,b)=>Math.hypot(a.x+a.w/2-fixture.mount.x,a.y+a.h/2-fixture.mount.y)-Math.hypot(b.x+b.w/2-fixture.mount.x,b.y+b.h/2-fixture.mount.y))[0];
         if(fixture.type==='unitLight'){fixture.x=host.x;fixture.y=host.y;fixture.mount={...fixture.mount,host:host.id,x:host.x+host.w/2,y:host.y+host.h/2};}
         else {const updated=mountFor(this,host,host.id,fixture.type);if(updated){fixture.x=updated.x;fixture.y=updated.y;fixture.mount=updated.mount;}else fixture.mount.host=host.id;}

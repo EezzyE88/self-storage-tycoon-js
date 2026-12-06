@@ -174,8 +174,17 @@ await test('stewardship: problems at a property you are not viewing come before 
   const real = capitalOptions(H.g); assert.equal(real.recommended.kind, 'manage'); assert.equal(real.recommended.site, 1); assert.match(real.recommended.why, /Service \d+% now; \d+ shoppers left over service/);
   // Fixture (labeled): service restored, so the purchase is judged on its own merits.
   C.props[1].sim.s.exp.service = 0.9;
-  const clean = capitalOptions(H.g, {preview: H.g.facilityPreview()});
-  assert.equal(clean.recommended.kind, 'acquire', 'baseline: affordable, established record, no problems'); assert.equal(clean.recommended.attractive, true);
+  // PX-02D4 (connected change): the unstaffed bought property has 5x10 units waiting days for preparation while
+  // matching shoppers are turned away. Restoring that capacity now ranks before buying another property.
+  const first = capitalOptions(H.g, {preview: H.g.facilityPreview()});
+  assert.equal(first.recommended.kind, 'restore'); assert.equal(first.recommended.site, 1); assert.match(first.recommended.why, /need(s)? preparation/);
+  // Fixture (labeled): those units prepared, so the purchase is judged on its own merits.
+  const far0 = C.props[1].sim; for (const u of far0.objs('unit').filter(u => !u.lease && u.commercial === 'unready')) { u.commercial = 'ready'; far0.s.tasks = far0.s.tasks.filter(t => !(t.obj === u.id && t.type === 'makeready')); }
+  const clean = capitalOptions(H.g, {preview: H.g.facilityPreview()}), buy = opts(clean).find(o => o.kind === 'acquire');
+  assert.equal(buy.status, 'now', 'baseline: affordable'); assert.equal(buy.attractive, true, 'established record, no problems'); assert.equal(buy.priority, 7);
+  // An affordable, demand-supported build at the viewed property (PX-02D4 exact Business quote) shares the expansion
+  // tier that Career builds already had in D2, so it ranks before the purchase; both stay available.
+  assert.ok(clean.recommended.kind === 'acquire' || (clean.recommended.dev && clean.recommended.priority < 7), clean.recommended.kind);
   // Fixture (labeled): the bought property's cleanliness collapses and its lights fall below repair condition.
   const far = C.props[1].sim, lights = far.objs('light').slice(0, 2);
   far.s.exp.cleanliness = 0.3; for (const l of lights) l.cond = 0.3;
@@ -219,8 +228,11 @@ await test('affordability vs attractiveness: a second purchase waits for 30 clos
   for (const o of Object.values(far.s.objects)) if (Number.isFinite(o.cond) && o.cond < 0.45) o.cond = 0.9;
   if (far.s.propertyInvestment.openingNOI) far.s.propertyInvestment.openingNOI = Math.min(far.s.propertyInvestment.openingNOI, investmentSummary(C, 1).valuation.noi);
   far.s.tasks = far.s.tasks.filter(t => t.assigned); for (const L of Object.values(far.s.leases)) if (['delinquent', 'lien', 'notice'].includes(L.status)) L.status = 'current';
+  for (const u of far.objs('unit')) if (!u.lease && u.commercial === 'unready') u.commercial = 'ready'; // PX-02D4: units awaiting preparation are an operating problem too
   const D = capitalOptions(H.g); acq = opts(D).find(o => o.kind === 'acquire');
-  { assert.deepEqual(propertyNeeds(C, 1).items, []); assert.equal(acq.attractive, true, acq.why); assert.equal(D.recommended, acq);
+  { assert.deepEqual(propertyNeeds(C, 1).items, []); assert.equal(acq.attractive, true, acq.why); assert.equal(acq.priority, 7);
+    // PX-02D4 (connected change): an affordable demand-supported build or conversion shares D2's expansion tier, as Career builds did.
+    assert.ok(D.recommended === acq || (D.recommended.dev && D.recommended.priority < 7), D.recommended.kind);
     // Fixture (labeled): a recent sale archived with a loss, as settlePropertySale records it.
     C.propertySales = {...(C.propertySales || {}), archive: [{name: 'Old Yard', acquisition: {id: -1}, saleDay: H.g.sim.day - 10, saleGain: -4321.5}]};
     acq = opts(capitalOptions(H.g)).find(o => o.kind === 'acquire'); assert.equal(acq.attractive, false); assert.match(acq.why, /Old Yard sold on Day \d+ with a \$4,322 sale loss/);
@@ -234,6 +246,7 @@ await test('condition only: a bought property worn 10 points below purchase, wit
     const far = p.sim; for (const key of ['service', 'cleanliness']) far.s.exp[key] = 0.9;
     for (const o of Object.values(far.s.objects)) if (Number.isFinite(o.cond) && o.cond < 0.45) o.cond = 0.9;
     far.s.tasks = far.s.tasks.filter(t => t.assigned); for (const L of Object.values(far.s.leases)) if (['delinquent', 'lien', 'notice'].includes(L.status)) L.status = 'current';
+    for (const u of far.objs('unit')) if (!u.lease && u.commercial === 'unready') u.commercial = 'ready'; // PX-02D4: preparation backlog cleared too
   }
   const inv = C.props[1].sim.s.propertyInvestment, noi = investmentSummary(C, 1).valuation.noi, cond = propertyCondition(C.props[1].sim.s);
   inv.openingNOI = Math.min(inv.openingNOI, cents(noi)); assert.ok(noi > 0);
@@ -241,7 +254,8 @@ await test('condition only: a bought property worn 10 points below purchase, wit
   inv.condition = cond + CONDITION_DROP - 0.001; let n = propertyNeeds(C, 1);
   assert.deepEqual(n.items, []); assert.equal(n.under, null); assert.equal(n.worn, null);
   let D = capitalOptions(H.g), acq = opts(D).find(o => o.kind === 'acquire');
-  assert.ok(!opts(D).some(o => o.kind === 'manage')); assert.equal(acq.attractive, true, acq.why); assert.equal(D.recommended, acq);
+  assert.ok(!opts(D).some(o => o.kind === 'manage')); assert.equal(acq.attractive, true, acq.why); assert.equal(acq.priority, 7);
+  assert.ok(D.recommended === acq || (D.recommended.dev && D.recommended.priority < 7), D.recommended.kind); // PX-02D4 (connected change), as above
   // Just past it (the reported 91% -> 80% case is 11 points): condition alone triggers guidance and acquisition caution.
   inv.condition = cond + CONDITION_DROP + 0.001; n = propertyNeeds(C, 1);
   assert.deepEqual(n.items, []); assert.equal(n.under, null); assert.ok(n.worn); assert.equal(needsAttention(n), true);

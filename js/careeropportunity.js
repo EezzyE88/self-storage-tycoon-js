@@ -25,7 +25,7 @@ function careerRoot(company) {
   return !!r && r.mode === 'tutorial' && !!r.tut?.done && !r.creative && !r.scenario && !r.sb;
 }
 
-function reachable(sim, plan) {
+export function reachable(sim, plan) {
   return plan.creates.every(u => sim.unitFront(u).some(c => {
     if (!sim.inb(c.x, c.y)) return false;
     const i = sim.idx(c.x, c.y);
@@ -55,6 +55,24 @@ function firstFrontage(sim, tool) {
   return null;
 }
 
+// Per-tool geometry cache (including "no site"), keyed by structure version, so a
+// Growth sheet refreshing every 400 ms never rescans the whole parcel for nothing.
+// The plan is recomputed every call; only the placement arguments are cached. PX-02D4 shares this
+// search for Business sandbox properties under its own cache slot (never the Career one).
+export function driveSiteSearch(sim, tool, slot) {
+  let cache = sim[slot];
+  if (cache?.structV !== sim.s.structV) cache = sim[slot] = {structV:sim.s.structV, byTool:{}};
+  const known = tool in cache.byTool, candidate = cache.byTool[tool];
+  if (known && !candidate) return null;
+  let entry = candidate ? {args:candidate, plan:sim.plan(candidate)} : null;
+  if (!entry || entry.plan?.status !== 'valid' || entry.plan.warn?.length ||
+      entry.plan.missing?.length || entry.plan.creates?.length !== 1 || !reachable(sim,entry.plan)) {
+    entry = firstFrontage(sim,tool);
+    cache.byTool[tool] = entry ? entry.args : null;
+  }
+  return entry;
+}
+
 export function careerDriveOpportunity(sim, company) {
   if (!careerDriveEligible(sim, company)) return null;
   sim.ensure();
@@ -68,18 +86,7 @@ export function careerDriveOpportunity(sim, company) {
     if (!stock.length || stock.some(u => !u.lease)) continue;
     const initialEvidence = investmentEvidence(sim, {creates:[{type:'unit',size,env:'std'}]});
     if (!initialEvidence.supported || !initialEvidence.demandSupported) continue;
-    // Per-tool geometry cache (including "no site"), keyed by structure version, so a
-    // Growth sheet refreshing every 400 ms never rescans the whole parcel for nothing.
-    let cache = sim._careerDriveFrontage;
-    if (cache?.structV !== sim.s.structV) cache = sim._careerDriveFrontage = {structV:sim.s.structV, byTool:{}};
-    const known = tool in cache.byTool, candidate = cache.byTool[tool];
-    if (known && !candidate) continue;
-    let entry = candidate ? {args:candidate, plan:sim.plan(candidate)} : null;
-    if (!entry || entry.plan?.status !== 'valid' || entry.plan.warn?.length ||
-        entry.plan.missing?.length || entry.plan.creates?.length !== 1 || !reachable(sim,entry.plan)) {
-      entry = firstFrontage(sim,tool);
-      cache.byTool[tool] = entry ? entry.args : null;
-    }
+    const entry = driveSiteSearch(sim, tool, '_careerDriveFrontage');
     if (!entry) continue;
     const evidence = investmentEvidence(sim, entry.plan), product = evidence.products[0];
     if (!evidence.supported || !evidence.demandSupported || !product ||

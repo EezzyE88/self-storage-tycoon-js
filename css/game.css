@@ -1696,3 +1696,4 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .walk-advice { margin-top: 6px; padding: 6px 8px; border-left: 3px solid #c0392b; background: rgba(192, 57, 43, 0.08); border-radius: 4px; }
 .walk-advice .row { margin-top: 6px; }
 .walk-advice .btn { min-height: 44px; }
+#ui .development-results .grow small { display:block; margin-top:3px; line-height:1.35; } /* PX-02D4 */

@@ -23,6 +23,7 @@ import { growthReview } from './growthreview.js';
 import { PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, switcherHtml, panesHtml } from './mgmtviews.js';
 import { operations } from './economics.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
+import { developmentOptions, developmentResults, renovationQuote, driveExpansion } from './reinvestment.js';
 import { capitalOptions, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
 import { strategyCardHtml, ppAction } from './pricingpolicyui.js'; // PX-02D3
 import { policyScope, policyLine, REVIEW_POLICIES } from './pricingpolicy.js';
@@ -550,6 +551,9 @@ export class UI {
         }
         this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
       case 'switchProp': this.g.switchProperty(+v); this.sfx('tab'); break;
+      case 'devReview': this.devReview(v, el.dataset.ptk != null ? +el.dataset.ptk : null); break; // PX-02D4
+      case 'renovateReview': this.showRenovation(+v, el.dataset.kind); break;
+      case 'renovateConfirm': this.confirmRenovation(); break;
       case 'pricesFor': if (+v !== this.g.company?.active) this.g.switchProperty(+v); (this.panelViews ||= {}).business = 'Prices'; this.setTab('business', true); this.renderSheet(true); this.sfx('tab'); break; // PX-02D3: viewing never moves the Owner
       case 'portfolioSort': if (SORTS[v]) { this.portfolioSort = v; this.renderSheet(true); } this.sfx('click'); break;
       case 'portfolioAttention': this.openPortfolioAttention(+v); break;
@@ -1012,6 +1016,94 @@ export class UI {
     const u = p.creates[0];
     this.rend.lookAt(u.x+u.w/2,u.y+u.h/2); this.frameRecommendation();
     return true;
+  }
+  // ------------------------------------------------------------ PX-02D4 development
+  // One priority with a short why, cost, trade-off and review action; genuine alternatives behind a disclosure.
+  developmentHtml(review = null) {
+    const D = developmentOptions(this.sim, this.g.company); if (!D.scope.ok || !D.priority) return '';
+    const p = D.priority, S = (s) => esc(String(s));
+    const btn = (o, pri) => o.cta ? `<button class="btn${pri ? ' pri' : ''}${pri ? '' : ' sm'}" data-a="${o.cta.a}"${o.cta.v != null ? ` data-v="${S(o.cta.v)}"` : ''}>${S(o.cta.label)}</button>` : '';
+    const fig = (o) => o.cost != null ? `Cost ${money(o.cost)} · available after bills &amp; cushion <span class="${o.availableAfter < 0 ? 'neg' : ''}">${money(o.availableAfter, true)}</span>` : '';
+    const status = (o) => o.status === 'now' ? 'Can do now' : o.status === 'conditional' ? 'Not yet' : 'Note';
+    const waits = review && ['restore', 'lease'].includes(p.kind);
+    let h = `<h3>Develop this property</h3><section class="yard-loop development" data-development="${p.kind}">`;
+    if (waits) h += `<p class="note"><b>Optional development waits:</b> ${S(review.title)} (above) comes first.</p>`;
+    else h += `<small class="decision-kicker">Priority · ${S(D.name)} · evidence Days ${D.period.start}–${D.period.end}</small><b>${S(p.title)}</b><p class="note">${S(p.why)}</p>${p.figures ? `<p class="note">${S(p.figures)}</p>` : ''}${fig(p) ? `<p class="note">${fig(p)}</p>` : ''}${p.blocker ? `<p class="note"><b>${status(p)}:</b> ${S(p.blocker)}</p>` : ''}${p.tradeoff ? `<p class="note"><b>Trade-off:</b> ${S(p.tradeoff)}</p>` : ''}${btn(p, true)}`;
+    if (D.gates.length) h += `<p class="note dev-gates"><b>First:</b> ${D.gates.map((g) => S(g.text)).join('; ')}.</p>`;
+    for (const n of D.notes) h += `<p class="note dev-confounder">${S(n)}</p>`;
+    const others = D.options.filter((o) => o !== p || waits);
+    if (others.length) h += `<details class="explanation development-options" data-development-options><summary>Compare options (${others.length})</summary><div class="list">${others.map((o) => `<div class="item" data-development-option="${o.kind}"><div class="grow"><b>${S(o.title)}</b><small>${status(o)}${o.blocker ? ' · ' + S(o.blocker) : ''}</small><small>${S(o.why)}</small>${o.figures ? `<small>${S(o.figures)}</small>` : ''}${fig(o) ? `<small>${fig(o)}</small>` : ''}${o.tradeoff ? `<small><b>Trade-off:</b> ${S(o.tradeoff)}</small>` : ''}</div>${btn(o, false)}</div>`).join('')}</div></details>`;
+    h += `<p class="note">Paid from ${S(D.name)}'s cash. Nothing is built or charged until you confirm a review; transfers and loans stay separate decisions.</p></section>`;
+    return h;
+  }
+  // D4-05: what recorded renovations and equipment retrofits did since, observed, not attributed.
+  developmentResultsHtml() {
+    const R = developmentResults(this.sim); if (!R) return '';
+    const S = (s) => esc(String(s));
+    const rows = R.rows.map((r) => `<div class="item" data-development-result="${r.kind}"><div class="grow"><b>Day ${r.day} · ${S(r.title)}</b><small>${r.from ? `Was ${S(r.from)} · ` : ''}recorded cost ${money(r.cost)}${r.rent != null ? ` · rent collected from ${r.kind === 'split' ? 'these units' : 'this unit'} since: ${money(r.rent)}` : ''}</small><small>Now: ${S(r.state)}</small><small>Property then: ${money(r.before.roll)}/mo lease rent, ${r.before.occ}/${r.before.n} leased. Now: ${money(R.now.roll)}/mo, ${R.now.occ}/${R.now.n}.</small><small><b>Next:</b> ${S(r.next)}</small></div></div>`).join('');
+    return `<h3>Development results</h3><div class="list development-results">${rows}</div><p class="note">Observed since each change, not caused by it: seasons, prices, staffing and other work also move these figures. Collected rent is gross cash received, not profit or return on investment.${this.sim.s.propertyInvestment ? ' At a purchased property, paid improvements that still exist count 75% toward the sale value cap (Investment &amp; Sale).' : ''}</p>`;
+  }
+  devReview(v, k = null) {
+    const C = this.g.company;
+    if (k != null && C?.props[k] && k !== C.active) this.g.switchProperty(k); // viewing never moves the Owner
+    const sim = this.sim, [what, id, kind] = String(v || '').split(':');
+    const changed = () => { this.toast('That option changed. Review Growth again.', 'bad'); this.renderSheet(true); };
+    if (what === 'unit') { const o = sim.s.objects[+id]; if (!o) return changed(); if (!this.selectionOnActiveFloor(o.id)) this.setView(o.f || 0); this.select(o.id); this.sheetTall = true; this.renderSheet(true); }
+    else if (what === 'prices') { (this.panelViews ||= {}).business = 'Prices'; this.select(null); this.setTab('business', true); this.renderSheet(true); }
+    else if (what === 'rents' || what === 'market') { this.select(null); this.setTab('business', true); this.jumpSection(what === 'rents' ? 'New-tenant rents' : 'Your market'); }
+    else if (what === 'renovate') this.showRenovation(+id, kind);
+    else if (what === 'retrofit') {
+      if (!upgradeEligible(sim, sim.s.objects[+id])) return changed();
+      this.beginRetrofit(+id); if (this.retrofitReview) { Object.assign(this.retrofitReview.args, { lighting: 'outside', outsideCameras: true }); this.refreshRetrofit(); }
+    }
+    else if (what === 'careerBuild') this.previewCareerDriveOpportunity();
+    else if (what === 'build') this.previewDevelopmentBuild(id);
+    else return changed();
+    this.sfx('click');
+  }
+  // Business sandbox build preview for the D4 site: recomputed at click time; the card is never authority.
+  previewDevelopmentBuild(size) {
+    const c = driveExpansion(this.sim, this.g.company);
+    if (!c || c.size !== size || !toolUnlocked(this.sim, c.args.tool)) { this.toast('That opportunity changed. Review Growth again.', 'bad'); this.renderSheet(true); return false; }
+    this.pauseForPopup('review');
+    this.setTab(null); this.select(null); this.setView('ext');
+    this.pickTool(c.args.tool); this.flip = false; this.climate = false; this.rush = false; this.buildRotation = null;
+    this.upgradeOptions = { lighting: 'none', outsideCameras: false, excludedFixtures: [] };
+    this.planArgs = structuredClone({ a: c.args.a, b: c.args.b, axis: c.args.axis });
+    this.recoCompact = true; this.replan();
+    const p = this.plan;
+    if (!p || p.status !== 'valid' || p.warn?.length || p.missing?.length || p.creates?.length !== c.plan.creates.length) { this.toast('The construction placement changed. Review the site again.', 'bad'); return false; }
+    const u = p.creates[0]; this.rend.lookAt(u.x + u.w / 2, u.y + u.h / 2); this.frameRecommendation();
+    return true;
+  }
+  // D4-03 renovation review: current vs resulting mix, live quote, costs and cushion. Confirm rechecks everything.
+  showRenovation(unitId, kind) {
+    const q = renovationQuote(this.sim, unitId, kind);
+    if (!q.ok && !q.unit) { this.toast(q.msg, 'bad'); this.renderSheet(true); return; }
+    this.renovationReview = { sim: this.sim, token: this.propToken(this.sim), unit: unitId, kind, stamp: q.stamp, cost: q.cost };
+    this.pauseForPopup('modal');
+    const S = (s) => esc(String(s)), t = q.target, d = q.donor, P = q.position;
+    const mix = kind === 'split' ? `One ${S(q.from.label)} unit (Unit ${S(q.num)}) becomes two 5x10 standard units on the same footprint: +1 unit.` : `Unit ${S(q.num)} stays the same size and place and becomes ${S(q.to.label)}: no added units.`;
+    const asks = `Asking rents now: ${S(q.from.label)} ${money(q.asks.from || 0)}/mo · ${S(q.to.label)} ${q.asks.to != null ? money(q.asks.to) + '/mo' : 'not set'}${kind === 'split' ? ' each' : ''}. Asking rents are prices, not income.`;
+    const demand = t ? `${S(t.label)} on Days ${q.period.start}–${q.period.end}: ${t.losses} matching ${t.losses === 1 ? 'turnaway' : 'turnaways'}, ${t.operatingStock ? Math.round(t.occupancy * 100) + '% contracted' : 'no operating comparables'}, ${t.readyVacancies} ready.` : `No ${S(q.to.label)} demand observed yet.`;
+    const hv = q.hvac ? `<p class="note">HVAC load in this building ${q.hvac.load} → ${q.hvac.after} of ${q.hvac.cap} capacity.</p>` : '';
+    const fx = q.fixtures && kind === 'split' ? `<p class="note">${q.fixtures} mounted fixture${q.fixtures > 1 ? 's move' : ' moves'} to the nearest new unit.</p>` : '';
+    const warn = !q.ok ? `<div class="miss"><b>Cannot renovate now</b><br>${S(q.msg)}</div>` : q.short ? `<div class="miss"><b>Not enough cash</b><br>Needs ${money(q.cost - this.sim.s.cash)} more at this property.</div>` : q.belowCushion ? `<div class="miss"><b>Below the recommended cushion</b><br>After this, bills and the cushion, you would be short ${money(-P.available, true)}. You can still confirm.</div>` : '';
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal renovation-review" role="dialog" aria-modal="true" aria-labelledby="renovation-title" data-renovation="${kind}"><h2 id="renovation-title">${S(q.label)} · Unit ${S(q.num)}</h2>
+      <p>${mix}</p><p class="note">${demand} Donor: ${S(d.text)}</p><p class="note">${asks}</p>${hv}${fx}
+      <div class="kv"><span>Cost (charged once)</span><b>${money(q.cost)}</b><span>Running costs</span><b>+${money(q.daily, true)}/day</b><span>Timing</span><b>Done on confirm, then ${q.prepHours}h preparation</b><span>Cash after</span><b>${money(P.cash, true)}</b><span>Available after bills &amp; cushion</span><b class="${P.available < 0 ? 'neg' : ''}">${money(P.available, true)}</b></div>
+      <p class="note">No payback is estimated for conversions. Existing leases, rents, staff and policies do not change.</p>${warn}
+      <div class="row wrap"><button class="btn" data-a="modalClose">Cancel</button><button class="btn pri" data-a="renovateConfirm" ${q.ok && !q.short ? '' : 'disabled'}>Confirm · ${money(q.cost)}</button></div></div></div>`;
+  }
+  confirmRenovation() {
+    const r = this.renovationReview; if (!r) return;
+    const q = r.sim === this.sim && r.token === this.propToken(this.sim) ? renovationQuote(this.sim, r.unit, r.kind) : null;
+    if (!q || !q.ok || q.stamp !== r.stamp) { this.toast('The unit or quote changed. Review it again.', 'bad'); if (q?.unit) this.showRenovation(r.unit, r.kind); else this.closeModal(); return; }
+    const result = this.do({ type: 'renovate', unit: r.unit, kind: r.kind, expectCost: r.cost }, true);
+    if (!result.ok) { this.toast(result.msg, 'bad'); this.showRenovation(r.unit, r.kind); return; }
+    this.closeModal(); this.sim.poll();
+    if (!this.sim.s.objects[this.sel]) { const nu = this.sim.objs('unit').filter((u) => u.id > r.unit).pop(); this.sel = nu ? nu.id : null; }
+    this.renderSheet(true);
   }
   previewYardOpportunity(size, args=null) {
     const c=args?reserveQuote(this.sim,args):yardChoices(this.sim).find(c=>c.size===size);
@@ -2020,7 +2112,8 @@ export class UI {
         const mr = s.tasks.find((t) => t.type === 'makeready' && t.obj === o.id);
         if (mr && !mr.assigned) { h += this.delegationHtml(mr); const row = sim.staffForTask(mr); if (row && sim.taskDelegation(mr)?.status !== 'available') h += this.cmdBtn('Queue Porter', { type: 'ownerTask', task: mr.id }, 'pri'); }
         if (mr) { const mh = sim.taskHours(mr), ow = s.staff.find((x) => x.role === 'owner'), left = ow ? sim.workRemaining(ow) : 0; acts.push(mr.assigned ? `<span class="pill b">Preparing ${mr.prog ? pct(mr.prog) : '· assigned'}</span>` : `<button class="btn pri ${this.tutFocus() && this.tutFocus().obj === o.id ? 'pulse' : ''}" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerMakeReady', unit: o.id, forceOwner: true })}' ${mh > left ? 'disabled' : ''}>Prepare it yourself · ${mh}h</button>`); if (mr.mg01Featured) acts.push(this.moveOutButton(mr, '')); }
-        for (const op of sim.renovateOptions ? sim.renovateOptions(o) : []) acts.push(op.ok ? `<button class="btn" data-a="cmd" data-cmd='${JSON.stringify({ type: 'renovate', unit: o.id, kind: op.kind })}'>${op.label} · ${money(op.cost)}</button>` : `<button class="btn" disabled title="${esc(op.why)}">${op.label} · ${esc(op.why)}</button>`);
+        // PX-02D4: a renovation opens its review (before/after mix, cost, costs, cushion) instead of charging on one tap.
+        for (const op of sim.renovateOptions ? sim.renovateOptions(o) : []) acts.push(op.ok ? `<button class="btn" data-a="renovateReview" data-v="${o.id}" data-kind="${op.kind}">${op.label} · ${money(op.cost)}…</button>` : `<button class="btn" disabled title="${esc(op.why)}">${op.label} · ${esc(op.why)}</button>`);
         if (acts.length) h += `<div class="row wrap" style="margin-top:8px">${acts.join('')}</div>`;
         return this.sheet(nm, `${o.access === 'drive' ? 'Drive-up' : 'Interior'} ${o.size}`, h);
       }
@@ -2658,7 +2751,9 @@ export class UI {
       h += `<h3>Business Opportunity</h3><section class="yard-loop"><b>Investigate one ${esc(o.size)} standard drive-up unit</b><p class="note">${e.matchingLosses} matching shoppers turned away because nothing suitable was free (Days ${e.period.start}–${e.period.end}). Existing matching inventory checked. Requests are not guaranteed leases.</p><p class="note">Build ${money(o.plan.cost)} · added operating costs ${money(o.daily,true)}/day · available after bills and reserve ${money(p.available,true)}. Affordability does not establish payback.</p>${p.available < 0 ? `<div class="miss"><b>Funds after bills and reserve would be negative</b><br>After this build, bills and reserve, you would be short ${money(-p.available,true)}. Confirm still checks that you have enough cash.</div>` : ''}<button class="btn" data-a="careerDrivePreview">Explore build</button><p class="note">Optional. You can keep operating or build something else.</p></section>`;
     }
     h += this.yardInfillHtml();
+    h += this.developmentHtml(review);
     h += investmentCheckinHtml(sim);
+    h += this.developmentResultsHtml();
     const growthPlan = this.growthPlanArgs ? sim.plan(this.growthPlanArgs) : null;
     if (growthPlan && this.growthPlanArgs.rush && (s.coTier || 1) >= 2 && !sim.instantOn() && growthPlan.dur) {
       growthPlan.cost = Math.round(growthPlan.cost * 1.25); growthPlan.dur *= 0.5;
@@ -3654,10 +3749,10 @@ export class UI {
     const r = D.recommended; if (!r) return '';
     const fig = o => [o.cost != null ? `Cost ${money(o.cost, o.kind === 'repay')}` : '', o.cashAfter != null ? `cash after ${money(o.cashAfter, true)}` : '', o.availableAfter != null ? `<span class="${o.availableAfter < 0 ? 'neg' : ''}">available after bills &amp; cushion ${money(o.availableAfter, true)}</span>` : ''].filter(Boolean).join(' · ');
     const site = o => this.g.company.props[o.site]?.name || '';
-    const cta = (o, pri) => o.cta ? `<button class="btn sm${pri ? ' pri' : ''}" data-a="${o.cta.a}"${o.cta.v != null ? ` data-v="${esc(String(o.cta.v))}"` : ''}${o.cta.m ? ` data-m="${o.cta.m}"` : ''}${o.cta.section ? ` data-section="${o.cta.section}"` : ''}${['portfolioAttention', 'propertyInvestment', 'switchProp'].includes(o.cta.a) ? this.ptAttr(o.site) : ''}>${o.cta.label}</button>` : '';
+    const cta = (o, pri) => o.cta ? `<button class="btn sm${pri ? ' pri' : ''}" data-a="${o.cta.a}"${o.cta.v != null ? ` data-v="${esc(String(o.cta.v))}"` : ''}${o.cta.m ? ` data-m="${o.cta.m}"` : ''}${o.cta.section ? ` data-section="${o.cta.section}"` : ''}${['portfolioAttention', 'propertyInvestment', 'switchProp', 'devReview'].includes(o.cta.a) ? this.ptAttr(o.site) : ''}>${o.cta.label}</button>` : '';
     const status = o => o.status === 'now' ? 'Can do now' : o.status === 'conditional' ? 'Not yet' : 'Locked';
     const F0 = D.funding;
-    let h = `<h3>Capital decision</h3><section class="yard-loop capital-decision" data-capital-decision="${r.kind}"><small class="decision-kicker">Recommended now · ${esc(site(r))}</small><b>${esc(r.title)}</b><p class="note">${esc(r.why)}</p>${fig(r) ? `<p class="note">${fig(r)}</p>` : ''}${r.blocker ? `<p class="note"><b>${status(r)}:</b> ${esc(r.blocker)}</p>` : ''}<p class="note"><b>Trade-off:</b> ${esc(r.tradeoff)}</p>${cta(r, true)}<p class="note funding-site"><b>Spending from ${esc(F0.name)}:</b> ${money(F0.cash)} cash · ${money(F0.available)} after bills and cushion. Purchases and builds use the viewed property's cash.</p></section>`;
+    let h = `<h3>Capital decision</h3><section class="yard-loop capital-decision" data-capital-decision="${r.kind}"><small class="decision-kicker">Recommended now · ${esc(site(r))}</small><b>${esc(r.title)}</b><p class="note">${esc(r.why)}</p>${fig(r) ? `<p class="note">${fig(r)}</p>` : ''}${r.figures ? `<p class="note">${esc(r.figures)}</p>` : ''}${r.blocker ? `<p class="note"><b>${status(r)}:</b> ${esc(r.blocker)}</p>` : ''}<p class="note"><b>Trade-off:</b> ${esc(r.tradeoff)}</p>${cta(r, true)}<p class="note funding-site"><b>Spending from ${esc(F0.name)}:</b> ${money(F0.cash)} cash · ${money(F0.available)} after bills and cushion. Purchases and builds use the viewed property's cash.</p></section>`;
     const F = D.focus;
     if (F) {
       const live = F.items.find(i => i.current), done = F.items.filter(i => i.current === false);
@@ -3670,7 +3765,7 @@ export class UI {
       h += `</section>`;
     }
     const others = D.others.filter(o => o.kind !== 'hold' || o.status !== 'now' || r.kind !== 'hold');
-    if (others.length) h += `<details class="explanation capital-options" data-capital-options><summary>Other options (${others.length})</summary><div class="list">${others.map(o => `<div class="item" data-capital-option="${o.kind}"><div class="grow"><b>${esc(o.title)}</b><small>${status(o)} · ${esc(site(o))}${o.blocker ? ' · ' + esc(o.blocker) : ''}</small><small>${esc(o.why)}</small>${fig(o) ? `<small>${fig(o)}</small>` : ''}${o.tradeoff ? `<small><b>Trade-off:</b> ${esc(o.tradeoff)}</small>` : ''}</div>${cta(o, false)}</div>`).join('')}</div></details>`;
+    if (others.length) h += `<details class="explanation capital-options" data-capital-options><summary>Other options (${others.length})</summary><div class="list">${others.map(o => `<div class="item" data-capital-option="${o.kind}"><div class="grow"><b>${esc(o.title)}</b><small>${status(o)} · ${esc(site(o))}${o.blocker ? ' · ' + esc(o.blocker) : ''}</small><small>${esc(o.why)}</small>${fig(o) ? `<small>${fig(o)}</small>` : ''}${o.figures ? `<small>${esc(o.figures)}</small>` : ''}${o.tradeoff ? `<small><b>Trade-off:</b> ${esc(o.tradeoff)}</small>` : ''}</div>${cta(o, false)}</div>`).join('')}</div></details>`;
     return h;
   }
   // D2-02 + D2-04: compact card, secondary figures behind a disclosure, existing actions kept.
@@ -4406,7 +4501,7 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.propertySaleReview=null; this.ppReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     if (this.g.designer?.active) { this.g.designer.panel(); return; }
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null;

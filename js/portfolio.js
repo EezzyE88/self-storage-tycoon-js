@@ -9,6 +9,7 @@ import { growthReview } from './growthreview.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { investmentEvidence } from './economics.js';
 import { lossesInPeriod, rollingShopperPeriod } from './reporting.js';
+import { developmentOptions } from './reinvestment.js';
 
 const DRIVE_SIZES = ['5x5', '5x10', '10x10', '10x20'];
 const OP_DAYS = 30;
@@ -152,6 +153,8 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
       tradeoff: 'Repairs, cleaning, staff or vendor work cost money and Owner time now. Neglected service and upkeep lose tenants and lower sale value.',
       cta: { a: n.k === active ? 'portfolioAttention' : 'switchProp', v: n.k, label: n.k === active ? 'Review problem' : `Go to ${n.name}` }, priority: 2 });
   }
+  // PX-02D4 development options for every eligible property (each funded by its own cash).
+  const dev = P.facts.map(f => developmentOptions(f.sim, C, f.k));
   const careerOffer = careerDriveOpportunity(sim, C);
   const review = !excluded ? growthReview(sim, C, careerOffer) : null;
   if (review && /^(Restore existing stock|Review repair|Check power)$/.test(review.title) && !F.live) add({ kind: 'restore', title: review.title, why: review.why, tradeoff: 'Restoring units you already own costs work or repair money, not construction.', cta: { a: review.action, v: review.value, section: review.heading, label: review.label }, priority: 2 });
@@ -165,12 +168,24 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
     if (careerOffer) {
       const after = sim.financialPosition({ spend: careerOffer.plan.cost, extraDaily: careerOffer.daily });
       const e = careerOffer.evidence;
-      add({ kind: 'expand', title: `Build one ${careerOffer.size} standard drive-up unit`, why: `${e.matchingLosses} matching shoppers turned away on Days ${e.period.start}–${e.period.end} and no matching unit was free.`, evidence: { start: e.period.start, end: e.period.end }, cost: careerOffer.plan.cost, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Build cost leaves this property now. New units start empty; future rentals are not guaranteed.', cta: { a: 'careerDrivePreview', label: 'Preview build' }, priority: 4, status: after.available >= 0 ? 'now' : 'conditional', blocker: after.available >= 0 ? null : s.cash >= careerOffer.plan.cost ? `Would leave ${F.name} ${money(-after.available)} below its cushion after bills` : `Needs ${money(careerOffer.plan.cost - s.cash)} more cash here` });
+      add({ kind: 'expand', title: `Build one ${careerOffer.size} standard drive-up unit`, why: `${e.matchingLosses} matching shoppers turned away on Days ${e.period.start}–${e.period.end} and no matching unit was free.`, evidence: { start: e.period.start, end: e.period.end }, cost: careerOffer.plan.cost, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Build cost leaves this property now. New units start empty; future rentals are not guaranteed.', cta: { a: 'careerDrivePreview', label: 'Preview build' }, priority: devPriority(careerOffer.plan.cost), status: after.available >= 0 ? 'now' : 'conditional', blocker: after.available >= 0 ? null : s.cash >= careerOffer.plan.cost ? `Would leave ${F.name} ${money(-after.available)} below its cushion after bills` : `Needs ${money(careerOffer.plan.cost - s.cash)} more cash here` });
     } else {
       const e = investmentEvidence(sim);
       const p = e.products.filter(x => x.env === 'std' && DRIVE_SIZES.includes(x.size) && x.demandSupported).sort((a, b) => b.losses - a.losses)[0];
-      if (p) add({ kind: 'expand', title: `Consider more ${p.size} standard units`, why: `${p.losses} matching shoppers turned away on Days ${e.period.start}–${e.period.end}; ${Math.round(p.occupancy * 100)}% of ${p.operatingStock} ${p.size} units are leased and none is ready.`, evidence: { start: e.period.start, end: e.period.end }, cost: null, tradeoff: 'Cost and cash after are shown when you choose a placement in Build. New units start empty; future rentals are not guaranteed.', cta: { a: 'tab', v: 'build', label: 'Open Build' }, priority: F.available >= 0 ? 4 : 6, status: 'conditional', blocker: 'Choose a valid placement to see its exact cost' });
+      // PX-02D4: a Business sandbox property with a valid drive-up site gets the exact quote and a build preview.
+      const dx = p && dev[active]?.options.find(o => o.kind === 'expand' && o.cost != null);
+      if (dx) add(devOption(dx, active));
+      else if (p) add({ kind: 'expand', title: `Consider more ${p.size} standard units`, why: `${p.losses} matching shoppers turned away on Days ${e.period.start}–${e.period.end}; ${Math.round(p.occupancy * 100)}% of ${p.operatingStock} ${p.size} units are leased and none is ready.`, evidence: { start: e.period.start, end: e.period.end }, cost: null, tradeoff: 'Cost and cash after are shown when you choose a placement in Build. New units start empty; future rentals are not guaranteed.', cta: { a: 'tab', v: 'build', label: 'Open Build' }, priority: F.available >= 0 ? 4 : 6, status: 'conditional', blocker: 'Choose a valid placement to see its exact cost' });
     }
+  }
+
+  // PX-02D4: restore and lease at properties the Career review does not cover, then optional conversion and
+  // modernization at every eligible property. Cheapest optional commitment first within the development tier.
+  for (const D of dev) for (const o of D.options) {
+    if (o.status === 'info' || o.kind === 'hold' || o.kind === 'investigate' || o.kind === 'expand') continue;
+    if ((o.kind === 'restore' || o.kind === 'lease') && out.some(x => x.site === D.site && (x.kind === 'restore' || x.kind === 'lease' || x.kind === 'manage'))) continue;
+    if (D.site === active && (o.kind === 'restore' || o.kind === 'lease') && review) continue;
+    add(devOption(o, D.site));
   }
 
   // Debt: quote the actual balances. Credit-line interest accrues daily on the balance.
@@ -226,12 +241,22 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
 
   // Holding cash is always a valid move.
   if (!out.some(o => o.kind === 'hold')) {
-    const thin = !out.some(o => ['expand', 'restore', 'lease', 'manage'].includes(o.kind));
+    const thin = !out.some(o => ['expand', 'restore', 'lease', 'manage', 'convert', 'modernize'].includes(o.kind));
     add({ kind: 'hold', title: 'Hold cash and keep operating', why: thin ? 'No supported expansion or restoration from current observations. Check again as shoppers visit.' : 'Every listed move is optional.', tradeoff: 'Keeps a cushion and options open. Idle cash earns nothing.', cta: { a: 'officeSection', v: 'business', section: 'Your market', label: 'Review demand' }, priority: 30 });
   }
   const ranked = out.filter(o => o.status !== 'locked').sort((a, b) => a.priority - b.priority);
   const recommended = ranked.find(o => o.status === 'now') || ranked[0];
   return { position: P, funding: F, recommended, others: out.filter(o => o !== recommended), excluded, focus: monthlyFocus(sim) };
+}
+
+// PX-02D4: development options in the capital-decision shape. Restore 2 and lease 3 as in D2; conversion
+// shares the expansion tier (4), ordered by its direct cost (deterministic, no ROI claim).
+const devPriority = cost => 4 + Math.min(0.99, (cost || 0) / 1e7);
+function devOption(o, site) {
+  // Modernization is an amenity with no quoted leasing effect: it ranks after an attractive purchase (7).
+  const priority = o.kind === 'restore' ? 2 : o.kind === 'lease' ? 3 : o.kind === 'modernize' ? 8 : devPriority(o.cost);
+  return { kind: o.kind, site, title: o.title, why: o.why, figures: o.figures, cost: o.cost ?? null, cashAfter: o.cashAfter, availableAfter: o.availableAfter,
+    tradeoff: o.tradeoff, cta: o.cta ? { ...o.cta } : null, priority, status: o.status, blocker: o.blocker || null, dev: true };
 }
 
 // D2-04: valuation story from the existing sale record. Unavailable is not zero.

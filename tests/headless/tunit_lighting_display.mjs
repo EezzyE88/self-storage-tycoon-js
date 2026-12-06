@@ -15,7 +15,8 @@ import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { UPGRADE, retrofitEligible, mountedOn } from '../../js/unitupgrades.js';
 import { UI } from '../../js/ui.js';
 // PI-01C: s.unitBuilds is the Investment Check-in's observational record; equivalence excludes only that key.
-const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined });
+// unitBuilds (PI-01C) and devLog (PX-02D4) are observational records the simulation never reads; devLog is accounted below.
+const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined, devLog: undefined });
 
 registerHooks({ resolve(specifier, context, next) { return specifier === 'three' ? { url: new URL('../../vendor/three.module.min.js', import.meta.url).href, shortCircuit: true } : next(specifier, context); } });
 const PARENT = process.argv[2];
@@ -174,7 +175,8 @@ await test('with equipment bought, 10 days of every mode are byte-identical to d
     const run = (M, U) => { const s = mk(M); s.ensure(); s.s.speed = 1; const spot = freeSpot(s);
       if (spot) { const R = s.plan({ ...spot, lighting: 'both', outsideCameras: true }); if (R.status !== 'invalid' && (s.unlimited() || s.s.cash >= R.cost)) { const r = s.dispatch({ type: 'build', ...spot, lighting: 'both', outsideCameras: true, upgradeStamp: R.upgradeStamp }); if (r.ok && U === PU) bought++; } }
       const v = s.objs('unit').find((x) => U.retrofitEligible(s, x));
-      if (v) { const args = { tool: 'unitRetrofit', unit: v.id, excludedFixtures: [], lighting: 'both', outsideCameras: true }, R = s.plan(args); if (R.creates.length && (s.unlimited() || s.s.cash >= R.cost)) { const r = s.dispatch({ type: 'unitRetrofit', ...args, upgradeStamp: R.upgradeStamp }); if (r.ok && U === PU) bought++; } }
+      if (v) { const args = { tool: 'unitRetrofit', unit: v.id, excludedFixtures: [], lighting: 'both', outsideCameras: true }, R = s.plan(args); if (R.creates.length && (s.unlimited() || s.s.cash >= R.cost)) { const r = s.dispatch({ type: 'unitRetrofit', ...args, upgradeStamp: R.upgradeStamp }); if (r.ok && U === PU) bought++;
+        if (r.ok && U !== PU) { const d = s.s.devLog; if (s.unlimited()) assert.equal(d, undefined, name + ': Free Build keeps no development record'); else { assert.equal(d?.length, 1, name + ': one development record'); assert.equal(d[0].c, R.cost, name + ': recorded cost equals the charge'); } } } }
       days(s, 10); return simState(s.s); };
     assert.equal(run(LOCAL, { retrofitEligible }), run(P, PU), name);
   }

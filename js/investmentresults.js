@@ -7,6 +7,7 @@
 //   x?: units of the order removed later, g?: Company Goal construction credit booked separately }
 // Orders committed before this record existed, and creative/scenario layouts that charge nothing,
 // have no record: the Check-in says so instead of reconstructing history.
+import { noteDevRent } from './reinvestment.js';
 const KEEP = 24; // completed groups kept; pending orders and the Check-in's current group are always kept
 const cents = (v) => Math.round(v * 100) / 100;
 
@@ -69,6 +70,7 @@ export function dropUnitBuild(sim, ord) {
 // Every rent-category receipt or reversal for a unit (first month, recurring bill, overdue payment,
 // payment-plan instalment, returned payment). Late fees and auction proceeds are not rent and never arrive here.
 export function noteUnitRent(sim, unit, amt) {
+  noteDevRent(sim, unit, amt); // PX-02D4: same receipt, separate observational development record
   const rec = unit && sim.s.unitBuilds?.[unit.order];
   if (!rec || !Number.isFinite(amt) || !amt) return;
   rec.r = cents(rec.r + amt);

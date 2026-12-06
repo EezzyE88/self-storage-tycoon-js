@@ -145,7 +145,13 @@ await test('Sandbox results are unchanged from the parent for the same equipment
   for (const kind of ['business', 'free']) {
     const run = (M) => { const s = M.makeSandbox({ kind, start: 'starter', cash: 100000 }); s.ensure(); const u = s.objs('unit').find((x) => x.cstate === 'operating' && !x.lease && !s.s.agents.some((g) => g.unit === x.id));
       const args = { tool: 'unitRetrofit', unit: u.id, ...ARGS }, R = s.plan(args); assert.ok(s.dispatch({ type: 'unitRetrofit', ...args, upgradeStamp: R.upgradeStamp }).ok); days(s, 3); return s; };
-    assert.equal(behaviorJSON(run(LOCAL).s), behaviorJSON(run(P).s), kind);
+    // PX-02D4: the candidate adds one observational development record (s.devLog) beside the charge; it is never read by
+    // the simulation. Account for it exactly, then compare every gameplay field with the parent.
+    const a = run(LOCAL), b = run(P), { devLog, ...rest } = a.s;
+    if (kind === 'free') assert.equal(devLog, undefined, 'Free Build keeps no development record');
+    else { assert.equal(devLog?.length, 1, kind + ': one development record'); assert.equal(devLog[0].k, 'retrofit');
+      assert.equal(devLog[0].c, a.s.ledger.filter(l => l.cat === 'capex').reduce((n, l) => n - l.amt, 0), kind + ': recorded cost equals the capex charged'); }
+    assert.equal(behaviorJSON(rest), behaviorJSON(b.s), kind);
   }
   } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
 });
