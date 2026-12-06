@@ -277,6 +277,15 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath, live = null) 
   const compactTurns = compact && new Set(path.filter(i =>
     laneNear(compact, i % s.W + .5, Math.floor(i / s.W) + .5, 5, 1)));
   const publicApproach = leaving && new Set(path.filter(i => !s.secure[i] && near(i)));
+  // REL-02B: a public (office) visitor leaving across a compact two-way throat and a customer arriving for that
+  // gate can meet nose-to-nose on the shared drive cell (neither edge is reversed, so the edge test misses it).
+  // Each holds for the other where their routes share a throat cell outside the yard: the visitor at its bay,
+  // the customer at the street.
+  const crossCells = (publicDeparture || !leaving && gateId != null && !driver?.publicVisit) && new Map();
+  if (crossCells) for (const lane of D.security.lanes) {
+    if (lane.gate.w !== 2 || lane.direction !== 'two-way' || !publicDeparture && lane.gate.id !== gateId) continue;
+    for (const i of path) if (!s.secure[i] && laneNear(lane, i % s.W + .5, Math.floor(i / s.W) + .5, 5, 1)) crossCells.set(i, lane.gate.id);
+  }
   for (let i = 1; i < path.length; i++) {
     const from = path[i-1], to = path[i];
     if (from !== to && (near(from) || near(to))) edges.add(from + '>' + to);
@@ -286,7 +295,14 @@ export function opposingGateRoute(sim, path, vehicle, inboundPath, live = null) 
     if (live && !live(other)) return false; // OPS-01: a stalled vehicle is not traffic to wait for
     const start = index(s, Math.floor(other.x), Math.floor(other.y));
     const remaining = other.path.slice(other.pi).concat(inboundPath(other));
-    const peer = (publicApproach?.size || compactTurns?.size) && s.agents.find(a => a.veh === other.id);
+    const peer = (publicApproach?.size || compactTurns?.size || crossCells?.size) && s.agents.find(a => a.veh === other.id);
+    if (crossCells?.size && peer) {
+      const crossing = publicDeparture
+        ? peer.st !== 'leave' && !peer.publicVisit && peer.gateId != null
+        : peer.st === 'leave' && peer.publicVisit;
+      const shared = n => crossCells.has(n) && (publicDeparture ? crossCells.get(n) === peer.gateId : true);
+      if (crossing && (shared(start) || remaining.some(shared))) return true;
+    }
     if (publicApproach?.size && peer?.st === 'leave' && Boolean(publicDeparture) !== Boolean(peer.publicVisit) &&
         (publicDeparture ? peer.exitGate != null : gateId != null) &&
         (publicApproach.has(start) || remaining.some(n => publicApproach.has(n)))) return true;

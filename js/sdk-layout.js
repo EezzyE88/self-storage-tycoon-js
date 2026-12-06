@@ -56,9 +56,12 @@ export function replayLayout(draft, { finish = true } = {}) {
         action.targetId != null || action.projectKey != null)
       throw new Error('Command ' + (i + 1) + ' has an unsupported tool or invalid coordinates.');
     // A replay must revalidate the exact target in the reconstructed state.
+    // REL-02A: a Demolish review stamp is transient (per-session identity); review the journaled target again here.
     const replay = action.type === 'remove'
       ? { ...action, stamp: sim.placeableRemoval(action.target).stamp }
-      : action;
+      : action.type === 'build' && action.tool === 'demolish'
+        ? { ...action, quoteStamp: sim.plan(action).operation?.stamp }
+        : action;
     const result = sim.dispatch(replay);
     if (!result.ok) throw new Error('Command ' + (i + 1) + ' (' + action.tool + '): ' + result.msg);
     orders.push(result.order);
