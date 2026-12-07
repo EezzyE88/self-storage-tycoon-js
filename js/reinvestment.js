@@ -106,11 +106,15 @@ export function renovationQuote(sim, unitId, kind) {
   return q;
 }
 
-// Legal renovation donors for a target product, from the simulation's own renovateOptions.
-function donorsFor(sim, kind, size) {
-  return sim.objs('unit').filter(u => u.cstate === 'operating' && !u.lease && u.commercial === 'ready' && !u.blocked && !u.missing?.length &&
+// Legal renovation donors for a target product, from the simulation's own renovateOptions. Ordered so the first
+// is one the simulation can renovate now (e.g. its building has HVAC room for climate), then a spare one, then by
+// unit id (deterministic). A unit in an unserved building is offered only when no served donor exists.
+function donorsFor(sim, kind, size, states = productStates(sim)) {
+  return sim.objs('unit').filter(u => u.cstate === 'operating' && !u.lease && u.commercial === 'ready' && !u.blocked && !u.missing?.length && !u.retrofitOrder &&
     (kind === 'split' ? u.access === 'drive' && u.size === '10x10' && (u.env || 'std') === 'std' : u.access === 'interior' && (u.env || 'std') === 'std' && u.size === size))
-    .filter(u => sim.renovateOptions(u).some(o => o.kind === kind)).sort((a, b) => a.id - b.id);
+    .map(u => ({ u, op: sim.renovateOptions(u).find(o => o.kind === kind) })).filter(x => x.op)
+    .map(x => ({ u: x.u, ok: x.op.ok ? 1 : 0, spare: donorFit(sim, x.u, states).spare ? 1 : 0 }))
+    .sort((a, b) => (b.ok - a.ok) || (b.spare - a.spare) || a.u.id - b.u.id).map(x => x.u);
 }
 
 // D4-04: a bounded standard drive-up site search for Business sandbox properties. Career properties keep the
@@ -233,7 +237,7 @@ export function developmentOptions(sim, company, k = company?.active ?? 0) {
   // Convert existing stock (D4-03): split a spare vacant 10x10 drive-up into two 5x10.
   const r5 = states.rows.find(r => r.key === '5x10|std');
   if (r5?.state === 'supported') {
-    const donor = donorsFor(sim, 'split')[0];
+    const donor = donorsFor(sim, 'split', null, states)[0];
     if (donor) {
       const q = renovationQuote(sim, donor.id, 'split');
       if (q.ok) optional({ kind: 'convert', key: r5.key, title: `Split Unit ${donor.num} into two 5x10 units`, why: `${r5.losses} 5x10 shoppers turned away on ${evidenceDays}; ${Math.round(r5.occupancy * 100)}% of ${r5.operatingStock} 5x10 units are leased and none is ready. Donor: ${q.donor.text}`,
@@ -244,8 +248,7 @@ export function developmentOptions(sim, company, k = company?.active ?? 0) {
   }
   // Convert to climate: interior standard unit of the same size, where climate demand is observed.
   for (const r of states.rows.filter(r => r.env === 'climate' && r.losses >= EVIDENCE_MIN.losses && states.window >= EVIDENCE_MIN.window && !r.readyVacancies && !r.blocked && !r.preparation && !r.upgrading)) {
-    const donors = sim.objs('unit').filter(u => u.cstate === 'operating' && !u.lease && u.commercial === 'ready' && u.access === 'interior' && (u.env || 'std') === 'std' && u.size === r.size && !u.blocked && !u.missing?.length && !u.retrofitOrder).sort((a, b) => a.id - b.id);
-    const donor = donors[0];
+    const donor = donorsFor(sim, 'climate', r.size, states)[0];
     const evidence = r.state === 'supported' ? `${r.losses} ${r.label} shoppers turned away on ${evidenceDays}; ${Math.round(r.occupancy * 100)}% of ${r.operatingStock} climate units are leased.`
       : `${r.losses} ${r.label} shoppers turned away on ${evidenceDays}. ${r.operatingStock ? `Only ${Math.round(r.occupancy * 100)}% of climate units are leased` : 'No operating climate units to compare'}, so turnaways alone do not establish demand.`;
     if (!donor) { add({ kind: 'convert', key: r.key, status: 'info', title: `No ${r.size} interior unit to convert`, why: evidence + ` Converting needs a vacant, ready ${r.size} standard interior unit.`, rank: 9, cta: null }); continue; }

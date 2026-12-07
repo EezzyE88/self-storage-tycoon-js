@@ -28,6 +28,8 @@ import {EVIDENCE_MIN} from '../../js/economics.js';
 import {capitalOptions} from '../../js/portfolio.js';
 import {driveExpansion, developmentOptions, developmentScope, productStates, renovationQuote, developmentResults, normalizeDevLog, SECURITY_RISK} from '../../js/reinvestment.js';
 import {behaviorJSON} from './fo1-behavior.mjs';
+import {makeMaple} from '../../js/maple.js';
+import {careerDriveOpportunity} from '../../js/careeropportunity.js';
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tpx02d4_reinvestment.mjs <export of 550fbf2>');
@@ -344,6 +346,72 @@ await test('phone presentation: Growth shows one primary action with alternative
   assert.match(html, /<details class="explanation development-options"/);
   for (const m of html.matchAll(/data-a="(\w+)"/g)) assert.ok(['devReview', 'tab'].includes(m[1]), m[1]);
   assert.match(html, /Paid from Starter Facility's cash|Paid from .*'s cash/);
+});
+
+// ---- Integration correction cycle (successor of 187d5bf) ----
+await test('funding summary names the property that pays: a recommendation at another property shows that property\'s cash, not the viewed one\'s', async () => {
+  const H = await vacant(), g = H.g; g.sim.s.cash = 250000; // FIXTURE: enough cash at the starter to review a purchase
+  click(H, 'acquire', 'facility', {m: 'maple'}); click(H, 'acquisitionConfirm'); assert.equal(g.company.props.length, 2);
+  H.step(3 * MIN_PER_DAY); g.switchProperty(0);
+  const far = g.company.props[1].sim; far.s.exp.cleanliness = 0.3; // FIXTURE: an operating problem at the property not being viewed
+  const C = capitalOptions(g), F1 = C.position.facts[1], F0 = C.position.facts[0];
+  assert.equal(C.recommended.site, 1, 'the recommendation targets the other property'); assert.equal(C.funding.k, 0, 'viewing the starter');
+  const html = H.ui.portfolioDecisionHtml(C), line = html.match(/<p class="note funding-site"[^]*?<\/p>/)[0];
+  assert.match(line, new RegExp(`Spending from ${F1.name}</b> \\(not the property you are viewing\\)`));
+  assert.ok(line.includes(`data-funding-site="1"`)); assert.ok(!line.includes(F0.name), 'the viewed property is not named as the payer');
+  assert.ok(line.includes(Math.round(F1.cash).toLocaleString('en-US')) && !line.includes(Math.round(F0.cash).toLocaleString('en-US')), 'figures are the paying property\'s');
+  // Viewing the other property: its own recommendation is funded by it, with the original wording
+  // (the single-property case is covered by tpx02d2 'single property').
+  g.switchProperty(1); const C1 = capitalOptions(g); assert.equal(C1.recommended.site, 1);
+  assert.match(H.ui.portfolioDecisionHtml(C1), new RegExp(`Spending from ${F1.name}:</b>`));
+});
+
+await test('donor choice: a climate conversion is offered on a unit the simulation can convert (served by HVAC), not the first unit by id in an unserved building', async () => {
+  // OBSERVED construction through ordinary build actions on a graduated Maple (second building with its own HVAC plant).
+  const sim = makeMaple(3), s = sim.s; s.mode = 'sandbox'; s.tut = {on: false, done: true}; s.open = true; sim.ensure(); s.cash += 60000; // FIXTURE: build budget
+  const b = (tool, x, y, xx = x, yy = y) => { const r = sim.dispatch({type: 'build', tool, a: {x, y}, b: {x: xx, y: yy}, f: 0}); assert.ok(r.ok, tool + ': ' + r.msg); };
+  sim.dispatch({type: 'hire', role: 'porter'});
+  b('aisle', 28, 15, 35, 17); b('loading', 32, 15, 33, 16); b('shell1', 29, 4, 36, 14); b('hall', 32, 5, 32, 14); b('doorWide', 32, 14);
+  for (const y of [5, 9, 13]) b('light', 32, y); b('hvac', 28, 8); b('iu5x10', 31, 5, 31, 14); b('iu5x10', 33, 5, 33, 14);
+  for (let i = 0; i < 20 * MIN_PER_DAY; i++) { sim.step(); if (sim.mod === 9 * 60 && sim.objs('unit').some(u => u.cstate === 'ready')) sim.dispatch({type: 'commission', all: true}); } sim.events.length = 0;
+  const company = {props: [{name: 'Maple Street Storage', sim}], active: 0}, shell = u => sim.D.shellAt[sim.idx(u.x, u.y)];
+  const ready = units(sim).filter(u => u.access === 'interior' && u.env === 'std' && u.size === '5x10' && !u.lease && u.cstate === 'operating' && u.commercial === 'ready' && !u.blocked).sort((a, b) => a.id - b.id);
+  const unserved = ready.filter(u => !renovationQuote(sim, u.id, 'climate').ok), served = ready.filter(u => renovationQuote(sim, u.id, 'climate').ok);
+  assert.ok(unserved.length && served.length && unserved[0].id < served[0].id, 'the lowest-id vacant unit is in the building without HVAC');
+  assert.notEqual(shell(unserved[0]), shell(served[0]));
+  losses(sim, '5x10', 6, true); // FIXTURE: climate turnaways in the evidence window
+  const o = developmentOptions(sim, company, 0).options.find(x => x.kind === 'convert' && x.key === '5x10|climate');
+  assert.equal(o.unit, served[0].id, 'first served donor (by id) is offered'); assert.doesNotMatch(o.blocker || '', /HVAC/); assert.equal(o.cta.a, 'devReview');
+  // Without a served donor, the unserved unit is still shown with its HVAC blocker and the Build route (unchanged).
+  for (const u of served) u.commercial = 'reserved'; // FIXTURE: served units unavailable
+  const o2 = developmentOptions(sim, company, 0).options.find(x => x.kind === 'convert' && x.key === '5x10|climate');
+  assert.equal(o2.unit, unserved[0].id); assert.match(o2.blocker, /HVAC plant/); assert.equal(o2.cta.a, 'tab');
+  for (const u of served) u.commercial = 'ready';
+  // Split keeps the lowest-id donor when every donor is equally eligible and spare (same product evidence).
+  const H = await vacant(), d = developmentOptions(H.g.sim, H.g.company), sp = d.options.find(x => x.kind === 'convert' && x.title.startsWith('Split'));
+  if (sp) { const ids = units(H.g.sim).filter(u => u.access === 'drive' && u.size === '10x10' && !u.lease && u.commercial === 'ready' && !u.blocked).map(u => u.id).sort((a, b) => a - b); assert.equal(sp.unit, ids[0]); }
+});
+
+await test('Career and Business expansion share the same holds: live failure, breached cushion and same-product construction', async () => {
+  // OBSERVED: a graduated Maple Street Career property earns a drive-up offer from natural demand.
+  const sim = makeMaple(); sim.s.tut = {on: false, beat: 99, flags: {}, done: true}; sim.ensure();
+  const company = {props: [{name: 'Maple Street Storage', sim}], active: 0}, game = {company, offers: () => []};
+  let day = null; for (let d = 0; d < 40 && !day; d++) { for (let i = 0; i < MIN_PER_DAY; i++) sim.step(); sim.events.length = 0; if (careerDriveOpportunity(sim, company)) day = sim.day; }
+  assert.ok(day, 'natural Career offer');
+  const pair = () => { const C = capitalOptions(game), ex = [C.recommended, ...C.others].find(o => o.kind === 'expand'), dx = developmentOptions(sim, company, 0).options.find(o => o.kind === 'expand'); return {C, ex, dx}; };
+  let {ex, dx} = pair(); assert.equal(ex.status, 'now'); assert.equal(dx.status, 'now');
+  const gate = sim.objs('gate')[0], cond = gate.cond; gate.cond = 0.1; gate.broken = true; sim.markDirty(); sim.ensure(); assert.equal(sim.works(gate), false); // FIXTURE: gate out of service
+  ({ex, dx} = pair()); assert.equal(ex.status, 'conditional', 'Career expansion is held by a live failure (was "Can do now")'); assert.equal(ex.blocker, dx.blocker); assert.match(ex.blocker, /Gate is out of service/);
+  gate.cond = cond; delete gate.broken; sim.markDirty(); sim.ensure();
+  const cash = sim.s.cash; sim.s.cash = 300; ({ex, dx} = pair()); assert.equal(ex.status, 'conditional'); assert.equal(ex.blocker, dx.blocker, 'same cushion wording'); sim.s.cash = cash;
+  // Same-product construction: after the ordinary build, the fallback names the pending units, not a placement.
+  const offer = careerDriveOpportunity(sim, company); assert.ok(sim.dispatch({type: 'build', ...offer.args}).ok); for (let i = 0; i < 5; i++) sim.step(); sim.events.length = 0;
+  const C = capitalOptions(game), more = [C.recommended, ...C.others].find(o => o.kind === 'expand');
+  if (more) { assert.equal(more.status, 'conditional'); assert.match(more.blocker, /still under construction/); }
+  // Business: the same live-failure hold (already the development option's), unchanged.
+  const B = await biz(), bs = B.g.sim; bs.s.mkt.lostLog = []; losses(bs, '10x20', 6);
+  const g2 = bs.objs('gate')[0]; g2.cond = 0.1; g2.broken = true; bs.markDirty(); bs.ensure();
+  const be = [capitalOptions(B.g).recommended, ...capitalOptions(B.g).others].find(o => o.kind === 'expand'); if (be && be.cost != null) assert.match(be.blocker, /Gate is out of service/);
 });
 
 console.log(`ALL PASS: ${n} PX-02D4 reinvestment groups`);

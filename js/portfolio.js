@@ -164,18 +164,23 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
   if (review?.title === 'Lease existing space first') add({ kind: 'lease', title: review.title, why: review.why, tradeoff: 'A lower new-tenant rent can fill units sooner but earns less per lease. Existing tenants keep their rent.', cta: { a: review.action, v: review.value, section: review.heading, label: review.label }, priority: 3 });
 
   // Expansion: the Career opportunity when it exists, otherwise the demand evidence that supports one.
+  // The same holds as every other development move (developmentOptions): a live failure or a breached cushion
+  // at this property first, then restoring, leasing or still-building the same product.
+  const D0 = dev[active], gate0 = D0?.gates?.[0]?.text || null;
+  const heldBy = key => { const r = D0?.products?.find(x => x.key === key); return !r ? null : r.state === 'lease' ? `Lease ready ${r.label} units first`
+    : r.state === 'restore' ? `Restore ${r.label} units first` : r.state === 'pending' ? `${r.construction} ${r.label} ${r.construction === 1 ? 'unit' : 'units'} still under construction` : null; };
   if (!excluded && s.open) {
     if (careerOffer) {
       const after = sim.financialPosition({ spend: careerOffer.plan.cost, extraDaily: careerOffer.daily });
       const e = careerOffer.evidence;
-      add({ kind: 'expand', title: `Build one ${careerOffer.size} standard drive-up unit`, why: `${e.matchingLosses} matching shoppers turned away on Days ${e.period.start}–${e.period.end} and no matching unit was free.`, evidence: { start: e.period.start, end: e.period.end }, cost: careerOffer.plan.cost, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Build cost leaves this property now. New units start empty; future rentals are not guaranteed.', cta: { a: 'careerDrivePreview', label: 'Preview build' }, priority: devPriority(careerOffer.plan.cost), status: after.available >= 0 ? 'now' : 'conditional', blocker: after.available >= 0 ? null : s.cash >= careerOffer.plan.cost ? `Would leave ${F.name} ${money(-after.available)} below its cushion after bills` : `Needs ${money(careerOffer.plan.cost - s.cash)} more cash here` });
+      add({ kind: 'expand', title: `Build one ${careerOffer.size} standard drive-up unit`, why: `${e.matchingLosses} matching shoppers turned away on Days ${e.period.start}–${e.period.end} and no matching unit was free.`, evidence: { start: e.period.start, end: e.period.end }, cost: careerOffer.plan.cost, cashAfter: after.cash, availableAfter: after.available, tradeoff: 'Build cost leaves this property now. New units start empty; future rentals are not guaranteed.', cta: { a: 'careerDrivePreview', label: 'Preview build' }, priority: devPriority(careerOffer.plan.cost), ...(b => ({ status: b ? 'conditional' : 'now', blocker: b }))(gate0 || (after.available >= 0 ? null : s.cash >= careerOffer.plan.cost ? `Would leave ${F.name} ${money(-after.available)} below its cushion after bills` : `Needs ${money(careerOffer.plan.cost - s.cash)} more cash here`)) });
     } else {
       const e = investmentEvidence(sim);
       const p = e.products.filter(x => x.env === 'std' && DRIVE_SIZES.includes(x.size) && x.demandSupported).sort((a, b) => b.losses - a.losses)[0];
       // PX-02D4: a Business sandbox property with a valid drive-up site gets the exact quote and a build preview.
       const dx = p && dev[active]?.options.find(o => o.kind === 'expand' && o.cost != null);
       if (dx) add(devOption(dx, active));
-      else if (p) add({ kind: 'expand', title: `Consider more ${p.size} standard units`, why: `${p.losses} matching shoppers turned away on Days ${e.period.start}–${e.period.end}; ${Math.round(p.occupancy * 100)}% of ${p.operatingStock} ${p.size} units are leased and none is ready.`, evidence: { start: e.period.start, end: e.period.end }, cost: null, tradeoff: 'Cost and cash after are shown when you choose a placement in Build. New units start empty; future rentals are not guaranteed.', cta: { a: 'tab', v: 'build', label: 'Open Build' }, priority: F.available >= 0 ? 4 : 6, status: 'conditional', blocker: 'Choose a valid placement to see its exact cost' });
+      else if (p) add({ kind: 'expand', title: `Consider more ${p.size} standard units`, why: `${p.losses} matching shoppers turned away on Days ${e.period.start}–${e.period.end}; ${Math.round(p.occupancy * 100)}% of ${p.operatingStock} ${p.size} units are leased and none is ready.`, evidence: { start: e.period.start, end: e.period.end }, cost: null, tradeoff: 'Cost and cash after are shown when you choose a placement in Build. New units start empty; future rentals are not guaranteed.', cta: { a: 'tab', v: 'build', label: 'Open Build' }, priority: F.available >= 0 ? 4 : 6, status: 'conditional', blocker: gate0 || heldBy(p.key) || 'Choose a valid placement to see its exact cost' });
     }
   }
 
