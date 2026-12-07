@@ -117,37 +117,45 @@ function donorsFor(sim, kind, size, states = productStates(sim)) {
     .sort((a, b) => (b.ok - a.ok) || (b.spare - a.spare) || a.u.id - b.u.id).map(x => x.u);
 }
 
-// D4-04: a bounded standard drive-up site search for Business sandbox properties. Career properties keep the
-// existing careerDriveOpportunity (unchanged). The planner validates footprint, parcel, access and utilities;
-// only geometry is cached (by structure version); quote and evidence are recomputed every time.
+// Business retains its established fallback: extend the first row if possible.
+function extendBusinessRow(sim, entry, count) {
+  const first = entry.plan.creates[0], axisX = entry.args.axis === 'x';
+  const anchor = entry.args.a, length = count * (axisX ? first.w : first.h) - 1;
+  for (const dir of [1, -1]) {
+    const end = { x: anchor.x + (axisX ? dir * length : 0), y: anchor.y + (axisX ? 0 : dir * length) };
+    const args = { ...entry.args, a: dir > 0 ? anchor : end, b: dir > 0 ? end : anchor };
+    const plan = sim.plan(args);
+    if (plan?.status === 'valid' && !plan.warn?.length && !plan.missing?.length &&
+        plan.creates?.length === count && reachable(sim, plan)) return { args, plan };
+  }
+  return null;
+}
+
+// Search and revalidate an ordinary drive-up proposal for the viewed property.
 export function driveExpansion(sim, company) {
   // Like the Career opportunity, placement is searched only for the property being viewed.
   if (company?.props?.length && company.props[company.active]?.sim !== sim) return null;
-  if (careerDriveEligible(sim, company)) {
-    const c = careerDriveOpportunity(sim, company);
-    return c ? { ...c, source: 'career' } : null;
-  }
+  const career = careerDriveEligible(sim, company);
+  const offer = career ? careerDriveOpportunity(sim, company) : null;
+  if (career && !offer) return null;
   for (const [size, tool] of DRIVE) {
-    if (!toolUnlocked(sim, tool)) continue;
-    const e0 = investmentEvidence(sim, { creates: [{ type: 'unit', size, env: 'std' }] }), p0 = e0.products[0];
-    // Expansion advice uses demandSupported; a payback estimate additionally needs comparables (shown separately).
-    if (!e0.demandSupported || p0.readyVacancies || p0.unavailableStock) continue;
-    const entry = driveSiteSearch(sim, tool, '_d4Frontage'); if (!entry) continue;
-    const evidence = investmentEvidence(sim, entry.plan), product = evidence.products[0];
+    if ((career && offer.size !== size) || !toolUnlocked(sim, tool)) continue;
+    const evidence = offer?.evidence || investmentEvidence(sim, { creates: [{ type: 'unit', size, env: 'std' }] });
+    const product = evidence.products[0];
     if (!evidence.demandSupported || product?.key !== `${size}|std` || product.readyVacancies || product.unavailableStock) continue;
-    // Sized to evidence (Q4 finding: one unit per offer turned growth into a weekly chore): one unit per
-    // EVIDENCE_MIN.losses matching turnaways in the window, at most 4, as one run along the same frontage. Every
-    // longer run is re-planned and must pass the same planner checks; otherwise the single unit stands.
+    const entry = offer || driveSiteSearch(sim, tool, '_d4Frontage');
+    if (!entry) continue;
+    // One unit per full group of matching turnaways. Career can look for a different row and trim the stage to its reserve.
     const want = Math.max(1, Math.min(4, Math.floor(product.losses / EVIDENCE_MIN.losses)));
     let pick = entry;
-    const u0 = entry.plan.creates[0], ax = entry.args.axis === 'x', step = ax ? u0.w : u0.h, a0 = entry.args.a;
-    for (let n = want; n > 1 && pick === entry; n--) for (const dir of [1, -1]) { // drag length is in cells
-      const end = { x: a0.x + (ax ? dir * (n * step - 1) : 0), y: a0.y + (ax ? 0 : dir * (n * step - 1)) };
-      const args = { ...entry.args, a: dir > 0 ? { ...a0 } : end, b: dir > 0 ? end : { ...a0 } }, plan = sim.plan(args);
-      if (plan?.status === 'valid' && !plan.warn?.length && !plan.missing?.length && plan.creates?.length === n && reachable(sim, plan)) { pick = { args, plan }; break; }
+    for (let n = want; n > 1; n--) {
+      const batch = career ? driveSiteSearch(sim, tool, '_d4Frontage', n) : extendBusinessRow(sim, entry, n);
+      if (!batch || (career && sim.financialPosition({ spend: batch.plan.cost, extraDaily: sim.planDailyCost(batch.plan) }).available < 0)) continue;
+      pick = batch;
+      break;
     }
     const daily = sim.planDailyCost(pick.plan);
-    return { size, units: pick.plan.creates.length, args: pick.args, plan: pick.plan, evidence, daily, position: sim.financialPosition({ spend: pick.plan.cost, extraDaily: daily }), source: 'business' };
+    return { size, units: pick.plan.creates.length, args: pick.args, plan: pick.plan, evidence, daily, position: sim.financialPosition({ spend: pick.plan.cost, extraDaily: daily }), source: career ? 'career' : 'business' };
   }
   return null;
 }
@@ -266,9 +274,9 @@ export function developmentOptions(sim, company, k = company?.active ?? 0) {
   if (exp) {
     const I = investment(sim, exp.plan), e = exp.evidence, nu = exp.plan.creates.length;
     optional({ kind: 'expand', key: `${exp.size}|std`, title: `Build ${nu === 1 ? 'one' : nu} ${exp.size} standard drive-up ${plural(nu, 'unit')}`, why: `${e.matchingLosses} matching shoppers turned away on Days ${e.period.start}–${e.period.end} and no matching unit was free.${nu > 1 ? ` Sized at one unit per ${EVIDENCE_MIN.losses} turnaways.` : ''}`,
-      cost: exp.plan.cost, daily: exp.daily, figures: `+${nu} ${plural(nu, 'unit')} of new footprint. About ${Math.max(1, Math.round((exp.plan.dur || 0) / 60))}h of construction, then it opens automatically. Running costs +${money2(exp.daily)}/day. ${I?.range ? paybackText(I) : 'Payback: ' + paybackText(I).replace(/^Payback unavailable: /, 'unavailable, ')}`,
+      cost: exp.plan.cost, daily: exp.daily, figures: `+${nu} ${plural(nu, 'unit')} of new footprint. About ${Math.max(1, Math.round((exp.plan.dur || 0) / 60))}h of construction, then it opens automatically. Running costs +${money2(exp.daily)}/day. ${I?.range ? `Modeled contribution ${money2(I.lowNet)}–${money2(I.highNet)}/month before debt and unplanned repairs. ${paybackText(I)}` : 'Payback: ' + paybackText(I).replace(/^Payback unavailable: /, 'unavailable, ')}`,
       tradeoff: 'Build cost leaves this property now. New units start empty; future rentals are not guaranteed.',
-      cta: { a: 'devReview', v: exp.source === 'career' ? 'careerBuild' : `build:${exp.size}`, label: 'Preview build' } });
+      cta: { a: 'devReview', v: `build:${exp.size}`, label: 'Preview build' } });
   } else for (const r of supported) {
     add({ kind: 'expand', key: r.key, status: 'conditional', title: `Consider more ${r.size} standard units`, why: `${r.losses} matching shoppers turned away on ${evidenceDays}; ${Math.round(r.occupancy * 100)}% of ${r.operatingStock} ${r.size} units are leased and none is ready.`,
       blocker: company?.props?.length && company.props[company.active]?.sim !== sim ? 'View this property to search for a placement' : 'No valid drive-up placement was found here; inspect Build for interior or upper-floor space', tradeoff: 'Cost and cash after are shown when you choose a placement in Build.', cta: { a: 'tab', v: 'build', label: 'Open Build' }, rank: 3 });

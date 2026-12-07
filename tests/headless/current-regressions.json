@@ -4,6 +4,7 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
+      {"id":"tgp02","command":["@node","tests/headless/tgp02.mjs"],"completion":"ALL PASS: 6 GP-02 groups","minimum_pass_lines":6,"timeout":360,"required_files":["tests/fixtures/gp02/large-facility.json"],"evidence":"Native staged building, refusal, save restoration, affordability and demand, working freight redundancy, paired 185-unit simulations and existing ambitions. Rendered browser evidence separate."},
       {"id":"tgp01","command":["@node","tests/headless/tgp01.mjs"],"completion":"5 GP-01 groups passed","minimum_pass_lines":5,"timeout":120,"evidence":"Current career eligibility, thresholds, demand, milestones, loan review, full amortization and state serialization."},
       {"id": "tpx02a_trust", "command": ["@node", "tests/headless/tpx02a_trust.mjs"], "completion": "9 PX-02A trust checks passed", "minimum_pass_lines": 9, "timeout": 120, "evidence": "Late own-write and cross-writer conflict, save status, tutorial guidance and map picking"},
       {"id":"tbf02_traffic", "command":["@node","tests/headless/tbf02_traffic.mjs"], "completion":"ALL PASS: BF-02 traffic deadlock correction", "minimum_pass_lines":8, "timeout":240, "evidence":"Exact five-floor standard-gate Day 30 replay, production save load and Pause, mixed departure clearance for two orientations and three widths"},

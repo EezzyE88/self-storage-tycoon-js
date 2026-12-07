@@ -1,6 +1,6 @@
 // Career Business Opportunities Rev 1: derived, read-only standard drive-up guidance.
 // Deliberately separate from Comeback Yard's authored project and saved tracking.
-import { G, VEH_GROUND } from './data.js';
+import { G, VEH_GROUND, SIZES, TOOLS } from './data.js';
 import { investmentEvidence } from './economics.js';
 
 const TYPES = [
@@ -35,8 +35,8 @@ export function reachable(sim, plan) {
 
 // Searches one ordinary standard drive-up placement per size. The simulation's
 // own planner validates footprint, parcel, obstructions and utility consequences.
-function firstFrontage(sim, tool) {
-  const s = sim.s, p = s.parcel;
+function firstFrontage(sim, tool, count) {
+  const s = sim.s, p = s.parcel, length = count === 1 ? 0 : count * SIZES[TOOLS[tool].size].w - 1;
   for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++) {
     const i = sim.idx(x, y), g = sim.groundAt(i);
     if (!sim.cellFree(i) || (g !== G.GRASS && g !== G.CONCRETE)) continue;
@@ -46,10 +46,12 @@ function firstFrontage(sim, tool) {
       return !!sim.D.vehReach[j] && VEH_GROUND.has(sim.groundAt(j));
     })) continue;
     for (const axis of ['x', 'y']) {
-      const args = {tool, a:{x,y}, b:{x,y}, axis, f:0};
+      const end = axis === 'x' ? {x: x + length, y} : {x, y: y + length};
+      if (end.x > p.x1 || end.y > p.y1) continue;
+      const args = {tool, a:{x,y}, b:end, axis, f:0};
       const plan = sim.plan(args);
       if (plan?.status === 'valid' && !plan.warn?.length && !plan.missing?.length &&
-          plan.creates?.length === 1 && reachable(sim, plan)) return {args, plan};
+          plan.creates?.length === count && reachable(sim, plan)) return {args, plan};
     }
   }
   return null;
@@ -59,16 +61,17 @@ function firstFrontage(sim, tool) {
 // Growth sheet refreshing every 400 ms never rescans the whole parcel for nothing.
 // The plan is recomputed every call; only the placement arguments are cached. PX-02D4 shares this
 // search for Business sandbox properties under its own cache slot (never the Career one).
-export function driveSiteSearch(sim, tool, slot) {
+export function driveSiteSearch(sim, tool, slot, count = 1) {
   let cache = sim[slot];
   if (cache?.structV !== sim.s.structV) cache = sim[slot] = {structV:sim.s.structV, byTool:{}};
-  const known = tool in cache.byTool, candidate = cache.byTool[tool];
+  const key = count === 1 ? tool : `${tool}:${count}`;
+  const known = key in cache.byTool, candidate = cache.byTool[key];
   if (known && !candidate) return null;
   let entry = candidate ? {args:candidate, plan:sim.plan(candidate)} : null;
   if (!entry || entry.plan?.status !== 'valid' || entry.plan.warn?.length ||
-      entry.plan.missing?.length || entry.plan.creates?.length !== 1 || !reachable(sim,entry.plan)) {
-    entry = firstFrontage(sim,tool);
-    cache.byTool[tool] = entry ? entry.args : null;
+      entry.plan.missing?.length || entry.plan.creates?.length !== count || !reachable(sim,entry.plan)) {
+    entry = firstFrontage(sim,tool,count);
+    cache.byTool[key] = entry ? entry.args : null;
   }
   return entry;
 }

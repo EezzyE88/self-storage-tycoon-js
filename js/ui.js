@@ -22,6 +22,7 @@ import { careerEligibility } from './career.js';
 import { growthReview } from './growthreview.js';
 import { PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, switcherHtml, panesHtml } from './mgmtviews.js';
 import { operations } from './economics.js';
+import { developmentStages } from './developmentstages.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { developmentOptions, developmentResults, renovationQuote, driveExpansion } from './reinvestment.js';
 import { capitalOptions, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
@@ -397,6 +398,10 @@ export class UI {
         this.closeModal(); this.select(null); this.setTab('business',true); this.jumpSection('New-tenant rents'); break;
       case 'chapterPortfolio':
         this.closeModal(); this.select(null); this.setTab('growth',true); this.jumpSection('Acquisitions'); break;
+      case 'chapterCapital':
+        this.closeModal(); this.select(null);
+        (this.panelViews ||= {}).growth = 'Portfolio';
+        this.setTab('growth', true); this.renderSheet(true); break;
       case 'chapterDevelopment':
         this.closeModal(); this.select(null); this.setTab('growth',true); this.jumpSection(v); break;
       case 'goalPin':
@@ -481,6 +486,7 @@ export class UI {
       case 'climate': this.climate = !this.climate; this.replan(); break;
       case 'floorChoose': this.showFloors(); break;
       case 'verticalReview': this.showVertical(+v); break;
+      case 'verticalStructureReview': this.showVertical(+v, {fitout:false}); break;
       case 'finReview': this.showFinancingReview(); this.sfx('click'); break;
       case 'finDecline': { const b = curBeat(this.sim); if (b?.id === 'financing' && this.sim.s.tut.flags.finSeen) this.do({ type: 'tutFlag', flag: 'finAck' }); this.closeModal(); this.sim.poll(); this.sfx('confirm'); break; }
       case 'verticalPreview': this.previewVertical(); break;
@@ -896,7 +902,7 @@ export class UI {
     const actions = [];
     if (this.sel != null && !office) body = body.replace(/<button\b[^>]*>[\s\S]*?<\/button>/g, button => {
       const cmd = button.match(/data-cmd='([^']*)'/);
-      if (!cmd) { if (/data-a="(?:staffHelp|verticalReview|upgradeRetrofit|inspectElevator)"/.test(button)) { actions.push(button); return ''; } return button; }
+      if (!cmd) { if (/data-a="(?:staffHelp|verticalReview|verticalStructureReview|upgradeRetrofit|inspectElevator)"/.test(button)) { actions.push(button); return ''; } return button; }
       let type; try { type = JSON.parse(cmd[1]).type; } catch { return button; }
       if (!['commission', 'ownerMakeReady', 'ownerTask', 'ownerTaskFor', 'ownerClean', 'ownerRoom', 'delegateTask', 'delegateTaskFor', 'callVendor', 'collect'].includes(type)) return button; // construction cancel is kept apart from routine actions
       actions.push(button); return '';
@@ -1078,6 +1084,28 @@ export class UI {
     if (others.length) h += `<details class="explanation development-options" data-development-options><summary>Compare options (${others.length})</summary><div class="list">${others.map((o) => `<div class="item" data-development-option="${o.kind}"><div class="grow"><b>${S(o.title)}</b><small>${status(o)}${o.blocker ? ' · ' + S(o.blocker) : ''}</small><small>${S(o.why)}</small>${o.figures ? `<small>${S(o.figures)}</small>` : ''}${fig(o) ? `<small>${fig(o)}</small>` : ''}${o.tradeoff ? `<small><b>Trade-off:</b> ${S(o.tradeoff)}</small>` : ''}</div>${btn(o, false)}</div>`).join('')}</div></details>`;
     h += `<p class="note">Paid from ${S(D.name)}'s cash. Nothing is built or charged until you confirm a review; transfers and loans stay separate decisions.</p></section>`;
     return h;
+  }
+  developmentStagesHtml() {
+    const D = developmentStages(this.sim, this.g.company);
+    if (!D) return '';
+    const section = (label, tab, heading) => `<button class="btn sm" data-a="officeSection" data-v="${tab}" data-section="${esc(heading)}">${esc(label)}</button>`;
+    const floors = D.floors.map(f => {
+      if (f.pending || f.blocked) return `<p class="note"><b>Building ${f.id} · Floor ${f.floor}</b> · ${esc(f.pending ? 'Wait for handover before adding another floor.' : f.blocked)}</p>`;
+      const financing = f.position.available < 0 ? section('Review financing', 'business', 'Financing') : '';
+      const margin = f.investment?.range && !f.hold ? `<p class="note">Modeled monthly contribution ${money(f.investment.lowNet, true)}–${money(f.investment.highNet, true)} before debt payments. ${esc(paybackText(f.investment))}</p>` : '';
+      return `<div class="item"><div class="grow"><b>Building ${f.id} · Floor ${f.floor}</b><small>${f.copy ? `Copy ${f.n} units` : 'Structure only'} · ${money(f.cost)} · about ${f.days} days plus service testing · running costs +${money(f.daily, true)}/day</small>
+        <small>Available after bills &amp; reserve ${money(f.position.available, true)}${f.copy && f.structureCost != null ? ` · structure-only cost ${money(f.structureCost)}` : ''}</small>
+        ${f.hold ? `<p class="note">${esc(f.hold)}</p>` : ''}
+        ${f.financing ? `<p class="note">A separate ${money(f.financing.amount)} expansion loan would add ${money(f.financing.payment, true)}/month for ${f.financing.months} months. Recheck the reserve and payment before borrowing.</p>` : ''}${margin}
+        <div class="row wrap"><button class="btn sm" data-a="${f.copy ? 'verticalReview' : 'verticalStructureReview'}" data-v="${f.id}">Review Floor ${f.floor}</button>${financing}</div></div></div>`;
+    }).join('');
+    return `<details class="explanation" data-yard-detail="development-stages"><summary>Plan the next development stage</summary>
+      <p class="note">${D.contracted}/${D.open} operating units leased · ${D.ready} ready vacancies. Fill or restore existing units first. Review a drive-up batch above, or build, fit out and stabilize one floor before committing the next.</p>
+      <p class="note">Existing term payments ${money(D.debt, true)}/month${D.credit ? ` · credit line balance ${money(D.credit)}` : ''}. Ordinary expansion loan limit ${money(D.loanLimit)}. Reviews assume cash funding and do not borrow automatically.</p>
+      ${D.checks.map(c => `<p class="note">${esc(c.text)} ${section(c.section, c.tab, c.section)}</p>`).join('')}
+      ${floors || '<p class="note">No completed building can add another floor. Compare unused frontage or parcels before starting a new shell.</p>'}
+      <p class="note">After handover, compare actual leases, operating result and access with the review before funding another stage.</p>
+      </details>`;
   }
   // D4-05: what recorded renovations and equipment retrofits did since, observed, not attributed.
   developmentResultsHtml() {
@@ -2801,6 +2829,7 @@ export class UI {
     }
     h += this.yardInfillHtml();
     h += this.developmentHtml(review);
+    h += this.developmentStagesHtml();
     h += investmentCheckinHtml(sim);
     h += this.developmentResultsHtml();
     const growthPlan = this.growthPlanArgs ? sim.plan(this.growthPlanArgs) : null;
@@ -3885,7 +3914,11 @@ export class UI {
         <p>${Object.entries(info.kinds).map(([k,n]) => esc(k)+' × '+n).join(' · ') || 'No reward claims'}${info.juniper ? ' · Juniper acquired' : ''}</p>
         <p>${choices.map(c => 'Tier '+c.tier+' · '+esc(c.outcome)+' '+esc(c.id)).join(' · ') || 'No chapter focus chosen'}</p>
         <p>Current board · ${view.rows.filter(r => r.earned != null).length}/${view.rows.length} earned</p>
-        <p>Keep growing at your own pace. For more capacity, compare parcels and use Build or the Designer to plan multiple floors. The 750-unit and 750-lease goals are optional.</p>`;
+        <p>Use the next construction or lease milestone to choose a stage. Fill and stabilize existing stock, then compare one floor or drive-up batch against other properties and their reserves. The 750-unit and 750-lease goals are optional.</p>`;
+      const nextAmbitions = ['built', 'leased'].map(prefix => view.rows.find(r => r.id.startsWith(prefix + '-') && r.earned == null)).filter(Boolean);
+      if (nextAmbitions.length) content += `<p>${nextAmbitions.map(r => `${esc(r.label)} · ${r.current}/${r.target}`).join(' · ')}</p>`;
+      content += button('chapterDevelopment','Review development stages','data-v="Develop this property"') +
+        button('chapterCapital','Compare portfolio investments');
     } else {
       const guide = {2:'Run one facility well. Review the Operate work queue, vendor repairs and new-tenant rents.',3:'Become a company. Compare Growth acquisitions and 6.5% loans.',4:'Run the portfolio as one business. Compare property valuations, capital options and pricing reviews.'};
       content += `<p>${guide[tier]}</p><p>${esc(T.perks.join(' · '))}</p>`;

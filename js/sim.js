@@ -3032,7 +3032,21 @@ export class Sim {
     const ratio = this.askFor(best) / this.marketRent(best);
     return lose(cp != null && ratio > cp + 0.04 && this.rnd() < 0.6 ? 'competitor' : ratio > 1.08 ? 'price' : best.conv < 0.82 ? 'convenience' : rep < 0.68 ? 'reputation' : 'shopping');
   }
-  elevatorFactor(u) { const e = this.objs('elevator').find((e) => this.D.shellAt[this.idx(e.x, e.y)] === this.D.shellAt[this.idx(u.x, u.y)]); if (!e) return 0.5; return e.cond < 0.2 ? 0.55 : clamp(1 - (e.avgWait || 0) / 90, 0.7, 1); }
+  elevatorFactor(u) {
+    const shell = this.D.shellAt[this.idx(u.x, u.y)];
+    const inBuilding = e => this.D.shellAt[this.idx(e.x, e.y)] === shell;
+    const lifts = this.objs('elevator');
+    const factor = e => clamp(1 - (e.avgWait || 0) / 90, 0.7, 1);
+    // Upper-floor shoppers assess working service to their floor, as routing does,
+    // rather than inheriting the condition and waits of the first installed cab.
+    if (u.f >= 2) {
+      const serving = lifts.filter(e => inBuilding(e) && served(this, e).includes(u.f));
+      const working = serving.filter(e => this.works(e) && !e.extensionDrain && !(e.serviceTestUntil > this.s.t));
+      return working.length ? Math.max(...working.map(factor)) : serving.length ? 0.55 : 0.5;
+    }
+    const e = lifts.find(inBuilding);
+    return e ? e.cond < 0.2 ? 0.55 : factor(e) : 0.5;
+  }
   signLease(u, v) {
     const s = this.s;
     const tn = { id: this.id(), name: `${this.pick(NAMES_FIRST)} ${this.pick(NAMES_LAST)}`, sat: 0.8, lease: null, since: s.t };
