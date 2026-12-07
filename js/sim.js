@@ -2337,7 +2337,7 @@ export class Sim {
   }
   genProspects(day, frac) {
     const s = this.s, M = MARKETS[s.market.id]; const rep = this.reputation();
-    const press = this.season(day) * (1 - this.compShare()) * this.reviewFactor() * (this.pressureOn() && M.settled && !s.scenario ? M.settled : 1) * ((s.coTier || 1) >= 4 ? 1.1 : 1) * this.promoFactor();
+    const press = this.season(day) * (1 - this.compShare()) * this.reviewFactor() * (this.pressureOn() && M.settled && !s.scenario ? (this.gpCareer() ? 0.65 : M.settled) : 1) * ((s.coTier || 1) >= 4 ? 1.1 : 1) * this.promoFactor();
     const ad = this.activeAd();
     for (const sz of Object.keys(M.demand)) {
       const adF = this.adFactor(sz);
@@ -2721,23 +2721,25 @@ export class Sim {
 
   // ============================================================ FINANCING (GDD §37)
   // Term loans: principal, rate, term, monthly payment, approval limit. Nothing more.
-  loanTerms() { return { rate: (this.s.coTier || 1) >= 3 ? 0.065 : 0.075, months: 60 }; }
+  gpCareer() { const s = this.s; return !s.creative && !s.scenario && ((s.mode === 'tutorial' && s.tut?.done === true) || s.companyGoalTracking === true); }
+  loanTerms(purpose) { return { rate: (this.s.coTier || 1) >= 3 ? 0.065 : 0.075, months: purpose === 'acquisition' && this.gpCareer() ? 120 : 60 }; }
   loanPmt(P, rate = 0.075, n = 60) { const r = rate / 12; return Math.round(P * r / (1 - Math.pow(1 + r, -n)) * 100) / 100; }
-  loanLimit() {
+  loanLimit(purpose) {
     const s = this.s; if (this.unlimited()) return 0;
     if (s.mode === 'tutorial' && !s.tut.done) return 0;
     const roll = this.rentRoll(); const pay = s.debt.reduce((a, d) => a + d.pmt, 0);
     const room = roll * 0.45 - pay; if (room <= 0) return 0;
-    const { rate, months } = this.loanTerms(); const r = rate / 12;
+    const { rate, months } = this.loanTerms(purpose); const r = rate / 12;
     const pv = room * (1 - Math.pow(1 + r, -months)) / r;
     return Math.max(0, Math.min(250000, Math.floor(pv / 5000) * 5000));
   }
   act_borrow(a) {
-    const s = this.s, amt = Math.floor(Number(a.amt) || 0), lim = this.loanLimit();
+    const s = this.s, amt = Math.floor(Number(a.amt) || 0), lim = this.loanLimit(a.purpose);
+    if (a.purpose === 'acquisition' && !this.gpCareer()) return {ok:false,msg:'Acquisition financing is for graduated career companies'};
     if (s.mode === 'tutorial' && !s.tut.done) return { ok: false, msg: 'Term loans open after the tutorial' };
     if (amt < 5000) return { ok: false, msg: 'Minimum term loan is $5,000' };
     if (amt > lim) { this.emit('refuse'); return { ok: false, msg: lim ? `The bank approves up to $${lim.toLocaleString()} at this monthly lease rent` : 'Monthly lease rent is too small to support a term loan' }; }
-    const { rate, months } = this.loanTerms(); const pmt = this.loanPmt(amt, rate, months);
+    const { rate, months } = this.loanTerms(a.purpose); const pmt = this.loanPmt(amt, rate, months);
     s.debt.push({ id: this.id(), orig: amt, bal: amt, rate, months, pmt, next: this.day + BILLING_CYCLE_DAYS, start: this.day, paid: 0 });
     this.money(amt, 'loan', `Term loan (${months} mo @ ${(rate * 100).toFixed(1)}%)`);
     this.milestone('first_loan'); this.emit('loan');
@@ -2753,10 +2755,10 @@ export class Sim {
     const s = this.s;
     for (const d of [...s.debt]) {
       if (day < d.next) continue; d.next += BILLING_CYCLE_DAYS;
-      const int = Math.round(d.bal * d.rate / 12 * 100) / 100, prin = Math.min(d.bal, Math.round((d.pmt - int) * 100) / 100);
+      const int = Math.round(d.bal * d.rate / 12 * 100) / 100, prin = (d.months === 120 && d.paid + 1 >= d.months ? d.bal : Math.min(d.bal, Math.round((d.pmt - int) * 100) / 100));
       this.money(-int, 'interest', 'Term loan interest'); this.money(-prin, 'debt', 'Term loan principal');
       d.bal = Math.round((d.bal - prin) * 100) / 100; d.paid++;
-      if (d.bal <= 0.5) { s.debt = s.debt.filter((x) => x !== d); this.emit('loan_paid'); }
+      if (d.bal <= (d.months === 120 ? 0 : 0.5)) { s.debt = s.debt.filter((x) => x !== d); this.emit('loan_paid'); }
     }
   }
 

@@ -128,11 +128,13 @@ const LOAN_PRESETS = [10000, 25000, 50000, 100000]; // Financing's expansion-loa
 // AG-01: read-only operating-facility guidance from the shared preview constructor. Facts only; every choice stays the player's.
 function facilityGuidance(sim, pv, price, careerOk) {
   if (!pv) return null;
-  const cash = sim.s.cash, lim = sim.loanLimit(), { rate, months } = sim.loanTerms();
-  const loan = cash < price ? LOAN_PRESETS.filter((v) => v <= lim).find((v) => cash + v >= price) || 0 : 0;
+  const purpose = sim.gpCareer() ? 'acquisition' : undefined;
+  const cash = sim.s.cash, lim = sim.loanLimit(purpose), { rate, months } = sim.loanTerms(purpose);
+  const minimum = Math.max(5000, Math.ceil((price - cash) / 5000) * 5000);
+  const loan = cash < price ? (purpose ? (minimum <= lim ? minimum : 0) : LOAN_PRESETS.filter((v) => v <= lim).find((v) => cash + v >= price) || 0) : 0;
   const pos = cash < price && loan ? sim.financialPosition({ spend: price - loan }) : null;
   const debt = sim.s.debt.length ? { monthly: sim.s.debt.reduce((a, d) => a + d.pmt, 0), next: Math.min(...sim.s.debt.map((d) => d.next)) } : null;
-  return { pv, price, short: cash < price, loan, rate, months, pmt: loan ? sim.loanPmt(loan, rate, months) : 0, firstDay: sim.day + BILLING_CYCLE_DAYS,
+  return { pv, price, short: cash < price, loan, rate, months, ...(purpose ? {purpose} : {}), pmt: loan ? sim.loanPmt(loan, rate, months) : 0, firstDay: sim.day + BILLING_CYCLE_DAYS,
     cashAfter: pos ? pos.cash : null, available: pos ? pos.available : null, debt, career: careerOk && pv.career.next ? pv.career : null };
 }
 function facilityGuidanceHtml(fg, serviced = false) {
@@ -141,7 +143,7 @@ function facilityGuidanceHtml(fg, serviced = false) {
   let h = `<div class="kv facility-guidance"><span>Units leased</span><b>${p.leased} of ${p.units}</b><span>Monthly lease rent</span><b>${money(p.roll)}/mo</b><span>Operating costs today</span><b>${money(opex, true)}/day (~${money(Math.round(opex * 30))} per 30 days)</b><span>Staff included</span><b>${p.staff.length ? p.staff.map(esc).join(', ') : 'None'}</b></div>`;
   h += `<p class="note">Contracted rent is not guaranteed: tenants can move out or pay late. Costs shown are before repairs, staff and loan payments. ${serviced ? 'The gate and lights were serviced before listing.' : 'Some equipment needs maintenance.'}</p>`;
   if (p.turnaround) h += `<div class="kv"><span>Vacant ready units</span><b>${p.turnaround.ready}</b><span>Unit preparation jobs</span><b>${p.turnaround.prepare}</b><span>Equipment repair jobs</span><b>${p.turnaround.repairs}</b><span>Gate condition</span><b>${p.turnaround.gateCondition}%</b></div><p class="note">Restore existing units and equipment through Work. Repairs and preparation require time or money. The lower purchase price does not guarantee better returns.</p>`;
-  if (fg.short) h += fg.loan ? `<p class="note facility-loan"><b>If you borrow:</b> a ${money(fg.loan)} expansion loan from Financing would cost ${money(fg.pmt, true)}/mo for ${fg.months} months at ${(fg.rate * 100).toFixed(1)}%, first payment Day ${fg.firstDay}. After borrowing and buying: cash ${money(fg.cashAfter, true)} here · available after bills &amp; reserve <span class="${fg.available < 0 ? 'neg' : ''}">${money(fg.available, true)}</span>. The 14-day reserve does not include the first loan payment.</p>` : `<p class="note facility-loan">No current loan option covers this price.</p>`;
+  if (fg.short) h += fg.loan ? `<p class="note facility-loan"><b>If you borrow:</b> a ${money(fg.loan)} ${fg.purpose ? 'acquisition' : 'expansion'} loan from Financing would cost ${money(fg.pmt, true)}/mo for ${fg.months} months at ${(fg.rate * 100).toFixed(1)}%, first payment Day ${fg.firstDay}. After borrowing and buying: cash ${money(fg.cashAfter, true)} here · available after bills &amp; reserve <span class="${fg.available < 0 ? 'neg' : ''}">${money(fg.available, true)}</span>. The 14-day reserve does not include the first loan payment.</p>` : `<p class="note facility-loan">No current loan option covers this price.</p>`;
   else if (fg.debt) h += `<p class="note facility-loan">Term-loan payments ${money(fg.debt.monthly, true)}/mo · next payment Day ${fg.debt.next}.</p>`;
   if (c) { const met = c.roll >= c.next.roll && c.n >= c.next.props;
     h += `<p class="note facility-career"><b>Career after purchase</b> (current rules): monthly lease rent ${money(c.roll)} of ${money(c.next.roll)}/mo · properties ${c.n} of ${c.next.props}.${met ? ` Both requirements for ${esc(c.next.name)} met; promotion is checked hourly.` : ''}</p>`; }
@@ -630,6 +632,7 @@ export class UI {
       case 'creditReview': this.showCreditReview(+v); break;
       case 'creditConfirm': this.confirmCreditReview(); break;
       case 'termLoanReview': this.showTermLoanReview(+v); break;
+      case 'acquisitionLoanReview': this.showTermLoanReview(Number(this.$('acquisition-loan-amount').value), 'acquisition'); break;
       case 'termLoanConfirm': this.confirmTermLoanReview(); break;
       case 'fundingReview': this.fundingContext=this.plan?.args?{sim:this.sim,args:structuredClone(this.plan.args)}:null; this.showCreditReview(0); break;
       case 'financingHelp': this.closeModal(); this.do({type:'lesson',op:'start',id:'financing'},true); this.renderTut(true); break;
@@ -1388,28 +1391,28 @@ export class UI {
     this.closeModal();this.renderSheet(true);this.renderActionBar();
     if(r.bank){this.renderFeed(true);if(!this.sim.s.convos.length)this.resumePopup('convo');}
   }
-  termLoanQuote(amount) {
+  termLoanQuote(amount, purpose) {
     const sim=this.sim;amount=Math.floor(Number(amount));
-    const limit=sim.loanLimit();
-    if(!Number.isFinite(amount)||amount<5000||amount>limit)return {ok:false,limit};
-    const {rate,months}=sim.loanTerms(),payment=sim.loanPmt(amount,rate,months);
-    return {ok:true,amount,limit,rate,months,payment,firstDay:sim.day+BILLING_CYCLE_DAYS,
+    const limit=sim.loanLimit(purpose);
+    if(!Number.isFinite(amount)||amount<5000||amount>limit||(purpose==='acquisition'&&(!sim.gpCareer()||amount%5000!==0)))return {ok:false,limit};
+    const {rate,months}=sim.loanTerms(purpose),payment=sim.loanPmt(amount,rate,months);
+    return {ok:true,amount,limit,rate,months,payment,...(purpose ? {purpose} : {}),firstDay:sim.day+BILLING_CYCLE_DAYS,
       monthlyPayments:sim.s.debt.reduce((sum,d)=>sum+d.pmt,0)+payment,
       draw:sim.financialPosition({spend:-amount})};
   }
-  showTermLoanReview(amount) {
-    const q=this.termLoanQuote(amount);
+  showTermLoanReview(amount, purpose) {
+    const q=this.termLoanQuote(amount,purpose);
     this.acquisitionReview=null;this.creditReview=null;this.transferReview=null;this.termLoanReview=q.ok?{sim:this.sim,quote:q}:null;
     this.requestPanel=false;this.pauseForPopup('modal');
-    this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal"><h2>Review expansion loan</h2>${q.ok?`<div class="kv"><span>Borrow</span><b>${money(q.amount)}</b><span>Annual interest rate</span><b>${(q.rate*100).toFixed(1)}%</b><span>Term</span><b>${q.months} months</b><span>New monthly payment</span><b>${money(q.payment,true)}</b><span>First payment</span><b>Day ${q.firstDay}</b><span>Total term-loan payments</span><b>${money(q.monthlyPayments,true)}/month</b><span>Cash after borrowing</span><b>${money(q.draw.cash,true)}</b><span>Available after bills &amp; reserve</span><b>${money(q.draw.available,true)}</b></div><p class="note">Debt must be repaid. Borrowing creates no profit and buys no expansion. The existing 14-day reserve estimate excludes this new loan's first payment, due on Day ${q.firstDay}. Future rent is not guaranteed.</p>`:'<p class="note">That amount is no longer approved. Return to Financing to review current options.</p>'}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="termLoanConfirm">Confirm ${money(q.amount)} loan</button>`:''}</div></div></div>`;
+    this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal"><h2>Review ${purpose === 'acquisition' ? 'acquisition' : 'expansion'} loan</h2>${q.ok?`<div class="kv"><span>Borrow</span><b>${money(q.amount)}</b><span>Annual interest rate</span><b>${(q.rate*100).toFixed(1)}%</b><span>Term</span><b>${q.months} months</b><span>New monthly payment</span><b>${money(q.payment,true)}</b><span>First payment</span><b>Day ${q.firstDay}</b><span>Total term-loan payments</span><b>${money(q.monthlyPayments,true)}/month</b><span>Cash after borrowing</span><b>${money(q.draw.cash,true)}</b><span>Available after bills &amp; reserve</span><b>${money(q.draw.available,true)}</b></div><p class="note">Debt must be repaid. Borrowing creates no profit and buys no expansion. The existing 14-day reserve estimate excludes this new loan's first payment, due on Day ${q.firstDay}. Future rent is not guaranteed.</p>`:'<p class="note">That amount is no longer approved. Return to Financing to review current options.</p>'}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="termLoanConfirm">Confirm ${money(q.amount)} loan</button>`:''}</div></div></div>`;
   }
   confirmTermLoanReview() {
     const r=this.termLoanReview;if(r?.sim!==this.sim)return;
-    const q=this.termLoanQuote(r.quote.amount);
+    const q=this.termLoanQuote(r.quote.amount,r.quote.purpose);
     if(!q.ok||JSON.stringify(q)!==JSON.stringify(r.quote)) {
-      this.toast('Loan quote changed. Review before confirming.','bad');this.showTermLoanReview(r.quote.amount);return;
+      this.toast('Loan quote changed. Review before confirming.','bad');this.showTermLoanReview(r.quote.amount,r.quote.purpose);return;
     }
-    if(!this.do({type:'borrow',amt:q.amount},true).ok)return;
+    if(!this.do({type:'borrow',amt:q.amount,...(q.purpose ? {purpose:q.purpose} : {})},true).ok)return;
     if(this.sim.s.lesson?.id==='financing'){this.do({type:'tutFlag',flag:'finAck'});this.sim.poll();this.renderTut(true);}
     this.closeModal();this.renderSheet(true);this.renderActionBar();
   }
@@ -2604,6 +2607,11 @@ export class UI {
     const opts = LOAN_PRESETS.filter((v) => v <= lim);
     h += `<div class="item"><div class="grow"><b>Expansion loan</b><small>${tut ? 'Opens after the tutorial: early growth is cash-funded.' : lim ? `Approved up to ${money(lim)} · ${(rate * 100).toFixed(1)}% · ${months} months. Payments are capped at 45% of your monthly lease rent.` : 'Your monthly lease rent is too small to support loan payments yet.'}</small></div></div>`;
     if (opts.length) h += `<div class="loanopts">${opts.map((v) => { const pm = sim.loanPmt(v, rate, months); return `<button class="loanopt" data-a="termLoanReview" data-v="${v}"><b>Review ${money(v)}</b><small>${money(pm)}/mo · cash after ${money(s.cash + v)}</small></button>`; }).join('')}</div>`;
+    if (sim.gpCareer()) {
+      const limit = sim.loanLimit('acquisition');
+      h += `<div class="item"><div class="grow"><b>Acquisition loan</b><small>120 months · for property purchases · approved up to ${money(limit)}</small></div></div>`;
+      if (limit >= 5000) h += `<div class="row wrap"><label for="acquisition-loan-amount">Borrow amount</label><select id="acquisition-loan-amount">${Array.from({length:limit/5000},(_,i)=>`<option value="${(i+1)*5000}">${money((i+1)*5000)}</option>`).join('')}</select><button class="btn" data-a="acquisitionLoanReview">Review acquisition loan</button></div><p class="note">Aim for at least 25% equity, retain cash reserves and cover debt payments at least 1.5 times from operating income before interest. These are planning guidelines, not approval rules.</p>`;
+    }
     const room = sim.creditLimit() - s.loan.bal;
     h += `<div class="item credit-line"><div class="grow"><b>Credit line · ${s.loan.bal > 0 ? money(s.loan.bal) + ' owed' : 'not in use'}</b><small>${money(room)} available · ~1.2%/month · for short cash gaps${burn > 0 ? ` · cash covers ~${Math.max(0, Math.floor(s.cash / burn))} days of costs` : ''}</small></div>
       ${this.creditChoicesHtml()}

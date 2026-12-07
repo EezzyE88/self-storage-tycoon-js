@@ -20,11 +20,12 @@ export function routine(sim, day, extraDaily = 0) {
 export function termPayments(sim, start, end) {
   const payments = [];
   for (const loan of sim.s.debt) {
-    let bal = loan.bal, next = loan.next;
-    for (let day = start; day <= end && bal > 0.5; day++) {
+    let bal = loan.bal, next = loan.next, paid = loan.paid || 0;
+    for (let day = start; day <= end && bal > (loan.months === 120 ? 0 : 0.5); day++) {
       if (day < next) continue;
       const interest = cents(bal * loan.rate / 12);
-      const principal = Math.min(bal, cents(loan.pmt - interest));
+      const principal = loan.months === 120 && paid + 1 >= loan.months ? bal : Math.min(bal, cents(loan.pmt - interest));
+      paid++;
       payments.push({ day, amount: cents(interest + principal), interest, principal, id: loan.id });
       bal = cents(bal - principal); next += BILLING_CYCLE_DAYS;
     }

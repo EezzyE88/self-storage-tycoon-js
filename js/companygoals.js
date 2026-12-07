@@ -1,6 +1,9 @@
-const RUNGS = [150, 200, 300, 500, 750];
+const LEASE_RUNGS = [150, 200, 300, 500, 750];
+const BUILD_RUNGS = [50, 100, ...LEASE_RUNGS];
 const DEFAULT_PINS = ['leased', 'small-start:0', 'profit:0'];
 const AMOUNTS = {
+  "built-50": {construction: 1000},
+  "built-100": {construction: 2000},
   "built-150": {
     "construction": 3000
   },
@@ -128,8 +131,8 @@ export function companyGoals(company) {
     }
   }
   add('debt-free', 'Pay off company debt of $5,000 or more after seven days', 'Company', state.earned['debt-free'] == null ? 0 : 1, 1);
-  for (const rung of RUNGS) add('built-' + rung, 'Units built', 'Company', built.length, rung);
-  for (const rung of RUNGS) add('leased-' + rung, 'Active leases', 'Company', leased.length, rung);
+  for (const rung of BUILD_RUNGS) add('built-' + rung, 'Units built', 'Company', built.length, rung);
+  for (const rung of LEASE_RUNGS) add('leased-' + rung, 'Active leases', 'Company', leased.length, rung);
   add('cash', 'Cash on hand', 'Company', props.reduce((n, {sim}) => n + sim.s.cash, 0), 100000, true);
   add('repairs', 'Distinct assets repaired', 'Company', props.reduce((n, {sim}) => n + (sim.s.companyRepaired?.length ?? 0), 0), 10);
   add('built-small', '5×5 units built', 'Company', built.filter(({unit}) => unit.size === '5x5').length, 25);
@@ -207,7 +210,7 @@ export function recordCareerCrossing(company, previous, tier, roll) {
   state.lastChapter = tier;
   state.pendingChapter = standing;
   if (tier !== 5 || state.summit) return;
-  const rung = prefix => RUNGS.filter(n => state.earned[prefix + '-' + n] != null).at(-1) ?? null;
+  const rung = prefix => (prefix === 'built' ? BUILD_RUNGS : LEASE_RUNGS).filter(n => state.earned[prefix + '-' + n] != null).at(-1) ?? null;
   const grades = company.props.flatMap(p => p.sim.s.mkt.reports.slice(-12).map(r => r.grade)).filter(g => ['A','B','C','D','F'].includes(g)).sort();
   const kinds = {};
   for (const c of Object.values(state.claimed)) kinds[c.kind] = (kinds[c.kind] || 0) + 1;
@@ -221,8 +224,9 @@ export function focusOptions(company, tier, all = false) {
   const v = companyGoals(company);
   if (!v) return [];
   const slot = goalSlot(company.props[company.active].sim, company.active);
-  const keys = {2: ['profit:'+slot, 'restore:'+slot, 'leased-150'], 3: ['properties','two-profits','cash'],
-    4: ['built-300','leased-300','two-profits'], 5: ['built-750','leased-750','cash']}[tier] ?? [];
+  const next = prefix => v.rows.find(r => r.id.startsWith(prefix + '-') && r.earned == null)?.id;
+  const keys = {2: ['profit:'+slot, 'restore:'+slot, next('built'), next('leased')], 3: ['properties','two-profits','cash',next('built')],
+    4: [next('built'),next('leased'),'two-profits'], 5: [next('built'),next('leased'),'cash']}[tier] ?? [];
   return v.rows.filter(r => r.earned == null && !v.pins.some(p => p.id === r.id) && (all || keys.includes(r.id)));
 }
 

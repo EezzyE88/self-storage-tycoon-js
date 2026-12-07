@@ -18,11 +18,11 @@
       "protects": "cloud save fallback"
     },
     "js/finance.js": {
-      "sha256": "c5f61cc0ee255673a6b3a20bc4b00ddc08971905719f037cbecb886f2cf8288d",
+      "sha256": "33b71d470305b8e7cbfcbbf74613ef6506321a00545a02f2380b01de7f6cc3dd",
       "protects": "loans, credit and financial calculations"
     },
     "js/data.js": {
-      "sha256": "b44dd1567a9d1d00f131fbc8321cdea4680ff7a6db5ab0577ec57d01f699cbf8",
+      "sha256": "73663a17021c4a846bbf733fbedb4caad7695a00f07d055fec70fdc2ad5fbf78",
       "protects": "economy numbers: prices, rents, costs, wages"
     }
   }
