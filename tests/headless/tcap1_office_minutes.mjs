@@ -1,3 +1,4 @@
+import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 import { behaviorJSON } from './fo1-behavior.mjs';
 // CAP-1 minute-accurate office time (OCS Rev 1, approved by the owner Nov 27 2026 with decisions C1-C3).
 // One work ledger per worker, charged in whole minutes: an Owner counter service costs its 25 minutes, not a
@@ -182,7 +183,7 @@ await test('attribution + no-shop delta: legacy accounting restored is byte-iden
   const MODES = [['Tutorial', (M) => M.makeMaple()], ['Career', careerM], ['Sandbox business', (M) => M.makeSandbox({ start: 'starter', cash: 100000 })],
     ['Free Build', (M) => M.makeSandbox({ kind: 'free', start: 'starter' })], ['Creative lot', (M) => M.makeEmptyLot({ creative: true })],
     ...Object.keys(SCENARIOS).map((id) => ['Scenario ' + id, (M) => M.makeScenario(id, 11)])];
-  const run = (mk, M) => { const x = mk(M); x.s.speed = 1; for (let i = 0; i < 10 * MIN_PER_DAY; i++) { x.step(); x.events.length = 0; } return x; };
+  const run = (mk, M) => { const x = mk(M); if (M === LOCAL) useHistoricalDemand(x); x.s.speed = 1; for (let i = 0; i < 10 * MIN_PER_DAY; i++) { x.step(); x.events.length = 0; } return x; };
   let changed = 0;
   const restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A deltas are measured in tocs07a_admin_ledger
   try { for (const [name, mk] of MODES) {

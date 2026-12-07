@@ -1,3 +1,4 @@
+import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 import { behaviorJSON } from './fo1-behavior.mjs';
 // SI-1 Door-based security (owner rule, Nov 24 2026: a unit's vulnerability is its door, not its walls).
 // Thefts, the Security map and the unit panel share one door rule (sim.doorCover). Occupied units may get outside
@@ -195,9 +196,9 @@ await test('10 days of every mode, with and without equipment, are byte-identica
   const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const [name, mk] of MODES) {
-    const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name + ' (no equipment)');
+    const a = useHistoricalDemand(mk(LOCAL)), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name + ' (no equipment)');
     if (name === 'Tutorial') continue;
-    const run = (M) => { const s = mk(M); s.ensure(); s.s.speed = 1; let k = 0;
+    const run = (M) => { const s = mk(M); if (M === LOCAL) useHistoricalDemand(s); s.ensure(); s.s.speed = 1; let k = 0;
       for (let y = 1; y < s.s.H - 1 && !k; y++) for (let x = 1; x < s.s.W - 1 && !k; x++) { const sp = { tool: 'du5x10', a: { x, y }, b: { x: x + 1, y }, rotation: 2, f: 0, lighting: 'both', outsideCameras: true }; const R = s.plan(sp); if (R.status !== 'invalid' && (s.unlimited() || s.s.cash >= R.cost)) { if (s.dispatch({ type: 'build', ...sp, upgradeStamp: R.upgradeStamp }).ok) k = 1; } }
       days(s, 10); return simState(s.s); };
     assert.equal(run(LOCAL), run(P), name + ' (equipment)');

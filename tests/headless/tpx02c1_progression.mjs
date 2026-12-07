@@ -220,9 +220,9 @@ await test('simultaneous goals queue one per identity in order; names are readab
   fillSmall(sim, 6);
   for (let i = 0; i < 200; i++) { const id = sim.id(), lease = 'b-' + id; sim.s.objects[id] = { id, type: 'unit', x: 0, y: 0, w: 1, h: 1, size: '10x10', cstate: 'operating', companyBuilt: true, lease }; sim.s.leases[lease] = { unit: id }; sim.D.byType.unit.push(sim.s.objects[id]); }
   u.progressT = -Infinity; u.pollProgress(g.refreshCompanyGoals());
-  assert.equal(toasts.length, 1); assert.equal(u.progressQ.length, 4);
-  for (let i = 0; i < 4; i++) { u.progressT = -Infinity; u.flushProgress(); }
-  assert.deepEqual(toasts, ['Goal ready: Units built: 150 · Claim in Company goals', 'Goal ready: Units built: 200 · Claim in Company goals', 'Goal ready: Active leases: 150 · Claim in Company goals', 'Goal ready: Active leases: 200 · Claim in Company goals', 'Goal ready: Fill six 5×5s at P0 · Claim in Company goals']);
+  assert.equal(toasts.length, 1); assert.equal(u.progressQ.length, 6);
+  for (let i = 0; i < 6; i++) { u.progressT = -Infinity; u.flushProgress(); }
+  assert.deepEqual(toasts, ['Goal ready: Units built: 50 · Claim in Company goals', 'Goal ready: Units built: 100 · Claim in Company goals', 'Goal ready: Units built: 150 · Claim in Company goals', 'Goal ready: Units built: 200 · Claim in Company goals', 'Goal ready: Active leases: 150 · Claim in Company goals', 'Goal ready: Active leases: 200 · Claim in Company goals', 'Goal ready: Fill six 5×5s at P0 · Claim in Company goals']);
   assert.equal(new Set(toasts).size, toasts.length);
   // A goal without a reward is never announced as claimable.
   sim.s.coTier = 3; // Regional remains the earned, unpaid goal.

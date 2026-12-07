@@ -17,17 +17,39 @@ export function routine(sim, day, extraDaily = 0) {
   // Existing assets/staff held constant. Predictable inflation follows the authoritative cost curve.
   return cents(sim.dailyOpex(day).total + sim.s.staff.reduce((a, st) => a + (st.wage || 0), 0) + cents(sim.s.loan.bal * 0.0004) + extraDaily);
 }
+// Preserve ordinary loan settlement. Acquisition loans settle to the cent on their last payment.
+export function termBalanceFloor(loan) { return loan.months === 120 ? 0 : 0.5; }
+export function termInstallment(loan, balance = loan.bal, paid = loan.paid || 0) {
+  const acquisition = loan.months === 120;
+  // Both acquisition rates are whole basis points. Round monthly interest from
+  // integer cents so exact half-cent boundaries do not round down in binary.
+  const balanceCents = Math.round(balance * 100);
+  const interest = acquisition
+    ? Math.round(balanceCents * Math.round(loan.rate * 10000) / 120000) / 100
+    : Math.round(balance * loan.rate / 12 * 100) / 100;
+  const principal = acquisition && paid + 1 >= loan.months
+    ? balance : Math.min(balance, Math.round((loan.pmt - interest) * 100) / 100);
+  return { interest, principal, amount: cents(interest + principal) };
+}
+export function acquisitionLoanInterest(amount, rate, payment, months) {
+  const loan = {rate, pmt: payment, months};
+  let balance = amount, interest = 0;
+  for (let paid = 0; paid < months && balance > 0; paid++) {
+    const installment = termInstallment(loan, balance, paid);
+    interest = cents(interest + installment.interest);
+    balance = cents(balance - installment.principal);
+  }
+  return interest;
+}
 export function termPayments(sim, start, end) {
   const payments = [];
   for (const loan of sim.s.debt) {
     let bal = loan.bal, next = loan.next, paid = loan.paid || 0;
-    for (let day = start; day <= end && bal > (loan.months === 120 ? 0 : 0.5); day++) {
+    for (let day = start; day <= end && bal > termBalanceFloor(loan); day++) {
       if (day < next) continue;
-      const interest = cents(bal * loan.rate / 12);
-      const principal = loan.months === 120 && paid + 1 >= loan.months ? bal : Math.min(bal, cents(loan.pmt - interest));
-      paid++;
-      payments.push({ day, amount: cents(interest + principal), interest, principal, id: loan.id });
-      bal = cents(bal - principal); next += BILLING_CYCLE_DAYS;
+      const installment = termInstallment(loan, bal, paid++);
+      payments.push({ day, ...installment, id: loan.id });
+      bal = cents(bal - installment.principal); next += BILLING_CYCLE_DAYS;
     }
   }
   return payments;

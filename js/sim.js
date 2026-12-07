@@ -36,7 +36,7 @@ import {
   SIZES, TOOLS, MARKETS, CART_COST, CLIMATE_COST_MULT, ROLES, OPEX, WORK, NAMES_FIRST, NAMES_LAST, POWER,
 } from './data.js';
 
-import { financeState, FINANCIAL_MINUTE, cents, committed, position, reserve, outlook, recordCash, cashWindow, firstFinancialDay, financialTime } from './finance.js';
+import { financeState, FINANCIAL_MINUTE, cents, committed, position, reserve, outlook, recordCash, cashWindow, firstFinancialDay, financialTime, termInstallment, termBalanceFloor } from './finance.js';
 import { operations, diagnostics, staffingEvidence, investment, growthReadiness, planDailyCost } from './economics.js';
 import { rollingShopperPeriod, lossesInPeriod } from './reporting.js';
 import { ensureCustomerAccounts, customerHistory, returningAccount } from './customeraccounts.js';
@@ -2335,9 +2335,14 @@ export class Sim {
     if (f && f.cashDays && sc.badDays >= f.cashDays) { sc.status = 'lost'; sc.endDay = day; sc.why = `Cash after bills and debt stayed below ${cashText(sc, f.cashBelow)} for ${f.cashDays} days`; this.emit('scenario_end', { won: false }); return; }
     if (failing && sc.badDays === 1) this.emit('cash_warn', { msg: `Scenario risk: cash after bills and debt below ${cashText(sc, f.cashBelow)} - ${f.cashDays} days of this ends the run` });
   }
+  settledDemand() {
+    const s = this.s, settled = MARKETS[s.market.id].settled;
+    if (!this.pressureOn() || !settled || s.scenario) return 1;
+    return s.market.id === 'maple' && this.gpCareer() ? 0.65 : settled;
+  }
   genProspects(day, frac) {
     const s = this.s, M = MARKETS[s.market.id]; const rep = this.reputation();
-    const press = this.season(day) * (1 - this.compShare()) * this.reviewFactor() * (this.pressureOn() && M.settled && !s.scenario ? (this.gpCareer() ? 0.65 : M.settled) : 1) * ((s.coTier || 1) >= 4 ? 1.1 : 1) * this.promoFactor();
+    const press = this.season(day) * (1 - this.compShare()) * this.reviewFactor() * this.settledDemand() * ((s.coTier || 1) >= 4 ? 1.1 : 1) * this.promoFactor();
     const ad = this.activeAd();
     for (const sz of Object.keys(M.demand)) {
       const adF = this.adFactor(sz);
@@ -2721,7 +2726,7 @@ export class Sim {
 
   // ============================================================ FINANCING (GDD §37)
   // Term loans: principal, rate, term, monthly payment, approval limit. Nothing more.
-  gpCareer() { const s = this.s; return !s.creative && !s.scenario && ((s.mode === 'tutorial' && s.tut?.done === true) || s.companyGoalTracking === true); }
+  gpCareer() { const s = this.s; return !s.creative && !s.scenario && (s.mode === 'tutorial' ? s.tut?.done === true : s.companyGoalTracking === true); }
   loanTerms(purpose) { return { rate: (this.s.coTier || 1) >= 3 ? 0.065 : 0.075, months: purpose === 'acquisition' && this.gpCareer() ? 120 : 60 }; }
   loanPmt(P, rate = 0.075, n = 60) { const r = rate / 12; return Math.round(P * r / (1 - Math.pow(1 + r, -n)) * 100) / 100; }
   loanLimit(purpose) {
@@ -2735,7 +2740,10 @@ export class Sim {
   }
   act_borrow(a) {
     const s = this.s, amt = Math.floor(Number(a.amt) || 0), lim = this.loanLimit(a.purpose);
-    if (a.purpose === 'acquisition' && !this.gpCareer()) return {ok:false,msg:'Acquisition financing is for graduated career companies'};
+    if (a.purpose === 'acquisition') {
+      if (!this.gpCareer()) return { ok: false, msg: 'Acquisition financing is for graduated career companies' };
+      if (Number(a.amt) !== amt || amt % 5000 !== 0) return { ok: false, msg: 'Choose an acquisition loan in $5,000 increments' };
+    }
     if (s.mode === 'tutorial' && !s.tut.done) return { ok: false, msg: 'Term loans open after the tutorial' };
     if (amt < 5000) return { ok: false, msg: 'Minimum term loan is $5,000' };
     if (amt > lim) { this.emit('refuse'); return { ok: false, msg: lim ? `The bank approves up to $${lim.toLocaleString()} at this monthly lease rent` : 'Monthly lease rent is too small to support a term loan' }; }
@@ -2755,10 +2763,10 @@ export class Sim {
     const s = this.s;
     for (const d of [...s.debt]) {
       if (day < d.next) continue; d.next += BILLING_CYCLE_DAYS;
-      const int = Math.round(d.bal * d.rate / 12 * 100) / 100, prin = (d.months === 120 && d.paid + 1 >= d.months ? d.bal : Math.min(d.bal, Math.round((d.pmt - int) * 100) / 100));
-      this.money(-int, 'interest', 'Term loan interest'); this.money(-prin, 'debt', 'Term loan principal');
-      d.bal = Math.round((d.bal - prin) * 100) / 100; d.paid++;
-      if (d.bal <= (d.months === 120 ? 0 : 0.5)) { s.debt = s.debt.filter((x) => x !== d); this.emit('loan_paid'); }
+      const { interest, principal } = termInstallment(d);
+      this.money(-interest, 'interest', 'Term loan interest'); this.money(-principal, 'debt', 'Term loan principal');
+      d.bal = cents(d.bal - principal); d.paid++;
+      if (d.bal <= termBalanceFloor(d)) { s.debt = s.debt.filter((x) => x !== d); this.emit('loan_paid'); }
     }
   }
 

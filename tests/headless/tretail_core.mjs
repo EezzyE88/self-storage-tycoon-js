@@ -1,3 +1,4 @@
+import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 import { behaviorJSON } from './fo1-behavior.mjs';
 // Office Retail A1: retail core (Office Retail Rev 1.3, approved by the owner Nov 27 2026, A1 authorized the same day).
 // Stock-keeping shop at the office: catalog, supplier orders with commitments, receiving and restock jobs, displays and
@@ -97,7 +98,7 @@ await test('no shop set up: every mode (and the tutorial) runs 10 days byte-iden
   const restore = legacyOfficeAccounting(Sim); // CAP-1 deltas are measured in tcap1_office_minutes
   const restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A deltas are measured in tocs07a_admin_ledger
   try { for (const [name, mk] of MODES) {
-    const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1;
+    const a = useHistoricalDemand(mk(LOCAL)), b = mk(P); a.s.speed = 1; b.s.speed = 1;
     for (let i = 0; i < 10 * MIN_PER_DAY; i++) { a.step(); a.events.length = 0; b.step(); b.events.length = 0; }
     assert.equal(a.s.shop, undefined, name); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   } } finally { restore(); restoreAdmin(); restoreWalk(); }

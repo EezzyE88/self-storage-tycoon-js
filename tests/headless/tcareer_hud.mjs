@@ -13,16 +13,16 @@ test('property-count bottleneck explains an unchanged 50% bar',()=>{
  const p=careerGoalPresentation(info(10000,1));
  assert.equal(p.title,'Next: Regional operator');assert.equal(p.progress,.5);
  assert.equal(p.detail,'Eligible properties 1/2 · Lease rent met');
- assert.match(p.accessible,/10,000.*8,750.*1 of 2 eligible properties/);
+ assert.match(p.accessible,/10,000.*8,000.*1 of 2 eligible properties/);
 });
 test('rent-roll bottleneck, simultaneous shortfalls and cents near threshold',()=>{
- const p=careerGoalPresentation(info(5000,2));assert.equal(p.detail,'Lease rent $5,000/$8,750/mo · Property count met');
- assert.equal(p.progress,5000/8750);
- assert.equal(careerGoalPresentation(info(1000,1)).detail,'Lease rent $1,000/$8,750/mo · Eligible properties 1/2');
- assert.match(careerGoalPresentation(info(8749.99,2)).detail,/8,749\.99/);
+ const p=careerGoalPresentation(info(5000,2));assert.equal(p.detail,'Lease rent $5,000/$8,000/mo · Property count met');
+ assert.equal(p.progress,5000/8000);
+ assert.equal(careerGoalPresentation(info(1000,1)).detail,'Lease rent $1,000/$8,000/mo · Eligible properties 1/2');
+ assert.match(careerGoalPresentation(info(7999.99,2)).detail,/7,999\.99/);
 });
 test('pending promotion, all earned tiers and highest tier',()=>{
- assert.equal(careerGoalPresentation(info(8750,2)).detail,'Requirements met · promotion pending');
+ assert.equal(careerGoalPresentation(info(8000,2)).detail,'Requirements met · promotion pending');
  for(const tier of TIERS){const p=careerGoalPresentation(info(1000,1,tier.n));
   if(tier.n<5)assert.equal(p.title,'Next: '+TIERS[tier.n].name);
   else{assert.equal(p.title,'Career: Storage magnate');assert.equal(p.progress,null);assert.equal(p.detail,'Highest tier earned');}

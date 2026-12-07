@@ -1,3 +1,4 @@
+import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 // Office Step 2: one moving-supplies basket at the lease counter (Plan Rev 1, Nov 19 2026).
 // Price = 40% of the market's 5x5 street rent, cost = 50% of the price (x the sandbox operating-cost option).
 // A basket sells on every second lease signed at the counter while the Office toggle is on and the tutorial is not running.
@@ -67,7 +68,7 @@ test('new games default the Office toggle on everywhere; only the running tutori
 });
 
 test('a basket sells on every second counter lease; online and additional-unit leases never count or sell', () => {
-  const sim = career(), s = sim.s, R = instrument(sim), cash0 = s.cash; play(sim, 60);
+  const sim = useHistoricalDemand(career()), s = sim.s, R = instrument(sim), cash0 = s.cash; play(sim, 60);
   assert.ok(R.counter.length >= 6, `counter leases ${R.counter.length}`); assert.ok(R.online >= 1, `online leases ${R.online}`);
   assert.equal(s.supplies.n, R.counter.length, 'only counter leases advance the counter');
   assert.equal(s.supplies.sold, Math.floor(R.counter.length / 2));
@@ -99,7 +100,7 @@ test('same seed ON vs OFF: identical RNG draws, leases and contribution; cash di
 });
 
 test('tutorial: no sale or count while it runs; sales start after the real graduation completes', () => {
-  const sim = career(4242), s = sim.s; Object.assign(s.tut, { on: true, done: false, beat: beatIndex('hire'), entered: true });
+  const sim = useHistoricalDemand(career(4242)), s = sim.s; Object.assign(s.tut, { on: true, done: false, beat: beatIndex('hire'), entered: true });
   assert.equal(suppliesActive(s), false);
   const R = instrument(sim); play(sim, 20);
   assert.ok(R.counter.length >= 2, 'counter leases during the tutorial'); assert.deepEqual([s.supplies.n, s.supplies.sold], [0, 0]); assert.equal(supplyRows(s).length, 0);

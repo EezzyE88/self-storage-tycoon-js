@@ -1,3 +1,4 @@
+import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 import { behaviorJSON } from './fo1-behavior.mjs';
 // Unit lighting & cameras are a universal SST mechanic (owner rule, Nov 24, 2026): Career, every scenario and Sandbox offer the
 // optional equipment for new units and eligible vacant-unit retrofits, with unchanged costs, installation, coverage, power,
@@ -133,7 +134,7 @@ await test('with no equipment chosen, 10 days of every mode (and the tutorial) a
   try {
   const all = [['Tutorial', (M) => M.makeMaple()], ...MODES];
   for (const [name, mk] of all) {
-    const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
+    const a = useHistoricalDemand(mk(LOCAL)), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
     assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   }
   } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }

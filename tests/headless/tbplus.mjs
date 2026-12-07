@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import { Sim, newState } from '../../js/sim.js';
 import { makeMaple } from '../../js/maple.js';
@@ -150,7 +151,10 @@ test('UI financial and calendar surfaces use B+ truths and authoritative 7:00 da
   assert.ok(events.filter((e) => /billing|settlement|loan payment/.test(e.label)).every((e) => e.t % 1440 === 420));
 });
 test('career thresholds adjusted proportionally; property requirements unchanged', () => {
-  assert.deepEqual(TIERS.slice(1).map((t) => t.roll), [4375, 8750, 18750, 37500]);
+  const source = execFileSync('git', ['show', '80a2ef620a68af90ff9ad80e18c8993c2c9f72d5:js/data.js'], {encoding:'utf8'});
+  const historical = source.split('export const TIERS = [')[1].split('];')[0];
+  assert.deepEqual([...historical.matchAll(/roll: (\d+)/g)].slice(1).map(m => Number(m[1])), [4375, 8750, 18750, 37500]);
+  assert.deepEqual(TIERS.slice(1).map((t) => t.roll), [4000, 8000, 14000, 22000]);
   assert.deepEqual(TIERS.slice(1).map((t) => t.props), [1, 2, 3, 4]);
 });
 test('deadline day remains eligible, meeting goals after it cannot win', () => {

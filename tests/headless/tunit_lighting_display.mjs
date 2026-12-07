@@ -1,3 +1,4 @@
+import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 import { behaviorJSON } from './fo1-behavior.mjs';
 // UL-2 (display only): unit lighting & camera fixtures sit on the unit, light a soft pool, and the equipment quote separates
 // what was asked, what will be installed, why a type is left out, and what it costs. Expansions of an open property are
@@ -161,7 +162,7 @@ await test('with no equipment, 10 days of every mode (and the tutorial) are byte
   const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim), restoreWalk = instantDetection(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const [name, mk] of [['Tutorial', (M) => M.makeMaple()], ...MODES]) {
-    const a = mk(LOCAL), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
+    const a = useHistoricalDemand(mk(LOCAL)), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
     assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   }
   } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
@@ -172,7 +173,7 @@ await test('with equipment bought, 10 days of every mode are byte-identical to d
   try {
   let bought = 0;
   for (const [name, mk] of MODES) {
-    const run = (M, U) => { const s = mk(M); s.ensure(); s.s.speed = 1; const spot = freeSpot(s);
+    const run = (M, U) => { const s = mk(M); if (M === LOCAL) useHistoricalDemand(s); s.ensure(); s.s.speed = 1; const spot = freeSpot(s);
       if (spot) { const R = s.plan({ ...spot, lighting: 'both', outsideCameras: true }); if (R.status !== 'invalid' && (s.unlimited() || s.s.cash >= R.cost)) { const r = s.dispatch({ type: 'build', ...spot, lighting: 'both', outsideCameras: true, upgradeStamp: R.upgradeStamp }); if (r.ok && U === PU) bought++; } }
       const v = s.objs('unit').find((x) => U.retrofitEligible(s, x));
       if (v) { const args = { tool: 'unitRetrofit', unit: v.id, excludedFixtures: [], lighting: 'both', outsideCameras: true }, R = s.plan(args); if (R.creates.length && (s.unlimited() || s.s.cash >= R.cost)) { const r = s.dispatch({ type: 'unitRetrofit', ...args, upgradeStamp: R.upgradeStamp }); if (r.ok && U === PU) bought++;

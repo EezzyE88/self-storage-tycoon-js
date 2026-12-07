@@ -43,7 +43,7 @@ const banned=/guarantee(?!d:)|profit|recommend|best choice|should borrow|you sho
 let n=0;function test(name,fn){fn();n++;console.log('PASS '+name);}
 
 test('facility row shows preview facts, a covering existing loan preset with its exact payment, and reserve after borrowing and buying',()=>{
-  const f=fixture(60000);const before=snap(f);const html=f.ui.portfolioHtml(),row=facilityRow(html);
+  const f=fixture(60000);f.sim.s.mode='sandbox';const before=snap(f);const html=f.ui.portfolioHtml(),row=facilityRow(html);
   const pv=f.g.facilityPreview(),offer=f.g.offers().find(o=>o.kind==='facility');
   assert.equal(snap(f),before);
   for(const t of ['What comes with it',`${pv.leased} of ${pv.units}`,'$'+pv.roll.toLocaleString()+'/mo','Staff included</span><b>None','not guaranteed','before repairs, staff and loan payments'])assert.ok(row.includes(t),t);
@@ -52,9 +52,19 @@ test('facility row shows preview facts, a covering existing loan preset with its
   for(const t of ['If you borrow:','$'+loan.toLocaleString()+' expansion loan',`$${pmt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}/mo`,`${months} months`,`${(rate*100).toFixed(1)}%`,`first payment Day ${f.sim.day+BILLING_CYCLE_DAYS}`,`cash $${pos.cash.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`,'The 14-day reserve does not include the first loan payment'])assert.ok(row.includes(t),t);
   assert.ok(row.includes(Math.abs(pos.available).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})));
   assert.ok(row.includes('Buying, borrowing, saving up and waiting are all valid choices.'));assert.doesNotMatch(row.replace('not guaranteed',''),banned);
+  const career = fixture(60000);
+  const careerBefore = snap(career);
+  const careerRow = facilityRow(career.ui.portfolioHtml());
+  const acquisitionAmount = Math.ceil((offer.price - career.sim.s.cash) / 5000) * 5000;
+  const quote = career.ui.termLoanQuote(acquisitionAmount, 'acquisition');
+  const format = v => v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  for(const t of [`$${acquisitionAmount.toLocaleString()} acquisition loan`, `$${format(quote.payment)}/mo`, '120 months',
+    `Total interest if held to term: $${format(quote.interest)}`, `cash $${format(career.sim.s.cash + acquisitionAmount - offer.price)}`]) assert.ok(careerRow.includes(t), t);
+  assert.equal(snap(career), careerBefore);
+
 });
 test('no covering preset says so plainly; cash-covered and parcel rows carry no loan or facility text',()=>{
-  const low=fixture(500);const pv=low.g.facilityPreview();
+  const low=fixture(500);low.sim.s.mode='sandbox';const pv=low.g.facilityPreview();
   const lim=low.sim.loanLimit();const covering=[10000,25000,50000,100000].filter(v=>v<=lim).find(v=>500+v>=low.g.offers().find(o=>o.kind==='facility').price);
   assert.equal(covering,undefined);assert.ok(facilityRow(low.ui.portfolioHtml()).includes('No current loan option covers this price.'));
   const rich=fixture(250000);const row=facilityRow(rich.ui.portfolioHtml());assert.doesNotMatch(row,/If you borrow|No current loan option/);

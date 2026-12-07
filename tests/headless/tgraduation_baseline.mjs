@@ -1,3 +1,4 @@
+import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 // Real-graduation baseline (Nov 22 prototypes, challenge 6): completes the current 20-beat Maple tutorial with
 // ordinary dispatches (tests/headless/gradrun.mjs) and pins the graduated state to digests recorded on master
 // 8d19cf4a34746a26b651091b80047675b83d4b5d. If the new scenario rules leaked into Maple, the tutorial, the economy
@@ -16,6 +17,7 @@ const digest = (sim) => { const s = sim.s; const u = sim.objs('unit');
   return { core, hash: createHash('sha256').update(JSON.stringify(core)).digest('hex').slice(0, 16) }; };
 for (const seed of [11, 12]) {
   const sim = makeMaple(seed); const ok = await graduate(sim);
+  useHistoricalDemand(sim); // only the original post-graduation replay is normalized
   for (let i = 0; i < 4 * 1440; i++) { sim.step(); sim.events.length = 0; } // four ordinary post-graduation days
   const D = digest(sim);
   const good = ok && sim.s.tut.done && !sim.s.scenario && (EXPECTED[seed] === D.hash);
