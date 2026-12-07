@@ -102,7 +102,7 @@ await test('a reward earned at another property is listed with its claim button;
   const before = JSON.stringify(O.s.companyGoalCredits || {}); u.showCompanyGoals = () => {}; g.autosavePaused = () => {}; g.audio.unlock ||= () => {};
   u.onClick({ target: { closest: () => ({ dataset: { a: 'goalClaim', v: 'small-start:0', reward: 'marketing' }, closest: () => null }) } });
   delete u.showCompanyGoals;
-  assert.equal(M.s.companyGoalCredits.marketing, 250); assert.equal(JSON.stringify(O.s.companyGoalCredits || {}), before);
+  assert.equal(M.s.companyGoalCredits.marketing, 1000); assert.equal(JSON.stringify(O.s.companyGoalCredits || {}), before);
   assert.equal(claimCompanyGoal(C, 'small-start:0', 'marketing'), false);
   u.renderCareerGoal(); assert.equal(nodes.careerGoalTitle.textContent, 'Company goals →');
   m = modalOf(u); assert.ok(!m.includes('<h3>Rewards at other properties</h3>'));

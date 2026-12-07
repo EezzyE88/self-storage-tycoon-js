@@ -3,7 +3,7 @@ import { expandOffice } from './officeexpansion.js';
 import { investmentSummary, quotePropertySale } from './propertysales.js';
 import { adminBacklog } from './adminwork.js';
 import { InspectionPresentation } from './inspectionpresentation.js';
-import { claimCompanyGoal, toggleCompanyGoalPin } from './companygoals.js';
+import { focusOptions, chooseFocus, recordedCredits, claimCompanyGoal, toggleCompanyGoalPin } from './companygoals.js';
 import { hvacRepairOutlook, hvacRepairOutlookText } from './hvacdecision.js';
 import { officePanelState } from './officepanel.js';
 import { suppliesSummary } from './supplies.js';
@@ -374,6 +374,22 @@ export class UI {
       case 'removeConfirm': this.confirmRemoval(); break;
       case 'gateRemove': this.showGateRemoval(Number(v)); break;
       case 'gateRemoveConfirm': this.confirmGateRemoval(); break;
+      case 'chapterAll': this.showChapter(Number(v), true); break;
+      case 'chapterSelect': {
+        const tier = Number(el.dataset.tier), id = v;
+        if (!focusOptions(this.g.company, tier, true).some(r => r.id === id)) break;
+        if (this.g.refreshCompanyGoals().state.pins.length === 3) this.showChapter(tier, true, id);
+        else if (chooseFocus(this.g.company,tier,id)) { this.g.autosavePaused?.(); this.closeModal(); }
+        break;
+      }
+      case 'chapterSwap':
+        if (chooseFocus(this.g.company,Number(el.dataset.tier),el.dataset.goal,v)) {
+          this.g.autosavePaused?.(); this.closeModal();
+        }
+        break;
+      case 'chapterSummit': this.showChapter(5); break;
+      case 'chapterDevelopment':
+        this.closeModal(); this.select(null); this.setTab('growth',true); this.jumpSection(v); break;
       case 'goalPin':
         if (!toggleCompanyGoalPin(this.g.company, v)) this.toast('Unpin a goal first. You can track up to three.', 'bad');
         else this.g.autosavePaused?.();
@@ -666,6 +682,7 @@ export class UI {
   }
   do(action, feedback = false) {
     const r = this.sim.dispatch(action) || {};
+    if (r.ok && ['borrow','payoff','loan','repay'].includes(action.type)) this.g.refreshCompanyGoals?.();
     if (r.ok) this.g.autosavePaused?.();
     // SL-1 GAT-10c: a kept security line is confirmed as a held notice, so the phone's one-toast feed cannot replace it (e.g. with 'Progress saved').
     if (feedback && r.msg) { if (r.ok && r.lineKept) this.holdNotice(r.msg, 'good'); else this.toast(r.msg, r.ok ? 'good' : 'bad'); }
@@ -3809,6 +3826,38 @@ export class UI {
     const format = row.money ? value => money(Math.round(value)) : value => value.toLocaleString();
     return `${format(row.current)} / ${format(row.target)}`;
   }
+  showChapter(tier, all = false, swapping = null) {
+    const company = this.g.company, view = this.g.refreshCompanyGoals();
+    const info = tier === 5 ? view?.state.summit : view?.state.chapters?.[tier];
+    if (!info) return;
+    const T = TIERS[tier - 1];
+    const button = (action, label, attrs = '') => `<button class="btn" data-a="${action}" ${attrs}>${esc(label)}</button>`;
+    const options = focusOptions(company, tier, all);
+    const label = r => r.label + ' · ' + r.target + (r.id.includes(':') ? ' · ' + r.scope : '');
+    let content = `<p>Day ${info.day} · ${info.properties} properties · ${money(info.roll)}/mo rent roll · ${money(info.cash)} cash · ${info.earned} goals earned</p>`;
+    if (tier === 5) {
+      const choices = Object.values(info.choices).filter(c => c.outcome !== 'none');
+      content += `<div class="kit-tiles"><p>${info.name ? esc(info.name) + ' · ' : ''}${info.days} days since founding</p><p>Highest earned rung · built ${info.built ? 'at least '+info.built : 'none'} · leased ${info.leased ? 'at least '+info.leased : 'none'}</p></div>
+        <p>Best retained report grade · ${info.grade ?? 'none'} (last 12 per property)</p><p>At crossing · ${info.earned}/${info.rows} goals · ${money(info.awarded)} recorded credits awarded</p>
+        <p>${Object.entries(info.kinds).map(([k,n]) => esc(k)+' × '+n).join(' · ') || 'No reward claims'}${info.juniper ? ' · Juniper acquired' : ''}</p>
+        <p>${choices.map(c => 'Tier '+c.tier+' · '+esc(c.outcome)+' '+esc(c.id)).join(' · ') || 'No chapter focus chosen'}</p>
+        <p>Current board · ${view.rows.filter(r => r.earned != null).length}/${view.rows.length} earned</p>`;
+    } else {
+      const guide = {2:'Run one facility well. Review the Operate work queue, vendor repairs and new-tenant rents.',3:'Become a company. Compare Growth acquisitions and 6.5% loans.',4:'Run the portfolio as one business. Compare property valuations, capital options and pricing reviews.'};
+      content += `<p>${guide[tier]}</p><p>${esc(T.perks.join(' · '))}</p>`;
+      if (tier === 3 && view.opportunity) content += '<p>Juniper Storage · $110,000 for 23 mostly leased units. Compare buying with financing a new parcel.</p>'+button('companyGoals','Review company goals and acquisitions');
+      if (tier !== 3 && developmentOptions(this.sim, company).priority) content += button('chapterDevelopment','Develop this property','data-v="Develop this property"');
+      if (tier !== 3 && developmentResults(this.sim)) content += button('chapterDevelopment','Development results','data-v="Development results"');
+    }
+    if (swapping) {
+      content += '<h3>Choose a pin to replace</h3>'+view.state.pins.map((key,i) => button('chapterSwap','Replace '+label(view.pins[i]),`data-tier="${tier}" data-goal="${esc(swapping)}" data-v="${esc(key)}"`)).join('');
+    } else {
+      content += '<h3>Optional focus</h3>'+options.map(r => button('chapterSelect',label(r),`data-tier="${tier}" data-v="${esc(r.id)}"`)).join('');
+      if (!all && tier < 5) content += button('chapterAll','Choose a different goal',`data-v="${tier}"`);
+    }
+    this.pauseForPopup('modal');
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal company-goals-modal" role="dialog" aria-modal="true" aria-label="${esc(T.name)}"><div class="row"><h2 class="grow">${esc(T.name)}</h2>${button('modalClose','Close')}</div>${content}${button('modalClose',swapping ? 'Cancel' : 'Continue playing')}</div></div>`;
+  }
   showCompanyGoals() {
     const view = this.g.refreshCompanyGoals?.();
     if (!view) return;
@@ -3822,11 +3871,11 @@ export class UI {
       .map(([kind,amount]) => `${esc(kind)} ${money(amount)}`).join(' · ');
     const render = row => {
       const key = /^(built|leased)-[0-9]+$/.test(row.id) ? row.id.split('-')[0] : row.id;
-      const pinned = state.pins.includes(key);
-      const reward = row.rewards.length ? `<p class="note">Reward: ${row.rewards.map(r => esc(r.label)).join(' or ')}${row.claimed ? ' · claimed' : ' · credited to ' + esc(row.id.includes(':') ? row.scope : this.g.company.props[this.g.company.active].name)}</p>` : '';
+      const pinned = state.pins.includes(key) || state.pins.includes(row.id);
+      const reward = row.claimed ? `<p class="note">Claimed ${row.claimed.amount != null ? money(row.claimed.amount) + ' ' : ''}${esc(row.claimed.kind)} credit${row.claimed.day != null ? ' · Day ' + row.claimed.day : ''}</p>` : row.rewards.length ? `<p class="note">Reward: ${row.rewards.map(r => esc(r.label)).join(' or ')}${row.claimed ? ' · claimed' : ' · credited to ' + esc(row.id.includes(':') ? row.scope : this.g.company.props[this.g.company.active].name)}</p>` : '';
       const claims = row.earned != null && !row.claimed ? row.rewards.map(r => `<button class="btn sm" data-a="goalClaim" data-v="${row.id}" data-reward="${r.kind}">Claim ${esc(r.label)}</button>`).join('') : '';
       return `<div class="company-goal-row"><div><b>${esc(row.label)}${row.earned != null ? ' ✓' : ''}</b><small>${esc(row.scope)} · ${esc(this.companyGoalProgress(row))}${row.earned != null ? ' · Earned Day ' + row.earned : ''}</small></div>
-        <button class="btn sm" data-a="goalPin" data-v="${key}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(row.label)}">${pinned ? 'Unpin' : 'Pin'}</button>${reward}<div class="company-goal-claims">${claims}</div></div>`;
+        <button class="btn sm" data-a="goalPin" data-v="${state.pins.includes(row.id) ? row.id : key}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(row.label)}">${pinned ? 'Unpin' : 'Pin'}</button>${reward}<div class="company-goal-claims">${claims}</div></div>`;
     };
     const ladder = prefix => rows.filter(row => new RegExp('^' + prefix + '-[0-9]+$').test(row.id)).map(render).join('');
     const other = rows.filter(row => !/^(built|leased)-[0-9]+$/.test(row.id));
@@ -3840,7 +3889,7 @@ export class UI {
       <div class="row"><h2 id="company-goals-title" class="grow">Company goals</h2><button class="x" data-a="modalClose" aria-label="Close company goals">${I.x}</button></div>
       <p class="note">${state.pins.length} / 3 pinned · Company debt ${money(view.debt)}. Construction goals count completed units built since graduation that you still own.</p>
       ${credits ? `<p class="note">Credits at this property: ${credits}. Pay the full price up front. Credits reimburse eligible work.</p>` : ''}
-      <h3>This property</h3>${local.map(render).join('')}
+      <p>Recorded credits awarded · ${money(recordedCredits(state))}</p>${state.summit ? '<button class="btn" data-a="chapterSummit">View Magnate summit</button>' : ''}<h3>This property</h3>${local.map(render).join('')}
       ${away.length ? `<h3>Rewards at other properties</h3>${away.map(render).join('')}` : ''}
       <h3>Company milestones</h3>${other.filter(row => !row.id.includes(':')).map(render).join('')}
       <details data-ladder="built" ${expanded.has('built') ? 'open' : ''}><summary>Construction ladder · 150 to 750</summary>${ladder('built')}</details>
@@ -3915,6 +3964,13 @@ export class UI {
     const sub = this.cashSub; if (cash !== this.hCash || sub !== this.hSub) { this.hCash = cash; this.hSub = sub; const el = this.$('cash'); el.innerHTML = `${money(cash)}<small title="Cash movement excluding borrowing and principal repayments; includes construction and transfers. Not profit.">${sub || (s.creative ? 'Creative' : 'Cash')}</small>`; el.classList.toggle('neg', cash < 0); }
     if (now - (this.goalT || 0) > 1000) { // next career goal, always visible as a thin bar under the cash
       this.goalT = now; const goals = this.renderCareerGoal(); this.pollProgress(goals || null);
+      const pending = goals?.state.pendingChapter;
+      if (pending && !this.title && !this.modalOpen() && !this.requestPanel && !this.tool) {
+        delete goals.state.pendingChapter;
+        if (pending.tier < 5) (goals.state.chapters ??= {})[pending.tier] = {...pending, outcome:'none'};
+        this.showChapter(pending.tier);
+        this.g.autosavePaused?.();
+      }
     } else this.flushProgress();
     const tm = fmtTime(s.t); if (tm !== this.hTime) { this.hTime = tm; this.$('clock').textContent = tm; const d = dayOf(s.t); this.$('date').textContent = `Day ${d} · ${DOW[(d - 1) % 7]}${s.weather === 'rain' ? ' ☂' : ''}`; this.$('date').title = `Day ${d} · ${DOW[(d - 1) % 7]} · ${s.weather === 'rain' ? 'Rain' : 'Clear'}`; }
     // PX-02A: a temporary hold is shown as held (resume speed outlined), never as the player's own Pause.

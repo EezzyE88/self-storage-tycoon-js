@@ -1,15 +1,83 @@
 const RUNGS = [150, 200, 300, 500, 750];
 const DEFAULT_PINS = ['leased', 'small-start:0', 'profit:0'];
-const REWARDS = {
-  'built-150': [{ kind: 'construction', amount: 1000, label: '$1,000 contractor credit' }],
-  'leased-150': [
-    { kind: 'marketing', amount: 500, label: '$500 marketing credit' },
-    { kind: 'service', amount: 650, label: '$650 repair-service credit' },
-  ],
-  'small-start': [{ kind: 'marketing', amount: 250, label: '$250 marketing credit' }],
-  restore: [{ kind: 'service', amount: 250, label: '$250 repair-service credit' }],
+const AMOUNTS = {
+  "built-150": {
+    "construction": 3000
+  },
+  "built-200": {
+    "construction": 4000
+  },
+  "built-300": {
+    "construction": 5500
+  },
+  "built-500": {
+    "construction": 7500
+  },
+  "built-750": {
+    "construction": 12000
+  },
+  "leased-150": {
+    "marketing": 1500,
+    "service": 2000
+  },
+  "leased-200": {
+    "marketing": 2500,
+    "service": 3000
+  },
+  "leased-300": {
+    "marketing": 3000,
+    "service": 4000
+  },
+  "leased-500": {
+    "marketing": 4500,
+    "service": 6000
+  },
+  "leased-750": {
+    "marketing": 7500,
+    "service": 9000
+  },
+  "cash": {
+    "construction": 6000,
+    "marketing": 6000,
+    "service": 6000
+  },
+  "debt-free": {
+    "construction": 3000,
+    "marketing": 3000,
+    "service": 3000
+  },
+  "repairs": {
+    "service": 1500
+  },
+  "built-small": {
+    "construction": 1500
+  },
+  "properties": {
+    "construction": 3000
+  },
+  "open-properties": {
+    "marketing": 2500
+  },
+  "two-profits": {
+    "marketing": 2500
+  },
+  "small-start": {
+    "marketing": 1000
+  },
+  "restore": {
+    "service": 1000
+  },
+  "profit": {
+    "marketing": 2500,
+    "service": 3000
+  },
+  "small-leases": {
+    "marketing": 1500
+  }
 };
-
+const REWARDS = Object.fromEntries(Object.entries(AMOUNTS).map(([key, amounts]) => [key,
+  Object.entries(amounts).map(([kind, amount]) => ({kind, amount, label: '$' + amount.toLocaleString('en-US') + ' ' + kind + ' credit'}))
+]));
 export function companyGoalsEnabled(company) {
   const root = company?.props[0]?.sim.s;
   return root?.mode === 'tutorial' && root.tut?.done === true && !root.creative && !root.scenario;
@@ -49,6 +117,17 @@ export function companyGoals(company) {
   const built = units.filter(({unit}) => unit.companyBuilt && unit.cstate !== 'construction');
   const leased = units.filter(({unit,s}) => unit.cstate === 'operating' && s.leases[unit.lease]?.unit === unit.id);
   const debt = props.reduce((n, {sim}) => n + (sim.s.loan?.bal || 0) + sim.s.debt.reduce((sum, loan) => sum + loan.bal, 0), 0);
+  const day = props[0].sim.day;
+  if (state.earned['debt-free'] == null) {
+    if (debt >= 5000) {
+      const episode = state.debtEpisode ??= {day, peak: debt};
+      episode.peak = Math.max(episode.peak, debt);
+    } else if (debt === 0 && state.debtEpisode) {
+      if (day - state.debtEpisode.day >= 7) state.earned['debt-free'] = day;
+      delete state.debtEpisode;
+    }
+  }
+  add('debt-free', 'Pay off company debt of $5,000 or more after seven days', 'Company', state.earned['debt-free'] == null ? 0 : 1, 1);
   for (const rung of RUNGS) add('built-' + rung, 'Units built', 'Company', built.length, rung);
   for (const rung of RUNGS) add('leased-' + rung, 'Active leases', 'Company', leased.length, rung);
   add('cash', 'Cash on hand', 'Company', props.reduce((n, {sim}) => n + sim.s.cash, 0), 100000, true);
@@ -98,7 +177,7 @@ export function claimCompanyGoal(company, id, kind) {
   const s = company.props[property].sim.s;
   const credits = s.companyGoalCredits ??= {};
   credits[kind] = (credits[kind] || 0) + reward.amount;
-  view.state.claimed[id] = { kind, property };
+  view.state.claimed[id] = { kind, property, amount: reward.amount, day: company.props[0].sim.day };
   return true;
 }
 
@@ -110,4 +189,55 @@ export function spendCompanyGoalCredit(sim, kind, cost) {
   if (credit <= 0) return;
   credits[kind] -= credit;
   sim.money(credit, 'goal_reward', 'Company goal · ' + kind + ' credit');
+}
+
+export function recordedCredits(state) {
+  return Object.values(state.claimed).reduce((sum, claim) => sum + (claim.amount ?? 0), 0);
+}
+
+export function recordCareerCrossing(company, previous, tier, roll) {
+  if (tier <= previous || tier < 2 || tier > 5) return;
+  const view = companyGoals(company);
+  if (!view) return;
+  const {state, rows} = view;
+  if (tier <= (state.lastChapter ?? 1)) return;
+  const root = company.props[0].sim;
+  const standing = {tier, day: root.day, roll, properties: company.props.length,
+    cash: rows.find(r => r.id === 'cash').current, earned: rows.filter(r => r.earned != null).length};
+  state.lastChapter = tier;
+  state.pendingChapter = standing;
+  if (tier !== 5 || state.summit) return;
+  const rung = prefix => RUNGS.filter(n => state.earned[prefix + '-' + n] != null).at(-1) ?? null;
+  const grades = company.props.flatMap(p => p.sim.s.mkt.reports.slice(-12).map(r => r.grade)).filter(g => ['A','B','C','D','F'].includes(g)).sort();
+  const kinds = {};
+  for (const c of Object.values(state.claimed)) kinds[c.kind] = (kinds[c.kind] || 0) + 1;
+  state.summit = {...standing, name: company.name ?? null, days: root.day - 1, rows: rows.length,
+    built: rung('built'), leased: rung('leased'), grade: grades[0] ?? null, kinds,
+    awarded: recordedCredits(state), choices: structuredClone(state.chapters ?? {}),
+    juniper: company.props.some(p => p.sim.s.companyGoalPartner)};
+}
+
+export function focusOptions(company, tier, all = false) {
+  const v = companyGoals(company);
+  if (!v) return [];
+  const slot = goalSlot(company.props[company.active].sim, company.active);
+  const keys = {2: ['profit:'+slot, 'restore:'+slot, 'leased-150'], 3: ['properties','two-profits','cash'],
+    4: ['built-300','leased-300','two-profits'], 5: ['built-750','leased-750','cash']}[tier] ?? [];
+  return v.rows.filter(r => r.earned == null && !v.pins.some(p => p.id === r.id) && (all || keys.includes(r.id)));
+}
+
+export function chooseFocus(company, tier, id, replace) {
+  if (!focusOptions(company, tier, true).some(r => r.id === id)) return false;
+  const {state} = companyGoals(company);
+  if (state.lastChapter !== tier) return false;
+  const pins = [...state.pins];
+  if (replace != null) {
+    const index = pins.indexOf(replace);
+    if (pins.length !== 3 || index < 0) return false;
+    pins[index] = id;
+  } else if (pins.length < 3) pins.push(id);
+  else return false;
+  state.pins = pins;
+  if (tier < 5) state.chapters[tier] = {...state.chapters[tier], outcome: replace == null ? 'pin' : 'swap', id, replace};
+  return true;
 }

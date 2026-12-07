@@ -43,7 +43,7 @@ const report = name => console.log('PASS ' + name);
   const restored = structuredClone(sim.s);
   const replacement = {...company,props:[{name:'Maple',sim:new Sim({...restored,objects:makePublicMaple().s.objects})}]};
   assert.equal(claimCompanyGoal(replacement,'leased-150','marketing'),false);
-  assert.equal(replacement.props[0].sim.s.companyGoalCredits.marketing,500);
+  assert.equal(replacement.props[0].sim.s.companyGoalCredits.marketing,1500);
   report('all ladder rungs, live lease drops and one-time rewards survive serialization');
 }
 {
@@ -67,7 +67,7 @@ const report = name => console.log('PASS ' + name);
   const creditedResult=sim.opResult(1).amt;
   sim.s.today.other-=250;
   assert.equal(sim.opResult(1).amt,creditedResult);
-  assert.equal(sim.s.companyGoalCredits.marketing,0);
+  assert.equal(sim.s.companyGoalCredits.marketing,750);
   assert.equal(claimCompanyGoal(company,'small-start:0','marketing'),false);
   report('marketing reward books commercial cost and leaves operating profit unchanged');
 }

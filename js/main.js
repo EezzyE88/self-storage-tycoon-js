@@ -3,7 +3,7 @@ import { foDemo } from './fo1demos.js';
 import { catalogueMaple, cataloguePurchase, catalogueScenario, catalogueStarter } from './fo1catalogue.js';
 import { validSecurity } from './security.js';
 import { settlePropertySale } from './propertysales.js';
-import { companyGoals, companyGoalLevelOffer } from './companygoals.js';
+import { recordCareerCrossing, companyGoals, companyGoalLevelOffer } from './companygoals.js';
 import { portfolioCareer } from './career.js';
 // Boot, fixed-step simulation loop, input, save/load, test hooks.
 import { FINANCIAL_MINUTE } from './finance.js';
@@ -117,6 +117,7 @@ const game = {
     const ti = this.tierInfo();
     if (!ti.target) return;
     for (const p of ti.eligible) if ((p.sim.s.coTier || 1) < ti.target.n) p.sim.dispatch({ type: 'coTier', tier: ti.target.n });
+    if (ti.target.n > ti.cur.n) this.recordCareerCrossing?.(this.company, ti.cur.n, ti.target.n, ti.roll);
   },
   offers() { // acquisition offers (GDD §46)
     const day = this.sim.day, n = this.company ? this.company.props.length : 1;
@@ -508,6 +509,7 @@ function makeMapleSeedPrice(day) { return 95000 + (day % 7) * 1500; }
 game.rend = createStartupRenderer(() => new Renderer(canvas, game.sim));
 // Failed graphics startup stops before UI, autosave, animation, or input setup.
 if (game.rend) {
+game.recordCareerCrossing = recordCareerCrossing;
 game.refreshCompanyGoals = () => companyGoals(game.company);
 game.goalOffer = () => companyGoalLevelOffer(game.company);
 game.ui = new UI(game);

@@ -1,0 +1,33 @@
+scope,goal_key,target,kind,original,3x,final
+company,built-150,150,construction,1000,3000,3000
+company,built-200,200,construction,1250,3750,4000
+company,built-300,300,construction,1750,5250,5500
+company,built-500,500,construction,2500,7500,7500
+company,built-750,750,construction,4000,12000,12000
+company,leased-150,150,marketing,500,1500,1500
+company,leased-150,150,service,650,1950,2000
+company,leased-200,200,marketing,750,2250,2500
+company,leased-200,200,service,950,2850,3000
+company,leased-300,300,marketing,1000,3000,3000
+company,leased-300,300,service,1300,3900,4000
+company,leased-500,500,marketing,1500,4500,4500
+company,leased-500,500,service,1900,5700,6000
+company,leased-750,750,marketing,2500,7500,7500
+company,leased-750,750,service,3000,9000,9000
+company,cash,100000,construction,2000,6000,6000
+company,cash,100000,marketing,2000,6000,6000
+company,cash,100000,service,2000,6000,6000
+company,debt-free,zero after qualifying episode,construction,1000,3000,3000
+company,debt-free,zero after qualifying episode,marketing,1000,3000,3000
+company,debt-free,zero after qualifying episode,service,1000,3000,3000
+company,repairs,10,service,500,1500,1500
+company,built-small,25,construction,500,1500,1500
+company,properties,2,construction,1000,3000,3000
+company,open-properties,2,marketing,750,2250,2500
+company,two-profits,2,marketing,750,2250,2500
+company,regional,3,none,0,0,0
+property,small-start,6,marketing,250,750,1000
+property,restore,1,service,250,750,1000
+property,profit,5000,marketing,750,2250,2500
+property,profit,5000,service,950,2850,3000
+property,small-leases,20,marketing,500,1500,1500

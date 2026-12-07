@@ -201,7 +201,7 @@ await test('company goal notices: one per newly earned claimable goal, none on h
   assert.ok(nodes.careerGoal.classList.set.has('has-claim')); assert.match(nodes.careerGoal.attrs['aria-label'], /1 unclaimed reward\./);
   const credit = JSON.stringify(sim.s.companyGoalCredits || {});
   assert.ok(claimCompanyGoal(g.company, 'small-start:0', 'marketing'));
-  assert.equal(sim.s.companyGoalCredits.marketing, (JSON.parse(credit).marketing || 0) + 250);
+  assert.equal(sim.s.companyGoalCredits.marketing, (JSON.parse(credit).marketing || 0) + 1000);
   u.renderCareerGoal(); assert.equal(nodes.careerGoalTitle.textContent, 'Company goals →'); assert.ok(!nodes.careerGoal.classList.set.has('has-claim'));
   // Load: a saved company with an earned, unclaimed reward announces nothing but keeps the indicator.
   const fresh = graduatedMaple(); for (const unit of fresh.objs('unit').filter(x => x.size === '5x5')) if (unit.lease) { delete fresh.s.leases[unit.lease]; unit.lease = null; }
