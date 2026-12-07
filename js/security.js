@@ -335,14 +335,37 @@ export function releaseStalledLaneLocks(sim, veh) {
   }
 }
 
+// TR-01 gridlock recovery. A vehicle that other vehicles have kept from moving for RECOVER_MIN minutes (for example
+// departing cars nose-to-nose on the public drive, each waiting for the other) eases through them: hull contact, lane
+// claims and cars parked across its route stop holding it until its hull is clear of every other vehicle. Closed
+// gates, one-way lanes and route legality still apply. Reliable business operation is preferred over vehicle realism
+// here. The mark is transient like the OPS-01 stall mark, so saves are unchanged.
+export const RECOVER_MIN = 40;
+const transient = (v, k, value) => Object.defineProperty(v, k, { value, writable: true, configurable: true, enumerable: false });
+export function recovering(sim, veh) {
+  return !!veh.recover || veh.stall != null && sim.s.t - veh.stall >= RECOVER_MIN;
+}
+// After each step: a recovering vehicle keeps easing through until no other vehicle's hull touches its own.
+export function settleRecovery(sim, veh) {
+  if (!veh.recover) return;
+  const hull = vehicleFootprint(veh);
+  if (!sim.s.vehicles.some(v => v !== veh && overlapArea(hull, vehicleFootprint(v)) > 1e-8)) delete veh.recover;
+}
+export function startRecovery(sim, veh) {
+  if (veh.recover) return;
+  transient(veh, 'recover', sim.s.t);
+  sim.emit('traffic_recover', { veh: veh.id });
+}
+
 const REAR_SWING_MIN = 10, REAR_SWING_AREA = 0.1;
 export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
   const { s, D } = sim;
+  const easing = recovering(sim, veh);
   const current = index(s, Math.floor(veh.x), Math.floor(veh.y));
   if (current !== next) {
     const lane = boundaryLane(D.security, current, next);
     if (s.secure[current] !== s.secure[next] && (!lane || lane.gate.obstructed || lane.gate.open[lane.panel] < 1)) return false;
-    if (s.vehicles.some(v => v !== veh && v.parked === next)) return false;
+    if (!easing && s.vehicles.some(v => v !== veh && v.parked === next)) return false;
   }
   const dx = tx - veh.x, dy = ty - veh.y;
   const step = Math.hypot(dx,dy), fraction = step ? Math.min(1,distance/step) : 0;
@@ -351,7 +374,7 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
   const currentHull = vehicleFootprint(veh);
   const nearGate = (x,y) => gateTraffic(D.security.lanes,x,y);
   const movingNearGate = nearGate(veh.x,veh.y) || nearGate(px,py);
-  if (s.vehicles.some(v => {
+  if (!easing && s.vehicles.some(v => {
     if (v === veh) return false;
     if (!movingNearGate && !nearGate(v.x,v.y)) {
       // Preserve the gap between aligned yard vehicles before they join the
@@ -383,10 +406,11 @@ export function vehicleStepAllowed(sim, veh, tx, ty, next, distance) {
     if (!laneNear(lane,tx,ty,1.75)) continue;
     const direction = dx * lane.gate.out[0] + dy * lane.gate.out[1];
     if (!veh.reversing && direction && (lane.direction === 'in' && direction > 0 || lane.direction === 'out' && direction < 0)) return false;
-    if (s.vehicles.some(v => v !== veh && v.laneLocks?.[lock])) return false;
+    if (!easing && s.vehicles.some(v => v !== veh && v.laneLocks?.[lock])) return false;
     claiming.push(lock);
   }
   for (const lock of claiming) (veh.laneLocks ??= {})[lock] = true;
+  if (easing) startRecovery(sim, veh);
   return true;
 }
 

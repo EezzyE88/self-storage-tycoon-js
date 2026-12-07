@@ -1,5 +1,5 @@
 import { expandOffice } from './officeexpansion.js';
-import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, releaseStalledLaneLocks, opposingGateRoute, laneNear, accessNotices } from './security.js';
+import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, releaseStalledLaneLocks, recovering, startRecovery, settleRecovery, opposingGateRoute, laneNear, accessNotices } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
 import { DELEGATED_HOURS, POLICY_MINUTES, availableDelegate } from './delegation.js';
 import { normalizePP, ensurePP, policyScope, bandsOn, activeStrategy, delegatedBand, strategyPlan, policyReviewTick, ppNote, STRATEGIES, STRATEGY_IDS, REVIEW_IDS, REVIEW_POLICIES, } from './pricingpolicy.js'; // PX-02D3
@@ -3272,20 +3272,23 @@ export class Sim {
         const x=Math.floor(veh.x), y=Math.floor(veh.y), nx=Math.floor(tx), ny=Math.floor(ty);
         const gate=this.objs('gate').find(g=>recessed(this.s,g));
         if (L && x>=L.x0 && x<=L.x1 && nx===x && Math.min(ny,y)===Gt.approachY-1 && Math.max(ny,y)===Gt.approachY && (!gate || gate.open<1)) return false;
-        const inJunction=K.inJunction;
-        if(!inJunction(x,y) && inJunction(nx,ny) &&
-           this.s.vehicles.some(v=>v!==veh && v.parked==null && inJunction(Math.floor(v.x),Math.floor(v.y)))) return false;
+        const inJunction=K.inJunction, easing=recovering(this,veh);
+        // TR-01: waits for other vehicles count toward the stall; after RECOVER_MIN the vehicle eases through.
+        const held=()=>{ if (veh.stall == null) markStall(veh, this.s.t); return false; };
+        if(!easing && !inJunction(x,y) && inJunction(nx,ny) &&
+           this.s.vehicles.some(v=>v!==veh && v.parked==null && inJunction(Math.floor(v.x),Math.floor(v.y)))) return held();
         // Loading bays are outside the moving crossing reservation, but a
         // parked vehicle still occupies its own cell.
-        if ((nx!==x || ny!==y) && this.s.vehicles.some(v=>v!==veh && v.parked===n)) {
+        if (!easing && (nx!==x || ny!==y) && this.s.vehicles.some(v=>v!==veh && v.parked===n)) {
           const ag=this.s.agents.find(a=>a.veh===veh.id);
           const target=veh.path.at(-1), occupied=new Set(this.s.vehicles.filter(v=>v!==veh && v.parked!=null).map(v=>v.parked));
           const path=this.bfs([this.idx(x,y)],i=>i===target,i=>this.vehNbr(i,ag?.publicVisit?publicDrive:ag?.gateId).filter(j=>!occupied.has(j)));
           if (path) this.setVehPath(veh,path);
-          return false;
+          return held();
         }
-        if (L && ny===L.y0 && y===Gt.yardRow && K.outbound(nx) &&
-            this.s.vehicles.some(v=>v!==veh && v.x>=Gt.outbound.x0 && v.x<Gt.outbound.x1+1 && v.y>=L.y0 && v.y<L.y1+1)) return false;
+        if (!easing && L && ny===L.y0 && y===Gt.yardRow && K.outbound(nx) &&
+            this.s.vehicles.some(v=>v!==veh && v.x>=Gt.outbound.x0 && v.x<Gt.outbound.x1+1 && v.y>=L.y0 && v.y<L.y1+1)) return held();
+        if (easing) startRecovery(this,veh);
         if ((nx!==x || ny!==y) && K.onCrosswalk(nx,ny) &&
             this.s.agents.some(a=>!a.hidden && a.f===0 && Math.floor(a.x)===nx && Math.floor(a.y)===ny)) return false;
       }
@@ -3293,6 +3296,7 @@ export class Sim {
       else { veh.x += dx / d * rem; veh.y += dy / d * rem; veh.hx = dx / d; veh.hy = dy / d; rem = 0; }
       if (this.s.secure) releaseClearedLaneLocks(this,veh);
       if (veh.stall != null) delete veh.stall;
+      settleRecovery(this,veh);
     }
     return veh.pi >= veh.path.length;
   }
