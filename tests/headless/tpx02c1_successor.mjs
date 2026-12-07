@@ -89,6 +89,7 @@ await test('a property switch within the company keeps notices that were due but
 
 await test('a reward earned at another property is listed with its claim button; claiming follows the existing rules', () => {
   const M = graduatedMaple(); emptySmall(M); const O = ordinary(); const C = company([M, O], 1);
+  for (const row of claimableGoals(companyGoals(C))) assert.ok(claimCompanyGoal(C,row.id,row.rewards[0].kind));
   const { u, nodes } = uiFor(g); proUi(u); hydrate(u);
   fillSmall(M, 6); g.refreshCompanyGoals();
   u.renderCareerGoal(); assert.equal(nodes.careerGoalTitle.textContent, 'Company goals · unclaimed rewards →');

@@ -154,7 +154,7 @@ export function companyGoals(company) {
     }
     return rows.find(row => row.id === key);
   };
-  return { rows, debt, state, pins: state.pins.map(lookup).filter(Boolean), opportunity: companyGoalLevelOffer(company) };
+  return { rows, debt, state, pins: state.pins.map(lookup).filter(Boolean), resolvePin: lookup, opportunity: companyGoalLevelOffer(company) };
 }
 
 export function toggleCompanyGoalPin(company, key) {
@@ -229,7 +229,7 @@ export function focusOptions(company, tier, all = false) {
 export function chooseFocus(company, tier, id, replace) {
   if (!focusOptions(company, tier, true).some(r => r.id === id)) return false;
   const {state} = companyGoals(company);
-  if (state.lastChapter !== tier) return false;
+  if (state.lastChapter !== tier || (tier < 5 && state.chapters?.[tier]?.outcome !== 'none')) return false;
   const pins = [...state.pins];
   if (replace != null) {
     const index = pins.indexOf(replace);

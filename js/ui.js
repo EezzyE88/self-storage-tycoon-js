@@ -388,13 +388,32 @@ export class UI {
         }
         break;
       case 'chapterSummit': this.showChapter(5); break;
+      case 'chapterWork':
+        this.closeModal(); this.select(null); this.setTab('operate',true); this.jumpSection('Work queue'); break;
+      case 'chapterPrices':
+        this.closeModal(); this.select(null); this.setTab('business',true); this.jumpSection('New-tenant rents'); break;
+      case 'chapterPortfolio':
+        this.closeModal(); this.select(null); this.setTab('growth',true); this.jumpSection('Acquisitions'); break;
       case 'chapterDevelopment':
         this.closeModal(); this.select(null); this.setTab('growth',true); this.jumpSection(v); break;
       case 'goalPin':
-        if (!toggleCompanyGoalPin(this.g.company, v)) this.toast('Unpin a goal first. You can track up to three.', 'bad');
+        if (!toggleCompanyGoalPin(this.g.company, v)) {
+          this.showBoardSwap(v);
+          break;
+        }
         else this.g.autosavePaused?.();
         this.showCompanyGoals();
         break;
+      case 'boardSwap': {
+        const view = this.g.refreshCompanyGoals(), pins = view?.state.pins;
+        const index = pins?.indexOf(v) ?? -1, target = el.dataset.goal;
+        if (index >= 0 && pins.length === 3 && !pins.includes(target) && view.resolvePin(target)) {
+          pins[index] = target;
+          this.g.autosavePaused?.();
+        }
+        this.showCompanyGoals();
+        break;
+      }
       case 'goalClaim':
         if (claimCompanyGoal(this.g.company, v, el.dataset.reward)) {
           this.g.autosavePaused?.(); this.toast('Credit added to the property.', 'good');
@@ -3826,6 +3845,17 @@ export class UI {
     const format = row.money ? value => money(Math.round(value)) : value => value.toLocaleString();
     return `${format(row.current)} / ${format(row.target)}`;
   }
+  showBoardSwap(target) {
+    const view = this.g.refreshCompanyGoals();
+    if (!view?.resolvePin(target)) return;
+    const name = key => {
+      const row = view.resolvePin(key);
+      return row ? esc(row.label + ' · ' + row.target + ' · ' + row.scope) : esc(key);
+    };
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal company-goals-modal" role="dialog" aria-modal="true" aria-label="Replace a pin"><h2>Pin ${name(target)}</h2><p>Choose the focus to replace.</p>
+      ${view.state.pins.map(key => `<button class="btn" data-a="boardSwap" data-goal="${esc(target)}" data-v="${esc(key)}">Replace ${name(key)}</button>`).join('')}
+      <button class="btn" data-a="companyGoals">Cancel</button></div></div>`;
+  }
   showChapter(tier, all = false, swapping = null) {
     const company = this.g.company, view = this.g.refreshCompanyGoals();
     const info = tier === 5 ? view?.state.summit : view?.state.chapters?.[tier];
@@ -3845,12 +3875,14 @@ export class UI {
     } else {
       const guide = {2:'Run one facility well. Review the Operate work queue, vendor repairs and new-tenant rents.',3:'Become a company. Compare Growth acquisitions and 6.5% loans.',4:'Run the portfolio as one business. Compare property valuations, capital options and pricing reviews.'};
       content += `<p>${guide[tier]}</p><p>${esc(T.perks.join(' · '))}</p>`;
+      if (tier === 2) content += button('chapterWork','Work queue and repairs')+button('chapterPrices','Review new-tenant rents');
+      if (tier === 3 || tier === 4) content += button('chapterPortfolio','Compare acquisitions');
       if (tier === 3 && view.opportunity) content += '<p>Juniper Storage · $110,000 for 23 mostly leased units. Compare buying with financing a new parcel.</p>'+button('companyGoals','Review company goals and acquisitions');
       if (tier !== 3 && developmentOptions(this.sim, company).priority) content += button('chapterDevelopment','Develop this property','data-v="Develop this property"');
       if (tier !== 3 && developmentResults(this.sim)) content += button('chapterDevelopment','Development results','data-v="Development results"');
     }
     if (swapping) {
-      content += '<h3>Choose a pin to replace</h3>'+view.state.pins.map((key,i) => button('chapterSwap','Replace '+label(view.pins[i]),`data-tier="${tier}" data-goal="${esc(swapping)}" data-v="${esc(key)}"`)).join('');
+      content += '<h3>Choose a pin to replace</h3>'+view.state.pins.map(key => button('chapterSwap','Replace '+(view.resolvePin(key) ? label(view.resolvePin(key)) : key+' (unavailable)'),`data-tier="${tier}" data-goal="${esc(swapping)}" data-v="${esc(key)}"`)).join('');
     } else {
       content += '<h3>Optional focus</h3>'+options.map(r => button('chapterSelect',label(r),`data-tier="${tier}" data-v="${esc(r.id)}"`)).join('');
       if (!all && tier < 5) content += button('chapterAll','Choose a different goal',`data-v="${tier}"`);
@@ -3872,7 +3904,7 @@ export class UI {
     const render = row => {
       const key = /^(built|leased)-[0-9]+$/.test(row.id) ? row.id.split('-')[0] : row.id;
       const pinned = state.pins.includes(key) || state.pins.includes(row.id);
-      const reward = row.claimed ? `<p class="note">Claimed ${row.claimed.amount != null ? money(row.claimed.amount) + ' ' : ''}${esc(row.claimed.kind)} credit${row.claimed.day != null ? ' · Day ' + row.claimed.day : ''}</p>` : row.rewards.length ? `<p class="note">Reward: ${row.rewards.map(r => esc(r.label)).join(' or ')}${row.claimed ? ' · claimed' : ' · credited to ' + esc(row.id.includes(':') ? row.scope : this.g.company.props[this.g.company.active].name)}</p>` : '';
+      const reward = row.claimed ? `<p class="note">Claimed ${row.claimed.amount != null ? money(row.claimed.amount) + ' ' : ''}${esc(row.claimed.kind)} credit${row.claimed.day != null ? ' · Day ' + row.claimed.day : ''}</p>` : row.rewards.length ? `<p class="note">Reward: ${row.rewards.map(r => esc(r.label)).join(' or ')} · credited to ${esc(row.id.includes(':') ? row.scope : this.g.company.props[this.g.company.active].name)}</p>` : '';
       const claims = row.earned != null && !row.claimed ? row.rewards.map(r => `<button class="btn sm" data-a="goalClaim" data-v="${row.id}" data-reward="${r.kind}">Claim ${esc(r.label)}</button>`).join('') : '';
       return `<div class="company-goal-row"><div><b>${esc(row.label)}${row.earned != null ? ' ✓' : ''}</b><small>${esc(row.scope)} · ${esc(this.companyGoalProgress(row))}${row.earned != null ? ' · Earned Day ' + row.earned : ''}</small></div>
         <button class="btn sm" data-a="goalPin" data-v="${state.pins.includes(row.id) ? row.id : key}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(row.label)}">${pinned ? 'Unpin' : 'Pin'}</button>${reward}<div class="company-goal-claims">${claims}</div></div>`;
