@@ -69,6 +69,12 @@ export function companyPosition(company) {
   };
 }
 
+// The sending account keeps its full scheduled reserve and bills.
+export function transferableSurplus(sim) {
+  const position = sim.financialPosition();
+  return Math.max(0, Math.min(position.cash, position.available));
+}
+
 // An internal transfer can close all or part of the destination's shortfall.
 export function reserveSupport(source, destination) {
   return cents(Math.max(0, Math.min(source.available, source.cash, -destination.available)));

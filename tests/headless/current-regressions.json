@@ -4,6 +4,7 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
+      {"id":"tgp04","command":["@node","tests/headless/tgp04.mjs"],"completion":"ALL PASS: 3 GP-04 groups","minimum_pass_lines":3,"timeout":120,"evidence":"Reviewed surplus transfers, exact cents and reserves, stale quotes, acquisition funding and separate career ambitions."},
       {"id":"tgp03","command":["@node","tests/headless/tgp03.mjs"],"completion":"ALL PASS: 3 GP-03 groups","minimum_pass_lines":3,"timeout":120,"evidence":"Bounded freight pickup, priority and capacity, comparable operating results, recorded principal and reserve review."},
       {"id":"tgp02","command":["@node","tests/headless/tgp02.mjs"],"completion":"ALL PASS: 6 GP-02 groups","minimum_pass_lines":6,"timeout":360,"required_files":["tests/fixtures/gp02/large-facility.json"],"evidence":"Native staged building, refusal, save restoration, affordability and demand, working freight redundancy, paired 185-unit simulations and existing ambitions. Rendered browser evidence separate."},
       {"id":"tgp01","command":["@node","tests/headless/tgp01.mjs"],"completion":"5 GP-01 groups passed","minimum_pass_lines":5,"timeout":120,"evidence":"Current career eligibility, thresholds, demand, milestones, loan review, full amortization and state serialization."},
