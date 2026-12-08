@@ -31,16 +31,22 @@ export function propertyFacts(company, k) {
   const p = company.props[k], sim = p.sim, s = sim.s, o = sim.occupancy();
   const bills = committed(sim), cushion = reserve(sim);
   const op = sim.opResult(OP_DAYS);
+  const principal = cents(s.days.slice(-OP_DAYS).reduce((total, day) => total + (day.debt || 0), 0));
   const late = Object.values(s.leases).filter(L => L.status !== 'current' && L.status !== 'plan').length;
   const inv = s.propertyInvestment;
   return {
     k, name: p.name, sim, viewing: k === company.active, ownerHere: company.props.length > 1 && k === (company.ownerSite ?? 0),
     units: o.n, leased: o.occ, late, roll: cents(sim.rentRoll()), cash: cents(s.cash), committed: bills, reserve: cushion,
     available: cents(s.cash - bills - cushion), credit: cents(s.loan.bal), term: cents(s.debt.reduce((a, d) => a + d.bal, 0)),
-    termPayment: cents(s.debt.reduce((a, d) => a + d.pmt, 0)), op: { amt: op.amt, days: op.n },
+    termPayment: cents(s.debt.reduce((a, d) => a + d.pmt, 0)), op: { amt: op.amt, days: op.n, principal, afterPrincipal: cents(op.amt - principal) },
     open: !!s.open, career: careerEligibility(s), condition: propertyCondition(s),
     acquired: inv ? { day: inv.day, price: inv.price, observed: inv.lastDay == null ? 0 : inv.lastDay - inv.firstDay + 1 } : null,
     live: liveIssue(sim),
+    operations: {
+      openJobs: s.tasks.filter(t => !t.assigned && !t.vendor).length,
+      waitingForFreight: sim.objs('elevator').reduce((n, el) => n + (el.q || []).reduce((total, floor) => total + floor.length, 0), 0),
+      preventive: s.policies.preventive && s.staff.some(st => st.role === 'tech'),
+    },
   };
 }
 
@@ -57,17 +63,23 @@ export function companyPosition(company) {
     cash: sum('cash'), committed: sum('committed'), reserve: sum('reserve'), available: sum('available'),
     credit: sum('credit'), term: sum('term'), termPayment: sum('termPayment'), roll: sum('roll'),
     units, leased, occupancy: units ? leased / units : null, late: facts.reduce((a, f) => a + f.late, 0),
-    op: { amt: facts.reduce((a, f) => a + f.op.amt, 0), comparable, minDays: Math.min(...facts.map(f => f.op.days)), maxDays: Math.max(...facts.map(f => f.op.days)) },
+    op: { amt: facts.reduce((a, f) => a + f.op.amt, 0), afterPrincipal: cents(facts.reduce((a, f) => a + f.op.afterPrincipal, 0)), comparable, minDays: Math.min(...facts.map(f => f.op.days)), maxDays: Math.max(...facts.map(f => f.op.days)) },
     short: facts.filter(f => f.available < 0).map(f => f.name),
     career: portfolioCareer(company.props),
   };
 }
 
+// An internal transfer can close all or part of the destination's shortfall.
+export function reserveSupport(source, destination) {
+  return cents(Math.max(0, Math.min(source.available, source.cash, -destination.available)));
+}
+
 // Display order only. Never reorders company.props or changes the active index.
 export const SORTS = { attention: 'Attention', result: 'Operating result', occupancy: 'Occupancy', cash: 'Cash' };
 export function sortOrder(facts, key = 'attention', attention = () => null) {
+  if (key === 'result') return [...facts].sort((a, b) =>
+    Number(b.op.days >= OP_DAYS) - Number(a.op.days >= OP_DAYS) || b.op.amt - a.op.amt || a.k - b.k).map(f => f.k);
   const rank = f => {
-    if (key === 'result') return -f.op.amt;
     if (key === 'occupancy') return f.units ? -(f.leased / f.units) : 1;
     if (key === 'cash') return -f.cash;
     return f.live ? 0 : attention(f) ? 1 : 2;
@@ -220,6 +232,7 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
       // Affordability (cash and cushion) is separate from attractiveness: the company's own results with
       // properties it already bought, its open operating problems, and any recent loss-making sale.
       const affordable = short <= 0 && after.available >= 0, wait = [];
+      if (record && F.op.afterPrincipal < 0) wait.push(`${F.name} did not cover recorded principal repayments over the last 30 days`);
       if (!record) wait.push(`${F.name} has ${F.op.days < 30 ? `only ${F.op.days} completed day${F.op.days === 1 ? '' : 's'} of results` : 'a negative 30-day operating result'}`);
       for (const n of needs) {
         if (n.items.length || n.under) wait.push(`${n.name} needs operating attention first`);

@@ -91,6 +91,7 @@ assert.ok(r.contextG.children.length <= 5,'mixed fixture uses at most ten instan
 // Simulation includes intentional maintenance, upgrades and entrance-route changes through d84fb59.
 // Reconstruct the approved automatic-opening successor from that exact baseline so unrelated simulation drift still fails.
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 assert.equal(readFileSync('js/unitnumbering.js','utf8'),execFileSync('git',['show','1339648652cf61bfce23a96a60cbb54a7006c32a:js/unitnumbering.js'],{encoding:'utf8'}));
 // Declared office fit-out: only OpenHousePresentation.office() differs from the baseline; every byte before and after it is pinned.
 {const cut=t=>{const a=t.indexOf('  office(o) {'),b=t.indexOf('  update() {');assert.ok(a>0&&b>a,'office() and update() markers exist');return [t.slice(0,a),t.slice(b)];};
@@ -145,7 +146,11 @@ for (const [a,b] of fiveFloorHunks) {
   assert.equal(pinnedVertical.split(a).length,2,'declared five-floor hunk exists once');
   pinnedVertical=pinnedVertical.replace(a,b);
 }
-assert.equal(readFileSync('js/vertical.js','utf8'), pinnedVertical);
+// Keep the historical reconstruction exact at the released GP-02 checkpoint.
+// Pin every byte of the GP-03 shaft selection and dispatch successor as well.
+assert.equal(verticalAt('9635be9232adfe18310d0c2b090c3ae6f431df59'), pinnedVertical);
+assert.equal(createHash('sha256').update(readFileSync('js/vertical.js')).digest('hex'),
+  'e3fe949d9228904f3a63870723b41cdcbff5bd5133fc0230ad75cf58653ddf43', 'GP-03 vertical source changed outside the reviewed successor');
 // The exact d84fb59 simulation reconstruction moved to tfloor_context_sim_d84fb59.mjs (historical profile):
 // that commit is not in the repository. Behavior replacing it, on current production simulation:
 // eligible units open automatically in every mode, and the readiness text says "operating", not "commissioned".

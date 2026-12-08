@@ -15,7 +15,13 @@ export function verticalPlan(sim,id,{fitout=true,stairs=false}={}){
  const rows=[],creates=[],tiles=[],add=(label,cost,dur)=>rows.push({label,cost,dur});
  const reserve=4*A*Math.max(0,f+1-(sh.plannedMaxFloors||sh.floors));if(reserve)add('Structural reinforcement',reserve,600+4*A);
  add(`F${f+1} structure`,26*A,600+14*A);
- let elevator=sim.objs('elevator').filter(inside).sort((a,b)=>a.id-b.id)[0],newShaft=null;
+ const besideHall = (shaft, floor) => [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy]) => {
+   const x=shaft.x+dx,y=shaft.y+dy;
+   return x>=sh.x&&x<sh.x+sh.w&&y>=sh.y&&y<sh.y+sh.h&&s.hall[floor][sim.idx(x,y)]===1;
+ });
+ const lifts=sim.objs('elevator').filter(inside).sort((a,b)=>a.id-b.id);
+ const available=lifts.filter(el=>el.cstate==='operating'&&(!fitout||besideHall(el,f-1)));
+ let elevator=available.find(el=>sim.works(el)&&served(sim,el).includes(f-1))||available[0]||lifts[0],newShaft=null;
  if(!elevator){for(let y=sh.y;y<sh.y+sh.h&&!newShaft;y++)for(let x=sh.x;x<sh.x+sh.w;x++){
  const i=sim.idx(x,y);if(Array.from({length:sh.floors},(_,g)=>g).some(g=>sim.D.unitAt[g][i]||sim.D.roomAt[g][i]))continue;
  if(!Array.from({length:sh.floors},(_,g)=>g).every(g=>[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>sim.inb(x+dx,y+dy)&&s.hall[g][sim.idx(x+dx,y+dy)]===1)))continue;
@@ -108,10 +114,26 @@ export function sweepElevator(sim,el){const s=sim.s,agent=id=>s.agents.find(a=>a
  const at=Math.abs(el.pos-Math.round(el.pos))<1e-6,fl=Math.round(el.pos);
  if(at){let changed=false;for(const r of [...el.riders])if(r.dest===fl){el.riders=el.riders.filter(x=>x!==r);const a=agent(r.a);if(a){a.inElev=false;a.elev=null;a.f=fl;a.st=a.prevSt;a.pi++;}changed=true;}
  let priority=qCalls.find(c=>c.id===el.priorityCall),targetCall=priority||qCalls[0];
- if(!el.riders.length){if(targetCall&&targetCall.f!==fl){el.tgt=targetCall.f;el.emptyPickup=targetCall.id;}else if(targetCall){el.direction=Math.sign(targetCall.dest-fl);el.emptyPickup=null;}}
+ let maxRide=Infinity;
+ if (!el.riders.length && targetCall) {
+   const pickupDirection = Math.sign(targetCall.f - fl);
+   // Use otherwise empty travel for an on-the-way trip that cannot carry the cab past its booked stop.
+   // A priority caller keeps the whole trip once the existing starvation threshold has been reached.
+   const onTheWay = !priority && el.emptyPickup === targetCall.id && pickupDirection &&
+     qCalls.some(c => c.f === fl && Math.sign(c.dest - fl) === pickupDirection &&
+       Math.abs(c.dest - fl) <= Math.abs(targetCall.f - fl));
+   if (pickupDirection && !onTheWay) {
+     el.tgt = targetCall.f;
+     el.emptyPickup = targetCall.id;
+   } else {
+     el.direction = onTheWay ? pickupDirection : Math.sign(targetCall.dest - fl);
+     el.emptyPickup = null;
+   }
+   if (onTheWay) maxRide=Math.abs(targetCall.f-fl);
+ }
  let used=el.riders.reduce((n,r)=>n+r.slots,0);
  const allow=!el.emptyPickup&&(!priority||(!el.riders.length&&priority.f===fl));
- if(allow)for(const c of qCalls.filter(c=>c.f===fl&&Math.sign(c.dest-fl)===(el.direction||Math.sign(c.dest-fl)))){const a=agent(c.id),slots=a.cart?2:1;if(priority&&!el.riders.length&&c.id!==priority.id)continue;if(used+slots>el.cap)break;el.q[fl]=el.q[fl].filter(id=>id!==c.id);el.riders.push({a:a.id,dest:c.dest,slots});used+=slots;a.inElev=true;a.elevWaited=s.t-a.elevT0;el.avgWait=(el.avgWait||0)*.85+a.elevWaited*.15;el.lastBoardT=s.t;sim.wear(el,.0022);el.trips++;changed=true;if(c.id===el.priorityCall){el.priorityCall=null;priority=null;}}
+ if(allow)for(const c of qCalls.filter(c=>c.f===fl&&Math.sign(c.dest-fl)===(el.direction||Math.sign(c.dest-fl)))){const a=agent(c.id),slots=a.cart?2:1;if(Math.abs(c.dest-fl)>maxRide||(priority&&!el.riders.length&&c.id!==priority.id))continue;if(used+slots>el.cap)break;el.q[fl]=el.q[fl].filter(id=>id!==c.id);el.riders.push({a:a.id,dest:c.dest,slots});used+=slots;a.inElev=true;a.elevWaited=s.t-a.elevT0;el.avgWait=(el.avgWait||0)*.85+a.elevWaited*.15;el.lastBoardT=s.t;sim.wear(el,.0022);el.trips++;changed=true;if(c.id===el.priorityCall){el.priorityCall=null;priority=null;}}
  if(changed){el.door=3;return;}
  if(el.riders.length){const dir=el.direction||Math.sign(el.riders[0].dest-fl);let stops=el.riders.map(r=>r.dest).filter(f=>Math.sign(f-fl)===dir);if(!priority&&used<el.cap)stops.push(...qCalls.filter(c=>Math.sign(c.f-fl)===dir&&Math.sign(c.dest-c.f)===dir).map(c=>c.f));if(!stops.length){el.direction=-dir;stops=el.riders.map(r=>r.dest);}el.tgt=stops.sort((a,b)=>Math.abs(a-fl)-Math.abs(b-fl)||a-b)[0];}
  else if(!targetCall){el.tgt=null;el.emptyPickup=null;}

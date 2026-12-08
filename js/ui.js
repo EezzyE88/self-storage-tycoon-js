@@ -25,7 +25,7 @@ import { operations } from './economics.js';
 import { developmentStages } from './developmentstages.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { developmentOptions, developmentResults, renovationQuote, driveExpansion } from './reinvestment.js';
-import { capitalOptions, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
+import { capitalOptions, propertyFacts, reserveSupport, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
 import { strategyCardHtml, ppAction } from './pricingpolicyui.js'; // PX-02D3
 import { policyScope, policyLine, REVIEW_POLICIES } from './pricingpolicy.js';
 import { careerGoalPresentation } from './careerhud.js';
@@ -599,6 +599,7 @@ export class UI {
       case 'renovateReview': this.showRenovation(+v, el.dataset.kind); break;
       case 'renovateConfirm': this.confirmRenovation(); break;
       case 'pricesFor': if (+v !== this.g.company?.active) this.g.switchProperty(+v); (this.panelViews ||= {}).business = 'Prices'; this.setTab('business', true); this.renderSheet(true); this.sfx('tab'); break; // PX-02D3: viewing never moves the Owner
+      case 'portfolioJobs': this.g.switchProperty(+v); this.select(null); this.setTab('operate', true); this.jumpSection('Work queue'); this.sfx('click'); break;
       case 'portfolioSort': if (SORTS[v]) { this.portfolioSort = v; this.renderSheet(true); } this.sfx('click'); break;
       case 'portfolioAttention': this.openPortfolioAttention(+v); break;
       case 'ownerWorkHere': {
@@ -611,7 +612,7 @@ export class UI {
       case 'acquisitionFinancing': this.fundingContext=null; this.setTab('business',true); this.jumpSection('Financing'); break;
       case 'seeAcquisitions': this.jumpSection('Acquisitions'); break;
       case 'acquisitionConfirm': this.confirmAcquisitionReview(); break;
-      case 'transfer': this.showTransferReview(+el.dataset.from, +el.dataset.to, +v); break;
+      case 'transfer': this.showTransferReview(+el.dataset.from, +el.dataset.to, +v, el.dataset.m); break;
       case 'propertyInvestment': this.showPropertyInvestment(+v); break;
       case 'propertySaleReview': this.showPropertySale(+v); break;
       case 'propertySaleConfirm': this.confirmPropertySale(v); break;
@@ -1218,9 +1219,13 @@ export class UI {
     const lower=approach==='lower',selected=lower?q.lower:q.ask;
     this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal"><h2>${lower?'Review lower new-tenant rent':'Keep current new-tenant rent'}</h2><p>10×10 standard · ${money(q.ask,true)} → ${money(selected,true)}/month.</p><p>${q.restored} restored vacancies are being tracked. ${lower?`This new-tenant price affects all ${q.matching} matching ready vacancies on this property. Existing signed lease rents stay unchanged. ${money(q.difference,true)} less monthly rent per new lease; ${q.restored} new leases would carry ${money(q.difference*q.restored,true)} less monthly rent than at the previous ask. Neither occupancy outcome is guaranteed.`:'No new-tenant rent changes. Measurement starts now; earlier leases are not counted.'}</p><div class="row wrap"><button class="btn" data-a="modalClose">Decide later</button><button class="btn pri" data-a="rescuePricingConfirm">${lower?'Apply '+money(selected,true)+' new-tenant rent':'Keep rent &amp; watch leasing'}</button></div></div></div>`;
   }
-  transferQuote(from, to, amount) {
+  transferQuote(from, to, amount, mode) {
     const C=this.g.company,A=C?.props[from],B=C?.props[to];
-    if(!C||!Number.isInteger(from)||!Number.isInteger(to)||from!==C.active||!A||!B||A.sim!==this.sim||from===to||amount!==10000)return {ok:false,msg:'Transfer is no longer available'};
+    if(!C||!Number.isInteger(from)||!Number.isInteger(to)||from!==C.active||!A||!B||A.sim!==this.sim||from===to||!Number.isFinite(amount)||amount<=0)return {ok:false,msg:'Transfer is no longer available'};
+    if (mode === 'reserve') {
+      const support = reserveSupport(propertyFacts(C, from), propertyFacts(C, to));
+      if (amount !== support) return { ok: false, msg: 'The reserve support amount changed' };
+    } else if (amount !== 10000) return { ok: false, msg: 'Transfer is no longer available' };
     if(A.sim.s.cash<amount)return {ok:false,msg:'Not enough cash at the sending property'};
     return {ok:true,amount,fromName:A.name,toName:B.name,fromCash:A.sim.s.cash,toCash:B.sim.s.cash,
       position:A.sim.financialPosition({spend:amount}),toCashAfter:B.sim.financialPosition({spend:-amount}).cash};
@@ -1319,25 +1324,25 @@ export class UI {
       <span>Received by ${esc(sale.receiver)}</span><b>${money(sale.received,true)}</b></div></section>`).join('');
     this.investmentDialog('Sale history', rows + '<button class="btn" data-a="modalClose">Close</button>');
   }
-  showTransferReview(from, to, amount) {
-    const q=this.transferQuote(from,to,amount),C=this.g.company;
+  showTransferReview(from, to, amount, mode) {
+    const q=this.transferQuote(from,to,amount,mode),C=this.g.company;
     this.acquisitionReview=null;this.creditReview=null;this.termLoanReview=null;
     const token=String(this.transferReviewSeq=(this.transferReviewSeq||0)+1);
-    this.transferReview=q.ok?{company:C,sim:this.sim,source:C.props[from],destination:C.props[to],destinationSim:C.props[to].sim,from,to,amount,token,quote:q}:null;
+    this.transferReview=q.ok?{company:C,sim:this.sim,source:C.props[from],destination:C.props[to],destinationSim:C.props[to].sim,from,to,amount,mode,token,quote:q}:null;
     this.requestPanel=false;this.pauseForPopup('modal');
-    this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="transfer-title"><h2 id="transfer-title">Review property transfer</h2>${q.ok?`<div class="kv"><span>From</span><b>${esc(q.fromName)}</b><span>Source cash now</span><b>${money(q.fromCash,true)}</b><span>Source cash after transfer</span><b>${money(q.position.cash,true)}</b><span>To</span><b>${esc(q.toName)}</b><span>Destination cash now</span><b>${money(q.toCash,true)}</b><span>Destination cash after transfer</span><b>${money(q.toCashAfter,true)}</b><span>Transfer amount</span><b>${money(q.amount)}</b></div>${this.financialContextHtml(q.position,q.fromName,'transfer')}<p class="note">Internal transfer: no fee, income or expense. Company total cash is unchanged. Debt stays with its current property.</p>`:`<p class="note">${esc(q.msg)}. Return to Properties to review the current accounts.</p>`}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="transferConfirm" data-v="${token}">Confirm ${money(q.amount)} transfer</button>`:''}</div></div></div>`;
+    this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="transfer-title"><h2 id="transfer-title">Review property transfer</h2>${q.ok?`<div class="kv"><span>From</span><b>${esc(q.fromName)}</b><span>Source cash now</span><b>${money(q.fromCash,true)}</b><span>Source cash after transfer</span><b>${money(q.position.cash,true)}</b><span>To</span><b>${esc(q.toName)}</b><span>Destination cash now</span><b>${money(q.toCash,true)}</b><span>Destination cash after transfer</span><b>${money(q.toCashAfter,true)}</b><span>Transfer amount</span><b>${money(q.amount, mode === 'reserve')}</b></div>${this.financialContextHtml(q.position,q.fromName,'transfer')}<p class="note">Internal transfer: no fee, income or expense. Company total cash is unchanged. Debt stays with its current property.</p>`:`<p class="note">${esc(q.msg)}. Return to Properties to review the current accounts.</p>`}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="transferConfirm" data-v="${token}">Confirm ${money(q.amount, mode === 'reserve')} transfer</button>`:''}</div></div></div>`;
   }
   confirmTransferReview(token) {
     const r=this.transferReview,C=this.g.company;
     if(!r||token!==r.token)return;
     if(r.company!==C||r.sim!==this.sim||r.source!==C?.props[C.active]||r.source!==C?.props[r.from]||r.destination!==C?.props[r.to]||r.destinationSim!==C?.props[r.to]?.sim){this.transferReview=null;this.closeModal();return;}
-    const q=this.transferQuote(r.from,r.to,r.amount);
+    const q=this.transferQuote(r.from,r.to,r.amount,r.mode);
     if(!q.ok||JSON.stringify(q)!==JSON.stringify(r.quote)){
-      this.toast('Transfer quote changed. Review before confirming.','bad');this.showTransferReview(r.from,r.to,r.amount);return;
+      this.toast('Transfer quote changed. Review before confirming.','bad');this.showTransferReview(r.from,r.to,r.amount,r.mode);return;
     }
     this.transferReview=null;
     const result=this.g.transfer(r.from,r.to,r.amount);this.toast(result.msg,result.ok?'good':'bad');
-    if(!result.ok){this.showTransferReview(r.from,r.to,r.amount);return;}
+    if(!result.ok){this.showTransferReview(r.from,r.to,r.amount,r.mode);return;}
     this.closeModal();this.renderSheet(true);
   }
   financialContextHtml(position, name, action) {
@@ -3817,6 +3822,7 @@ export class UI {
       : ti.cur ? `<p class="note company-career"><b>Career:</b> ${esc(ti.cur.name)}, the top level.</p>` : '';
     const op = P.op.comparable ? `${money(P.op.amt)} <small>(30 days, every property)</small>` : `${money(P.op.amt)} <small>(partial: ${P.op.minDays}–${P.op.maxDays} days by property)</small>`;
     h += `<details class="explanation company-figures"><summary>All company figures</summary><div class="kv">${multi ? kv(`Cash across ${P.n} properties`, money(P.cash, true), P.cash < 0 ? 'neg' : '') + kv('Monthly lease rent', money(P.roll) + '/mo') : ''}${kv('Bills owed, not yet paid', money(P.committed, true))}${kv(multi ? 'Recommended cushions (sum)' : 'Recommended cushion', money(P.reserve, true))}${kv('Available after bills &amp; cushion' + (multi ? 's' : ''), money(P.available, true), P.available < 0 ? 'neg' : '')}${kv('Credit line owed', money(P.credit, true))}${kv('Term loans owed', money(P.term, true) + (P.termPayment ? ` <small>(${money(P.termPayment, true)}/mo)</small>` : ''))}${kv('Operating result', multi ? op : F.op.days ? `${money(F.op.amt)} <small>(${F.op.days} days)</small>` : 'No completed days', (multi ? P.op.amt : F.op.amt) < 0 ? 'neg' : '')}</div>`;
+    if (P.op.comparable) h += `<div class="kv">${kv('Operating result less principal · 30 days', money(P.op.afterPrincipal, true), P.op.afterPrincipal < 0 ? 'neg' : '')}</div><p class="note">Principal includes voluntary repayments. This figure excludes construction, borrowing and transfers.</p>`;
     h += multi ? `<p class="note">A company total, not one account: each property pays from its own cash, and transfers between properties do not change it.${P.short.length ? ` Below its cushion: ${P.short.map(esc).join(', ')}.` : ''}${P.late ? ` ${P.late} lease${P.late > 1 ? 's are' : ' is'} behind on rent (still counted as leased).` : ''}</p>` : '';
     h += `<p class="note">The recommended cushion covers 14 days of costs and loan payments plus $500. It is guidance, not a spending limit.</p></details>`;
     this.portfolioCareerLine = career; // shown after the decision so the decision fits the first screen on phones
@@ -3854,9 +3860,15 @@ export class UI {
     const priority = this.portfolioAttention(sm);
     const waiting = k === cur ? 0 : sm.s.convos.filter(c => !c.staffHandling && !sm.reviewHeld(c)).length;
     const pt = this.ptAttr(k);
+    const support = D && k !== cur ? reserveSupport(D.position.facts[cur], f) : 0;
     const op = D ? (f.op.days ? `${money(f.op.amt)} op. result (${f.op.days} day${f.op.days > 1 ? 's' : ''}${f.op.days < 30 ? ', partial' : ''})` : 'No completed days yet') : '';
     let h = `<div class="item portfolio-property" data-portfolio-property="${pt ? this.propToken(sm) : ''}"><div class="grow"><b>${esc(p.name)}${k === cur ? ' <span class="pill b">Viewing</span>' : ''}${k === ownerSite && multi ? ' <span class="pill">Owner here</span>' : ''}</b>`;
     h += D ? `<small>${f.units ? `${f.leased}/${f.units} leased · ${pct(f.leased / f.units)}` : 'No operating units'} · ${money(f.roll)}/mo · ${money(f.cash)} cash</small><small class="${f.op.amt < 0 ? 'neg' : ''}">${op}</small>` : `<small>${money(sm.s.cash)} cash · ${sm.occupancy().occ}/${sm.occupancy().n} leased · ${money(sm.rentRoll())}/mo · rep ${pct(sm.reputation())}</small>`;
+    if (D && f.available < 0) h += `<small class="neg">${money(-f.available, true)} below cushion after bills</small>`;
+    if (D && f.op.days === 30 && f.op.afterPrincipal < 0 && f.op.amt >= 0) h += '<small class="neg">Operating result did not cover principal repayments</small>';
+    if (D && (f.operations.openJobs || f.operations.waitingForFreight)) {
+      h += `<small>${f.operations.openJobs} unassigned jobs · ${f.operations.waitingForFreight} waiting for freight</small>`;
+    }
     if (waiting) h += `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>`;
     if (priority) h += `<small class="portfolio-attention">Needs Attention · ${esc(priority.cause)}</small>`;
     const ppl = policyLine(sm); if (ppl) h += `<small class="portfolio-pricing">${esc(ppl)}</small>`; // PX-02D3
@@ -3864,9 +3876,11 @@ export class UI {
     h += `</div><div class="row wrap portfolio-actions">
         ${priority ? `<button class="btn sm" data-a="portfolioAttention" data-v="${k}"${pt} aria-label="${esc(priority.label)} at ${esc(p.name)}">${esc(priority.label)}</button>` : ''}
         ${k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${k}"${pt} aria-label="View ${esc(p.name)}">View</button>` : ''}
+        ${D && f.operations.openJobs && !priority ? `<button class="btn sm" data-a="portfolioJobs" data-v="${k}"${pt}>Review jobs</button>` : ''}
         ${ppl ? `<button class="btn sm" data-a="pricesFor" data-v="${k}"${pt} aria-label="Pricing for ${esc(p.name)}">Pricing</button>` : ''}
         ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}"${pt} aria-label="Work Here at ${esc(p.name)}">Work Here</button>` : ''}
         ${multi ? `<button class="btn sm" data-a="propertyInvestment" data-v="${k}"${pt} aria-label="Investment &amp; Sale for ${esc(p.name)}">Investment &amp; Sale</button>` : ''}
+        ${support > 0 ? `<button class="btn sm" data-a="transfer" data-m="reserve" data-from="${cur}" data-to="${k}" data-v="${support}"${pt}>Review ${money(support, true)} reserve support</button>` : ''}
         ${k !== cur && this.sim.s.cash >= 10000 ? `<button class="btn sm" data-a="transfer" data-from="${cur}" data-to="${k}" data-v="10000"${pt}>Review $10k transfer</button>` : ''}</div></div>`;
     return h;
   }
@@ -3874,7 +3888,7 @@ export class UI {
     const kv = (a, b, cls = '') => `<span>${a}</span><b class="${cls}">${b}</b>`;
     const story = valuationStory(C, f.k);
     const val = !story ? '' : !story.available ? kv('Valuation', 'Unavailable') : kv('Indicative net sale proceeds', money(story.v.net, true)) + kv('Sale', story.blocked ? 'Not available now' : 'Eligible to review');
-    return `<details class="explanation portfolio-detail"><summary>Details</summary><div class="kv">${kv('Bills owed, not yet paid', money(f.committed, true))}${kv('Recommended cushion', money(f.reserve, true))}${kv('Available after bills &amp; cushion', money(f.available, true), f.available < 0 ? 'neg' : '')}${kv('Credit line owed', money(f.credit, true))}${kv('Term loans owed', money(f.term, true))}${kv('Condition', f.condition == null ? 'Not rated' : pct(f.condition))}${f.acquired ? kv('Owned since', `Day ${f.acquired.day} · ${f.acquired.observed} closed day${f.acquired.observed === 1 ? '' : 's'} observed`) : ''}${val}</div>${story && !story.available ? `<p class="note">${esc(story.reason)}</p>` : story?.blocked ? `<p class="note">${esc(story.blocked)}</p>` : ''}${f.late ? `<p class="note">${f.late} lease${f.late > 1 ? 's are' : ' is'} behind on rent and still counted as leased.</p>` : ''}</details>`;
+    return `<details class="explanation portfolio-detail"><summary>Details</summary><div class="kv">${kv('Bills owed, not yet paid', money(f.committed, true))}${kv('Recommended cushion', money(f.reserve, true))}${kv('Available after bills &amp; cushion', money(f.available, true), f.available < 0 ? 'neg' : '')}${kv('Credit line owed', money(f.credit, true))}${kv('Term loans owed', money(f.term, true))}${f.op.days === 30 ? kv('Operating result less principal · 30 days', money(f.op.afterPrincipal, true), f.op.afterPrincipal < 0 ? 'neg' : '') : ''}${kv('Preventive service', f.operations.preventive ? 'Tech assigned to policy' : 'Requires a Tech and policy enabled')}${kv('Condition', f.condition == null ? 'Not rated' : pct(f.condition))}${f.acquired ? kv('Owned since', `Day ${f.acquired.day} · ${f.acquired.observed} closed day${f.acquired.observed === 1 ? '' : 's'} observed`) : ''}${val}</div>${story && !story.available ? `<p class="note">${esc(story.reason)}</p>` : story?.blocked ? `<p class="note">${esc(story.blocked)}</p>` : ''}${f.late ? `<p class="note">${f.late} lease${f.late > 1 ? 's are' : ' is'} behind on rent and still counted as leased.</p>` : ''}</details>`;
   }
 
   // ------------------------------------------------------------ HUD (per frame, cheap)
