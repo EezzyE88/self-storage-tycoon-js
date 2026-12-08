@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { makePublicMaple } from '../../js/maple.js';
+import { cents } from '../../js/finance.js';
+import { developmentFundingQuote, developmentFundingSources, postDevelopmentFunding } from '../../js/developmentfunding.js';
+
+const props = ['Receiving site', 'North', 'South'].map((name, i) => {
+  const sim = makePublicMaple(i + 1);
+  assert.ok(sim.dispatch({ type: 'tutSkip' }).ok);
+  sim.s.cash = i ? 3000 + i : 500;
+  return { name, sim };
+});
+const company = { active: 0, props };
+const [target, north, south] = props.map(p => p.sim);
+const cash = () => props.map(p => cents(p.sim.s.cash));
+const snapshots = () => props.map(p => JSON.stringify(p.sim.s));
+const review = quote => ({ company, quote, properties: props.map(property => ({ property, sim: property.sim })) });
+const donors = developmentFundingSources(company, 0);
+const amount = cents(donors[0].limit + 12.43);
+const initial = snapshots();
+const q = developmentFundingQuote(company, 0, amount);
+assert.equal(q.donors.length, 2);
+assert.equal(q.donors[1].debit, 12.43);
+assert.equal(q.donors[0].after.available, 0);
+for (const value of [0, -1, 1.001, Infinity, NaN, 90000]) assert.equal(developmentFundingQuote(company, 0, value), null);
+assert.deepEqual(snapshots(), initial);
+console.log('PASS multi-site quote is pure, cent-precise and reserve limited');
+
+const stale = review(q);
+south.s.cash -= 1;
+const changed = snapshots();
+assert.equal(postDevelopmentFunding(company, stale), false);
+assert.deepEqual(snapshots(), changed);
+south.s.cash += 1;
+company.active = 2;
+assert.equal(postDevelopmentFunding(company, stale), false);
+company.active = 0;
+south.s.t++;
+assert.equal(postDevelopmentFunding(company, stale), false);
+south.s.t--;
+const prior = props[1];
+props[1] = { ...prior };
+assert.equal(postDevelopmentFunding(company, stale), false);
+props[1] = prior;
+assert.deepEqual(snapshots(), initial);
+console.log('PASS moved destination, changed donor, unequal clock and replaced account cannot partially post');
+
+const oldCash = cash();
+const oldDebt = props.map(p => p.sim.s.debt);
+const approved = review(developmentFundingQuote(company, 0, amount));
+assert.equal(postDevelopmentFunding(company, approved), true);
+assert.deepEqual(cash(), [cents(oldCash[0] + amount), q.donors[0].after.cash, q.donors[1].after.cash]);
+assert.equal(cents(cash().reduce((a, b) => a + b, 0)), cents(oldCash.reduce((a, b) => a + b, 0)));
+assert.ok([north, south].every(sim => sim.financialPosition().available >= 0));
+assert.equal(target.s.ledger.at(-1).amt, 12.43);
+assert.equal(south.s.ledger.at(-1).amt, -12.43);
+assert.equal(target.s.ledger.at(-1).cat, 'other');
+assert.deepEqual(props.map(p => p.sim.s.debt), oldDebt);
+const posted = snapshots();
+assert.equal(postDevelopmentFunding(company, approved), false);
+assert.deepEqual(snapshots(), posted);
+console.log('PASS exact cash conservation, paired transfer ledger, reserve protection and no duplicate post');
+
+const reloaded = { active: 0, props: props.map(p => ({ name: p.name, sim: new p.sim.constructor(JSON.parse(JSON.stringify(p.sim.s))) })) };
+assert.equal(postDevelopmentFunding(reloaded, approved), false);
+assert.deepEqual(reloaded.props.map(p => cents(p.sim.s.cash)), cash());
+assert.equal(reloaded.props[0].sim.s.ledger.at(-1).amt, 12.43);
+console.log('PASS committed balances and ledger restore while approval stays tied to the original session');
+console.log('ALL PASS: 4 GP-06R1 groups');

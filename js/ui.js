@@ -1,3 +1,4 @@
+import { developmentFundingSources, developmentFundingQuote, postDevelopmentFunding } from './developmentfunding.js';
 import { recurringPosition, sustainableGrowth } from './sustainablegrowth.js';
 import { capacityNeeded } from './careerscale.js';
 import { GATE_BUILD_PRICES } from './security.js';
@@ -363,7 +364,7 @@ export class UI {
     if (el.dataset.pt && String(this.propIndex(el.dataset.pt)) !== el.dataset.ptk) { this.toast('Portfolio changed. Review the current properties.', 'bad'); this.renderSheet(true); return; }
     if (a.startsWith('pp') && ppAction(this, a, el)) { this.sfx('click'); return; } // PX-02D3 pricing strategy card
     // Only the matching confirmation or a speed choice preserves a transaction review.
-    for (const [field, confirm] of [['acquisitionReview','acquisitionConfirm'], ['creditReview','creditConfirm'], ['termLoanReview','termLoanConfirm'], ['transferReview','transferConfirm'], ['transferInput','transferAmountReview']]) {
+    for (const [field, confirm] of [['acquisitionReview','acquisitionConfirm'], ['creditReview','creditConfirm'], ['termLoanReview','termLoanConfirm'], ['transferReview','transferConfirm'], ['transferInput','transferAmountReview'], ['developmentFundingReview','developmentFundingConfirm']]) {
       if (a !== confirm && a !== 'speed') this[field] = null;
     }
     if(!['reserveStart','reserveResume','reserveStop','speed'].includes(a))this.reserveWait?.interrupt('You opened another control.');
@@ -622,6 +623,13 @@ export class UI {
       case 'transferSurplus': this.showSurplusTransfer(+el.dataset.from, +el.dataset.to); break;
       case 'transferAmountReview': this.reviewSurplusTransfer(); break;
       case 'transferConfirm': this.confirmTransferReview(v); break;
+      case 'developmentFunding': this.showDevelopmentFunding(); break;
+      case 'developmentFundingReview': {
+        const input = this.$('developmentFundingAmount');
+        if (input?.reportValidity()) this.showDevelopmentFundingQuote(input.valueAsNumber);
+        break;
+      }
+      case 'developmentFundingConfirm': this.confirmDevelopmentFunding(v); break;
       case 'comebackClose': if (this.sim.s.scenario?.status === 'won') this.do({ type: 'comebackAck' }); this.scMin = true; this.renderTut(true); break;
       case 'comebackWork': this.scMin = true; this.renderTut(true); this.select(null); this.setTab('operate'); this.jumpSection('Work queue'); break;
       case 'comebackReadiness': this.scMin = true; this.renderTut(true); this.select(null); this.setTab('growth'); this.jumpSection('Growth Readiness'); break;
@@ -759,6 +767,7 @@ export class UI {
   }
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
   resetSession(view) {
+    this.developmentFundingReview = null;
     this.inspectionPresentation?.reset(this.sim);
     const inspectionNotice = this.$('inspectionNotice');
     if (inspectionNotice) { inspectionNotice.hidden = true; inspectionNotice.textContent = ''; }
@@ -1232,6 +1241,55 @@ export class UI {
     const lower=approach==='lower',selected=lower?q.lower:q.ask;
     this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal"><h2>${lower?'Review lower new-tenant rent':'Keep current new-tenant rent'}</h2><p>10×10 standard · ${money(q.ask,true)} → ${money(selected,true)}/month.</p><p>${q.restored} restored vacancies are being tracked. ${lower?`This new-tenant price affects all ${q.matching} matching ready vacancies on this property. Existing signed lease rents stay unchanged. ${money(q.difference,true)} less monthly rent per new lease; ${q.restored} new leases would carry ${money(q.difference*q.restored,true)} less monthly rent than at the previous ask. Neither occupancy outcome is guaranteed.`:'No new-tenant rent changes. Measurement starts now; earlier leases are not counted.'}</p><div class="row wrap"><button class="btn" data-a="modalClose">Decide later</button><button class="btn pri" data-a="rescuePricingConfirm">${lower?'Apply '+money(selected,true)+' new-tenant rent':'Keep rent &amp; watch leasing'}</button></div></div></div>`;
   }
+  showDevelopmentFunding() {
+    const C = this.g.company;
+    if (!C?.props[C.active] || this.g.designer?.active) return;
+    this.closeModal();
+    const sources = developmentFundingSources(C, C.active);
+    const maximum = cents(sources.reduce((sum, source) => sum + source.limit, 0));
+    this.pauseForPopup('modal');
+    this.investmentDialog('Fund the next development stage', `
+      <p>Move a single amount to ${esc(C.props[C.active].name)}. Each sending property keeps its bills and recommended reserve.</p>
+      ${sources.length ? `<label for="developmentFundingAmount">Amount to transfer ($)</label>
+      <input id="developmentFundingAmount" type="number" min="0.01" max="${maximum}" step="0.01" inputmode="decimal" required>
+      <p class="note">${money(maximum,true)} available across these properties.</p>
+      <ul>${sources.map(source => `<li>${esc(source.name)} · ${money(source.limit,true)} available</li>`).join('')}</ul>` : '<p>No other property has available surplus.</p>'}
+      <div class="row wrap"><button class="btn" data-a="modalClose">Cancel</button>
+      ${sources.length ? '<button class="btn pri" data-a="developmentFundingReview">Review funding</button>' : ''}</div>`);
+  }
+  showDevelopmentFundingQuote(amount) {
+    const C = this.g.company;
+    if (!C?.props[C.active]) return;
+    const quote = developmentFundingQuote(C, C.active, amount);
+    if (!quote) { this.showDevelopmentFunding(); this.toast('Surplus changed. Choose an available amount.', 'bad'); return; }
+    const token = String(this.developmentFundingSeq = (this.developmentFundingSeq || 0) + 1);
+    this.developmentFundingReview = { company: C, token, quote,
+      properties: C.props.map(property => ({ property, sim: property.sim })) };
+    this.investmentDialog('Review development funding', `
+      <p>${esc(quote.name)} receives ${money(quote.amount,true)}. Cash after funding: ${money(quote.after.cash,true)}.</p>
+      <div class="list">${quote.donors.map(donor => `<div class="item"><div class="grow"><b>${esc(donor.name)}</b>
+      <small>Move ${money(donor.debit,true)} · cash left ${money(donor.after.cash,true)} ·
+      ${money(donor.after.available,true)} left after bills and reserve</small></div></div>`).join('')}</div>
+      <p class="note">Funds become cash at the destination. Review and confirm each construction order separately.</p>
+      <div class="row wrap"><button class="btn" data-a="developmentFunding">Back</button>
+      <button class="btn" data-a="modalClose">Cancel</button>
+      <button class="btn pri" data-a="developmentFundingConfirm" data-v="${token}">Confirm funding · ${money(quote.amount,true)}</button></div>`);
+  }
+  confirmDevelopmentFunding(token) {
+    const review = this.developmentFundingReview;
+    if (!review || review.token !== token) return false;
+    this.developmentFundingReview = null;
+    if (!postDevelopmentFunding(this.g.company, review)) {
+      this.closeModal();
+      this.toast('Funding quote changed. Review the current accounts again.', 'bad');
+      return false;
+    }
+    this.g.autosavePaused?.();
+    this.closeModal();
+    this.renderSheet(true);
+    this.toast('Development funds transferred.', 'good');
+    return true;
+  }
   transferQuote(from, to, amount, mode) {
     const C=this.g.company,A=C?.props[from],B=C?.props[to];
     if(!C||!Number.isInteger(from)||!Number.isInteger(to)||from!==C.active||!A||!B||A.sim!==this.sim||from===to||!Number.isFinite(amount)||amount<=0)return {ok:false,msg:'Transfer is no longer available'};
@@ -1405,7 +1463,7 @@ export class UI {
   }
   showAcquisitionReview(kind, market) {
     const q=this.acquisitionQuote(kind,market),C=this.g.company;
-    this.creditReview=null;this.termLoanReview=null;this.transferReview=null;
+    this.creditReview=null;this.termLoanReview=null;this.transferReview=null; this.developmentFundingReview=null;
     this.acquisitionReview=q.ok?{sim:this.sim,company:C,source:C.props[C.active],kind,market,quote:q}:null;
     this.requestPanel=false;this.pauseForPopup('modal');
     this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="acquisition-title"><h2 id="acquisition-title">Review property purchase</h2>${q.ok?`<h3>${esc(q.offer.name)}</h3><p>${esc(q.offer.desc)}</p><div class="kv"><span>Purchasing property</span><b>${esc(q.sourceName)}</b><span>Total price</span><b>${money(q.offer.price)}</b><span>Included opening working cash</span><b>${money(q.workingCash)}</b><span>Purchasing property's cash after purchase</span><b>${money(q.cashAfter,true)}</b></div>${q.guidance?`<h3>What comes with it</h3>${facilityGuidanceHtml(q.guidance, market === 'partner')}`:''}${this.financialContextHtml(q.position,q.sourceName,'purchase')}<p class="note">Opening working cash is included in the total price and goes into the new property's account. The remaining cash shown stays at ${esc(q.sourceName)}. The Owner stays at their current property. Future rent is not guaranteed.</p>`:`<p class="note">${esc(q.msg)}. Return to Acquisitions to review current offers.</p>`}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="acquisitionConfirm">Confirm ${money(q.offer.price)} purchase</button>`:''}</div></div></div>`;
@@ -1448,7 +1506,7 @@ export class UI {
   }
   showCreditReview(amount, bank=null) {
     const context=bank?null:this.creditContext(),q=amount>0?creditProjection(this.sim,amount,context||{}):null;
-    this.acquisitionReview=null;this.termLoanReview=null;this.transferReview=null;
+    this.acquisitionReview=null;this.termLoanReview=null;this.transferReview=null; this.developmentFundingReview=null;
     this.creditReview=q?.ok?{sim:this.sim,amount:q.amount,bank,quote:q}:null;
     // The request remains pending, but must not repaint over its borrowing review.
     this.requestPanel=false;this.pauseForPopup('modal');
@@ -1484,7 +1542,7 @@ export class UI {
   }
   showTermLoanReview(amount, purpose) {
     const q=this.termLoanQuote(amount,purpose);
-    this.acquisitionReview=null;this.creditReview=null;this.transferReview=null;this.termLoanReview=q.ok?{sim:this.sim,quote:q}:null;
+    this.acquisitionReview=null;this.creditReview=null;this.transferReview=null; this.developmentFundingReview=null;this.termLoanReview=q.ok?{sim:this.sim,quote:q}:null;
     this.requestPanel=false;this.pauseForPopup('modal');
     this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal"><h2>Review ${purpose === 'acquisition' ? 'acquisition' : 'expansion'} loan</h2>${q.ok?`<div class="kv"><span>Borrow</span><b>${money(q.amount)}</b><span>Annual interest rate</span><b>${(q.rate*100).toFixed(1)}%</b><span>Term</span><b>${q.months} months</b><span>New monthly payment</span><b>${money(q.payment,true)}</b><span>First payment</span><b>Day ${q.firstDay}</b>${q.purpose ? `<span>Total interest if held to term</span><b>${money(q.interest,true)}</b>` : ''}<span>Total term-loan payments</span><b>${money(q.monthlyPayments,true)}/month</b><span>Cash after borrowing</span><b>${money(q.draw.cash,true)}</b><span>Available after bills &amp; reserve</span><b>${money(q.draw.available,true)}</b></div><p class="note">Debt must be repaid. Borrowing creates no profit and buys no expansion. The existing 14-day reserve estimate excludes this new loan's first payment, due on Day ${q.firstDay}. Future rent is not guaranteed.</p>`:'<p class="note">That amount is no longer approved. Return to Financing to review current options.</p>'}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="termLoanConfirm">Confirm ${money(q.amount)} loan</button>`:''}</div></div></div>`;
   }
@@ -3837,6 +3895,7 @@ export class UI {
         <p class="note">${plan.slots} open property slots. At 275 units per large new site, those slots could add ${plan.reference} units. ${plan.improveOwned ? `Find about ${plan.improveOwned} more units through existing sites or better use of a slot under that assumption.` : 'Check land, layout, funding and lease demand before relying on that capacity.'}</p>
         <div class="list">${recurring.map(({ f, estimate }) => `<div class="item"><div class="grow"><b>${esc(f.name)}</b><small>${money(estimate.margin, true)} at scheduled rent · ${money(estimate.downside, true)} with 10% less rent · ${money(estimate.available, true)} after bills and reserve</small></div></div>`).join('')}</div>
         <p class="note">Address a weak downside or reserve shortfall before committing to another stage. Compare recent repair costs and available staff at the property doing the work.</p>
+        ${C.props.length > 1 ? '<button class="btn sm" data-a="developmentFunding">Fund next development stage</button>' : ''}
       </details>`;
     }
 
@@ -4735,10 +4794,10 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     if (this.g.designer?.active) { this.g.designer.panel(); return; }
-    this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null;
+    this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null; this.developmentFundingReview = null;
     const a = this.g.audio;
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Menu</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
       <div class="menu-list"><button class="btn" data-a="requests" data-v="settings">Customer requests <small>Staff responses and saved handling settings</small></button><button class="btn" data-a="handbook">Builder\'s handbook <small>How, why and when to use every build item</small></button><button class="btn" data-a="saveCode">Save game (copy code)</button><button class="btn" data-a="saveFile">Save game (download file)</button><button class="btn" data-a="loadOpen">Load game</button>${this.keptLabel() ? `<button class="btn" data-a="restoreKept">Restore previous game <small>${this.keptLabel()}</small></button>` : ''}${this.archiveLabel()}</div>

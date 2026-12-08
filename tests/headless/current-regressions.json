@@ -4,6 +4,7 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
+      {"id":"tgp06r1","command":["@node","tests/headless/tgp06r1.mjs"],"completion":"ALL PASS: 4 GP-06R1 groups","minimum_pass_lines":4,"timeout":120,"evidence":"Multi-property development funding, exact cents and reserves, stale review rejection, paired ledger and save-state reconstruction."},
       {"id":"tgp06","command":["@node","tests/headless/tgp06.mjs"],"completion":"ALL PASS: 4 GP-06 groups","minimum_pass_lines":4,"timeout":120,"evidence":"Read-only recurring finance, endgame capacity and bounded routine visits."},
       {"id":"tgp05","command":["@node","tests/headless/tgp05.mjs"],"completion":"ALL PASS: 4 GP-05 groups","minimum_pass_lines":4,"timeout":120,"evidence":"Bounded career demand, staffing and access diagnostics, and vacancy planning for separate ambitions."},
       {"id":"tgp04","command":["@node","tests/headless/tgp04.mjs"],"completion":"ALL PASS: 3 GP-04 groups","minimum_pass_lines":3,"timeout":120,"evidence":"Reviewed surplus transfers, exact cents and reserves, stale quotes, acquisition funding and separate career ambitions."},
