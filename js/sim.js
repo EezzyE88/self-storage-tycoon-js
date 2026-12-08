@@ -2235,11 +2235,19 @@ export class Sim {
         if (this.rnd() < 0.65) this.moveoutConvo(tn, L, u, L.rent / mk > 1.04);
       }
     }
-    // routine access visits
+    // Bound newly scheduled routine visits at large career sites. Existing traffic, move-ins and
+    // move-outs still use the normal admission and recovery rules.
+    const boundedAccess = !!marketReach(this);
+    const pendingAccess = boundedAccess ? new Set(s.visits.filter(v => v.kind === 'access' || v.kind === 'bigaccess').map(v => v.unit)) : null;
     for (const tn of Object.values(s.tenants)) {
       const L = s.leases[tn.lease]; if (!L || tn.leaving || !s.objects[L.unit] || s.objects[L.unit].commercial !== 'occupied') continue;
       if (s.objects[L.unit].overlock) continue; // overlocked for non-payment: no access visits until the account is current
-      if (this.rnd() < ROUTINE_VISIT_CHANCE) this.schedule({ kind: this.rnd() < 0.15 ? 'bigaccess' : 'access', tenant: tn.id, unit: L.unit }, this.randomAccessTime(day));
+      if (this.rnd() < ROUTINE_VISIT_CHANCE && !pendingAccess?.has(L.unit)) {
+        const kind = this.rnd() < 0.15 ? 'bigaccess' : 'access';
+        const arrival = this.randomAccessTime(day);
+        const patience = boundedAccess ? { accessDeadline: arrival + 120 } : {};
+        this.schedule({ kind, tenant: tn.id, unit: L.unit, ...patience }, arrival);
+      }
     }
     this.marketDay(day);
     this.dramaDay(day);
@@ -3140,6 +3148,10 @@ export class Sim {
   }
   startVisit(v) {
     const s = this.s;
+    if ((v.kind === 'access' || v.kind === 'bigaccess') && v.accessDeadline <= s.t) {
+      s.offscreen = (s.offscreen || 0) + 1;
+      return;
+    }
     if (v.kind === 'online') {
       if (this.offerReturningCustomer(v)) return;
       this.decideLease(v, null); return;

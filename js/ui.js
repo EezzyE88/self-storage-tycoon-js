@@ -1,3 +1,4 @@
+import { recurringPosition, sustainableGrowth } from './sustainablegrowth.js';
 import { capacityNeeded } from './careerscale.js';
 import { GATE_BUILD_PRICES } from './security.js';
 import { expandOffice } from './officeexpansion.js';
@@ -3824,6 +3825,21 @@ export class UI {
     const D = this.g.offers ? capitalOptions(this.g, { attention: f => this.portfolioAttention(f.sim), preview: pv }) : null;
     let h = D ? this.portfolioPositionHtml(D) + this.portfolioDecisionHtml(D) + (this.portfolioCareerLine || '') : '';
     h += `<h3>Portfolio</h3>`;
+    const goals = this.sim.gpCareer?.() ? this.g.refreshCompanyGoals?.() : null;
+    if (D && goals && !D.excluded) {
+      const plan = sustainableGrowth(C, goals, D.position.units);
+      const recurring = D.position.facts.map(f => ({ f, estimate: recurringPosition(f.sim) }));
+      const margin = recurring.reduce((sum, row) => sum + row.estimate.margin, 0);
+      const downside = recurring.reduce((sum, row) => sum + row.estimate.downside, 0);
+      h += `<details class="explanation" data-sustainable-growth><summary>Plan sustainable growth</summary>
+        <p class="note">Next 30 days · ${money(margin, true)} from scheduled current rent after running costs, recent service and marketing, and term payments. With 10% less rent collected: ${money(downside, true)}. Neither estimate assumes new leases or acquisition income.</p>
+        <p class="note">${plan.builtGap} more newly built units and ${plan.activeGap} more active leases. At 85% leased, plan for ${plan.required} operating units, ${plan.capacityGap} more than you have.</p>
+        <p class="note">${plan.slots} open property slots. At 275 units per large new site, those slots could add ${plan.reference} units. ${plan.improveOwned ? `Find about ${plan.improveOwned} more units through existing sites or better use of a slot under that assumption.` : 'Check land, layout, funding and lease demand before relying on that capacity.'}</p>
+        <div class="list">${recurring.map(({ f, estimate }) => `<div class="item"><div class="grow"><b>${esc(f.name)}</b><small>${money(estimate.margin, true)} at scheduled rent · ${money(estimate.downside, true)} with 10% less rent · ${money(estimate.available, true)} after bills and reserve</small></div></div>`).join('')}</div>
+        <p class="note">Address a weak downside or reserve shortfall before committing to another stage. Compare recent repair costs and available staff at the property doing the work.</p>
+      </details>`;
+    }
+
     if (C.props.length > 1 && owner) {
       const used = owner.workDay === ownerSim.day ? owner.workUsed || 0 : 0;
       const left = Math.max(0, ownerSim.workCapacity(owner) - used);
