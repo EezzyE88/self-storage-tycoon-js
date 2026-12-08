@@ -1,3 +1,4 @@
+import { capacityNeeded } from './careerscale.js';
 import { GATE_BUILD_PRICES } from './security.js';
 import { expandOffice } from './officeexpansion.js';
 import { investmentSummary, quotePropertySale } from './propertysales.js';
@@ -174,7 +175,7 @@ export function completeText(e) {
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const NO_AISLE = 'Door faces no drive aisle yet';
 const CASH_CATS = { rent: 'Rent collected', anc: 'Late fees & auctions', opex: 'Operating costs', payroll: 'Payroll', service: 'Vendors / service', marketing: 'Advertising', capex: 'Construction / capital', debt: 'Loan principal', interest: 'Interest', loan: 'Loan proceeds', inject: 'Added funds', subsidy: 'Sandbox funds', insurance: 'Insurance recoveries', retail: 'Retail sales', retailExp: 'Retail delivery fees', inventory: 'Inventory purchases', other: 'Other', property_sale: 'Gross property sale', property_sale_fee: 'Property selling expense', property_sale_transfer: 'Cash transferred from sold property', settle_opex: 'Weekly operating bills', settle_payroll: 'Weekly payroll', settle_interest: 'Weekly credit interest' };
-const LOST = { noSize: 'Size not available', noClimate: 'Wanted climate control', noReady: 'Nothing rent-ready', price: 'Rent too high', convenience: 'Not convenient enough', shopping: 'Kept shopping', ownerDeferred: 'Additional rental deferred by owner', ownerHeld: 'Unit was held (earlier test version)', service: 'No one at the office' };
+const LOST = { noSize: 'Size not available', noClimate: 'Wanted climate control', noReady: 'Nothing rent-ready', price: 'Rent too high', convenience: 'Not convenient enough', shopping: 'Kept shopping', ownerDeferred: 'Additional rental deferred by owner', ownerHeld: 'Unit was held (earlier test version)', service: 'Gave up at the office', approach: 'Gave up before reaching the office' };
 export const MILESTONES = { first_makeready: 'First unit prepared', first_lease_after_turnover: 'Leased a turned-over unit', first_expansion: 'First expansion ready', first_cart_trip: 'Interior cart trip completed', first_repair: 'First repair', first_delegated: 'Delegated work completed', first_climate: 'Climate units open', first_upper: 'Upper floor open', graduated: 'Maple Street graduate', first_retention: 'Kept a tenant from leaving', first_auction: 'First lien auction', first_loan: 'Financed growth' };
 const EXP = { access: 'Access', convenience: 'Convenience', cleanliness: 'Cleanliness', security: 'Security', climate: 'Climate', service: 'Service', value: 'Value', comfort: 'Comfort' };
 
@@ -1096,8 +1097,11 @@ export class UI {
       if (f.pending || f.blocked) return `<p class="note"><b>Building ${f.id} · Floor ${f.floor}</b> · ${esc(f.pending ? 'Wait for handover before adding another floor.' : f.blocked)}</p>`;
       const financing = f.position.available < 0 ? section('Review financing', 'business', 'Financing') : '';
       const margin = f.investment?.range && !f.hold ? `<p class="note">Modeled monthly contribution ${money(f.investment.lowNet, true)}–${money(f.investment.highNet, true)} before debt payments. ${esc(paybackText(f.investment))}</p>` : '';
+      const capacity = f.investment?.rentCapacity;
+      const operatingBreakEven = capacity > 0 ? Math.ceil(f.daily * 30 * 100 / capacity) : null;
       return `<div class="item"><div class="grow"><b>Building ${f.id} · Floor ${f.floor}</b><small>${f.copy ? `Copy ${f.n} units` : 'Structure only'} · ${money(f.cost)} · about ${f.days} days plus service testing · running costs +${money(f.daily, true)}/day</small>
         <small>Available after bills &amp; reserve ${money(f.position.available, true)}${f.copy && f.structureCost != null ? ` · structure-only cost ${money(f.structureCost)}` : ''}</small>
+        ${operatingBreakEven == null ? '' : `<small>About ${operatingBreakEven}% of modeled rent at full occupancy pays the added running costs, before extra staff, debt or repairs.</small>`}
         ${f.hold ? `<p class="note">${esc(f.hold)}</p>` : ''}
         ${f.financing ? `<p class="note">A separate ${money(f.financing.amount)} expansion loan would add ${money(f.financing.payment, true)}/month for ${f.financing.months} months. Recheck the reserve and payment before borrowing.</p>` : ''}${margin}
         <div class="row wrap"><button class="btn sm" data-a="${f.copy ? 'verticalReview' : 'verticalStructureReview'}" data-v="${f.id}">Review Floor ${f.floor}</button>${financing}</div></div></div>`;
@@ -1105,6 +1109,12 @@ export class UI {
     return `<details class="explanation" data-yard-detail="development-stages"><summary>Plan the next development stage</summary>
       <p class="note">${D.contracted}/${D.open} operating units leased · ${D.ready} ready vacancies. Fill or restore existing units first. Review a drive-up batch above, or build, fit out and stabilize one floor before committing the next.</p>
       <p class="note">Existing term payments ${money(D.debt, true)}/month${D.credit ? ` · credit line balance ${money(D.credit)}` : ''}. Ordinary expansion loan limit ${money(D.loanLimit)}. Reviews assume cash funding and do not borrow automatically.</p>
+      ${D.reach ? `<p class="note">${D.reach.units} accessible operating units give this site a wider market reach. Shopper volume still depends on the size mix, competition, reputation and marketing. ${section('Review demand', 'business', 'Your market')}</p>` : ''}
+      ${D.work.slice(0, 4).map(({role, status, count}) => {
+        const why = {missing:'No local specialist', route:'Check the work route', capacity:'Today’s work hours are booked', policy:'Review the work policy', office:'An operating office is required', offshift:'Check again on shift', busy:'Staff are serving the existing queue', available:'Local staff can take the work'}[status];
+        const action = status === 'missing' || status === 'capacity' ? `<button class="btn sm" data-a="staffHelp" data-v="${role}">Review ${ROLES[role].name} staffing</button>` : section('Review jobs', 'operate', 'Work queue');
+        return `<p class="note">${ROLES[role].name} · ${count} unassigned job${count === 1 ? '' : 's'} waiting at least a day. ${why}. ${action}</p>`;
+      }).join('')}
       ${D.checks.map(c => `<p class="note">${esc(c.text)} ${section(c.section, c.tab, c.section)}</p>`).join('')}
       ${floors || '<p class="note">No completed building can add another floor. Compare unused frontage or parcels before starting a new shell.</p>'}
       <p class="note">After handover, compare actual leases, operating result and access with the review before funding another stage.</p>
@@ -2581,7 +2591,7 @@ export class UI {
     let h = '';
     if (sim.pressureOn()) {
     const lost = sim.lostRecent(30); const tot = Object.values(lost).reduce((a, b) => a + b, 0);
-    const WHY = { noReady: ['Nothing ready to rent', 'Review the requested size: occupied/reserved, unfinished, not-yet-prepared and blocked units are different causes. Check access and unit preparation before expanding.'], noSize: ['Size not offered', 'No suitable ready unit of the requested size was available. Review inventory and repeated size demand before building.'], noClimate: ['Needed climate control', 'Review ready climate inventory and existing HVAC capacity/eligibility before adding climate units.'], price: ['Too expensive', 'This shopper rejected the new-tenant rent. Compare market rents and quality; one refusal does not require a price cut.'], competitor: ['Went to a competitor', 'A cheaper facility nearby. Close the price gap or out-compete on quality.'], convenience: ['Inconvenient', 'Long walks, cart shortages or elevator waits.'], reputation: ['Put off by reputation', 'Low reputation and reviews. Fix what customers complain about.'], shopping: ['Kept shopping', 'Normal: some shoppers always compare.'], ownerDeferred: ['Owner deferred returning request', 'The customer asked about another unit. You chose not to pursue the existing prospect opportunity; no new lease was signed.'], ownerHeld: ['Unit was held (earlier test version)', 'Recorded by a test version that could hold the last suitable unit for a returning customer. Units are no longer held.'], service: ['Gave up waiting', 'Check office coverage, hours and Owner capacity. A Clerk serves during office hours; hiring does not recover departed shoppers.'] };
+    const WHY = { noReady: ['Nothing ready to rent', 'Review the requested size: occupied/reserved, unfinished, not-yet-prepared and blocked units are different causes. Check access and unit preparation before expanding.'], noSize: ['Size not offered', 'No suitable ready unit of the requested size was available. Review inventory and repeated size demand before building.'], noClimate: ['Needed climate control', 'Review ready climate inventory and existing HVAC capacity/eligibility before adding climate units.'], price: ['Too expensive', 'This shopper rejected the new-tenant rent. Compare market rents and quality; one refusal does not require a price cut.'], competitor: ['Went to a competitor', 'A cheaper facility nearby. Close the price gap or out-compete on quality.'], convenience: ['Inconvenient', 'Long walks, cart shortages or elevator waits.'], reputation: ['Put off by reputation', 'Low reputation and reviews. Fix what customers complain about.'], shopping: ['Kept shopping', 'Normal: some shoppers always compare.'], ownerDeferred: ['Owner deferred returning request', 'The customer asked about another unit. You chose not to pursue the existing prospect opportunity; no new lease was signed.'], ownerHeld: ['Unit was held (earlier test version)', 'Recorded by a test version that could hold the last suitable unit for a returning customer. Units are no longer held.'], approach: ['Could not reach the office in time', 'Check public parking, gate queues and the route to the office before advertising or adding more units.'], service: ['Gave up waiting at the office', 'Check office coverage, hours and Owner capacity. A Clerk serves during office hours; hiring does not recover departed shoppers.'] };
     h += `<h3>Why shoppers didn't sign · rolling 30-day window</h3><p class="note">${periodText(rollingShopperPeriod(sim.day))} · today so far. Recorded losses across all sizes and climate preferences; separate from the saved monthly report.</p>`;
     if (!tot) h += `<p class="note">No lost shoppers in the last 30 days.</p>`;
     else h += `<div class="list">${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const w = WHY[k] || [k, '']; return `<div class="item"><div class="grow"><b>${w[0]}</b><small>${w[1]}</small></div><b class="num">${n}</b></div>`; }).join('')}</div>`;
@@ -4023,6 +4033,9 @@ export class UI {
     const other = rows.filter(row => !/^(built|leased)-[0-9]+$/.test(row.id));
     const built = rows.find(row => row.id === 'built-750');
     const leased = rows.find(row => row.id === 'leased-750');
+    const nextBuilt = view.resolvePin('built'), nextLeased = view.resolvePin('leased');
+    const operating = this.g.company.props.reduce((sum, p) => sum + p.sim.occupancy().n, 0);
+    const capacity = capacityNeeded(leased.target, 0.85);
     // Property rows are keyed by the property's goal slot, which stays put when another property is sold.
     const activeSim = this.g.company.props[this.g.company.active]?.sim, slot = activeSim?.s.propertyGoalSlot ?? this.g.company.active;
     const local = other.filter(row => row.id.includes(':') && row.id.endsWith(':' + slot));
@@ -4033,6 +4046,8 @@ export class UI {
       <div class="row"><h2 id="company-goals-title" class="grow">Company goals</h2><button class="x" data-a="modalClose" aria-label="Close company goals">${I.x}</button></div>
       <p class="note">${state.pins.length} / 3 pinned · Company debt ${money(view.debt)}. Construction goals count completed units built since graduation that you still own.</p>
       <p class="note"><b>750 ambitions</b> · ${built.current.toLocaleString()} units built · ${leased.current.toLocaleString()} active leases. Purchased leases count toward active leases. Purchased units do not count as construction.</p>
+      <p class="note">${operating.toLocaleString()} operating units now. At 85% occupancy, ${leased.target} leases would need ${capacity.toLocaleString()} operating units. This is a capacity scenario.</p>
+      <p class="note">${nextBuilt.earned == null ? `Next construction milestone · ${nextBuilt.target} built. ` : ''}${nextLeased.earned == null ? `Next leasing milestone · ${nextLeased.target} active leases.` : ''}</p>
       ${credits ? `<p class="note">Credits at this property: ${credits}. Pay the full price up front. Credits reimburse eligible work.</p>` : ''}
       <p>Recorded credits awarded · ${money(recordedCredits(state))}</p>${state.summit ? '<button class="btn" data-a="chapterSummit">View Magnate summit</button>' : ''}<h3>This property</h3>${local.map(render).join('')}
       ${away.length ? `<h3>Rewards at other properties</h3>${away.map(render).join('')}` : ''}

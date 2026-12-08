@@ -1,3 +1,4 @@
+import { marketReach, shopperReach } from './careerscale.js';
 import { expandOffice } from './officeexpansion.js';
 import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, releaseStalledLaneLocks, recovering, startRecovery, settleRecovery, opposingGateRoute, laneNear, accessNotices } from './security.js';
 import { closeInvestmentDay, recordAcquiredFacility, recordFinishedImprovement, recordUnitRenovation, validPropertySales } from './propertysales.js';
@@ -2343,10 +2344,10 @@ export class Sim {
   genProspects(day, frac) {
     const s = this.s, M = MARKETS[s.market.id]; const rep = this.reputation();
     const press = this.season(day) * (1 - this.compShare()) * this.reviewFactor() * this.settledDemand() * ((s.coTier || 1) >= 4 ? 1.1 : 1) * this.promoFactor();
-    const ad = this.activeAd();
+    const ad = this.activeAd(), reach = marketReach(this);
     for (const sz of Object.keys(M.demand)) {
       const adF = this.adFactor(sz);
-      const lam = M.demand[sz] * (s.opts && s.opts.demand || 1) * demandFactor(s, day) * frac * (0.45 + 0.8 * rep) * (s.mode === 'tutorial' && !s.tut.done ? 0.75 : 1) * press * adF;
+      const lam = M.demand[sz] * (s.opts && s.opts.demand || 1) * demandFactor(s, day) * frac * (0.45 + 0.8 * rep) * (s.mode === 'tutorial' && !s.tut.done ? 0.75 : 1) * press * adF * shopperReach(reach, M.demand, sz);
       let k = 0; const L = Math.exp(-lam); let p = 1; do { k++; p *= this.rnd(); } while (p > L); k--;
       for (let j = 0; j < k; j++) {
         const needsClimate = this.rnd() < (s.opts && s.opts.climateShare != null ? s.opts.climateShare : M.climateShare);
@@ -2355,7 +2356,10 @@ export class Sim {
         const t = online ? s.t + 1 + Math.floor(this.rnd() * MIN_PER_DAY * frac) : this.randomTime(day, lo, Math.max(lo + 0.5, OFFICE_HOURS[1] - 1));
         const adHit = ad && adF > 1 && this.rnd() < (adF - 1) / adF ? ad.id : null;
         if (adHit) ad.inquiries = (ad.inquiries || 0) + 1;
-        this.schedule({ kind: online ? 'online' : 'prospect', size: sz, climate: needsClimate, ad: adHit }, Math.max(s.t + 1, t));
+        const arrival = Math.max(s.t + 1, t);
+        // A shopper may walk away from a long approach queue. Existing tenant trips retain their retries.
+        const patience = !online && reach ? { visitDeadline: arrival + 90 } : {};
+        this.schedule({ kind: online ? 'online' : 'prospect', size: sz, climate: needsClimate, ad: adHit, ...patience }, arrival);
       }
     }
   }
@@ -3126,11 +3130,24 @@ export class Sim {
   }
 
   // ============================================================ VISITS / AGENTS
+  recordServiceLoss(size, climate, reason = 'service') {
+    const s = this.s;
+    s.lost[reason] = (s.lost[reason] || 0) + 1;
+    s.today.lost++;
+    s.mkt.lostLog.push({ d: this.day, r: reason, sz: size, climate: !!climate });
+    s.mkt.lostLog = s.mkt.lostLog.filter(x => x.d > this.day - 30);
+    this.emit('lost', reason === 'service' ? { reason } : { reason, size });
+  }
   startVisit(v) {
     const s = this.s;
     if (v.kind === 'online') {
       if (this.offerReturningCustomer(v)) return;
       this.decideLease(v, null); return;
+    }
+    if (v.kind === 'prospect' && v.visitDeadline <= s.t) {
+      s.today.prospects++;
+      this.recordServiceLoss(v.size, v.climate, 'approach');
+      return;
     }
     const mod = this.mod, shopTrip = isRetailKind(v.kind);
     if (shopTrip && shopTripStart(this, v) !== 'go') return; // A2: public offices, office hours and open shop only
@@ -3614,7 +3631,7 @@ export class Sim {
           ag.exp.office++;
           if (ag.exp.office > 50) {
             s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.hidden = false; ag.serveBy = null;
-            s.lost.service = (s.lost.service || 0) + 1; s.today.lost++; s.mkt.lostLog.push({ d: this.day, r: 'service', sz: ag.size, climate: !!ag.climate }); s.mkt.lostLog = s.mkt.lostLog.filter((x) => x.d > this.day - 30); this.emit('lost', { reason: 'service' });
+            this.recordServiceLoss(ag.size, ag.climate);
             this.thought(ag, 'No one at the office.', 'bad');
             this.goToVehicle(ag);
           }

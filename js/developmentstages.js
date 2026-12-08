@@ -1,3 +1,4 @@
+import { marketReach, scaleWork } from './careerscale.js';
 // Read-only guidance for ordinary business development. Construction and lending
 // stay in their existing reviews and simulation commands.
 import { developmentScope } from './reinvestment.js';
@@ -60,7 +61,7 @@ export function developmentStages(sim, company) {
     return [{ id: sh.id, floor: plan.f + 1, copy: copy.ok, n: plan.unitCreates.length, financing,
       cost: plan.cost, days: Math.ceil(plan.dur / MIN_PER_DAY), structureCost: structure.ok ? structure.cost : null, daily, position, hold, investment: I }];
   });
-  return { floors, checks, contracted: o.open.filter(u => s.leases[u.lease]).length,
+  return { floors, checks, reach: marketReach(sim), work: scaleWork(sim, o), contracted: o.open.filter(u => s.leases[u.lease]).length,
     open: o.open.length, ready: o.ready.length, debt: s.debt.reduce((n, d) => n + d.pmt, 0),
     credit: s.loan.bal, loanLimit };
 }
