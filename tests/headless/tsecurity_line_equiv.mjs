@@ -16,7 +16,6 @@ import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these o
 import { withoutScenarioResult } from './px02c2_legacy_shim.mjs'; // PX-02C2: the ending snapshot is the only delta here
 import { withoutSeasons } from './gp07_legacy_shim.mjs'; // GP-07: abaf108 predates seasonal customers
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
-withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const ref = JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/sl1/abaf108_equiv.json.gz', import.meta.url))));
 assert.equal(ref.source, 'abaf10888f57c8d8e0fc920240f203d959d5c93b');
@@ -28,7 +27,7 @@ for (const [id, want] of Object.entries(ref.fixtures)) {
   assert.ok(a.frontage() || !Number.isInteger(a.s.secLine), `${id}: legacy save has no secLine`);
   assert.deepEqual(graphDigests(a, publicDrive), want.graphs, `${id}: routing graphs differ from abaf108`);
   const b = new Sim(JSON.parse(want.save)); b.ensure();
-  const restore = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim), restoreResult = withoutScenarioResult(Sim), restoreSeasons = withoutSeasons(Sim); let got; try { got = trace(b, ref.days); } finally { restore(); restoreAdmin(); restoreWalk(); restoreResult(); restoreSeasons(); } const day = got.findIndex((h, k) => h !== want.trace[k]);
+  const restore = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim), restoreResult = withoutScenarioResult(Sim), restoreSeasons = withoutSeasons(Sim), restoreOps = withoutDailyOps(Sim); let got; try { got = trace(b, ref.days); } finally { restore(); restoreAdmin(); restoreWalk(); restoreResult(); restoreSeasons(); restoreOps(); } const day = got.findIndex((h, k) => h !== want.trace[k]);
   assert.equal(day, -1, `${id}: state diverges from abaf108 on day ${day + 1}`);
   if (!id.includes('legacy')) { const restoreWalk2 = instantDetection(Sim); let made; try { made = behaviorJSON(recipes[id]().s); } finally { restoreWalk2(); } assert.equal(made, behaviorJSON(JSON.parse(want.save)), `${id}: the current build creates a different starting save`); } // OCS-07B: recipes that run minutes predate walk detection
   else assert.throws(() => recipes[id](), /front row, so there is no public lot|Face the office door into the public lot/, `${id}: a NEW yard office must be refused (legacy exception not exploitable)`);

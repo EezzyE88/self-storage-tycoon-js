@@ -32,7 +32,6 @@ import {makeMaple} from '../../js/maple.js';
 import {careerDriveOpportunity} from '../../js/careeropportunity.js';
 import {withoutSeasons} from './gp07_legacy_shim.mjs';
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
-withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 withoutSeasons(Sim); // GP-07: the OBSERVED recordings and parent comparisons below predate seasonal customers
 
 const PARENT = process.argv[2];
@@ -338,9 +337,12 @@ await test('default play is unchanged: with no development action, 20 days of a 
   const P = await import(pathToFileURL(PARENT + '/js/scenarios.js').href), Pm = await import(pathToFileURL(PARENT + '/js/maple.js').href);
   const L = await import(pathToFileURL(process.cwd() + '/js/maple.js').href);
   const days = (sim, d) => { sim.s.speed = 1; for (let i = 0; i < d * MIN_PER_DAY; i++) { sim.step(); sim.events.length = 0; } };
-  for (const [name, a, b] of [['business', makeSandbox({kind: 'business', start: 'starter', cash: 60000}), P.makeSandbox({kind: 'business', start: 'starter', cash: 60000})], ['maple', L.makeMaple(), Pm.makeMaple()]]) {
-    days(a, 20); days(b, 20); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
-  }
+  const restoreOps = withoutDailyOps(Sim); // GP-08: only the parent comparisons here predate daily operations
+  try {
+    for (const [name, a, b] of [['business', makeSandbox({kind: 'business', start: 'starter', cash: 60000}), P.makeSandbox({kind: 'business', start: 'starter', cash: 60000})], ['maple', L.makeMaple(), Pm.makeMaple()]]) {
+      days(a, 20); days(b, 20); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
+    }
+  } finally { restoreOps(); }
 });
 
 await test('phone presentation: Growth shows one primary action with alternatives behind a disclosure; buttons are real actions', async () => {

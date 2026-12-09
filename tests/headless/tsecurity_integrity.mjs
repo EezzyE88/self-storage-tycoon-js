@@ -17,7 +17,6 @@ import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { mountedOn, retrofitEligible, exteriorRetrofitEligible, unitOccupied, attachmentCoverage } from '../../js/unitupgrades.js';
 import { UI } from '../../js/ui.js';
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
-withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 // PI-01C: s.unitBuilds is the Investment Check-in's observational record; equivalence excludes only that key.
 const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined });
 
@@ -195,7 +194,7 @@ await test('universal: in Career, Sandbox, Free Build and every scenario the ord
 });
 
 await test('10 days of every mode, with and without equipment, are byte-identical to the parent fd648bf', () => {
-  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim), restoreOps = withoutDailyOps(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const [name, mk] of MODES) {
     const a = useHistoricalDemand(mk(LOCAL)), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10); assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name + ' (no equipment)');
@@ -205,7 +204,7 @@ await test('10 days of every mode, with and without equipment, are byte-identica
       days(s, 10); return simState(s.s); };
     assert.equal(run(LOCAL), run(P), name + ' (equipment)');
   }
-  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreOps(); }
 });
 
 console.log(`ALL PASS: ${n} security integrity groups; native checks only, physical Safari NOT TESTED`);

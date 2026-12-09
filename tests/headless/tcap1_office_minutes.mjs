@@ -21,7 +21,6 @@ import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs'; // OCS-07A: automatic 0-minute records are the only delta here
 import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
-withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tcap1_office_minutes.mjs <export of A1 c165ef1>');
@@ -187,7 +186,7 @@ await test('attribution + no-shop delta: legacy accounting restored is byte-iden
     ...Object.keys(SCENARIOS).map((id) => ['Scenario ' + id, (M) => M.makeScenario(id, 11)])];
   const run = (mk, M) => { const x = mk(M); if (M === LOCAL) useHistoricalDemand(x); x.s.speed = 1; for (let i = 0; i < 10 * MIN_PER_DAY; i++) { x.step(); x.events.length = 0; } return x; };
   let changed = 0;
-  const restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A deltas are measured in tocs07a_admin_ledger
+  const restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim), restoreOps = withoutDailyOps(Sim); /* GP-08: only the parent comparisons below predate daily operations */ // OCS-07A deltas are measured in tocs07a_admin_ledger
   try { for (const [name, mk] of MODES) {
     const base = run(mk, P);
     const restore = legacyOfficeAccounting(Sim); let legacy; try { legacy = run(mk, LOCAL); } finally { restore(); }
@@ -202,7 +201,7 @@ await test('attribution + no-shop delta: legacy accounting restored is byte-iden
     if (!keys.length) assert.equal(off(A), off(B));
     if (off(B)) assert.equal(off(B) % 30, 0, 'A1 charged 30-minute blocks');
     if (off(A)) assert.equal(off(A) % OFFICE_SERVE_MIN, 0, 'CAP-1 charges 25-minute services');
-  } } finally { restoreAdmin(); restoreWalk(); }
+  } } finally { restoreAdmin(); restoreWalk(); restoreOps(); }
   assert.ok(changed >= 1, 'CAP-1 changes at least one mode where the Owner serves');
 });
 

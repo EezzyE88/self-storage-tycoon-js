@@ -15,7 +15,6 @@ import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { retrofitEligible, mountedOn } from '../../js/unitupgrades.js';
 import { UI } from '../../js/ui.js';
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
-withoutDailyOps(CAP1Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 // PI-01C: s.unitBuilds is the Investment Check-in's observational record; equivalence excludes only that key.
 const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined });
 
@@ -78,7 +77,7 @@ await test('unit panel: fixtures listed with state; MP-1: Remove unit… and eac
 });
 
 await test('with and without equipment, 10 days of every mode are byte-identical to the parent 008c40b', async () => {
-  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim), restoreWalk = instantDetection(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim), restoreWalk = instantDetection(CAP1Sim), restoreOps = withoutDailyOps(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   let bought = 0;
   for (const [name, mk] of MODES) {
@@ -90,7 +89,7 @@ await test('with and without equipment, 10 days of every mode are byte-identical
     const x = run(LOCAL), y = run(P); assert.equal(x.j, y.j, name + ' (equipment)'); bought += x.k;
   }
   assert.ok(bought >= 10, 'purchases ' + bought);
-  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreOps(); }
 });
 
 console.log(`ALL PASS: ${n} unit equipment mobile groups; native checks only, physical Safari NOT TESTED`);
