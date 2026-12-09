@@ -21,7 +21,6 @@ await test('calendar: Day 1 is January 1; seasons, month lengths and year rollov
   const starts = []; for (let d = 1; d <= 730; d++) if (S.seasonStart(d)) starts.push(d); assert.deepEqual(starts, [60, 152, 244, 335, 425, 517, 609, 700]);
 });
 
-const mulberry = (seed) => { let a = seed >>> 0; return () => { let t = (a = (a + 0x6D2B79F5) >>> 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 await test('regional weather: established rain chain kept, seasonal shape in open markets, plausible regional character', () => {
   assert.equal(S.wetChance('inland', 30, false, false), 0.12); assert.equal(S.wetChance('highway', 200, true, false), 0.45); assert.equal(S.wetChance('harbor', 10, true, true), 0.45);
   assert.deepEqual(S.weatherDay(77, 'inland', 400, true), S.weatherDay(77, 'inland', 400, true));
@@ -41,22 +40,23 @@ await test('regional weather: established rain chain kept, seasonal shape in ope
   const F = S.forecastDays(5, 'inland', 40, true, true, 5); assert.equal(F.length, 5); assert.ok(F[1].chance === 45 && F.slice(2).every((w) => w.chance > 0 && w.chance < 45), 'forecast chances follow the chain');
 });
 
-await test('demand shaping is mean-preserving: each size, visits, climate share and the weather carry', () => {
+await test('demand shaping is mean-preserving: each size, visits and climate share; weather moves no demand', () => {
   for (const sz of S.SIZES) { let a = 0, b = 0; for (let d = 1; d <= 365; d++) { a += seasonW(d); b += seasonW(d) * S.sizeMix(sz, d); } assert.ok(Math.abs(b / a - 1) < 1e-9, sz); }
   let v = 0; for (let d = 1; d <= 365; d++) v += S.accessSeason(d); assert.ok(Math.abs(v / 365 - 1) < 1e-9);
   for (const r of Object.keys(S.REGIONS)) {
     let c = 0, w = 0; for (let d = 1; d <= 365; d++) { c += seasonW(d) * S.climateShift(r, d); w += seasonW(d); } assert.ok(Math.abs(c / w) < 1e-9, 'climate shift zero-mean ' + r);
-    const R = mulberry(31); let wet = false, pw = 0, pv = 0, mw = 0, mv = 0; const N = 365 * 20;
-    for (let d = 1; d <= N; d++) { wet = R() < S.wetChance(r, d, wet, true); const W = S.weatherDay(31, r, d, wet); const a = S.carryStep(pw, S.officeFactor(W, 'walk'), S.WALK_SHARE), b = S.carryStep(pv, S.officeFactor(W, 'access'), 1); pw = a.pent; pv = b.pent; mw += a.mult; mv += b.mult; }
-    assert.ok(Math.abs(mw / N - 1) < 0.005 && Math.abs(mv / N - 1) < 0.01, `weather only displaces shoppers and visits (${r}: ${(mw / N).toFixed(4)}, ${(mv / N).toFixed(4)})`);
   }
+  assert.equal(S.carryStep, undefined, 'GP-07R1: no weather demand carry'); assert.equal(S.officeFactor, undefined); assert.equal(S.WALK_SHARE, undefined);
   assert.ok(S.sizeMix('5x5', 150) > 1.25 * S.sizeMix('5x5', 40), 'student season lifts small units');
   assert.ok(S.sizeMix('10x20', 190) > 1.2 * S.sizeMix('10x20', 40), 'family season lifts large units');
 });
 
 await test('weather follows the saved rain flag: reload reproduces weather, forecast and the next day exactly', () => {
   const sim = career(); runDays(sim, 3);
-  assert.ok(sim.s.wxCarry && sim.s.wxCarry.day === sim.day, 'open-market saves carry the weather backlog');
+  assert.ok(sim.s.wxCarry && sim.s.wxCarry.day === sim.day, 'open-market saves record today\'s storm state');
+  assert.deepEqual(Object.keys(sim.s.wxCarry).sort(), ['day', 'storm', 'stormToday'], 'GP-07R1: no demand backlog is saved');
+  const old = new Sim(JSON.parse(JSON.stringify(sim.s))); old.s.wxCarry = { ...old.s.wxCarry, walk: 2.5, visit: 3, walkF: 0.35, walkMult: 0.6, visitMult: 0.4 };
+  runDays(old, 1); assert.deepEqual(Object.keys(old.s.wxCarry).sort(), ['day', 'storm', 'stormToday'], 'an earlier GP-07 save drops its backlog on the next day');
   assert.equal(sim.s.weather, S.legacyWeather(sim.weatherNow()), 'regional weather follows the saved rain flag');
   const tut = makeMaple(); runDays(tut, 2); assert.equal(tut.s.wxCarry, undefined, 'tutorial state unchanged');
   const code = JSON.stringify(sim.s), twin = new Sim(JSON.parse(code));
@@ -85,18 +85,19 @@ await test('seasonal customers: size mix follows the waves and every walk-in car
   assert.ok(walk > 50 && reasons.has('students'), 'student reasons appear in season');
 });
 
-await test('storms keep walk-ins away, push them online or after the storm, and they return on fair days', () => {
+await test('storms change when walk-ins arrive, not how many shoppers come; storm stories remain', () => {
   const sim = career(), s = sim.s; s.opts = { ...(s.opts || {}), demand: 40 };
   const seed = S.seedOf(s), region = sim.region();
   let stormDay = null; for (let d = 30; d < 3000 && !stormDay; d++) { const W = S.weatherDay(seed, region, d, true); if (W.kind === 'storm' && W.segs.length === 1 && S.weatherDay(seed, region, d + 1, false).kind === 'clear') stormDay = d; }
-  let clearDay = null; for (let d = stormDay - 60; d < stormDay - 20 && !clearDay; d++) if (S.weatherDay(seed, region, d, false).kind === 'clear') clearDay = d;
-  assert.ok(stormDay && clearDay, 'found an all-day storm and a clear day');
-  const tally = (day, wet) => { s.weather = wet ? 'rain' : 'fair'; s.wxCarry = null; sim.weatherCarry(day); let walk = 0, online = 0; for (let k = 0; k < 4; k++) { s.visits = []; sim.genProspects(day, 1); for (const v of s.visits) v.kind === 'prospect' ? walk++ : online++; } return { walk, online }; };
-  const st = tally(stormDay, true), cl = tally(clearDay, false);
-  assert.ok(st.walk < 0.6 * cl.walk, `fewer walk-ins in a storm (${st.walk} vs ${cl.walk})`);
-  assert.ok(st.online / (st.walk + st.online) > cl.online / (cl.walk + cl.online), 'more shoppers inquire online');
-  s.weather = 'rain'; s.wxCarry = null; sim.weatherCarry(stormDay); s.weather = 'fair'; sim.weatherCarry(stormDay + 1);
-  assert.ok(s.wxCarry.walkMult > 1.2 && s.wxCarry.storm, 'catch-up shoppers on the next fair day, some with storm stories');
+  assert.ok(stormDay, 'found an all-day storm');
+  assert.equal(S.weatherDay(seed, region, stormDay, false).kind === 'storm', false, 'the same day without rain is not a storm');
+  const rng0 = s.rngS;
+  const tally = (day, wet) => { s.rngS = rng0; s.weather = wet ? 'rain' : 'fair'; s.wxCarry = null; sim.weatherCarry(day); let walk = 0, online = 0; for (let k = 0; k < 4; k++) { s.visits = []; sim.genProspects(day, 1); for (const v of s.visits) v.kind === 'prospect' ? walk++ : online++; } return { walk, online }; };
+  const st = tally(stormDay, true), fair = tally(stormDay, false);
+  assert.ok(st.walk + st.online > 20, `enough shoppers to compare (${st.walk + st.online})`);
+  assert.deepEqual(st, fair, `same walk-ins and online inquiries in a storm as on a fair day (${JSON.stringify(st)} vs ${JSON.stringify(fair)})`);
+  s.rngS = rng0; s.weather = 'rain'; s.wxCarry = null; sim.weatherCarry(stormDay); s.weather = 'fair'; sim.weatherCarry(stormDay + 1);
+  assert.ok(s.wxCarry.storm && !s.wxCarry.stormToday && s.wxCarry.walkMult === undefined, 'the day after a storm: storm stories, no catch-up surge');
   const W = { segs: [[0, 'rain'], [13, 'storm'], [16, 'rain']] };
   assert.equal(S.shelterMinute(W, 10 * 60), 600); const m = S.shelterMinute(W, 14 * 60); assert.ok(m >= 16 * 60 && m < 17 * 60, 'waits out the storm');
 });

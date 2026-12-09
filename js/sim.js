@@ -23,7 +23,7 @@ import { lessonAllowed, lessonById, syncTutBeat, beatOwnsRequest } from './tutor
 import { normalizeComeback, checkComeback, recordComebackWork, mapComebackReplacements, isComeback } from './comeback.js';
 import { isKit, kitCheck, kitMetric, kitChoose, kitProject } from './scenariokit.js';
 import { ensureScenarioResult } from './scenarioresults.js';
-import { calendar as seasonCalendar, regionOf, weatherDay, kindAt, wetChance, officeFactor, carryStep, WALK_SHARE, forecastDays, shelterMinute, sizeMix, climateShift, accessSeason, shopperReason, seasonStart, seedOf as weatherSeed } from './seasons.js'; // GP-07 // PX-02C2 immutable ending snapshot
+import { calendar as seasonCalendar, regionOf, weatherDay, kindAt, wetChance, forecastDays, shelterMinute, sizeMix, climateShift, accessSeason, shopperReason, seasonStart, seedOf as weatherSeed } from './seasons.js'; // GP-07 // PX-02C2 immutable ending snapshot
 import { climateInventory, climateCauseKey, climateSuggestion } from './climateavailability.js';
 import {floorCount,ensureFloors,served,verticalPlan,beginVertical,tickVertical,cancelVertical,sweepElevator,verticalRefund,freightPath} from './vertical.js';
 import { complaintContext, complaintKey, canonComplaintKey } from './complaints.js';
@@ -2245,7 +2245,7 @@ export class Sim {
     // Bound newly scheduled routine visits at large career sites. Existing traffic, move-ins and
     // move-outs still use the normal admission and recovery rules.
     const boundedAccess = !!marketReach(this);
-    const visitShape = shapedDay ? accessSeason(day) * (s.wxCarry?.visitMult ?? 1) : 1; // GP-07
+    const visitShape = shapedDay ? accessSeason(day) : 1; // GP-07 (GP-07R1: weather does not change visit counts)
     const pendingAccess = boundedAccess ? new Set(s.visits.filter(v => v.kind === 'access' || v.kind === 'bigaccess').map(v => v.unit)) : null;
     for (const tn of Object.values(s.tenants)) {
       const L = s.leases[tn.lease]; if (!L || tn.leaving || !s.objects[L.unit] || s.objects[L.unit].commercial !== 'occupied') continue;
@@ -2362,14 +2362,15 @@ export class Sim {
     const press = this.season(day) * (1 - this.compShare()) * this.reviewFactor() * this.settledDemand() * ((s.coTier || 1) >= 4 ? 1.1 : 1) * this.promoFactor();
     const ad = this.activeAd(), reach = marketReach(this);
     // GP-07 seasonal customers: which sizes are wanted shifts through the year (each size keeps its annual
-    // total), bad weather moves walk-ins to later fair days or online, and climate demand follows heat and cold.
+    // total), and climate demand follows heat and cold. GP-07R1: weather never changes how many shoppers come or
+    // how many inquire online; a walk-in planned during a storm arrives after it clears (shelterMinute).
     const shaped = this.seasonShaped(), seed = weatherSeed(s), region = regionOf(s);
-    const W = this.weatherToday(day), C = shaped ? s.wxCarry : null, walkF = C && C.day === day ? C.walkF : 1, carryMult = C && C.day === day ? C.walkMult : 1;
-    const onlineP = shaped ? 0.4 / (0.4 + WALK_SHARE * walkF) : 0.4;
+    const W = this.weatherToday(day);
+    const onlineP = 0.4;
     for (const sz of Object.keys(M.demand)) {
       const adF = this.adFactor(sz);
       const lam = M.demand[sz] * (s.opts && s.opts.demand || 1) * demandFactor(s, day) * frac * (0.45 + 0.8 * rep) * (s.mode === 'tutorial' && !s.tut.done ? 0.75 : 1) * press * adF * shopperReach(reach, M.demand, sz)
-        * (shaped ? sizeMix(sz, day) * carryMult : 1);
+        * (shaped ? sizeMix(sz, day) : 1);
       let k = 0; const L = Math.exp(-lam); let p = 1; do { k++; p *= this.rnd(); } while (p > L); k--;
       for (let j = 0; j < k; j++) {
         const share0 = s.opts && s.opts.climateShare != null ? s.opts.climateShare : M.climateShare;
@@ -2478,11 +2479,11 @@ export class Sim {
   // Presentation-only notices (sky changes, season arrivals, shopper chatter) stay out of the simulation event
   // stream, so recorded event and state traces are unchanged. Bounded: headless runs never need to read them.
   present(type, data = {}) { const q = this.presentation ||= []; q.push({ type, t: this.s.t, ...data }); if (q.length > 64) q.shift(); }
-  // Open-market saves carry the walk-in and visit backlog that bad weather pushed to later fair days.
+  // Open-market saves keep only whether a storm is on today or just ended, for shopper storm stories. GP-07R1: no
+  // demand backlog is carried; fields an earlier GP-07 save held (walk, visit, multipliers) are dropped here.
   weatherCarry(day) {
-    const s = this.s, W = this.weatherToday(day), c = s.wxCarry || { walk: 0, visit: 0 };
-    const walkF = officeFactor(W, 'walk'), a = carryStep(c.walk || 0, walkF, WALK_SHARE), b = carryStep(c.visit || 0, officeFactor(W, 'access'), 1);
-    s.wxCarry = { day, walk: a.pent, visit: b.pent, walkF, walkMult: a.mult, visitMult: b.mult, storm: W.kind === 'storm' || W.kind === 'snow' || c.day === day - 1 && !!c.stormToday, stormToday: W.kind === 'storm' || W.kind === 'snow' };
+    const s = this.s, W = this.weatherToday(day), c = s.wxCarry || {}, stormToday = W.kind === 'storm' || W.kind === 'snow';
+    s.wxCarry = { day, storm: stormToday || c.day === day - 1 && !!c.stormToday, stormToday };
   }
   seasonName(day = this.day) { const v = Math.sin(2 * Math.PI * (day - 80) / 365); return v > 0.5 ? 'Peak moving season' : v < -0.5 ? 'Winter slowdown' : v > 0 ? 'Busy season building' : 'Shoulder season'; }
   openComps() { return (this.s.mkt.comp || []).filter((c) => this.day >= c.opens); }

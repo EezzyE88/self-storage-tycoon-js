@@ -4648,7 +4648,7 @@ export class UI {
     const sim = this.sim, s = sim.s, day = sim.day, c = sim.calendar(day), reg = REGIONS[sim.region()], F = sim.forecast(5, day);
     const shaped = sim.seasonShaped(), waves = activeWaves(day), next = nextWave(day);
     const C = s.wxCarry && s.wxCarry.day === day ? s.wxCarry : null;
-    const today = !shaped || !C ? '' : C.walkMult < 0.93 ? 'Fewer walk-ins' : C.walkMult > 1.07 ? 'Catch-up shoppers' : '';
+    const today = !shaped || !C ? '' : C.stormToday ? 'Walk-ins wait for a break' : '';
     const fc = F.map((W, i) => { const chance = i && W.chance >= 15 ? `${W.chance}% chance of ${WEATHER[W.ifWet].label.toLowerCase()}` : '';
       return `<div class="wx-day" data-wx="${W.kind}" role="listitem"><small>${i ? (i === 1 ? 'Tomorrow' : DOW[(W.day - 1) % 7]) : 'Today'}</small><b aria-hidden="true">${WEATHER[W.kind].icon}</b><span>${W.hi}° / ${W.lo}°</span><small>${esc(chance || WEATHER[W.kind].label)}${!i && today ? '<br>' + today : ''}</small></div>`; }).join('');
     const pct = (v) => (v >= 1 ? '+' : '−') + Math.round(Math.abs(v - 1) * 100) + '%';
@@ -4658,7 +4658,7 @@ export class UI {
     return `<section class="season-panel" data-season="${c.season}"><h3>${SEASONS[c.season].icon} ${esc(c.seasonLabel)} · ${esc(c.long)}</h3>
       <p class="note">${esc(reg.name)}: ${esc(reg.note)} Today: ${esc(this.weatherSummary(F[0]))}.</p>
       <div class="wx-row" role="list" aria-label="Five-day forecast">${fc}</div>
-      ${shaped ? `<p class="note">${wavesTxt}${nextTxt}</p><div class="kv">${mix}</div><details class="explanation"><summary>How seasons and weather affect customers</summary><p class="note">Each size keeps its usual yearly number of shoppers, but waves move them through the year: students want small units in late spring and late summer, families want large units in summer, and the holidays bring small-unit storage. Storms, snow and heat keep walk-in shoppers away; most of them come back on the next fair days or inquire online, so plan pricing, staffing and openings around the waves rather than single days. Bad weather also delays routine tenant visits.</p></details>` : '<p class="note">Seasonal customer waves begin once your business is open to the full market.</p>'}</section>`;
+      ${shaped ? `<p class="note">${wavesTxt}${nextTxt}</p><div class="kv">${mix}</div><details class="explanation"><summary>How seasons and weather affect customers</summary><p class="note">Each size keeps its usual yearly number of shoppers, but waves move them through the year: students want small units in late spring and late summer, families want large units in summer, and the holidays bring small-unit storage. Weather does not change how many shoppers or tenants come: a walk-in who planned to arrive in a storm waits until it clears, so plan pricing, staffing and openings around the waves rather than single days.</p></details>` : '<p class="note">Seasonal customer waves begin once your business is open to the full market.</p>'}</section>`;
   }
   calendarEvents() {
     const s = this.sim.s, now = s.t, day = dayOf(now), E = [];

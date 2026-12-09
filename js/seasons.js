@@ -159,16 +159,7 @@ export function weatherDay(seed, region, day, wet) {
 }
 export function kindAt(W, hour) { let k = W.segs[0][1]; for (const [h, x] of W.segs) if (hour >= h) k = x; return k; }
 export const legacyWeather = (kind) => WEATHER[kind]?.wet ? 'rain' : 'fair';
-export function officeFactor(W, key) { let a = 0; for (let h = OFFICE[0]; h < OFFICE[1]; h++) a += WEATHER[kindAt(W, h + 0.5)][key]; return a / (OFFICE[1] - OFFICE[0]); }
-
-// Weather displaces demand in time: walk-ins lost today are carried (capped) and return on fair days.
-// `pent` is the carried amount in days of normal demand; it lives in open-market saves only.
-export function carryStep(pent, factor, share) {
-  const loss = share * (1 - factor); let rel = 0;
-  if (factor >= 0.95 && pent > 0) { rel = Math.min(pent, 0.3); pent -= rel; }
-  return { mult: 1 - loss + rel, pent: Math.min(3, pent + loss) };
-}
-export const WALK_SHARE = 0.6;
+// GP-07R1: weather changes when walk-ins arrive (shelterMinute), never how many shoppers or tenant visits come.
 
 // Forecast: today is known; later days give the chance of a wet day from the same chain the game uses.
 export function forecastDays(seed, region, day, todayWet, shaped, n = 5) {
