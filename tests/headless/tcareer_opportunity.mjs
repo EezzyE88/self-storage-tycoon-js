@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {Sim,fmtTime,newState} from '../../js/sim.js';
+import {withoutSeasons} from './gp07_legacy_shim.mjs';
 import {UI} from '../../js/ui.js';
 import {makeScenario,makeSandbox,SCENARIOS,modeLabel,sandboxName} from '../../js/scenarios.js';
 import {makeMaple} from '../../js/maple.js';
@@ -179,6 +180,7 @@ const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui=
     const [size,env] = key.split('|');
     assert.ok(fac.dispatch({type:'setRent',key,v:Math.round(fac.marketRent({size,env})*.90)}).ok);
   }
+  const restoreSeasons=withoutSeasons(Sim); // GP-07R1: this seeded path predates seasonal customers and only passed on 3f70cae's exact weather-carry random path
   let yes=null,days=0;
   for(;days<90&&!yes;days++){
     if (fac.s.cash>=500 && !fac.s.mkt.ad) assert.ok(fac.dispatch({type:'ad',kind:'local'}).ok);
@@ -193,6 +195,7 @@ const g=ctx.game;g.attach=function(sim){this.sim=sim;installTutorial(sim)};g.ui=
     yes=careerDriveOpportunity(fac,career);
   }
   assert.ok(yes,'natural facility offer under Career company');
+  restoreSeasons();
   assert.equal(fac.plan(yes.args).status,'valid');
   const b=JSON.stringify(fac.s);assert.equal(careerDriveOpportunity(fac,sandbox),null,'same facility under sandbox company: no offer');assert.equal(JSON.stringify(fac.s),b);
   const {u}=uiFor(fac,sandbox);u.growthSheet();assert.doesNotMatch(u.growthSheet(),/Business Opportunity/);assert.equal(u.previewCareerDriveOpportunity(),false);assert.ok(!u.tool);

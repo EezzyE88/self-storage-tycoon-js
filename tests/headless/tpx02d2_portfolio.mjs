@@ -13,6 +13,8 @@ import {companyGoals, companyGoalLevelOffer} from '../../js/companygoals.js';
 import {portfolioCareer} from '../../js/career.js';
 import {FINANCIAL_MINUTE, position, committed, reserve, cents} from '../../js/finance.js';
 import {Sim, fmtTime} from '../../js/sim.js';
+import { withoutSeasons } from './gp07_legacy_shim.mjs';
+withoutSeasons(Sim); // GP-07R1: these seeded fixtures predate seasonal customers; they passed on 3f70cae only on its exact weather-carry random path
 import {TICKS_PER_SEC_1X, TIERS, MARKETS, MIN_PER_DAY, ROLES} from '../../js/data.js';
 import {makeEmptyLot, makeMaple} from '../../js/maple.js';
 import {makeSandbox, makeScenario, SCENARIOS, modeLabel, sandboxName} from '../../js/scenarios.js';

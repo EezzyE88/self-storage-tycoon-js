@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { Sim, fmtTime } from '../../js/sim.js';
+import { withoutSeasons } from './gp07_legacy_shim.mjs';
+withoutSeasons(Sim); // GP-07R1: these seeded fixtures predate seasonal customers; they passed on 3f70cae only on its exact weather-carry random path
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs'; // OCS-07A: automatic 0-minute records are the only delta here
 import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
 import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';

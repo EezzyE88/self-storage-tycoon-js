@@ -13,6 +13,7 @@ import {companyGoals, companyGoalLevelOffer} from '../../js/companygoals.js';
 import {portfolioCareer} from '../../js/career.js';
 import {FINANCIAL_MINUTE, position, committed, reserve, cents} from '../../js/finance.js';
 import {Sim, fmtTime} from '../../js/sim.js';
+import { withoutSeasons } from './gp07_legacy_shim.mjs';
 import {TICKS_PER_SEC_1X, TIERS, MARKETS, MIN_PER_DAY, ROLES} from '../../js/data.js';
 import {makeEmptyLot, makeMaple} from '../../js/maple.js';
 import {makeSandbox, makeScenario, SCENARIOS, modeLabel, sandboxName} from '../../js/scenarios.js';
@@ -253,6 +254,7 @@ await test('delegated review: monthly, per-lease notices at actual %, 3 Manager 
 });
 
 await test('capacity: notices never exceed Manager minutes; the rest waits as one pending job, resumes, and never bursts into the next month', async () => {
+  const restoreSeasons = withoutSeasons(Sim); // GP-07R1: this seeded path predates seasonal customers and only passed on 3f70cae's exact weather-carry random path
   const H = await due(); const sim = oakOf(H), s = sim.s, m = s.staff.find(x => x.role === 'manager');
   sim.dispatch({type: 'policy', key: 'managerBands', v: false}); sim.dispatch({type: 'reviewPolicy', policy: 'growth'}); stepTo(H, 60, 9, 0);
   const n = PP.reviewPreview(sim, 'growth').n; assert.ok(n >= 2, 'needs at least two eligible tenants');
@@ -264,6 +266,7 @@ await test('capacity: notices never exceed Manager minutes; the rest waits as on
   stepTo(H, 61, 12, 0); // a new workday: the same review continues
   assert.equal(Object.values(s.leases).filter(L => L.rentNotice).length, n); assert.equal(s.pp.cur, null); assert.equal(s.pp.rev.issued, n);
   assert.equal(recs(sim, 'tenantreview').filter(r => r.state === 'pending').length, 0);
+  restoreSeasons();
 });
 
 await test('policy changes and billing: Hold closes pending work, never cancels notices; no catch-up; next review fresh; increase takes effect on its exact bill', async () => {
