@@ -224,7 +224,10 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
 
   // Acquisition: paid from the viewed property's cash. A transfer or loan stays a separate decision.
   if (!excluded) {
-    const offer = C.props.length < 5 ? game.offers().find(o => o.kind === 'facility' && o.market === 'maple') : null;
+    // GP-09 U2: every ordinary listing is a separate choice. The decision is judged from the lowest-priced one
+    // (can the company buy anything yet?) and sends the player to compare them all; it never picks a property.
+    const listings = C.props.length < 5 ? game.offers().filter(o => o.kind === 'facility' && o.market === 'maple') : [];
+    const offer = listings.length ? listings.reduce((a, o) => o.price < a.price ? o : a) : null;
     if (C.props.length >= 5) add({ kind: 'acquire', title: 'Buy another property', why: 'The company already owns 5 properties, the limit.', tradeoff: '', status: 'locked', blocker: 'Portfolio is limited to 5 properties', cta: null, priority: 99 });
     else if (offer) {
       const short = cents(offer.price - s.cash), after = sim.financialPosition({ spend: offer.price });
@@ -234,7 +237,9 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
       const nextTier = P.career.next, careerProps = nextTier && P.career.eligible.length && nextTier.props > P.career.n;
       // An acquisition is recommended only from an established, positive operating record at the funding property.
       const record = F.op.days >= 30 && F.op.amt > 0;
-      const pvc = preview && preview.name === offer.fac ? preview.career : null;
+      const many = listings.length > 1;
+      const look = o => preview && preview.name === o.fac ? preview : game.facilityPreview?.('maple', o.site ?? null) || null;
+      const pvc = listings.length === 1 ? look(offer)?.career : null;
       // Affordability (cash and cushion) is separate from attractiveness: the company's own results with
       // properties it already bought, its open operating problems, and any recent loss-making sale.
       const affordable = short <= 0 && after.available >= 0, wait = [];
@@ -247,11 +252,14 @@ export function capitalOptions(game, { attention = () => null, preview = null } 
       }
       const lost = (C.propertySales?.archive || []).filter(x => x.saleGain < 0 && sim.day - x.saleDay < LOSS_SALE_DAYS).at(-1);
       if (lost) wait.push(`${lost.name} sold on Day ${lost.saleDay} with a ${money(-lost.saleGain)} sale loss`);
-      const listing = preview && preview.name === offer.fac ? ` Listing: ${preview.leased} of ${preview.units} units leased, lease rent ${money(preview.roll)}/mo, operating costs about ${money(30 * preview.opexDay)} per 30 days before staff, repairs and loan payments.` : '';
+      const seen = listings.map(o => [o, look(o)]).filter(([, p]) => p), same = new Set(seen.map(([, p]) => money(30 * p.opexDay))).size === 1;
+      const costs = p => `operating costs about ${money(30 * p.opexDay)} per 30 days`;
+      const facts = seen.map(([o, p]) => `${many ? `${o.fac} ${money(o.price)}: ` : ''}${p.leased} of ${p.units} units leased, lease rent ${money(p.roll)}/mo${many && same ? '' : ', ' + costs(p)}`);
+      const listing = facts.length ? ` Listing${many ? 's' : ''}: ${facts.join('; ')}${many && same ? `; ${costs(seen[0][1])} each` : ''} (before staff, repairs and loan payments).` : '';
       const bought = needs.filter(n => n.acquired && n.closed >= OP_DAYS).map(n => { const v = investmentSummary(C, n.k)?.valuation, inv = C.props[n.k].sim.s.propertyInvestment; return v && Number.isFinite(inv.openingNOI) ? `${n.name} ${money(v.noi)}/mo vs ${money(inv.openingNOI)}/mo estimated at purchase` : null; }).filter(Boolean);
       const track = bought.length ? ` Your purchases so far (operating income): ${bought.join('; ')}.` : '';
-      add({ kind: 'acquire', title: `Buy ${offer.fac}`, why: `${offer.desc} Price ${money(offer.price)} includes ${money(5000)} opening cash for the new property.${pvc?.next && P.career.eligible.length ? ` Career after purchase (current rules): ${pvc.next.name} needs ${money(pvc.next.roll)}/mo lease rent and ${pvc.next.props} propert${pvc.next.props === 1 ? 'y' : 'ies'}; you would have ${money(pvc.roll)}/mo and ${pvc.n}.` : careerProps ? ` Career properties after purchase: ${P.career.n + 1} of ${nextTier.props} for ${nextTier.name}.` : ''}${listing}${track}${affordable ? (wait.length ? ` Affordable now, but not recommended yet: ${wait.join('; ')}.` : '') : ''}`, cost: offer.price, cashAfter: short > 0 ? null : after.cash, availableAfter: short > 0 ? null : after.available,
-        tradeoff: `Uses ${F.name}'s cash. Adds another property's rent, costs and work; its future results are not guaranteed.`, cta: short > 0 ? null : { a: 'acquire', v: 'facility', m: 'maple', label: `Review ${money(offer.price)}` },
+      add({ kind: 'acquire', title: many ? `Buy another property · ${listings.length} for sale from ${money(offer.price)}` : `Buy ${offer.fac}`, why: `${many ? 'Each listing has its own price, tenants, rents and condition.' : offer.desc} Price${many ? 's include' : ` ${money(offer.price)} includes`} ${money(5000)} opening cash for the new property.${pvc?.next && P.career.eligible.length ? ` Career after purchase (current rules): ${pvc.next.name} needs ${money(pvc.next.roll)}/mo lease rent and ${pvc.next.props} propert${pvc.next.props === 1 ? 'y' : 'ies'}; you would have ${money(pvc.roll)}/mo and ${pvc.n}.` : careerProps ? ` Career properties after purchase: ${P.career.n + 1} of ${nextTier.props} for ${nextTier.name}.` : ''}${listing}${track}${affordable ? (wait.length ? ` Affordable now, but not recommended yet: ${wait.join('; ')}.` : '') : ''}`, cost: offer.price, cashAfter: short > 0 ? null : after.cash, availableAfter: short > 0 ? null : after.available,
+        tradeoff: `Uses ${F.name}'s cash. Adds another property's rent, costs and work; its future results are not guaranteed.`, cta: short > 0 ? null : many ? { a: 'seeAcquisitions', label: `Compare ${listings.length} listings` } : { a: 'acquire', v: 'facility', m: 'maple', s: offer.site, label: `Review ${money(offer.price)}` },
         status: affordable ? 'now' : 'conditional', blocker: short > 0 ? `Needs ${money(short)} more cash at ${F.name}${ways.length ? '; ' + ways.join('; ') : ''}` : affordable ? null : `Would leave ${F.name} ${money(-after.available)} below its cushion after bills`, priority: short > 0 ? 50 : affordable && !wait.length ? 7 : 40, attractive: !wait.length, wait });
     }
   }

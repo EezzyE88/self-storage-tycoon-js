@@ -32,8 +32,8 @@ export const VARIETY = {
 export const EACH_RUN = {
   comeback: 'Same start every run.',
   turnaround: 'Same start every run.',
-  vertical: 'Same start every run.',
-  climate: 'Same start every run.',
+  vertical: 'Same building every run. Each new start draws one of three starting conditions (Standard; a tired lift; or a busy street with $13,000 cash), and the starting tenants change.',
+  climate: 'Same building every run. Each new start draws one of three starting conditions (Standard; a quiet market; or a wine-club rush with $16,500 cash), and the starting tenants change.',
   campus: 'Same layout every run. Each new start draws one of three starting conditions (move-out count and rush day), and the starting tenants change.',
   freightlift: 'Same layout every run. Each new start draws one of three starting conditions (elevator condition or upstairs tenants), and the starting tenants change.',
   ratereset: 'Same layout every run. Each new start draws one of three market conditions, and the starting tenants and theft-wave day change.',
@@ -57,13 +57,13 @@ export const CATALOG = {
     stars: [{ text: 'Finish by Day 48', marks: ['Day 48'] }, { text: 'Operating result $3,300 or more over 30 days', marks: ['$3,300'] }],
   },
   vertical: {
-    level: 'core', hook: 'Fill an empty second floor without overloading one lift.', focus: 'Fit-out and elevators', variety: 'fixed',
+    level: 'core', hook: 'Fill an empty second floor without overloading one lift.', focus: 'Fit-out and elevators', variety: 'variant',
     start: ['$17,500 cash', '25 ground-floor units, 19 leased', 'Upper floor lit, with stairs and a lift, but no units'],
     finish: 'Earliest possible win Day 37. Test wins finished Day 37–43.',
     stars: [{ text: 'Monthly lease rent $11,000 or more', marks: ['$11,000'] }, { text: 'Rent less operating costs and payroll $9,500 or more over 30 days', marks: ['$9,500'] }],
   },
   climate: {
-    level: 'core', hook: 'Grow climate storage: fill the wing or build a second one?', focus: 'Expansion choice', variety: 'fixed',
+    level: 'core', hook: 'Grow climate storage: fill the wing or build a second one?', focus: 'Expansion choice', variety: 'variant',
     start: ['$21,000 cash', '19 units, 13 leased', 'Room for a second climate row or an east building'],
     finish: 'Earliest possible win Day 37. Test wins finished Day 37–45.',
     stars: [{ text: 'Monthly lease rent $6,200 or more', marks: ['$6,200'] }, { text: 'Rent less operating costs and payroll $4,750 or more over 30 days', marks: ['$4,750'] }],

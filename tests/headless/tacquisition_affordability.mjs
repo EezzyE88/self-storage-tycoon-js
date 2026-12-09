@@ -42,14 +42,15 @@ const assertSame=(a,b)=>assert.deepEqual(JSON.parse(snap(a)),JSON.parse(snap(b))
 
 const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 let n=0;function test(name,fn){fn();n++;console.log('PASS '+name);}
-function row(html,kind,market){const marker=`data-acquisition-offer="${kind}:${market}"`;const at=html.indexOf(marker);assert.ok(at>=0);const next=html.indexOf('data-acquisition-offer=',at+marker.length);return html.slice(at,next<0?undefined:next);}
+// GP-09 U2: ordinary operating facilities are listed side by side; each row carries its own site id.
+function row(html,kind,market,site){const marker=`data-acquisition-offer="${kind}:${market}"`+(site?` data-acquisition-site="${site}"`:'');const at=html.indexOf(marker);assert.ok(at>=0);const next=html.indexOf('data-acquisition-offer=',at+marker.length);return html.slice(at,next<0?undefined:next);}
 test('all live offer types, days, portfolio sizes and tiers use purchase-price minus active cash',()=>{
  for(const tier of [1,3])for(const count of [1,2,4])for(const day of [1,3,17]) {
   const f=fixture();f.sim.s.coTier=tier;f.sim.s.t=(day-1)*1440+780;
   while(f.g.company.props.length<count)f.g.company.props.push({name:'Other '+f.g.company.props.length,sim:makeSandbox({start:'starter',cash:999999})});
   f.sim.s.cash=22662.75;const before=snap(f),html=f.ui.portfolioHtml();assert.equal(snap(f),before,'render is read-only');
-  const offers=f.g.offers();assert.equal(offers.length,tier===1?3:5);
-  for(const ofr of offers){const r=row(html,ofr.kind,ofr.market),gap=ofr.price-f.sim.s.cash;assert.ok(gap>0);assert.ok(r.includes(money(gap)),`${ofr.name}: exact gap`);assert.match(r,/data-a="acquisitionFinancing"/);assert.match(r,/disabled>Review/);assert.equal(f.ui.acquisitionQuote(ofr.kind,ofr.market).ok,false);}
+  const offers=f.g.offers();assert.equal(offers.length,tier===1?6:8);assert.equal(offers.filter(o=>o.kind==='facility'&&o.market==='maple').length,4);
+  for(const ofr of offers){const r=row(html,ofr.kind,ofr.market,ofr.site),gap=ofr.price-f.sim.s.cash;assert.ok(gap>0);assert.ok(r.includes(money(gap)),`${ofr.name}: exact gap`);assert.match(r,/data-a="acquisitionFinancing"/);assert.match(r,/disabled>Review/);assert.equal(f.ui.acquisitionQuote(ofr.kind,ofr.market,ofr.site).ok,false);}
  }
 });
 test('one-cent, equal and above-price boundaries preserve the original affordability gate and exact charge',()=>{

@@ -157,7 +157,7 @@ await test('9 replay descriptions match verified behavior: starts from six seeds
   const opens = (sim) => JSON.stringify((sim.s.scenario.kit?.events || []).filter((e) => e.opens).map((e) => e.opens));
   const wave = (sim) => JSON.stringify((sim.s.scenario.kit?.events || []).filter((e) => e.id === 'watch').map((e) => e.wave));
   for (const id of IDS) {
-    const line = C.EACH_RUN[id], sims = [3, 27, 101, 555, 9001, 42].map((sd) => catalogueScenario(id, sd)), varies = (f) => new Set(sims.map(f)).size > 1;
+    const line = C.EACH_RUN[id], sims = [3, 27, 101, 555, 9001, 42].map((sd) => catalogueScenario(id, sd, !!PLAYABLE_SCENARIOS[id].perRun)), /* GP-09: a new start passes perRun as main.js newGame does */ varies = (f) => new Set(sims.map(f)).size > 1;
     assert.ok(line && !/layout seed|every start is different/i.test(line), id);
     assert.equal(varies(lay), false, id + ': no start redraws the layout');
     const perStart = PLAYABLE_SCENARIOS[id].kit || PLAYABLE_SCENARIOS[id].perRun;

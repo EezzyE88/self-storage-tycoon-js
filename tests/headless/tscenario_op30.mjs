@@ -22,7 +22,7 @@ const toNextDay = (sim) => { const d = sim.day; while (sim.day === d) { sim.step
 function game(props) {
   const main = readFileSync('js/main.js', 'utf8');
   const context = vm.createContext({cataloguePurchase, validSecurity,  Sim, SCENARIOS, makeSandbox, Audio: class {}, fmtTime, modeLabel, sandboxName, MARKETS, ROLES, MIN_PER_DAY, FLOOR_H, BUILD: { name: 'test' }, localsave: { ok: false }, savearchive: {}, cloud: { ok: false },
-    FINANCIAL_MINUTE, WORKING_FLOAT: 5000, FACILITY_NAMES: ['Oak Ridge Storage'], makeMapleSeedPrice: () => 60000,
+    FINANCIAL_MINUTE, WORKING_FLOAT: 5000, FACILITY_NAMES: ['Oak Ridge Storage'], ACQUISITION_SITES: [{ id: 'oak-ridge', name: 'Oak Ridge Storage', label: 'Steady', adj: 0, profile: null, cond: null, desc: '' }], makeMapleSeedPrice: () => 60000,
     CompressionStream, DecompressionStream, Response, Blob, btoa, atob, escape, unescape, encodeURIComponent, decodeURIComponent, performance, console: { warn() {} } });
   vm.runInContext(main.slice(main.indexOf('const game = {'), main.indexOf('// initial world')) + main.slice(main.indexOf('function validState('), main.indexOf('function makeMapleSeedPrice')) + ';globalThis.game=game;', context);
   const g = context.game; g.sim = props[0].sim; g.company = { props, active: 0, feed: [] }; return g;

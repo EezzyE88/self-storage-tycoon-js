@@ -53,7 +53,7 @@ import { scenarioRulesHtml } from './newscenarioui.js';
 import { isKit } from './scenariokit.js';
 import { harborGroup } from './harborview.js';
 import { kitCardHtml, kitCardKey, kitEndHtml, kitMenuCard, readKitRecords, recordKitResult, kitFmt } from './kitui.js';
-import { recordScenarioResult } from './scenarioresults.js';
+import { recordScenarioResult, unmetText } from './scenarioresults.js';
 import { scenarioEndHtml, noResultHtml, classicMenuRecord } from './scenarioresultsui.js';
 import { scenarioListHtml, scenarioDetailHtml, nextChallengeHtml, allRecords } from './scenarioselectui.js'; // PX-02C3
 import { financialTime, firstFinancialDay, cents } from './finance.js';
@@ -148,7 +148,11 @@ function facilityGuidanceHtml(fg, serviced = false) {
   if (!fg) return '';
   const p = fg.pv, c = fg.career, opex = Math.round(p.opexDay * 100) / 100;
   let h = `<div class="kv facility-guidance"><span>Units leased</span><b>${p.leased} of ${p.units}</b><span>Monthly lease rent</span><b>${money(p.roll)}/mo</b><span>Operating costs today</span><b>${money(opex, true)}/day (~${money(Math.round(opex * 30))} per 30 days)</b><span>Staff included</span><b>${p.staff.length ? p.staff.map(esc).join(', ') : 'None'}</b></div>`;
-  h += `<p class="note">Contracted rent is not guaranteed: tenants can move out or pay late. Costs shown are before repairs, staff and loan payments. ${serviced ? 'The gate and lights were serviced before listing.' : 'Some equipment needs maintenance.'}</p>`;
+  const L = p.listing;
+  // GP-09 U1: the listing's own unit mix, vacancies, old rents and equipment, read from the property you would buy.
+  if (L?.site) h += `<div class="kv facility-listing"><span>Units</span><b>${L.drive} drive-up${L.large ? ` (${L.large} are 10x20)` : ''} · ${L.interior} interior</b><span>Rent if full at market asking</span><b>${money(L.marketRoll)}/mo</b><span>Leases below market rent</span><b>${L.belowMarket} of ${p.leased}</b><span>Ready to let · to prepare</span><b>${L.ready} · ${L.prepare}</b><span>Repair jobs · gate condition</span><b>${L.repairs} · ${L.gateCondition}%</b></div>`;
+  const kit = serviced ? 'The gate and lights were serviced before listing.' : L?.site ? (L.repairs ? 'The gate or lights need repair now.' : L.gateCondition >= 90 ? 'The gate and lights are in good order.' : 'Some equipment needs maintenance.') : 'Some equipment needs maintenance.';
+  h += `<p class="note">Contracted rent is not guaranteed: tenants can move out or pay late. Costs shown are before repairs, staff and loan payments. ${kit}</p>`;
   if (p.turnaround) h += `<div class="kv"><span>Vacant ready units</span><b>${p.turnaround.ready}</b><span>Unit preparation jobs</span><b>${p.turnaround.prepare}</b><span>Equipment repair jobs</span><b>${p.turnaround.repairs}</b><span>Gate condition</span><b>${p.turnaround.gateCondition}%</b></div><p class="note">Restore existing units and equipment through Work. Repairs and preparation require time or money. The lower purchase price does not guarantee better returns.</p>`;
   if (fg.short) h += fg.loan ? `<p class="note facility-loan"><b>If you borrow:</b> a ${money(fg.loan)} ${fg.purpose ? 'acquisition' : 'expansion'} loan from Financing would cost ${money(fg.pmt, true)}/mo for ${fg.months} months at ${(fg.rate * 100).toFixed(1)}%, first payment Day ${fg.firstDay}.${fg.purpose ? ` Total interest if held to term: ${money(fg.interest, true)}.` : ''} After borrowing and buying: cash ${money(fg.cashAfter, true)} here · available after bills &amp; reserve <span class="${fg.available < 0 ? 'neg' : ''}">${money(fg.available, true)}</span>. The 14-day reserve does not include the first loan payment.</p>` : `<p class="note facility-loan">No current loan option covers this price.</p>`;
   else if (fg.debt) h += `<p class="note facility-loan">Term-loan payments ${money(fg.debt.monthly, true)}/mo · next payment Day ${fg.debt.next}.</p>`;
@@ -613,7 +617,7 @@ export class UI {
         this.renderSheet(true);
         break;
       }
-      case 'acquire': this.showAcquisitionReview(v, el.dataset.m); break;
+      case 'acquire': this.showAcquisitionReview(v, el.dataset.m, el.dataset.s || null); break;
       case 'acquisitionFinancing': this.fundingContext=null; this.setTab('business',true); this.jumpSection('Financing'); break;
       case 'seeAcquisitions': this.jumpSection('Acquisitions'); break;
       case 'acquisitionConfirm': this.confirmAcquisitionReview(); break;
@@ -1452,21 +1456,21 @@ export class UI {
   financialContextHtml(position, name, action) {
     return `<div class="kv financial-context"><span>Bills owed, not yet paid</span><b>${money(position.committed,true)}</b><span>Recommended cash cushion (reserve)</span><b>${money(position.reserve,true)}</b><span>Available after bills &amp; reserve</span><b class="${position.available<0?'neg':''}">${money(position.available,true)}</b></div>${position.available<0?`<p class="note financial-warning">This leaves ${esc(name)} below its recommended cash cushion (reserve) after bills already owed. You can still ${action==='purchase'?'purchase':'transfer'}. Future rent is not guaranteed.</p>`:''}`;
   }
-  acquisitionQuote(kind, market) {
+  acquisitionQuote(kind, market, site = null) {
     const C=this.g.company;
     if(!C)return {ok:false,msg:'No company'};
     if(C.props.length>=5)return {ok:false,msg:'Portfolio is limited to 5 properties'};
-    const offer=this.g.offers().find(o=>o.kind===kind&&o.market===market);
+    const offer=this.g.offers().find(o=>o.kind===kind&&o.market===market&&(site==null||o.site===site));
     if(!offer)return {ok:false,msg:'Offer not available'};
     if(this.sim.s.cash<offer.price)return {ok:false,msg:'Not enough cash at this property'};
     const position=this.sim.financialPosition({spend:offer.price});
-    const guidance=kind==='facility'&&this.g.facilityPreview?facilityGuidance(this.sim,this.g.facilityPreview(market),offer.price,careerEligibility(this.sim.s).eligible):null;
+    const guidance=kind==='facility'&&this.g.facilityPreview?facilityGuidance(this.sim,this.g.facilityPreview(market,offer.site??null),offer.price,careerEligibility(this.sim.s).eligible):null;
     return {ok:true,offer,workingCash:ACQUISITION_OPENING_CASH,sourceName:C.props[C.active].name,cashAfter:position.cash,position,...(guidance?{guidance}:{})};
   }
-  showAcquisitionReview(kind, market) {
-    const q=this.acquisitionQuote(kind,market),C=this.g.company;
+  showAcquisitionReview(kind, market, site = null) {
+    const q=this.acquisitionQuote(kind,market,site),C=this.g.company;
     this.creditReview=null;this.termLoanReview=null;this.transferReview=null; this.developmentFundingReview=null;
-    this.acquisitionReview=q.ok?{sim:this.sim,company:C,source:C.props[C.active],kind,market,quote:q}:null;
+    this.acquisitionReview=q.ok?{sim:this.sim,company:C,source:C.props[C.active],kind,market,site:q.offer.site??null,quote:q}:null;
     this.requestPanel=false;this.pauseForPopup('modal');
     this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="acquisition-title"><h2 id="acquisition-title">Review property purchase</h2>${q.ok?`<h3>${esc(q.offer.name)}</h3><p>${esc(q.offer.desc)}</p><div class="kv"><span>Purchasing property</span><b>${esc(q.sourceName)}</b><span>Total price</span><b>${money(q.offer.price)}</b><span>Included opening working cash</span><b>${money(q.workingCash)}</b><span>Purchasing property's cash after purchase</span><b>${money(q.cashAfter,true)}</b></div>${q.guidance?`<h3>What comes with it</h3>${facilityGuidanceHtml(q.guidance, market === 'partner')}`:''}${this.financialContextHtml(q.position,q.sourceName,'purchase')}<p class="note">Opening working cash is included in the total price and goes into the new property's account. The remaining cash shown stays at ${esc(q.sourceName)}. The Owner stays at their current property. Future rent is not guaranteed.</p>`:`<p class="note">${esc(q.msg)}. Return to Acquisitions to review current offers.</p>`}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q.ok?`<button class="btn pri" data-a="acquisitionConfirm">Confirm ${money(q.offer.price)} purchase</button>`:''}</div></div></div>`;
   }
@@ -1474,14 +1478,14 @@ export class UI {
     const r=this.acquisitionReview,C=this.g.company;
     if(!r)return;
     if(r.sim!==this.sim||r.company!==C||r.source!==C?.props[C.active]){this.acquisitionReview=null;return;}
-    const q=this.acquisitionQuote(r.kind,r.market);
+    const q=this.acquisitionQuote(r.kind,r.market,r.site);
     if(!q.ok||JSON.stringify(q)!==JSON.stringify(r.quote)) {
-      this.toast('Property quote changed. Review before confirming.','bad');this.showAcquisitionReview(r.kind,r.market);return;
+      this.toast('Property quote changed. Review before confirming.','bad');this.showAcquisitionReview(r.kind,r.market,r.site);return;
     }
     // Consume the review before purchasing; queued/repeated confirmation taps cannot buy twice.
     this.acquisitionReview=null;
-    const result=this.g.acquire(r.kind,r.market);this.toast(result.msg,result.ok?'good':'bad');
-    if(!result.ok){this.showAcquisitionReview(r.kind,r.market);return;}
+    const result=this.g.acquire(r.kind,r.market,r.site);this.toast(result.msg,result.ok?'good':'bad');
+    if(!result.ok){this.showAcquisitionReview(r.kind,r.market,r.site);return;}
     this.closeModal();this.renderSheet(true);
   }
   creditContext() {
@@ -3658,7 +3662,7 @@ export class UI {
     const again = this.scShown === sc.id + sc.status; this.scShown = sc.id + sc.status;
     box.innerHTML = `<div class="tut scen ${this.scMin ? 'min' : ''} ${again && box.firstChild ? 'noanim' : ''}"><div class="ch"><span>Scenario · ${esc(sc.name)}</span><button class="mini" data-a="scenMin">${this.scMin ? 'Show' : 'Hide'}</button></div>
       <h4>${sc.status === 'won' ? 'Scenario complete' : sc.status === 'lost' ? 'Scenario failed' : sc.deadline == null ? `Day ${sim.day} · no deadline` : `Day ${sim.day} of ${sc.deadline} · ${left} left`}</h4>
-      <ul class="goals">${prog.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" role="img" aria-label="${g.met ? 'met' : 'not yet met'}">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${this.fmtGoal(g, g.cur)}</b></li>`).join('')}</ul>
+      <ul class="goals">${prog.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" role="img" aria-label="${g.met ? 'met' : 'not yet met'}">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${unmetText(g, this.fmtGoal(g, g.cur))}</b></li>`).join('')}</ul>
       ${sc.fail?.cashBelow != null ? `<p class="fail ${sc.badDays ? 'on' : ''} ${sc.badDays && sc.fail.cashDays && sc.badDays >= sc.fail.cashDays - 1 ? 'crit' : ''}">${sc.badDays ? `<span class="st-ic" aria-hidden="true">${sc.fail.cashDays && sc.badDays >= sc.fail.cashDays - 1 ? '&#10005;' : '!'}</span> ` : ''}Fail: cash after bills and debt (cash minus unpaid bills and credit-line balance) below ${money(sc.fail.cashBelow)} for ${sc.fail.cashDays} days${sc.badDays ? ` · ${sc.badDays} so far` : ''}${sc.deadline == null ? '' : ', or the deadline passes'}. Reserve is advisory.</p>` : ''}
       ${sc.rules ? scenarioRulesHtml(sim, esc) : ''}
       ${sc.status !== 'active' ? `<p>${sc.status === 'won' ? `Finished on day ${sc.endDay}. Keep playing this property as a sandbox if you like.` : esc(sc.why || '')}</p><p class="note career-eligibility">${esc(careerExplanation(s).text)}</p><div class="row wrap"><button class="btn pri" data-a="scnResults">See results</button><button class="btn" data-a="scenarios">Scenarios</button></div>` : ''}</div>`;
@@ -3777,7 +3781,11 @@ export class UI {
     const lines = c.targets.map((t, k) => this.cedarUnitLine(t, k)), drive = won ? [] : c.targets.map((t, k) => this.cedarDriveway(k));
     // Financial-recovery stage: restore and lease goals both met, the net-liquid goal not yet. Display only, from the goal's own value.
     const finishing = !won && p.liquidGoal != null && p.goals[0].met && p.goals[1].met && !p.goals[2].met, nlNow = Math.round(p.cash); // same rounding as the goal row
-    const key = JSON.stringify([c.status, c.acknowledged, this.scMin, p.goals.map(g => [g.met, Math.round(g.cur)]), finishing ? nlNow : null, lines, drive.map(d => d?.cost ?? null), left, !!porter, D, sim.day]);
+    // GP-09 U3 (playtest C1): every unit that can be restored without the driveway is back, so only the Damaged
+    // Driveway stands between the player and the finish. Say so on the card and on its minimized header.
+    const roads = drive.map((d, k) => d?.cost != null ? c.targets[k] : null).filter(Boolean);
+    const stalled = !won && roads.length > 0 && c.targets.every((t, k) => drive[k]?.cost != null || targetInService(s, t));
+    const key = JSON.stringify([c.status, c.acknowledged, this.scMin, p.goals.map(g => [g.met, Math.round(g.cur)]), finishing ? nlNow : null, stalled, lines, drive.map(d => d?.cost ?? null), left, !!porter, D, sim.day]);
     if (!force && key === this.scKey) return; this.scKey = key; this.rend.setFocus(null);
     const goalValue = (g) => g.k === 'cedarCash' ? (p.liquidGoal != null ? `${money(Math.round(g.cur))} of ${money(goalCash)}` : `${money(Math.round(g.cur))} · start ${money(p.cash0)}`) : `${Math.round(g.cur)}/${g.v}`;
     const goals = `<ul class="goals">${p.goals.map(g => `<li class="${g.met ? 'met' : ''}"><span class="ck">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${goalValue(g)}</b></li>`).join('')}</ul>`;
@@ -3802,7 +3810,8 @@ export class UI {
         <div class="rec-row"><span>Cash after bills and debt</span><b>${money(nlNow)} of ${money(p.liquidGoal)}</b></div>
         <div class="rec-bar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, Math.floor(100 * p.cash / p.liquidGoal)))}%"></i></div>
         <p>${money(Math.ceil(p.liquidGoal - p.cash))} to go. All six units are restored and ${p.leased} are leased. Rent comes in as tenants pay; wages, bills already owed and any credit-line balance count against it. The yard is yours the moment cash after bills and debt reaches ${money(p.liquidGoal)} while the units stay restored and leased.</p></div>` : '';
-      detail = `${sim.day <= 1 && !p.restored ? briefing : ''}${recovery}${goals}
+      const roadNote = stalled ? `<div class="cedar-recovery cedar-stalled"><b>Only the Damaged Driveway is left.</b><p>Unit${roads.length > 1 ? 's' : ''} ${roads.map(t => t.num).join(' and ')} can't be restored or rented until the driveway in front ${roads.length > 1 ? 'of them is' : 'of it is'} repaired. More rent or leasing elsewhere can't finish the yard. Use Review driveway repair on ${roads.length > 1 ? 'each unit' : 'the unit'} below.</p></div>` : '';
+      detail = `${sim.day <= 1 && !p.restored ? briefing : ''}${roadNote}${recovery}${goals}
       <p class="note">All three must be true at the same time. Cash after bills and debt is your cash minus bills already owed (wages and operating costs, paid at the weekly settlement) and any credit-line balance. The top bar shows cash before those bills and debt, so borrowing raises it but not this goal; Business › Bills &amp; reserve shows cash after unpaid bills and debt. No deadline: the yard is yours the moment all three hold.</p>
       ${units}
       <div class="row wrap"><button class="btn" data-a="comebackWork">Review work</button><button class="btn" data-a="comebackHire">Review Porter hire</button></div>
@@ -3815,7 +3824,7 @@ export class UI {
         ${sim.day > 1 || p.restored ? briefing : ''}
       </details>`;
     }
-    const head = won ? 'Cedar Creek · complete' : finishing ? `Cedar Creek · recovery ${money(nlNow)} of ${money(p.liquidGoal)}` : `Cedar Creek · ${p.restored}/6 restored · ${p.leased}/${c.leaseGoal} leased`;
+    const head = won ? 'Cedar Creek · complete' : finishing ? `Cedar Creek · recovery ${money(nlNow)} of ${money(p.liquidGoal)}` : stalled ? `Cedar Creek · ${p.restored}/6 restored · driveway repair needed` : `Cedar Creek · ${p.restored}/6 restored · ${p.leased}/${c.leaseGoal} leased`;
     box.innerHTML = `<div class="tut scen comeback cedar ${this.scMin ? 'min' : ''}"><div class="ch"><span>${head}</span><button class="mini" data-a="${this.scMin ? 'scenMin' : 'comebackClose'}" aria-label="${this.scMin ? 'Show Cedar Creek goals' : 'Close Cedar Creek panel'}">${this.scMin ? 'Show' : 'Close'}</button></div>${detail}${won && !this.scMin ? '<button class="btn pri" data-a="comebackClose">Keep operating this property</button>' : ''}</div>`;
     if (box.firstElementChild) box.firstElementChild.scrollTop = scroll;
     if (won && c.result) recordScenarioResult(c.result); // PX-02C2: counted once per rescue (seen list)
@@ -3862,7 +3871,7 @@ export class UI {
       <p class="note">${b.goal ? esc(goals[b.goal]) + ' After the goal is met, keep playing.' : 'Play for whatever you want. You can set a goal later in Business.'}</p>
       <button class="btn sm" data-a="sbAdv" style="margin-top:6px">${this.sbAdv ? 'Hide' : 'Show'} advanced settings</button>${adv}
       <div class="row" style="margin-top:14px;align-items:center"><button class="btn pri" data-a="sbStart">Start ${free ? 'Free Build' : 'Business sandbox'}</button><span class="note" style="margin:0 0 0 10px">Starts paused. Press 1x when you are ready.</span></div>
-      <details class="fo-demos"><summary>FO-1 demonstration facilities</summary>
+      <details class="fo-demos"><summary>Demonstration facilities (finished layouts to try)</summary>
       <button class="btn" data-a="new" data-v="fo:maple">Maple Street tutorial</button>
       <button class="btn" data-a="new" data-v="fo:ratereset">Harborview Rate Reset</button>
       <button class="btn" data-a="new" data-v="fo:chainnextdoor">Chain Next Door</button>
@@ -3952,11 +3961,11 @@ export class UI {
     if (C.propertySales?.archive.length) h += '<div class="row"><button class="btn sm" data-a="propertySaleHistory">Sale history</button></div>';
     if (C.feed.length) h += `<h3>Company attention</h3><div class="list">${C.feed.slice(0, 6).map((e) => `<div class="item"><div class="grow"><b>${esc(e.prop)}</b><small>Day ${dayOf(e.t)} · ${esc(e.msg)}</small></div>${C.props[e.k] && e.k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${e.k}"${this.ptAttr(e.k)}>Go</button>` : ''}</div>`).join('')}</div>`;
     if (!this.sim.s.creative && (this.sim.s.mode !== 'tutorial' || this.sim.s.tut.done)) {
-      const offers = this.g.offers();
-      const fg = this.g.facilityPreview && offers.some((of) => of.kind === 'facility') ? facilityGuidance(this.sim, pv ?? this.g.facilityPreview(), offers.find((of) => of.kind === 'facility').price, careerEligibility(this.sim.s).eligible) : null;
-      const df = this.g.facilityPreview && offers.find(of => of.market === 'distressed');
-      const dg = df ? facilityGuidance(this.sim, this.g.facilityPreview('distressed'), df.price, careerEligibility(this.sim.s).eligible) : null;
-      h += `<h3>Acquisitions</h3><div class="list">${offers.map((of) => `<div class="item${of.kind === 'facility' && ((of.market === 'maple' && fg) || (of.market === 'distressed' && dg)) ? ' acq-facility' : ''}" data-acquisition-offer="${of.kind}:${of.market}"><div class="grow"><b>${esc(of.name)}</b><small>${esc(of.desc)}</small>${this.sim.s.cash < of.price ? `<p class="note acquisition-shortfall">Need <strong>${money(of.price-this.sim.s.cash,true)}</strong> more at this property.</p><button class="btn sm" data-a="acquisitionFinancing" aria-label="View Financing for ${esc(of.name)}">View Financing</button>` : ''}</div><button class="btn sm ${this.sim.s.cash >= of.price ? 'pri' : ''}" data-a="acquire" data-v="${of.kind}" data-m="${of.market}" ${this.sim.s.cash >= of.price ? '' : 'disabled'}>Review ${money(of.price)}</button>${this.acquisitionFundsHtml(of, D)}${of.market === 'distressed' && dg ? `<details class="explanation facility-details"><summary>What comes with it</summary>${facilityGuidanceHtml(dg)}</details>` : ''}${of.kind === 'facility' && of.market === 'maple' && fg ? `<details class="explanation facility-details"><summary>What comes with it</summary>${facilityGuidanceHtml(fg)}</details>` : ''}</div>`).join('')}</div>
+      const offers = this.g.offers(), eligible = careerEligibility(this.sim.s).eligible;
+      // GP-09 U2: each ordinary listing is its own choice, with its own facts and its own review.
+      const guide = (of) => of.kind === 'facility' && (of.market === 'maple' || of.market === 'distressed') && this.g.facilityPreview ? facilityGuidance(this.sim, of.market === 'maple' && pv && pv.name === of.fac ? pv : this.g.facilityPreview(of.market, of.site ?? null), of.price, eligible) : null;
+      const listings = offers.filter(of => of.kind === 'facility' && of.market === 'maple').length;
+      h += `<h3>Acquisitions</h3>${listings > 1 ? `<p class="note acquisition-compare">${listings} operating facilities are for sale. Each has its own price, tenants, rents and condition: compare them before you buy.</p>` : ''}<div class="list">${offers.map((of) => { const g = guide(of), L = g?.pv.listing; return `<div class="item${g ? ' acq-facility' : ''}" data-acquisition-offer="${of.kind}:${of.market}"${of.site ? ` data-acquisition-site="${esc(of.site)}"` : ''}><div class="grow"><b>${esc(of.name)}</b>${of.label ? ` <span class="pill acq-label">${esc(of.label)}</span>` : ''}<small>${esc(of.desc)}</small>${L?.site ? `<small class="acq-facts">${g.pv.leased}/${g.pv.units} leased · ${money(g.pv.roll)}/mo rent now · ${money(L.marketRoll)}/mo if full at market</small>` : ''}${this.sim.s.cash < of.price ? `<p class="note acquisition-shortfall">Need <strong>${money(of.price-this.sim.s.cash,true)}</strong> more at this property.</p><button class="btn sm" data-a="acquisitionFinancing" aria-label="View Financing for ${esc(of.name)}">View Financing</button>` : ''}</div><button class="btn sm ${this.sim.s.cash >= of.price ? 'pri' : ''}" data-a="acquire" data-v="${of.kind}" data-m="${of.market}"${of.site ? ` data-s="${esc(of.site)}"` : ''} ${this.sim.s.cash >= of.price ? '' : 'disabled'}>Review ${money(of.price)}</button>${this.acquisitionFundsHtml(of, D)}${g ? `<details class="explanation facility-details"><summary>What comes with it</summary>${facilityGuidanceHtml(g)}</details>` : ''}</div>`; }).join('')}</div>
         <p class="note">Paid from this property's cash. Prices include ${money(ACQUISITION_OPENING_CASH)} of opening working cash. The Owner stays at their current property. You can move them or hire staff after purchase.</p>`;
     } else if (this.sim.s.mode === 'tutorial' && !this.sim.s.tut.done) h += `<p class="note">Finish the tutorial to unlock acquisitions and a multi-property company.</p>`;
     return h;
@@ -4002,7 +4011,7 @@ export class UI {
     const r = D.recommended; if (!r) return '';
     const fig = o => [o.cost != null ? `Cost ${money(o.cost, o.kind === 'repay')}` : '', o.cashAfter != null ? `cash after ${money(o.cashAfter, true)}` : '', o.availableAfter != null ? `<span class="${o.availableAfter < 0 ? 'neg' : ''}">available after bills &amp; cushion ${money(o.availableAfter, true)}</span>` : ''].filter(Boolean).join(' · ');
     const site = o => this.g.company.props[o.site]?.name || '';
-    const cta = (o, pri) => o.cta ? `<button class="btn sm${pri ? ' pri' : ''}" data-a="${o.cta.a}"${o.cta.v != null ? ` data-v="${esc(String(o.cta.v))}"` : ''}${o.cta.m ? ` data-m="${o.cta.m}"` : ''}${o.cta.section ? ` data-section="${o.cta.section}"` : ''}${['portfolioAttention', 'propertyInvestment', 'switchProp', 'devReview'].includes(o.cta.a) ? this.ptAttr(o.site) : ''}>${o.cta.label}</button>` : '';
+    const cta = (o, pri) => o.cta ? `<button class="btn sm${pri ? ' pri' : ''}" data-a="${o.cta.a}"${o.cta.v != null ? ` data-v="${esc(String(o.cta.v))}"` : ''}${o.cta.m ? ` data-m="${o.cta.m}"` : ''}${o.cta.s ? ` data-s="${esc(o.cta.s)}"` : ''}${o.cta.section ? ` data-section="${o.cta.section}"` : ''}${['portfolioAttention', 'propertyInvestment', 'switchProp', 'devReview'].includes(o.cta.a) ? this.ptAttr(o.site) : ''}>${o.cta.label}</button>` : '';
     const status = o => o.status === 'now' ? 'Can do now' : o.status === 'conditional' ? 'Not yet' : 'Locked';
     // The recommended move is paid by its own property: another property's work uses that property's cash.
     const F0 = D.position.facts[r.site] || D.funding, away = F0 !== D.funding;

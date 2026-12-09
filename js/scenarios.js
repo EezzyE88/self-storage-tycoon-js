@@ -26,13 +26,13 @@ export const SCENARIOS = {
     deadline: 150, fail: { cashBelow: -5000, cashDays: 14 },
   },
   vertical: {
-    name: 'Go Vertical',
+    name: 'Go Vertical', perRun: true, // GP-09 U3: each new start draws a run seed and one of three starting conditions
     blurb: 'A tight urban parcel with strong small-unit demand. The only way to scale is up - elevators, stairs and power decide how far.',
     goals: [{ k: 'upperLeased', v: 40, label: '40 upper-floor units leased', fmt: 'n' }, { k: 'elevWait', v: 10, cmp: '<', label: 'Average elevator wait under 10 min', fmt: 'min' }, { k: 'contrib30', v: 1, label: 'Positive operating result (rent minus running costs) over 30 days', fmt: 'money' }],
     deadline: 300, fail: { cashBelow: -15000, cashDays: 21 },
   },
   climate: {
-    name: 'Climate Boom',
+    name: 'Climate Boom', perRun: true,
     blurb: 'A new medical-records and wine crowd is moving into town. Two in three shoppers want climate control - if you can keep it cool.',
     goals: [{ k: 'climateLeased', v: 24, label: '24 climate units leased', fmt: 'n' }, { k: 'climateScore', v: 0.9, label: 'Climate experience at least 90% (with 5+ climate tenants)', fmt: 'pct' }],
     deadline: 240, fail: { cashBelow: -8000, cashDays: 14 },

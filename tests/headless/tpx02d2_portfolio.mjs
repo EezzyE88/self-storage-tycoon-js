@@ -127,10 +127,13 @@ await test('sort is display-only with stable ties; company order and active inde
 await test('acquisition option: executable with exact cash after; conditional with exact shortfall and separate funding routes; locked at five', async () => {
   const H = await company(), sim = H.g.sim;
   let D = capitalOptions(H.g); const acq = [D.recommended, ...D.others].find(o => o.kind === 'acquire');
-  const offer = H.g.offers().find(o => o.kind === 'facility' && o.market === 'maple');
+  // GP-09 U2: four ordinary listings; the decision is judged from the lowest price and sends the player to compare them.
+  const listings = H.g.offers().filter(o => o.kind === 'facility' && o.market === 'maple'), offer = listings.reduce((a, o) => o.price < a.price ? o : a);
+  assert.equal(listings.length, 4); assert.equal(acq.title, `Buy another property · 4 for sale from $${offer.price.toLocaleString('en-US')}`);
+  for (const o of listings) assert.ok(acq.why.includes(`${o.fac} $${o.price.toLocaleString('en-US')}: `), o.fac);
   assert.equal(acq.status, 'now'); assert.equal(acq.cost, offer.price); assert.equal(acq.cashAfter, position(sim, {spend: offer.price}).cash);
   assert.equal(acq.availableAfter, position(sim, {spend: offer.price}).available);
-  assert.deepEqual(acq.cta, {a: 'acquire', v: 'facility', m: 'maple', label: `Review $${offer.price.toLocaleString('en-US')}`});
+  assert.deepEqual(acq.cta, {a: 'seeAcquisitions', label: 'Compare 4 listings'});
   const keep = sim.s.cash; sim.s.cash = offer.price - 1234.5;
   D = capitalOptions(H.g); const c = [D.recommended, ...D.others].find(o => o.kind === 'acquire');
   assert.equal(c.status, 'conditional'); assert.equal(c.cta, null); assert.match(c.blocker, /Needs \$1,235 more cash at/); assert.match(c.blocker, /Financing approves up to/);
@@ -197,7 +200,7 @@ await test('stewardship: problems at a property you are not viewing come before 
   const acq = opts(D).find(o => o.kind === 'acquire');
   assert.equal(acq.status, 'now', 'still affordable'); assert.equal(acq.attractive, false); assert.equal(acq.priority, 40);
   assert.match(acq.why, new RegExp(`Affordable now, but not recommended yet: ${C.props[1].name} needs operating attention first`));
-  assert.match(acq.why, /Listing: \d+ of \d+ units leased, lease rent \$[\d,]+\/mo, operating costs about \$[\d,]+ per 30 days/);
+  assert.match(acq.why, /Listings: [A-Za-z ]+ \$[\d,]+: \d+ of \d+ units leased, lease rent \$[\d,]+\/mo(; [A-Za-z ]+ \$[\d,]+: \d+ of \d+ units leased, lease rent \$[\d,]+\/mo)+; operating costs about \$[\d,]+ per 30 days each/);
   assert.match(acq.why, new RegExp(`Your purchases so far \\(operating income\\): ${C.props[1].name} \\$[\\d,]+/mo vs \\$[\\d,]+/mo estimated at purchase`));
   H.g.switchProperty(1); const here = capitalOptions(H.g); assert.equal(here.recommended.kind, 'manage'); assert.equal(here.recommended.cta.a, 'portfolioAttention');
   const html = H.ui.portfolioHtml(); assert.match(html, /Fix operations at /); assert.match(html, /data-capital-decision="manage"/);

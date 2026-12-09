@@ -2,7 +2,7 @@
 // structure (kicker, title, verdict, tiles, goals, lesson, record line, career line, fixed actions).
 // Reads only the stored end-of-run snapshot (s.scenario.result); never live state. Kit scenarios use kitEndHtml.
 import { careerExplanation } from './progression.js';
-import { WIN_TITLE, LOSS_TITLE, LOSS_TIP, recordLine, readClassicRecords, fmtMoney as money, fmtPct as pct } from './scenarioresults.js';
+import { WIN_TITLE, LOSS_TITLE, LOSS_TIP, recordLine, readClassicRecords, unmetText, fmtMoney as money, fmtPct as pct } from './scenarioresults.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const starRow = (n, of = 3) => `<span class="kit-stars" aria-label="${n} of ${of} stars">${'★'.repeat(n)}<i>${'★'.repeat(Math.max(0, of - n))}</i></span>`;
@@ -20,7 +20,7 @@ export function goalValue(g) {
 // Final goals list: met goals green with a check; unmet goals neutral with a dash and "not reached" (an outstanding
 // goal is not itself a failure; the failure reason is shown in the verdict).
 export function finalGoalsHtml(goals, fmt = goalValue) {
-  return `<ul class="goals kit-goals">${goals.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" aria-hidden="true">${g.met ? '&#10003;' : '&#8211;'}</span><span>${esc(g.label)}${g.met ? '<span class="sr">met</span>' : ' <small class="st-txt">not reached</small>'}</span><b>${esc(fmt(g))}</b></li>`).join('')}</ul>`;
+  return `<ul class="goals kit-goals">${goals.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" aria-hidden="true">${g.met ? '&#10003;' : '&#8211;'}</span><span>${esc(g.label)}${g.met ? '<span class="sr">met</span>' : ' <small class="st-txt">not reached</small>'}</span><b>${esc(unmetText(g, fmt(g)))}</b></li>`).join('')}</ul>`;
 }
 
 export function daysTile(r) {

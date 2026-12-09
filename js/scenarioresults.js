@@ -101,7 +101,7 @@ export const WIN_TITLE = { turnaround: 'Maple Street pays its way again.', verti
 export const LOSS_TITLE = { turnaround: 'The turnaround ran out of time.', vertical: 'The upstairs never paid off.', climate: 'The climate boom passed you by.',
   freightlift: 'The freight lift won.', campus: 'The rush came and went.' };
 export const LOSS_TIP = {
-  turnaround: 'Legacy rents are low, and the original units alone, even full at market rent, fall short of the rent goal. Clear the make-ready backlog and the three late accounts, keep reputation up, and add units early enough to fill them before Day 150.',
+  turnaround: 'Legacy rents are low, and the original units alone, even full at market rent, fall short of the rent goal. Clear the make-ready backlog and the three late accounts and keep reputation up. Then close the rent gap: ask above market rent for new leases in Business › Prices, add units early enough to fill them before Day 150, or both.',
   vertical: 'The goals need upstairs units leased, a short elevator wait from recent riders and a positive 30-day result, held for seven mornings. Fit out the second floor early so the 30-day result has time to build, and keep the lift working.',
   climate: 'Climate tenants judge the cooling: keep HVAC capacity and power ahead of the units you add, and fill climate units early enough for 30 days of rent to count before the deadline.',
   freightlift: 'The lift is the binding constraint: keep it maintained and repaired fast, because ten mornings out of service ends the run. Upper-floor rent only grows if the empty rows are fitted out and leased.',
@@ -116,3 +116,13 @@ export function recordLine(rec, of = 3, cedar = false) {
   return `Best ${rec.best || 1} of ${of} stars · ${rec.wins} win${rec.wins > 1 ? 's' : ''} in ${rec.plays} run${rec.plays > 1 ? 's' : ''}${rec.bestDay ? ` · fastest Day ${rec.bestDay}` : ''}`;
 }
 export { money as fmtMoney, pct as fmtPct };
+// GP-09 U3 (playtest CH1): an unmet goal never displays as its own target. When whole-number rounding would show
+// the target (91.7% as "92%", $3,549.60 as "$3,550"), show one decimal place or cents, rounded down.
+export function unmetText(g, text) {
+  const v = g.cur, t = g.v;
+  if (g.met || !Number.isFinite(v) || !Number.isFinite(t) || g.cmp === '<') return text;
+  if (g.fmt === 'pct' && Math.round(v * 100) >= Math.round(t * 100)) return (Math.floor(v * 1000) / 10).toFixed(1) + '%';
+  if (g.fmt === 'money' && v !== -1 && Math.round(v) >= Math.round(t)) return (v < 0 ? '-' : '') + '$' + (Math.floor(Math.abs(v) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if ((g.fmt === 'n' || !g.fmt) && Math.round(v) >= t) return (Math.floor(v * 10) / 10).toFixed(1);
+  return text;
+}

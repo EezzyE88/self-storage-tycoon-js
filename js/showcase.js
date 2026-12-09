@@ -257,14 +257,15 @@ export function installShowcase(game) {
   const BANNER_MAX_WAIT = 20000;
   const bannerBlocked = () => game.sim.s.convos.length || game.sim.s.lesson || game.sim.s.tut?.on || ui.modalOpen() || ui.tool || ui.tab;
   const phonePortrait = () => matchMedia('(max-width: 600px) and (orientation: portrait)').matches;
-  // Phone portrait: below the measured control rows and request cards, above the panel / build bar / navigation.
+  // Phone portrait: below the measured control rows and request cards, above the panel / build bar / navigation
+  // and (GP-09 U4, playtest C3/ST1) above an open scenario or decision card, or it waits.
   // Elsewhere the stylesheet position is already clear of the controls. Returns '' (stylesheet), a px top, or null.
   function bannerSpot(el) {
     if (!phonePortrait()) return '';
     const bottomOf = (sel) => [...document.querySelectorAll(sel)].reduce((m, e) => { const r = e.getBoundingClientRect(); return r.height ? Math.max(m, r.bottom) : m; }, 0);
     const topOf = (sel) => [...document.querySelectorAll(sel)].reduce((m, e) => { const r = e.getBoundingClientRect(); return r.height ? Math.min(m, r.top) : m; }, innerHeight);
     const sheetOpen = document.body.classList.contains('sheet-open'), card = el.firstElementChild;
-    const top = bannerTop({ controlsBottom: bottomOf('.hud, #speed, .viewctl'), convoBottom: bottomOf('#feed .convo'), limit: topOf('#sheet > *, #abar > *, #tabs'),
+    const top = bannerTop({ controlsBottom: bottomOf('.hud, #speed, .viewctl'), convoBottom: bottomOf('#feed .convo'), limit: topOf('#sheet > *, #abar > *, #tabs, #tut .tut.scen:not(.min)'),
       height: card ? card.getBoundingClientRect().height : 0, H: innerHeight, prefer: sheetOpen ? null : 0.36 });
     return top == null ? null : top + 'px';
   }

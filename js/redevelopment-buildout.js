@@ -11,7 +11,7 @@ export const REDEVELOPMENT_BUILDOUT_SCENARIOS = {
       { k: 'elevWait', v: 6, cmp: '<', label: 'Average elevator wait under 6 minutes, with recent riders', fmt: 'min' },
       { k: 'contrib30', v: 5000, label: 'Rent less operating costs and payroll of at least $5,000 over 30 days', fmt: 'money' },
     ],
-    deadline: 65, fail: { cashBelow: -5000, cashDays: 14 }, hold: 7,
+    deadline: 65, fail: { cashBelow: -5000, cashDays: 14 }, hold: 7, perRun: true,
     extra: ['Hold all three goals together for seven consecutive mornings.'],
   },
   climate: {
@@ -22,10 +22,26 @@ export const REDEVELOPMENT_BUILDOUT_SCENARIOS = {
       { k: 'climateScore', v: 0.95, label: 'Climate experience at least 95%', fmt: 'pct' },
       { k: 'contrib30', v: 4000, label: 'Rent less operating costs and payroll of at least $4,000 over 30 days', fmt: 'money' },
     ],
-    deadline: 65, fail: { cashBelow: -5000, cashDays: 14 }, hold: 7,
+    deadline: 65, fail: { cashBelow: -5000, cashDays: 14 }, hold: 7, perRun: true,
     extra: ['Hold all three goals together for seven consecutive mornings.'],
   },
 };
+
+// GP-09 U3: a new run of Go Vertical or Climate Boom draws one of three starting conditions from its run seed.
+// The catalogue seeds (and any caller that does not ask for a per-run start) keep the accepted Standard start.
+export const BUILDOUT_VARIANTS = {
+  vertical: [
+    { id:'standard', label:'Standard: the freight lift and the street are steady' },
+    { id:'tiredlift', label:'Tired lift: the freight lift starts at 55% condition', liftCond:0.55 },
+    { id:'busystreet', label:'Busy street, thin wallet: more shoppers, but $13,000 cash', demand:0.9, cash:13000 },
+  ],
+  climate: [
+    { id:'standard', label:'Standard: the plant and the market are steady' },
+    { id:'quietmarket', label:'Quiet market: about a third fewer shoppers than usual', demand:0.6 },
+    { id:'wineclub', label:'Wine-club rush: more climate shoppers, but $16,500 cash', climateShare:0.8, cash:16500 },
+  ],
+};
+export const buildoutVariant = (id, seed, perRun) => perRun ? BUILDOUT_VARIANTS[id][(seed >>> 0) % 3] : BUILDOUT_VARIANTS[id][0];
 
 const south = [0, 1];
 
@@ -114,7 +130,7 @@ function climateSite(put) {
   put('du10x20', 38, 5, 38, 14, { rotation:3 });
 }
 
-function seedTenants(sim, units) {
+function seedTenants(sim, units, rentFactor = () => 0.97) {
   const {s} = sim;
   for (const [index, u] of units.entries()) {
     const age = 100 + Math.floor(sim.rnd() * 240);
@@ -122,7 +138,7 @@ function seedTenants(sim, units) {
     const last = NAMES_LAST[Math.floor(sim.rnd() * NAMES_LAST.length)];
     const tenant = { id:sim.id(), name:first+' '+last, sat:0.85+sim.rnd()*0.1, since:-age*1440 };
     const lease = {
-      id:sim.id(), unit:u.id, tenant:tenant.id, rent:Math.round(sim.marketRent(u)*0.97),
+      id:sim.id(), unit:u.id, tenant:tenant.id, rent:Math.round(sim.marketRent(u)*rentFactor()),
       start:1-age, nextBill:1+(index % BILLING_CYCLE_DAYS), status:'current', balance:0, fees:0,
     };
     tenant.lease = lease.id;
@@ -134,15 +150,16 @@ function seedTenants(sim, units) {
   ensureCustomerAccounts(s);
 }
 
-export function makeRedevelopmentBuildout(id, seed = id === 'vertical' ? 5150 : 8080) {
+export function makeRedevelopmentBuildout(id, seed = id === 'vertical' ? 5150 : 8080, perRun = false) {
   const vertical = id === 'vertical';
   const def = REDEVELOPMENT_BUILDOUT_SCENARIOS[id];
   if (!def) return null;
+  const V = buildoutVariant(id, seed, perRun);
   const s = newState({
     mode:'scenario', creative:true, unified:true, seed,
     market:vertical ? 'urban' : 'blank', W:vertical ? 36 : 44, H:vertical ? 35 : 34,
   });
-  s.opts = vertical ? {climateShare:0.18,demand:0.75} : {climateShare:0.70,demand:0.88};
+  s.opts = vertical ? {climateShare:0.18,demand:V.demand ?? 0.75} : {climateShare:V.climateShare ?? 0.70,demand:V.demand ?? 0.88};
   const sim = new Sim(s);
   s.staff.push({ id:sim.id(), role:'owner', name:'You', wage:0, hired:0 });
   (vertical ? verticalSite : climateSite)(builder(sim));
@@ -157,8 +174,10 @@ export function makeRedevelopmentBuildout(id, seed = id === 'vertical' ? 5150 : 
   if (!commissioned.ok || issues.length || sim.objs('unit').some(u => u.blocked || u.cstate !== 'operating'))
     throw new Error(`${id} opening: ${commissioned.msg}; ${issues.join(', ')}; ${JSON.stringify(sim.objs('unit').filter(u=>u.blocked || u.cstate!=='operating'))}`);
   const units = sim.objs('unit');
-  seedTenants(sim, vertical ? units.filter((u,i) => i % 4 !== 3) : units.filter((u,i) => i % 3 !== 2));
-  s.cash = vertical ? 17500 : 21000;
+  // Per-run starts also redraw each starting tenant's rent (92-100% of market); the Standard catalogue start keeps 97%.
+  seedTenants(sim, vertical ? units.filter((u,i) => i % 4 !== 3) : units.filter((u,i) => i % 3 !== 2), perRun ? () => 0.92 + sim.rnd() * 0.08 : undefined);
+  s.cash = V.cash ?? (vertical ? 17500 : 21000);
+  if (V.liftCond) for (const lift of sim.objs('elevator')) lift.cond = V.liftCond;
   s.ledger = [];
   s.orders = [];
   s.lastCommit = null;
@@ -166,6 +185,7 @@ export function makeRedevelopmentBuildout(id, seed = id === 'vertical' ? 5150 : 
   s.scenario = {
     id, name:def.name, goals:def.goals.map(g=>({...g})), deadline:def.deadline, fail:{...def.fail},
     hold:def.hold, held:0, rules:{}, status:'active', seed, badDays:0,
+    ...(perRun ? { variant:V.id, variantLabel:V.label } : {}),
   };
   const opened = sim.dispatch({type:'open'});
   if (!opened.ok) throw new Error(id+' could not open: '+opened.msg);

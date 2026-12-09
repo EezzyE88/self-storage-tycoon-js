@@ -19,11 +19,11 @@ function span(x0, x1) { return MX ? [mx(x1), mx(x0)] : [x0, x1]; }
 function paint(s, x0, y0, x1, y1, g) { [x0, x1] = span(x0, x1); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) s.ground[y * s.W + x] = g; }
 function hall(s, f, x0, y0, x1, y1) { [x0, x1] = span(x0, x1); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) s.hall[f][y * s.W + x] = 1; }
 
-export function makeMaple(seed = 20260929, { mirror = false, distressed = false, opening = null } = {}) {
+export function makeMaple(seed = 20260929, { mirror = false, distressed = false, opening = null, profile = null } = {}) {
   const s = newState({ mode: 'tutorial', seed, market: 'maple' });
   if (opening) {
     const site = installOpening(s,opening);
-    const sim = buildMaple(s,seed,distressed,site);
+    const sim = buildMaple(s,seed,distressed,site,profile);
     // Finish after the caller's commercial setup allocates tasks or starter staff.
     return opening === 'turnaround' || opening === 'starter' ? sim : finishOpening(sim,site);
   }
@@ -90,7 +90,9 @@ function paintMaple(s) {
   return corral;
 }
 
-function buildMaple(s, seed, distressed = false, site = null) {
+// GP-09 U1: an acquisition listing profile (main.js ACQUISITION_SITES) sets which units are vacant at sale and how
+// many leases are on older below-market rent. No profile = the accepted ordinary tenancy, draw for draw.
+function buildMaple(s, seed, distressed = false, site = null, profile = null) {
   let r = seed >>> 0; const rnd = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
   const corral = site ? site.objects.find(o => o.type === 'corral') : paintMaple(s);
   for (let k = 0; k < 3; k++) s.carts.push({ id: s.nextId++, st: 'corral', corral: corral.id, home: corral.id, f: 0, x: corral.x, y: corral.y, cond: 0.85 + rnd() * 0.1, uses: 0 });
@@ -104,8 +106,10 @@ function buildMaple(s, seed, distressed = false, site = null) {
     // PI-02: actual vacant inventory at acquisition, not synthetic departures or revenue.
     if (distressed && [0, 2, 9, 16].includes(index)) { u.commercial = 'unready'; u.vacatedAt = s.t - 900; continue; }
     if (distressed && [4, 11, 19].includes(index)) { u.commercial = 'ready'; continue; }
+    if (profile?.unready?.includes(index)) { u.commercial = 'unready'; u.vacatedAt = s.t - 900; continue; }
+    if (profile?.ready?.includes(index)) { u.commercial = 'ready'; continue; }
     const tn = { id: s.nextId++, name: `${NAMES_FIRST[Math.floor(rnd() * NAMES_FIRST.length)]} ${NAMES_LAST[Math.floor(rnd() * NAMES_LAST.length)]}`, sat: 0.74 + rnd() * 0.12, lease: null, since: -Math.floor(rnd() * 400) * 1440 };
-    const legacy = rnd() < 0.4 ? 0.9 : 1;
+    const legacy = rnd() < (profile?.legacyShare ?? 0.4) ? (profile?.legacyRate ?? 0.9) : 1;
     const L = { id: s.nextId++, unit: u.id, tenant: tn.id, rent: Math.round(M.rent[u.size] * legacy), start: 1 - Math.floor(rnd() * 400), nextBill: 1 + Math.floor(rnd() * BILLING_CYCLE_DAYS), status: 'current', balance: 0, fees: 0 };
     tn.lease = L.id; s.tenants[tn.id] = tn; s.leases[L.id] = L; u.lease = L.id; u.commercial = 'occupied';
   }
@@ -115,7 +119,7 @@ function buildMaple(s, seed, distressed = false, site = null) {
   sim.spawnStaffAgent(sim.s.staff[0]);
   const u107 = sim.s.objects[s.unitRoles.mapleTurnover];
   sim.addTask({ type: 'makeready', need: 'makeready', obj: u107.id, label: 'Prepare '+u107.name, work: 150 });
-  if (distressed) for (const u of sim.objs('unit')) if (u.commercial === 'unready' && u.id !== u107.id) sim.addTask({ type: 'makeready', need: 'makeready', obj: u.id, label: 'Prepare '+u.name, work: 150 });
+  if (distressed || profile?.unready?.length) for (const u of sim.objs('unit')) if (u.commercial === 'unready' && u.id !== u107.id) sim.addTask({ type: 'makeready', need: 'makeready', obj: u.id, label: 'Prepare '+u.name, work: 150 });
   // seed today's visits so the lot feels alive at once
   sim.markDirty(); sim.rebuild();
   const day = 1;

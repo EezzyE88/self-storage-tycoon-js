@@ -5,6 +5,7 @@ import { kitView, kitDef, validResult } from './scenariokit.js';
 import { scenarioProgress } from './scenarios.js';
 import { careerExplanation } from './progression.js';
 import { eachRunLine } from './scenariocatalog.js';
+import { unmetText } from './scenarioresults.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const money = (v) => (v < 0 ? '-' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US');
@@ -64,7 +65,7 @@ export function kitEndHtml(sim, extra = '') { // extra: PX-02C3 next-challenge b
     ['Monthly rent', money(r.roll)],
     ['Decisions made', String(r.decisions)],
   ];
-  const goals = r.goals.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" aria-hidden="true">${g.met ? '&#10003;' : '&#8211;'}</span><span>${esc(g.label)}${g.met ? '<span class="sr">met</span>' : ' <small class="st-txt">not reached</small>'}</span><b>${esc(kitFmt(g, g.cur))}</b></li>`).join('');
+  const goals = r.goals.map((g) => `<li class="${g.met ? 'met st-done' : 'st-out'}"><span class="ck" aria-hidden="true">${g.met ? '&#10003;' : '&#8211;'}</span><span>${esc(g.label)}${g.met ? '<span class="sr">met</span>' : ' <small class="st-txt">not reached</small>'}</span><b>${esc(unmetText(g, kitFmt(g, g.cur)))}</b></li>`).join('');
   const notes = won ? `<h3>Stars</h3><ul class="kit-notes">${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : `<h3>What to try</h3><p>${esc(def?.tip || '')}</p>`;
   const choices = k.log.filter((l) => l.tone === 'decision').slice(-6).map((l) => `<li>Day ${l.day}: ${esc(l.text)}</li>`).join('');
   return `<div class="modal-bg"><div class="modal kit-end" role="dialog" aria-modal="true" aria-labelledby="kit-end-title">

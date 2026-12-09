@@ -51,14 +51,15 @@ const game = {
     this.beginSaveSession();
     let sim, name;
     if (kind?.startsWith('fo:')) { ({ sim, name } = foDemo(kind.slice(3))); }
-    else if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = catalogueScenario(id, SCENARIOS[id]?.perRun ? freshScenarioSeed() : undefined); name = SCENARIOS[id].name; }
+    else if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = catalogueScenario(id, SCENARIOS[id]?.perRun ? freshScenarioSeed() : undefined, !!SCENARIOS[id]?.perRun); name = SCENARIOS[id].name; }
     else if (kind === 'custom') { sim = opts?.start==='starter' ? catalogueStarter(opts) : makeSandbox(opts, { unified: true }); name = sandboxName(sim.s); }
     else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }, { unified: true }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
     else if (kind === 'maple-public' || kind === 'maple') { sim = catalogueMaple(); name = 'Maple Street Storage'; }
     else { sim = makeEmptyLot({ creative: kind === 'creative', unified: true }); name = kind === 'creative' ? 'Creative Lot' : 'Empty Lot'; }
     this.company = { props: [{ name, sim }], active: 0, feed: [] };
     this.attach(sim, kind);
-    if (kind === 'sc:comeback' && this.ui) this.ui.scMin = false;
+    // GP-09 U4 (playtest CC2): every new scenario opens with its card shown, so the briefing and goals are read first.
+    if (kind && kind.startsWith('sc:') && this.ui) this.ui.scMin = false;
   },
   metaName() { const C = this.company; if (!C) return null; const p = C.props[C.active]; return p.name + (C.props.length > 1 ? ` (${C.active + 1}/${C.props.length})` : ''); },
   switchProperty(k) {
@@ -124,9 +125,11 @@ const game = {
     const out = [];
     const tier = this.sim.s.coTier || 1;
     for (const m of ['blank', 'urban', 'rural']) if (m === 'blank' || tier >= 3) out.push({ kind: 'parcel', market: m, name: `Empty parcel · ${MARKETS[m].name}`, desc: 'Raw land with street access. Build it from scratch.', price: { blank: 45000, urban: 70000, rural: 25000 }[m] * (1 + 0.1 * (n - 1)) });
-    const mp = makeMapleSeedPrice(day);
-    const fac = FACILITY_NAMES.find((nm) => !(this.company ? this.company.props : []).some((p) => p.name === nm)) || 'Oak Ridge Storage';
-    out.push({ kind: 'facility', market: 'maple', name: 'Operating facility · ' + fac, fac, desc: '23 units, mostly leased, some deferred maintenance. Its signed leases come with it.', price: mp });
+    // GP-09 U2: every ordinary operating facility the company does not own is listed at once, each at its own
+    // price and with its own tenancy and condition (ACQUISITION_SITES). Oak Ridge keeps the accepted price.
+    const owned = this.company ? this.company.props : [];
+    for (const site of ACQUISITION_SITES) if (!owned.some((p) => p.name === site.name))
+      out.push({ kind: 'facility', market: 'maple', site: site.id, name: 'Operating facility · ' + site.name, fac: site.name, label: site.label, desc: site.desc, price: makeMapleSeedPrice(day) + site.adj });
     if (!this.company?.propertySales?.juniperAcquired && !this.company?.props.some(p => p.name === 'Juniper Storage')) out.push({ kind: 'facility', market: 'distressed', name: 'Turnaround opportunity · Juniper Storage', fac: 'Juniper Storage', desc: '15 of 23 units leased; vacant units and deferred equipment repairs. Lower purchase cost, less immediate rental income.', price: 80000 });
     const partner = this.goalOffer?.();
     if (partner) out.push(partner);
@@ -134,12 +137,20 @@ const game = {
   },
   // The operating facility an acquisition from `src` would create. Shared by acquire() and the read-only purchase preview:
   // it only reads src.s.t, src.day and the property list, and returns a new Sim. It never charges, adds or saves anything.
-  buildFacility(src, props, partner = false, distressed = false) {
-    const k = FACILITY_NAMES.findIndex(name => !props.some(p => p.name === name));
+  buildFacility(src, props, partner = false, distressed = false, siteId = null) {
+    // GP-09 U2: the chosen listing; with none named, the first ordinary site the company does not own (accepted order).
+    const site = partner || distressed ? null : ACQUISITION_SITES.find(x => x.id === siteId && !props.some(p => p.name === x.name)) || ACQUISITION_SITES.find(x => !props.some(p => p.name === x.name));
+    const k = site ? ACQUISITION_SITES.indexOf(site) : FACILITY_NAMES.findIndex(name => !props.some(p => p.name === name));
     const seed = 1000 + props.length * 77;
-    const sim = cataloguePurchase(k,seed,partner,distressed); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
+    const sim = cataloguePurchase(k,seed,partner,distressed,site?.profile || null); const s = sim.s; s.mode = 'sandbox'; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.open = true; s.cash = 0;
     for (const g of sim.objs('gate')) g.cond = 0.55 + ((props.length * 13) % 20) / 100;
     for (const o of sim.objs('light')) o.cond = 0.5 + ((o.id * 37) % 40) / 100;
+    if (site?.cond) {
+      for (const g of sim.objs('gate')) g.cond = site.cond.gate;
+      const lights = sim.objs('light');
+      for (const [i, light] of lights.entries()) if (site.cond.lights[i] != null) light.cond = site.cond.lights[i];
+      for (const asset of [...sim.objs('gate'), ...lights]) if (asset.cond < 0.4) sim.ensureRepairTask(asset);
+    }
     if (distressed) {
       for (const g of sim.objs('gate')) g.cond = 0.35;
       for (const light of sim.objs('light').slice(0, 2)) light.cond = 0.35;
@@ -168,23 +179,33 @@ const game = {
     return { roll: sim.rentRoll(), opexDay: sim.dailyOpex().total,
       payroll: sim.s.staff.reduce((total, staff) => total + staff.wage, 0) };
   },
-  facilityPreview(market = 'maple') { // read-only: what the operating-facility offer would add, from the same constructor acquire() uses
+  facilityPreview(market = 'maple', siteId = null) { // read-only: what the operating-facility offer would add, from the same constructor acquire() uses
     const C = this.company; if (!C || C.props.length >= 5) return null;
-    const of = this.offers().find((o) => o.kind === 'facility' && o.market === market); if (!of) return null;
-    const sim = this.buildFacility(this.sim, C.props, market === 'partner', market === 'distressed'), o = sim.occupancy();
+    const of = this.offers().find((o) => o.kind === 'facility' && o.market === market && (siteId == null || o.site === siteId)); if (!of) return null;
+    // The listing's facts depend only on the listing and the owned property list, so its Sim is built once per list.
+    const key = [market, of.site, C.props.map(p => p.name).join('|')].join('#');
+    this.previewSims ??= new Map(); if (this.previewSims.size > 12) this.previewSims.clear();
+    if (!this.previewSims.has(key)) this.previewSims.set(key, this.buildFacility(this.sim, C.props, market === 'partner', market === 'distressed', of.site));
+    const sim = this.previewSims.get(key), o = sim.occupancy();
     const career = portfolioCareer([...C.props, { name: of.fac, sim }]);
-    return { name: of.fac, price: of.price, units: o.n, leased: o.occ, ...this.facilityOperatingTerms(sim), staff: sim.s.staff.map((st) => st.role),
+    const units = sim.objs('unit'), drive = units.filter(u => u.access === 'drive'), mkt = MARKETS[sim.s.market.id].rent;
+    // GP-09 U1: listing facts read from the same new Sim: unit mix, rent at today's market asking, worn equipment.
+    const listing = { site: of.site ?? null, label: of.label ?? null, large: drive.filter(u => u.size === '10x20').length, drive: drive.length, interior: units.length - drive.length,
+      ready: units.filter(u => !u.lease && u.commercial === 'ready').length, prepare: sim.s.tasks.filter(t => t.type === 'makeready').length,
+      repairs: sim.s.tasks.filter(t => t.type === 'repair').length, belowMarket: Object.values(sim.s.leases).filter(L => L.rent < mkt[sim.s.objects[L.unit].size]).length,
+      marketRoll: Math.round(units.reduce((a, u) => a + mkt[u.size], 0)), gateCondition: Math.round(Math.min(...sim.objs('gate').map(g => g.cond)) * 100) };
+    return { name: of.fac, price: of.price, units: o.n, leased: o.occ, ...this.facilityOperatingTerms(sim), staff: sim.s.staff.map((st) => st.role), listing,
       ...(market === 'distressed' ? { turnaround: { ready: sim.objs('unit').filter(u => !u.lease && u.commercial === 'ready').length, prepare: sim.s.tasks.filter(t => t.type === 'makeready').length, repairs: sim.s.tasks.filter(t => t.type === 'repair').length, gateCondition: Math.round(sim.objs('gate')[0].cond * 100) } } : {}),
       career: { roll: career.roll, n: career.n, cur: career.cur && career.cur.name, next: career.next && { name: career.next.name, roll: career.next.roll, props: career.next.props }, qualified: career.qualified && career.qualified.name } };
   },
-  acquire(kind, market) {
+  acquire(kind, market, siteId = null) {
     const C = this.company, src = this.sim; if (!C) return { ok: false, msg: 'No company' };
     if (C.props.length >= 5) return { ok: false, msg: 'Portfolio is limited to 5 properties' };
-    const of = this.offers().find((o) => o.kind === kind && o.market === market); if (!of) return { ok: false, msg: 'Offer not available' };
+    const of = this.offers().find((o) => o.kind === kind && o.market === market && (siteId == null || o.site === siteId)); if (!of) return { ok: false, msg: 'Offer not available' };
     if (src.s.cash < of.price) return { ok: false, msg: 'Not enough cash at this property' };
     let sim, name;
     if (kind === 'parcel') { sim = this.alignAcquired(makeSandbox({ market, cash: 0, plain: true }, { unified: true }), src); sim.detachCompanyOwner(); name = { blank: 'Suburban Lot', urban: 'Urban Lot', rural: 'Highway Lot' }[market] + ' ' + (C.props.length + 1); }
-    else { sim = this.buildFacility(src, C.props, market === 'partner', market === 'distressed'); name = of.fac; }
+    else { sim = this.buildFacility(src, C.props, market === 'partner', market === 'distressed', of.site); name = of.fac; }
     src.money(-of.price, 'capex', 'Acquisition: ' + name);
     sim.money(WORKING_FLOAT, 'other', 'Opening working cash from ' + C.props[C.active].name);
     if (kind === 'facility') {
@@ -434,6 +455,19 @@ game.sim = game.demo = makeDemo();
 game.company = { props: [{ name: 'Maple Street Storage', sim: game.sim }], active: 0, feed: [] };
 const WORKING_FLOAT = 5000;
 const FACILITY_NAMES = ['Oak Ridge Storage', 'Cedar Point Storage', 'Willow Creek Storage', 'Pine Hollow Storage'];
+// GP-09 U1/U2: the four ordinary career listings, in catalogue order (fo1catalogue ordinary[k]). Each is a real,
+// different purchase: its own tenancy (maple.js profile), equipment condition and asking price against Oak Ridge's
+// accepted day price. Descriptions state only what the built property contains; the review reads the rest from it.
+const ACQUISITION_SITES = [
+  { id: 'oak-ridge', name: FACILITY_NAMES[0], label: 'Steady', adj: 0, profile: null, cond: null,
+    desc: 'Neighborhood site, nearly full. Mostly 10x10 drive-ups and interior lockers; some older leases a little below market.' },
+  { id: 'cedar-point', name: FACILITY_NAMES[1], label: 'Premium', adj: 20000, profile: { legacyShare: 0 }, cond: { gate: 0.92, lights: [0.92, 0.9, 0.94, 0.9] },
+    desc: 'Trade-counter site with three 10x20 drive-ups. Every lease at market rent and equipment in good order. Most rent now, highest price.' },
+  { id: 'willow-creek', name: FACILITY_NAMES[2], label: 'Under-rented', adj: -22000, profile: { legacyShare: 0.75, legacyRate: 0.78, ready: [3, 12] }, cond: null,
+    desc: 'Household site with most leases on old rents about 22% below market and two units ready to let. Cheapest; it earns more only if you lease up and review rents.' },
+  { id: 'pine-hollow', name: FACILITY_NAMES[3], label: 'Needs work', adj: 6000, profile: { unready: [1, 15, 20], legacyShare: 0.2 }, cond: { gate: 0.38, lights: [0.38, 0.38] },
+    desc: 'Contractor court with five 10x20 drive-ups and the highest rent at full occupancy. Four units need preparing; the gate and two lights need repair.' },
+];
 // Save codes are user-supplied: neutralise markup characters in every string and drop prototype keys,
 // so a crafted save cannot inject HTML into the UI (strings are rendered via template literals).
 // Structural check for an imported property state: reject anything the simulation could not run safely.
