@@ -15,6 +15,7 @@ import { toMin, fmtHours, fromMin } from './worktime.js';
 import { chargeStaffMinutes, availableDelegate } from './delegation.js';
 import { recordWorkCategory, ensureWorkReport } from './workreport.js';
 import { staffWorkCategories } from './economics.js';
+import { activeStrategy, bandsOn } from './pricingpolicy.js';
 
 const dayOf = (t) => Math.floor(t / MIN_PER_DAY) + 1;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -52,7 +53,8 @@ const ownerDecisions = (sim) => sim.s.convos.filter((c) => !c.staffHandling && !
 
 // --------------------------------------------------------------- U1: today's priorities
 // Ranked: access failures, waiting owner decisions, legal collection deadlines, preparation that shoppers
-// are already asking for, equipment close to failing, sold-out sizes, other late accounts, idle paid staff.
+// are already asking for, equipment close to failing, sold-out sizes priced under market, other late accounts, idle paid staff.
+const UNDER_MARKET = 0.9; // sold-out sizes asking under 90% of market rent (GP-08 follow-up probes: raising from 7% under was mixed, from 10-15% under it paid)
 export function dailyBrief(sim) {
   const s = sim.s, items = [];
   const add = (rank, it) => items.push({ rank, ...it });
@@ -90,16 +92,20 @@ export function dailyBrief(sim) {
     const can = serviceable(sim, o);
     add(4, { key: 'wear:' + o.id, kind: 'wear', obj: o.id, bookable: can, title: `Service the ${sim.objName(o)} before it fails`, why: `Condition ${pctTxt(o.cond)}. A failed ${ACCESS_EQUIP[o.type]} becomes an urgent repair.${can ? ' Servicing it now is a short job.' : ' Only a Tech services HVAC and elevators; without one, a vendor repairs it after it fails.'}`, act: can ? { label: 'Book service', cmd: { type: 'bookService', obj: o.id } } : { label: 'Team', view: 'Team' } });
   }
-  // Sold-out sizes shoppers keep asking for.
+  // Sold-out sizes priced well under the market. A full property turns shoppers away at a fair price too, and
+  // raising a market-priced size above market cost occupancy and rent in play, so this appears only when the asking
+  // rent has fallen clearly behind the market (the market index rises about 3% a year, or after a cut), and not
+  // while a pricing strategy or a Manager's monthly band review already looks after new-tenant rents.
+  const pricedElsewhere = activeStrategy(sim) || (sim.hasManager() && bandsOn(sim));
   const vacantBySize = {};
   for (const u of sim.objs('unit')) if (u.cstate === 'operating' && !u.lease && u.commercial !== 'reserved') vacantBySize[u.size] = (vacantBySize[u.size] || 0) + 1;
   const asked14 = turnedAway(sim, 14), sizes = new Set(sim.objs('unit').filter((u) => u.cstate === 'operating').map((u) => u.size));
   for (const [sz, n] of Object.entries(asked14).sort((a, b) => b[1] - a[1])) {
-    if (n < 4 || vacantBySize[sz] || !sizes.has(sz)) continue;
+    if (pricedElsewhere || n < 4 || vacantBySize[sz] || !sizes.has(sz)) continue;
     const u = sim.objs('unit').find((x) => x.size === sz && x.cstate === 'operating'), k = `${sz}|${u.env}`;
     const ask = s.market.ask[k], mk = sim.marketRent(u);
-    if (!(ask < mk * 1.1)) continue; // already priced above market: the remaining lever is building, which Growth covers
-    add(5, { key: 'soldout:' + sz, kind: 'soldout', title: `${sz}s are full: ${plural(n, 'shopper')} turned away in 14 days`, why: `Asking ${money(ask)} against a market of about ${money(mk)}. Your levers are the new-tenant rent and building more ${sz}s; existing tenants keep their rent.`, act: { label: 'Rents', section: ['business', 'New-tenant rents'] } });
+    if (s.pp?.holds?.[k] || !(ask < mk * UNDER_MARKET)) continue; // a held price is the player's decision; at or near market: a full property is doing its job; building more is a Growth decision
+    add(5, { key: 'soldout:' + sz, kind: 'soldout', title: `${sz}s are full and priced under market`, why: `${plural(n, 'shopper')} turned away in 14 days. Asking ${money(ask)} against a market of about ${money(mk)}. Bringing the new-tenant rent back toward market is the usual move; existing tenants keep their rent.`, act: { label: 'Rents', section: ['business', 'New-tenant rents'] } });
     break;
   }
   const other = late.filter((L) => !legal.includes(L));

@@ -62,14 +62,23 @@ await test('service before failure: wear priority, Owner-coverable booking witho
   delete s.objects[hv.id];
 });
 
-await test('sold-out size: a priority while rent is near market, gone once priced above it', () => {
+await test('sold-out size: a priority only when priced well under market and nobody else prices; quiet at market', () => {
   const sim = career(); step(sim, MIN_PER_DAY + 600); const s = sim.s; s.tasks.length = 0; s.mkt.lostLog = [];
   const sz = units(sim)[0].size; for (const u of units(sim).filter((x) => x.size === sz && !x.lease)) { u.lease = 'x'; }
   for (let i = 0; i < 5; i++) s.mkt.lostLog.push({ d: sim.day, r: 'noSize', sz, climate: false });
   const u = units(sim).find((x) => x.size === sz), k = `${sz}|${u.env}`;
-  s.market.ask[k] = Math.round(sim.marketRent(u));
-  const it = dailyBrief(sim).items.find((x) => x.kind === 'soldout'); assert.ok(it && /5 shoppers turned away/.test(it.title) && it.act.section[1] === 'New-tenant rents', JSON.stringify(it));
-  s.market.ask[k] = Math.round(sim.marketRent(u) * 1.2); assert.ok(!dailyBrief(sim).items.some((x) => x.kind === 'soldout'));
+  const has = () => dailyBrief(sim).items.some((x) => x.kind === 'soldout');
+  s.market.ask[k] = Math.round(sim.marketRent(u)); assert.ok(!has(), 'full at market rent is not a problem'); // GP-08 follow-up: raising above market cost occupancy in play
+  s.market.ask[k] = Math.round(sim.marketRent(u) * 0.92); assert.ok(!has(), 'a few percent under market is not flagged');
+  s.market.ask[k] = Math.round(sim.marketRent(u) * 0.85);
+  const it = dailyBrief(sim).items.find((x) => x.kind === 'soldout');
+  assert.ok(it && /priced under market/.test(it.title) && /5 shoppers turned away in 14 days/.test(it.why) && it.act.section[1] === 'New-tenant rents', JSON.stringify(it));
+  s.market.ask[k] = Math.round(sim.marketRent(u) * 1.2); assert.ok(!has());
+  s.market.ask[k] = Math.round(sim.marketRent(u) * 0.85);
+  s.pp = { v: 1, since: sim.day, mode: 'balanced', delegated: false, holds: {}, review: 'off', price: null, rev: null, cur: null, revDue: null, tot: {}, hist: [] };
+  assert.ok(!has(), 'a chosen pricing strategy already covers new-tenant rents'); s.pp.mode = 'manual'; assert.ok(has()); s.pp.holds[k] = true; assert.ok(!has(), 'a held price is the player\'s decision'); delete s.pp;
+  assert.ok(has()); assert.ok(sim.dispatch({ type: 'hire', role: 'manager' }).ok); assert.ok(!has(), "the Manager's monthly band review covers it");
+  s.policies.managerBands = false; assert.ok(has(), 'with band reviews off it is the Owner\'s call again');
 });
 
 await test("Manager's daily round: acts inside its remit at 9 AM and 2 PM, charges its own minutes, once per round; off when the policy is off", () => {
