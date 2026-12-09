@@ -23,6 +23,8 @@ import { shopModalHtml, SHOP_TABS } from '../../js/shopui.js';
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs'; // CAP-1: master 2603974 predates minute office time
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs'; // OCS-07A: automatic 0-minute records are the only delta here
 import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tretail_core.mjs <export of master 2603974>');

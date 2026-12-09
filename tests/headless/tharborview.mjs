@@ -14,6 +14,8 @@ import { makeScenario, SCENARIOS, modeLabel, sandboxName } from '../../js/scenar
 import { frontageOf, validateFrontage, layoutIds } from '../../js/frontage.js';
 import { accessState } from '../../js/mapleaccess.js';
 import { HV_SITE_LAYOUT, HARBORVIEW_SITE } from '../../js/harborviewsite.js';
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const MASTER = process.argv[2];
 assert.ok(MASTER, 'usage: node tests/headless/tharborview.mjs <export of master ccc5cf2>');

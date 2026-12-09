@@ -21,6 +21,8 @@ import * as V from '../../js/retailvisits.js';
 import { shopModalHtml } from '../../js/shopui.js';
 import { toMin } from '../../js/worktime.js';
 import { slLayout } from './sl1_fixtures.mjs';
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tretail_a2.mjs <export of CAP-1 2d765a0>');

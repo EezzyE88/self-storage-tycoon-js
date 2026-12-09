@@ -16,6 +16,8 @@ import { makeScenario, makeSandbox, SCENARIOS, modeLabel, sandboxName } from '..
 import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { mountedOn, retrofitEligible, exteriorRetrofitEligible, unitOccupied, attachmentCoverage } from '../../js/unitupgrades.js';
 import { UI } from '../../js/ui.js';
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 // PI-01C: s.unitBuilds is the Investment Check-in's observational record; equivalence excludes only that key.
 const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined });
 

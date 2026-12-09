@@ -20,6 +20,8 @@ import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from '../../js/worktime.js
 import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs'; // OCS-07A: automatic 0-minute records are the only delta here
 import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tcap1_office_minutes.mjs <export of A1 c165ef1>');

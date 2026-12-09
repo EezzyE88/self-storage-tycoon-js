@@ -20,6 +20,8 @@ import * as V from '../../js/retailvisits.js';
 import { officeFrame, checkLayout, autoPlace, fixedCells, fxCells } from '../../js/shopfloor.js';
 import { shopModalHtml, shopClick } from '../../js/shopui.js';
 import { slLayout, emptyLot, build, idle } from './sl1_fixtures.mjs';
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tretail_a3.mjs <export of A2 13e7030>');

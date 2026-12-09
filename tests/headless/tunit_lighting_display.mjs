@@ -15,6 +15,8 @@ import { makeScenario, makeSandbox, SCENARIOS } from '../../js/scenarios.js';
 import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { UPGRADE, retrofitEligible, mountedOn } from '../../js/unitupgrades.js';
 import { UI } from '../../js/ui.js';
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(CAP1Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 // PI-01C: s.unitBuilds is the Investment Check-in's observational record; equivalence excludes only that key.
 // unitBuilds (PI-01C) and devLog (PX-02D4) are observational records the simulation never reads; devLog is accounted below.
 const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined, devLog: undefined });

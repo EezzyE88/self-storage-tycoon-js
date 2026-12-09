@@ -18,6 +18,8 @@ import { makeScenario, SCENARIOS, modeLabel, sandboxName } from '../../js/scenar
 import * as WK from '../../js/walks.js';
 import { toMin, fromMin } from '../../js/worktime.js';
 import { instantDetection, withoutWorkCategories } from './ocs07b_legacy_shim.mjs';
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const PARENT = process.argv[2] ? resolve(process.argv[2]) : null;
 let n = 0; const test = async (name, f) => { await f(); console.log('PASS ' + name); n++; };

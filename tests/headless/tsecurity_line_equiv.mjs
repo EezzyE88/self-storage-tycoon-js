@@ -15,6 +15,8 @@ import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs'; // OCS-07A: auto
 import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
 import { withoutScenarioResult } from './px02c2_legacy_shim.mjs'; // PX-02C2: the ending snapshot is the only delta here
 import { withoutSeasons } from './gp07_legacy_shim.mjs'; // GP-07: abaf108 predates seasonal customers
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const ref = JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/sl1/abaf108_equiv.json.gz', import.meta.url))));
 assert.equal(ref.source, 'abaf10888f57c8d8e0fc920240f203d959d5c93b');

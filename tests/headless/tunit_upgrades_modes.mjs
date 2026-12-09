@@ -16,6 +16,8 @@ import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';
 import { makeScenario, makeSandbox, SCENARIOS, modeLabel, sandboxName } from '../../js/scenarios.js';
 import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { UPGRADE, upgradesEnabled, retrofitEligible, mountedOn, upgradePower } from '../../js/unitupgrades.js';
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tunit_upgrades_modes.mjs <export of the parent commit>');

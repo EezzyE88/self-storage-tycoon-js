@@ -31,6 +31,8 @@ import {behaviorJSON} from './fo1-behavior.mjs';
 import {makeMaple} from '../../js/maple.js';
 import {careerDriveOpportunity} from '../../js/careeropportunity.js';
 import {withoutSeasons} from './gp07_legacy_shim.mjs';
+import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+withoutDailyOps(Sim); // GP-08: this file's whole-state comparisons predate daily operations (deltas measured in tgp08_daily_ops)
 withoutSeasons(Sim); // GP-07: the OBSERVED recordings and parent comparisons below predate seasonal customers
 
 const PARENT = process.argv[2];
