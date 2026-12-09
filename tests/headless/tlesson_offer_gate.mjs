@@ -23,6 +23,7 @@ const quiet = (sim) => { sim.events.length = 0; sim.s.convos.length = 0; };
 // The three Act III lessons are marked done, as a natural graduation does, so `up` is the lesson under test.
 function graduated(seed = 77) {
   const sim = makeMaple(seed); T.installTutorial(sim); const s = sim.s;
+  sim.seasonShaped = () => false; // GP-07: this fixture's 16-day path was recorded before seasonal customers (gp07_legacy_shim.mjs)
   s.open = true; Object.assign(s.tut, { on: false, done: true, gradDay: 1 }); s.cash += 20000;
   for (const a of [{ tool: 'hvac', a: { x: 14, y: 8 }, b: { x: 14, y: 8 }, f: 0 }, { tool: 'light', a: { x: 17, y: 8 }, b: { x: 17, y: 8 }, f: 0 },
     { tool: 'iu5x5', a: { x: 16, y: 5 }, b: { x: 16, y: 11 }, f: 0, axis: 'y', climate: true }]) assert.ok(sim.dispatch({ type: 'build', ...a }).ok, a.tool);

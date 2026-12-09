@@ -38,6 +38,7 @@ import { yardInfill } from './yardinfill.js';
 import { isComeback, comebackProgress, targetUnits, targetInService, targetLeased, unitInService, cedarDemand } from './comeback.js';
 import { CEDAR_TARGETS } from './cedarcreek.js';
 import { climateSuggestionText } from './climateavailability.js';
+import { WEATHER, REGIONS, SEASONS, activeWaves, nextWave, sizeMix } from './seasons.js'; // GP-07
 import { priceAdviceText, pricingActivityHtml } from './pricingguidance.js';
 import { diagnoseComplaint, diagnoseRequest, complaintKey, reportedTarget, reviewRemedy } from './complaints.js';
 import { complaintCopy, requestCopy } from './feedbackcopy.js';
@@ -195,7 +196,7 @@ export class UI {
       <div class="hud">
         <div class="chip brand">${I.logo}<div class="nm" id="pname">Maple Street Storage<small id="pmode">Tutorial</small></div></div>
         <div class="chip cash-chip" data-a="finances" role="button" aria-label="Open finances"><div class="cash-context"><span class="active-property" id="activeProperty"></span><div class="cash num" id="cash">$0<small>Cash</small></div></div><i id="goalbar" class="goalbar" hidden aria-hidden="true"><b></b></i></div>
-        <div class="chip clock" data-a="calendar" role="button" aria-label="Open calendar"><b class="num" id="clock">7:00 AM</b><span id="date">Day 1</span><span class="sbflag" id="sbflag" hidden></span></div>
+        <div class="chip clock" data-a="calendar" role="button" aria-label="Open calendar"><b class="num" id="clock">7:00 AM</b><span id="date">Day 1</span><span class="sbflag" id="sbflag" hidden></span><i class="wxicon" id="wxicon" aria-hidden="true"></i></div>
         <div class="spacer"></div>
         <div class="chip speed" id="speed"><button data-a="speed" data-v="0" aria-label="Pause">${I.pause}</button><button data-a="speed" data-v="1" aria-label="1×: 24-second day" title="1×: 24-second day">1x</button><button data-a="speed" data-v="2" aria-label="2×: 12-second day" title="2×: 12-second day">2x</button><button data-a="speed" data-v="4" aria-label="4×: 6-second day" title="4×: 6-second day">4x</button></div>
         <button class="iconbtn" data-a="menu" aria-label="Menu">${I.menu}</button>
@@ -2635,7 +2636,7 @@ export class UI {
   marketHtml() {
     const sim = this.sim, s = sim.s; if (!sim.pressureOn()) return '';
     let h = `<h3>Your market</h3><div class="list">`;
-    const sv = sim.season(); h += `<div class="item"><div class="grow"><b>${esc(sim.seasonName())}</b><small>Shopper traffic is ${sv >= 1 ? 'up' : 'down'} ${Math.round(Math.abs(sv - 1) * 100)}% vs. an average month. Costs have risen ${Math.round((sim.costIdx() - 1) * 1000) / 10}% and market rents ${Math.round((sim.rentIdx() - 1) * 1000) / 10}% since Day 1.</small></div></div>`;
+    const sv = sim.season(), cal = sim.calendar(), wv = activeWaves(sim.day)[0]; h += `<div class="item"><div class="grow"><b>${esc(cal.seasonLabel)} · ${esc(sim.seasonName())}${wv && sim.seasonShaped() ? ' · ' + esc(wv.label) : ''}</b><small>Shopper traffic is ${sv >= 1 ? 'up' : 'down'} ${Math.round(Math.abs(sv - 1) * 100)}% vs. an average month. Costs have risen ${Math.round((sim.costIdx() - 1) * 1000) / 10}% and market rents ${Math.round((sim.rentIdx() - 1) * 1000) / 10}% since Day 1.</small></div></div>`;
     for (const c of s.mkt.comp) {
       const open = sim.day >= c.opens;
       h += `<div class="item"><div class="grow"><b>${esc(c.name)} · ${c.dist} mi away</b><small>${open ? `Open since Day ${c.opens}. Charges about ${Math.round((1 - c.price) * 100)}% under market and is taking ~${Math.round(sim.compShare() * 100 / Math.max(1, sim.openComps().length))}% of local shoppers. A strong reputation limits that; tenants paying well above their price are more likely to leave.` : `Under construction, opens Day ${c.opens}. Expect it to undercut market rents by ~${Math.round((1 - c.price) * 100)}%.`}</small></div><span class="pill ${open ? 'r' : 'y'}">${open ? 'Open' : 'Coming'}</span></div>`;
@@ -3165,7 +3166,14 @@ export class UI {
         e.fresh = this.progressNotices().milestone(e.k);
         if (MILESTONES[e.k] && e.fresh) { if (!this.g.showcase) this.toast('Milestone: ' + MILESTONES[e.k], 'good'); this.sfx('milestone'); } break;
       case 'hire': this.sfx('confirm'); break;
-      case 'weather': if (e.w === 'rain') this.toast('Rain rolling in'); break;
+      case 'weather': break; // GP-07: the daily rain flag; the sky notice below describes what players see
+      case 'sky': { // GP-07: regional weather; quiet for routine changes
+        const msg = { rain: e.prev && WEATHER[e.prev]?.wet ? null : 'Rain rolling in', storm: 'Storm moving in: walk-in shoppers will wait it out', snow: 'Snow falling: fewer visitors until it clears', heat: 'Heat building: shoppers ask about climate control' }[e.kind];
+        if (msg) this.toast(msg); else if ((e.prev === 'storm' || e.prev === 'snow') && !WEATHER[e.kind].wet) this.toast('Skies clearing: shoppers who waited are on their way', 'good');
+        break;
+      }
+      case 'season': { const w = nextWave(e.day); this.toast(`${SEASONS[e.season].icon} ${SEASONS[e.season].label} has arrived${w ? `. Next: ${w.label} in ${w.in} days` : ''}. See Calendar.`, 'good'); break; }
+      case 'chatter': if (e.text && s.speed <= 2 && (!this.phone() || !this.bubbles.length)) this.addBubble({ t: s.t, text: e.text, kind: 'neutral', ag: e.ag, x: e.x, y: e.y, f: e.f || 0, chatter: true }); break;
       // PX-02C1: a property's tier sync is not a promotion. Only the company check in pollProgress announces (e.career).
       case 'tier_up': { const T = e.career && TIERS[e.tier - 1]; if (T) { this.toast(`Career: ${T.name}. Unlocked ${T.perks.join('; ')}`, 'good', true); this.sfx('milestone'); } break; }
       case 'lesson_offer': this.sfx('attention'); this.renderTut(true); break;
@@ -4207,7 +4215,7 @@ export class UI {
         this.g.autosavePaused?.();
       }
     } else this.flushProgress();
-    const tm = fmtTime(s.t); if (tm !== this.hTime) { this.hTime = tm; this.$('clock').textContent = tm; const d = dayOf(s.t); this.$('date').textContent = `Day ${d} · ${DOW[(d - 1) % 7]}${s.weather === 'rain' ? ' ☂' : ''}`; this.$('date').title = `Day ${d} · ${DOW[(d - 1) % 7]} · ${s.weather === 'rain' ? 'Rain' : 'Clear'}`; }
+    const tm = fmtTime(s.t); if (tm !== this.hTime || s.t !== this.hT) { this.hTime = tm; this.hT = s.t; this.$('clock').textContent = tm; const d = dayOf(s.t); this.renderDate(d); } // GP-07: a load or property switch on the same minute of another day still refreshes the date
     // PX-02A: a temporary hold is shown as held (resume speed outlined), never as the player's own Pause.
     const held = this.heldSpeed(), spKey = s.speed + ':' + held + (held ? this.holdReason().what : '');
     if (spKey !== this.hSpeed) {
@@ -4623,6 +4631,35 @@ export class UI {
       '<details class="finance-details"><summary>Recent transactions</summary><div class="list">' + (recent || '<p class="note">No cash movement recorded yet.</p>') + '</div></details>' +
       '<div class="row" style="margin-top:10px"><button class="btn" data-a="tabFromModal" data-v="business">Open full Business statement</button></div></div></div>';
   }
+  // GP-07: the HUD keeps "Day N" (deadlines use it) and adds the calendar date and current weather.
+  renderDate(d) {
+    const sim = this.sim, c = sim.calendar(d), kind = sim.weatherNow(), W = sim.weatherToday(d), X = WEATHER[kind];
+    this.hWx = kind;
+    this.$('date').textContent = `Day ${d} · ${c.label}`; this.$('wxicon').textContent = X.icon;
+    this.$('date').title = `Day ${d} · ${DOW[(d - 1) % 7]} · ${c.long} · ${c.seasonLabel} · ${X.label}, ${W.lo}–${W.hi}°F`;
+    this.$('date').dataset.season = c.season; this.$('date').dataset.weather = kind;
+  }
+  weatherSummary(W) {
+    const parts = []; let last = null;
+    for (const [h, k] of W.segs) { if (k === last) continue; last = k; parts.push(h ? `${WEATHER[k].label.toLowerCase()} from ${fmtTime(h * 60)}` : WEATHER[k].label); }
+    return parts.join(', then ');
+  }
+  seasonHtml() {
+    const sim = this.sim, s = sim.s, day = sim.day, c = sim.calendar(day), reg = REGIONS[sim.region()], F = sim.forecast(5, day);
+    const shaped = sim.seasonShaped(), waves = activeWaves(day), next = nextWave(day);
+    const C = s.wxCarry && s.wxCarry.day === day ? s.wxCarry : null;
+    const today = !shaped || !C ? '' : C.walkMult < 0.93 ? 'Fewer walk-ins' : C.walkMult > 1.07 ? 'Catch-up shoppers' : '';
+    const fc = F.map((W, i) => { const chance = i && W.chance >= 15 ? `${W.chance}% chance of ${WEATHER[W.ifWet].label.toLowerCase()}` : '';
+      return `<div class="wx-day" data-wx="${W.kind}" role="listitem"><small>${i ? (i === 1 ? 'Tomorrow' : DOW[(W.day - 1) % 7]) : 'Today'}</small><b aria-hidden="true">${WEATHER[W.kind].icon}</b><span>${W.hi}° / ${W.lo}°</span><small>${esc(chance || WEATHER[W.kind].label)}${!i && today ? '<br>' + today : ''}</small></div>`; }).join('');
+    const pct = (v) => (v >= 1 ? '+' : '−') + Math.round(Math.abs(v - 1) * 100) + '%';
+    const mix = shaped ? ['5x5', '5x10', '10x10', '10x20'].map((sz) => { const v = sizeMix(sz, day) * sim.season(day); return `<span>${sz.replace('x', '×')} shoppers</span><span class="${v >= 1.05 ? 'up' : v <= 0.95 ? 'down' : ''}">${Math.abs(v - 1) < 0.05 ? 'About average' : pct(v) + ' vs. average'}</span>`; }).join('') : '';
+    const wavesTxt = waves.length ? waves.map((w) => `<b>${esc(w.label)}</b> · ${esc(w.who)}`).join('<br>') : 'No seasonal wave right now.';
+    const nextTxt = next ? `<br><small>Next: ${esc(next.label)} in ${next.in} day${next.in === 1 ? '' : 's'} (${esc(Object.keys(next.sizes).map((z) => z.replace('x', '×')).join(', '))} units).</small>` : '';
+    return `<section class="season-panel" data-season="${c.season}"><h3>${SEASONS[c.season].icon} ${esc(c.seasonLabel)} · ${esc(c.long)}</h3>
+      <p class="note">${esc(reg.name)}: ${esc(reg.note)} Today: ${esc(this.weatherSummary(F[0]))}.</p>
+      <div class="wx-row" role="list" aria-label="Five-day forecast">${fc}</div>
+      ${shaped ? `<p class="note">${wavesTxt}${nextTxt}</p><div class="kv">${mix}</div><details class="explanation"><summary>How seasons and weather affect customers</summary><p class="note">Each size keeps its usual yearly number of shoppers, but waves move them through the year: students want small units in late spring and late summer, families want large units in summer, and the holidays bring small-unit storage. Storms, snow and heat keep walk-in shoppers away; most of them come back on the next fair days or inquire online, so plan pricing, staffing and openings around the waves rather than single days. Bad weather also delays routine tenant visits.</p></details>` : '<p class="note">Seasonal customer waves begin once your business is open to the full market.</p>'}</section>`;
+  }
   calendarEvents() {
     const s = this.sim.s, now = s.t, day = dayOf(now), E = [];
     const add = (t, label, detail, kind='') => { if (Number.isFinite(t) && t >= now - 1) E.push({ t, label, detail, kind }); };
@@ -4639,13 +4676,15 @@ export class UI {
     for (const d of s.debt || []) if (d.next) add((d.next - 1) * 1440 + 7 * 60, 'Term-loan payment', money(d.pmt) + ' scheduled');
     for (const o of s.orders.filter((x) => x.st === 'construction')) if (!o.waiting) add(now + Math.max(1, Math.ceil((1 - (o.prog || 0)) * o.dur)), 'Estimated construction finish', o.label || 'Construction');
     for (const cp of (s.mkt && s.mkt.comp || [])) if (cp.opens >= day) add((cp.opens - 1) * 1440 + 8 * 60, 'Competitor opens', cp.name);
+    if (this.sim.seasonShaped()) { const w = nextWave(day); if (w) add((day + w.in - 1) * 1440 + 8 * 60, w.label + ' begins', `${w.who}: more ${Object.keys(w.sizes).map((z) => z.replace('x', '×')).join(', ')} shoppers`); }
+    { const T = this.sim.forecast(2, day)[1]; if (T && T.chance >= 40 && (T.ifWet === 'storm' || T.ifWet === 'snow')) add((T.day - 1) * 1440 + 7 * 60, `Forecast: ${T.chance}% chance of ${WEATHER[T.ifWet].label.toLowerCase()}`, 'A wet day keeps walk-in shoppers and visits away; many return on the next fair day', 'important'); }
     return E.sort((a,b) => a.t - b.t).slice(0, 40);
   }
   showCalendar() {
     const E = this.calendarEvents(), now = this.sim.s.t;
     const rows = E.map((e) => { const d=dayOf(e.t), same=d===dayOf(now); return '<div class="item"><div class="grow"><b>' + esc(e.label) + '</b><small>' + esc(e.detail || '') + '</small></div><span class="pill ' + (e.kind==='important'?'r':same?'a':'b') + '">Day ' + d + '<br>' + fmtTime(e.t) + '</span></div>'; }).join('');
     this.$('modal').innerHTML = '<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Calendar</h2><button class="x" data-a="modalClose" aria-label="Close">' + I.x + '</button></div>' +
-      '<p class="note">Day ' + dayOf(now) + ' · ' + fmtTime(now) + '</p><details class="explanation"><summary>How scheduled dates work</summary><p class="note">Dates below come from current leases, collections, loans, construction, competitors and scenario state; estimated construction dates can move if prerequisites block work.</p></details>' +
+      '<p class="note">Day ' + dayOf(now) + ' · ' + fmtTime(now) + '</p>' + this.seasonHtml() + '<h3>Scheduled</h3><details class="explanation"><summary>How scheduled dates work</summary><p class="note">Dates below come from current leases, collections, loans, construction, competitors and scenario state; estimated construction dates can move if prerequisites block work.</p></details>' +
       '<div class="list">' + (rows || '<p class="note">No important scheduled dates yet.</p>') + '</div></div></div>';
   }
   // Finished eligible units open automatically; this method retains a non-actionable status for existing callers.

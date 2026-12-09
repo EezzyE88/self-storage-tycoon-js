@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { unitStatus, UNIT_STATUS, loadingStatus } from './status.js';
 import { G, FLOOR_H, TOOLS, vehicleDimensions } from './data.js';
 import { OpenHousePresentation } from './openhouse.js';
+import { WEATHER, daylight, grassColor, foliage, regionOf } from './seasons.js'; // GP-07 atmosphere
 import { ShopPresentation } from './shopview.js';
 
 const CELL = 32; // px per cell on ground textures
@@ -304,6 +305,7 @@ export class Renderer {
     this.environmentKey = this.sceneryKey();
     this.environment = Object.hasOwn(SCENERY, s.scenario?.id) ? SCENERY[s.scenario.id] : null;
     this.outer.material.color.set(this.environment?.outer || '#86b85a');
+    this.envLeaves = null; this.foliageMats = []; this.seasonKey = null;
     if (this.environment) { this.buildScenarioEnvironment(s.scenario.id, this.environment); return; }
     // trees: deterministic scatter outside the parcel
     const spots = [];
@@ -324,6 +326,7 @@ export class Renderer {
       leaves.setColorAt(i, new THREE.Color().setHSL(0.25 + hash(i * 5) * 0.04, 0.30, 0.40 + hash(i * 13) * 0.12));
     });
     trunks.castShadow = leaves.castShadow = true; this.envG.add(trunks, leaves);
+    this.envLeaves = leaves; this.foliageMats = []; this.seasonKey = null; // GP-07 seasonal recolour
     // neighbours: a couple of simple buildings across the street for context
     for (let k = 0; k < 5; k++) {
       const b = new THREE.Mesh(this.geo.box, new THREE.MeshStandardMaterial({ color: ['#d6cbb6', '#c3d0d0', '#dcd2c0', '#c4cbbd', '#d2c5b5'][k], map:this.tx.facade, roughness: 0.9 }));
@@ -460,6 +463,8 @@ export class Renderer {
     const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion();
     for (const { shape, color, placements } of batches.values()) {
       const material = new THREE.MeshStandardMaterial({ color, roughness: .9 });
+      if (color === palette.leaf || color === palette.grass) this.foliageMats.push({ m: material, base: material.color.clone(), grass: color !== palette.leaf }); // GP-07
+      if (color === palette.roof) this.foliageMats.push({ m: material, base: material.color.clone(), roof: true });
       const mesh = new THREE.InstancedMesh(this.geo[shape], material, placements.length);
       placements.forEach(([x, y, z, w, h, d], i) => {
         matrix.compose(new THREE.Vector3(x, y, z), rotation, new THREE.Vector3(w, h, d)); mesh.setMatrixAt(i, matrix);
@@ -612,9 +617,10 @@ export class Renderer {
       switch (gv) {
         case G.ASPHALT: base = COL.asphalt; break; case G.CONCRETE: base = COL.concrete; break; case G.STREET: base = COL.street; break;
         case G.LOADING: base = COL.loading; break; case G.PARKING: base = COL.parking; break; case G.SIDEWALK: base = COL.sidewalk; break;
-        default: base = this.environment?.grass || COL.grass;
+        default: base = this.seasonGrass || this.environment?.grass || COL.grass;
       }
       g.fillStyle = base; g.fillRect(px, py, C, C);
+      if (this.snowK > 0.03) { g.fillStyle = gv === G.GRASS ? `rgba(244,247,250,${(this.snowK * 0.85).toFixed(3)})` : `rgba(236,240,244,${(this.snowK * (gv === G.STREET ? 0.12 : 0.22)).toFixed(3)})`; g.fillRect(px, py, C, C); } // GP-07 lying snow (paving plowed)
       if (gv === G.GRASS) {
         const shade = (Math.sin(x * .22) + Math.cos(y * .19)) * .012 + .025 + (Math.floor((x+y)*.18)%2)*.018;
         g.fillStyle = `rgba(45,66,34,${shade})`; g.fillRect(px, py, C, C);
@@ -1278,6 +1284,18 @@ export class Renderer {
     g.traverse((c) => { c.castShadow = true; }); for(const arm of arms) arm.castShadow=false;legs.traverse(c=>{c.castShadow=false;});
     return g;
   }
+  // GP-07: customers walking outdoors open an umbrella in rain or storms (hands free only).
+  umbrella(m, a, outdoors) {
+    const want = !!this.rainK && outdoors && a.kind === 'cust' && !a.cart && !(a.carry || a.bought);
+    let u = m.userData.umb;
+    if (want && !u) {
+      this.mat.umb ||= [0x2f5d8a, 0xb8442f, 0x2f7d5b, 0x3c3f46].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: .7, side: THREE.DoubleSide })); this._shared = null;
+      u = new THREE.Group(); const top = new THREE.Mesh(this.geo.cone, this.mat.umb[Math.floor(hash((a.look || a.id) + 11) * 4)]); top.scale.set(.62, .16, .62); top.position.y = 1.08;
+      const stick = new THREE.Mesh(this.geo.cyl, this.mat.darkMetal); stick.scale.set(.02, .36, .02); stick.position.set(.06, .86, 0);
+      u.add(top, stick); top.castShadow = false; stick.castShadow = false; m.add(u); m.userData.umb = u;
+    }
+    if (u) { u.visible = want; if (want) u.children[0].material = this.mat.umb[Math.floor(hash((a.look || a.id) + 11) * 4)]; }
+  }
   posePerson(m, a, movement, phase) {
     const walking=movement>.003, working=a.kind==='staff' && a.st==='work', carrying=!!a.carry && !a.cart;
     const sway=this.sim.s.speed>0 ? Math.sin(phase*9+a.id) : 0;
@@ -1360,6 +1378,7 @@ export class Renderer {
       m.userData.legs.scale.y = 0.32 * (1 + (mv > 0.003 ? Math.sin(this.time * 18 + a.id) * 0.08 : 0));
       m.userData.box.visible = (!!a.carry && !a.cart) || !!a.bought; // A3: a shopper carries their purchase out
       this.posePerson(m,a,mv,this.lifeTime);
+      this.umbrella(m, a, y < 0.5 && !ip && !sim.D.shellAt[Math.floor(a.y) * s.W + Math.floor(a.x)]);
       m.visible = this.floorVisible(Math.round(y / FLOOR_H)) && !(this.view === 'ext' && sim.D.shellAt[Math.floor(a.y) * s.W + Math.floor(a.x)]);
       if (this.view === 0 && y > 0.5) m.visible = false;
     }, dt);
@@ -1439,30 +1458,87 @@ export class Renderer {
       if (k) { const bob = 0; const px=(this.canvas.clientHeight || 800)/(this.frustum/this.zoom); const size=Math.max(.65,Math.min(1.05,18/px)); B.sp.scale.set(size,size,1); B.sp.position.y = (u.f || 0) * FLOOR_H + (u.access === 'drive' ? WALL_H : 1.05) + 0.62 + bob; }
     }
   }
+  // GP-07 seasonal palette: grass, foliage, roofs and lying snow. Recomputed every two game hours (or on a
+  // photo-mode override), never per frame; presentation only.
+  updateSeason(kind) {
+    const sim = this.sim, s = sim.s, day = sim.day, hour = Math.floor((s.t % 1440) / 60), region = regionOf(s);
+    // Lying snow builds while it snows and melts afterwards (presentation memory; starts fresh after a load).
+    const gt = s.t - (this.snowT ?? s.t); this.snowT = s.t;
+    if (gt < 0 || gt > 720) this.snowMem = kind === 'snow' ? 0.5 : 0;
+    else if (kind === 'snow') this.snowMem = Math.min(1, (this.snowMem || 0) + gt * 0.0016);
+    else if (this.snowMem) this.snowMem = Math.max(0, this.snowMem - gt * (sim.weatherToday().hi > 40 ? 0.0004 : 0.00008));
+    const snowK = this.weatherOverride ? (kind === 'snow' ? 0.8 : 0) : this.snowMem || 0;
+    const key = day + ':' + (hour >> 1) + ':' + Math.round(snowK * 10) + ':' + (this.weatherOverride || '') + ':' + this.environmentKey;
+    if (key === this.seasonKey) return; this.seasonKey = key;
+    const F = foliage(region, day), gc = grassColor(region, day), C = this._sc ||= new THREE.Color(), W = this._white ||= new THREE.Color(0xf2f5f8);
+    // Grass: the setting's own palette keeps its character, shifted by the season.
+    C.setRGB(gc[0], gc[1], gc[2]); if (this.environment) C.lerp(new THREE.Color(this.environment.grass), 0.55);
+    const css = '#' + C.getHexString(); const snowStep = Math.round(snowK * 10) / 10;
+    if (css !== this.seasonGrass || snowStep !== this.snowK) { this.seasonGrass = css; this.snowK = snowStep; this.lastGroundT = -1e9; }
+    const outer = new THREE.Color(this.environment?.outer || '#86b85a'); outer.lerp(C.clone().multiplyScalar(0.86), 0.6).lerp(W, snowK * 0.85); this.outer.material.color.copy(outer);
+    // Default scenery trees: deciduous share turns, goes bare (by region) and greens again in spring.
+    const L = this.envLeaves;
+    if (L) {
+      const col = new THREE.Color(), n = L.count;
+      for (let i = 0; i < n; i++) {
+        const decid = hash(i * 7 + 3) < F.decid, hh = 0.25 + hash(i * 5) * 0.04, ll = 0.40 + hash(i * 13) * 0.12;
+        col.setHSL(hh, 0.30 + F.fresh * 0.1, ll + F.fresh * 0.05);
+        if (decid) {
+          const turn = F.autumn * (0.6 + hash(i * 17) * 0.4);
+          if (turn > 0) col.lerp(new THREE.Color().setHSL(0.05 + hash(i * 19) * 0.08, 0.58, 0.44), turn);
+          if (F.bare > 0) col.lerp(new THREE.Color().setHSL(0.07, 0.14, 0.33), F.bare);
+        }
+        if (snowK > 0) col.lerp(W, snowK * 0.45);
+        L.setColorAt(i, col);
+      }
+      L.instanceColor.needsUpdate = true;
+    }
+    // Shrubs and scenario foliage share materials: a gentle seasonal tint (mostly evergreen).
+    const tint = (m, base, k) => { m.color.copy(base); if (F.autumn) m.color.lerp(this._au ||= new THREE.Color(0x9a7a3a), F.autumn * k); if (F.bare) m.color.lerp(this._br ||= new THREE.Color(0x6d6650), F.bare * k * 0.8); if (snowK) m.color.lerp(W, snowK * 0.5); };
+    this._leafBase ||= { leaf: this.mat.leaf.color.clone(), leaf2: this.mat.leaf2.color.clone(), roof: this.mat.roof.color.clone(), shellRoof: this.mat.shellRoof.color.clone() };
+    tint(this.mat.leaf, this._leafBase.leaf, 0.35); tint(this.mat.leaf2, this._leafBase.leaf2, 0.25);
+    for (const f of this.foliageMats || []) {
+      if (f.roof) { f.m.color.copy(f.base).lerp(W, snowK * 0.7); continue; }
+      if (f.grass) { f.m.color.copy(f.base).lerp(W, snowK * 0.8); continue; }
+      tint(f.m, f.base, F.decid * 0.9);
+    }
+    this.mat.roof.color.copy(this._leafBase.roof).lerp(W, snowK * 0.7); this.mat.shellRoof.color.copy(this._leafBase.shellRoof).lerp(W, snowK * 0.7);
+  }
   // day/night + weather
   lightning() { this.lightningAt = performance.now(); }
   updateSky(dt) {
-    const s = this.sim.s, h = this.todOverride != null ? this.todOverride : (s.t % 1440) / 60;
-    const dayK = Math.max(0, Math.min(1, (h < 12 ? (h - 5.8) / 1.6 : (19.6 - h) / 1.6)));
-    const golden = Math.max(0, 1 - Math.abs(h - 18.4) / 1.2) + Math.max(0, 1 - Math.abs(h - 6.8) / 1.0);
-    const rain = (this.weatherOverride || s.weather) === 'rain' ? 1 : 0;
-    const night = 1 - dayK; this.nightK = night; this.rainK = rain; this.goldenK = golden;
-    const sunA = ((h - 6) / 13) * Math.PI;
+    const sim = this.sim, s = sim.s, h = this.todOverride != null ? this.todOverride : (s.t % 1440) / 60;
+    // GP-07: regional weather and seasonal daylight. Overrides ('fair'/'rain' and photo-mode kinds) still win.
+    const ov = this.weatherOverride, kind = ov ? (ov === 'fair' ? 'clear' : WEATHER[ov] ? ov : 'clear') : (sim.weatherNow ? sim.weatherNow() : s.weather === 'rain' ? 'rain' : 'clear');
+    const region = regionOf(s), D = daylight(region, sim.day);
+    const dayK = Math.max(0, Math.min(1, (h < 12 ? (h - D.rise) / 1.6 : (D.set - h) / 1.6)));
+    const overcast = { clear: 0, cloudy: .55, fog: .6, wind: .15, heat: 0, rain: .85, storm: 1, snow: .7 }[kind] ?? 0;
+    const golden = (Math.max(0, 1 - Math.abs(h - (D.set - 1.2)) / 1.2) + Math.max(0, 1 - Math.abs(h - (D.rise + 1)) / 1.0)) * (1 - overcast * 0.8);
+    const rain = kind === 'rain' || kind === 'storm' ? 1 : 0, snow = kind === 'snow' ? 1 : 0;
+    const night = 1 - dayK; this.nightK = night; this.rainK = rain; this.goldenK = golden; this.wxKind = kind; this.snowFall = snow; this.overcastK = overcast;
+    this.updateSeason(kind);
+    const sunA = ((h - D.rise) / Math.max(8, D.set - D.rise)) * Math.PI;
     const sx = Math.cos(sunA) * 40, sy = Math.max(8, Math.sin(sunA) * 50);
     this.sun.position.set(this.center.x + sx, sy, this.center.z + 22); this.sun.target.position.copy(this.center);
-    const lf = rain && this.lightningAt ? performance.now() - this.lightningAt : 9999;
+    const lf = kind === 'storm' && this.lightningAt ? performance.now() - this.lightningAt : 9999;
     const flash = lf < 85 ? 1 : lf > 130 && lf < 210 ? 0.45 : 0;
-    this.sun.intensity = (0.10 + dayK * 2.25) * (1 - rain * 0.45) + flash * 2.8;
-    this.sun.color.setRGB(1, 0.93 - golden * 0.2, 0.84 - golden * 0.35);
-    this.hemi.intensity = 0.88 + dayK * 0.32 - rain * 0.06 + flash * 1.25;
+    this.sun.intensity = (0.10 + dayK * 2.25) * (1 - overcast * 0.5) + flash * 2.8;
+    this.sun.color.setRGB(1, 0.93 - golden * 0.2 + (kind === 'heat' ? 0.0 : 0), 0.84 - golden * 0.35 - (kind === 'heat' ? 0.08 : 0));
+    this.hemi.intensity = 0.88 + dayK * 0.32 - rain * 0.06 + flash * 1.25 + (this.snowK || 0) * dayK * 0.1;
     this.hemi.color.setRGB(0.66 + dayK * 0.27, 0.72 + dayK * 0.23, 0.88 + dayK * 0.10);
     this.ambient.intensity = night * 0.85 + flash * 0.75;
     // Warm miniature daylight; retain V62's night fill and operational light cues.
-    if(dayK>0)this.hemi.color.lerp(new THREE.Color(0xfff0d8),dayK*.28);
-    const sky = new THREE.Color().setRGB(0.12 + dayK * 0.57 + golden * 0.12 - rain * 0.12, 0.09 + dayK * 0.7 - rain * 0.1, 0.17 + dayK * 0.72 - rain * 0.05);
-    if(dayK>0)sky.lerp(new THREE.Color(0xe9dcc0),dayK*.30);
-    if (flash) sky.lerp(new THREE.Color(0xe8efff), flash * 0.62);
+    if(dayK>0)this.hemi.color.lerp(this._c1 ||= new THREE.Color(0xfff0d8),dayK*.28*(1-overcast*.6));
+    const sky = this._sky ||= new THREE.Color();
+    sky.setRGB(0.12 + dayK * 0.57 + golden * 0.12 - overcast * 0.14, 0.09 + dayK * 0.7 - overcast * 0.11, 0.17 + dayK * 0.72 - overcast * 0.06);
+    if(dayK>0)sky.lerp(this._c2 ||= new THREE.Color(0xe9dcc0),dayK*.30*(1-overcast));
+    if (overcast > 0 && dayK > 0) sky.lerp(this._c3 ||= new THREE.Color(kind === 'fog' ? 0xd2d7da : 0xaeb6bd), dayK * overcast * (kind === 'fog' ? .7 : .45));
+    if (kind === 'heat' && dayK > 0) sky.lerp(this._c4 ||= new THREE.Color(0xf0dcb4), dayK * .35);
+    if (flash) sky.lerp(this._c5 ||= new THREE.Color(0xe8efff), flash * 0.62);
     this.scene.background = sky; this.scene.fog.color.copy(sky);
+    // Atmospheric depth: fog and precipitation soften the background, never the facility at the view centre.
+    const fogT = { fog: [66, 122], rain: [76, 150], storm: [72, 136], snow: [72, 132], heat: [78, 168] }[kind] || [80, 160];
+    const fk = Math.min(1, dt * 0.6); this.scene.fog.near += (fogT[0] - this.scene.fog.near) * fk; this.scene.fog.far += (fogT[1] - this.scene.fog.far) * fk;
     this.mat.head.emissiveIntensity = night * 2.2; this.mat.tail.emissiveIntensity = night * 1.2;
     // rain particles
     if (rain && !this.rain) {
@@ -1472,7 +1548,17 @@ export class Renderer {
     }
     if (this.rain) {
       this.rain.visible = !!rain;
-      if (rain) { const a = this.rain.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 16; if (y < 0) y += 14; a.setY(i, y); } a.needsUpdate = true; }
+      if (rain) { const v = kind === 'storm' ? 23 : 16, a = this.rain.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * v; if (y < 0) y += 14; a.setY(i, y); } a.needsUpdate = true; this.rain.material.opacity = kind === 'storm' ? 0.7 : 0.55; }
+    }
+    // GP-07 snowfall: slow, drifting flakes (one shared point cloud, created on first snow)
+    if (snow && !this.snow) {
+      const n = 520, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = Math.random() * 60 - 8; pos[i * 3 + 1] = Math.random() * 14; pos[i * 3 + 2] = Math.random() * 50 - 6; }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.snow = new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.13, transparent: true, opacity: 0.85, depthWrite: false })); this.scene.add(this.snow);
+    }
+    if (this.snow) {
+      this.snow.visible = !!snow;
+      if (snow) { const a = this.snow.geometry.attributes.position, w = this.time * 0.7; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 1.6; if (y < 0) y += 14; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(w + i) * dt * 0.25); } a.needsUpdate = true; }
     }
     if (this.fx) this.fx.sky(dt, night, rain, golden);
     return night;

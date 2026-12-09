@@ -29,7 +29,7 @@ const VISIT = { movein: 'Move-in day', moveout: 'Moving out', access: 'Quick vis
 const ROLE_LINE = { owner: 'That\'s you. Handles whatever needs doing.', porter: 'Keeps carts, halls and units ready.', tech: 'Fixes doors, gates, lights and elevators.', clerk: 'Runs the counter and signs new leases.' };
 const TASK = { makeready: 'Unit preparation', clean: 'Cleaning', carts: 'Cart run', clean_restroom: 'Cleaning the restroom', pm: 'Preventive maintenance' };
 const TOD = [['live', 'Live'], [8.2, 'Morning'], [12.5, 'Noon'], [18.2, 'Golden'], [19.5, 'Dusk'], [22.5, 'Night']];
-const WX = [['live', 'Live'], ['fair', 'Clear'], ['rain', 'Rain']];
+const WX = [['live', 'Live'], ['fair', 'Clear'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow']]; // GP-07
 const IC = {
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.6"/></svg>',
   film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5 21 8v8l-5-2.5z"/></svg>',

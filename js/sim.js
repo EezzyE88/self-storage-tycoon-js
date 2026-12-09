@@ -22,7 +22,8 @@ import { ensureWorkReport, recordWork, recordWorkCategory, recordTaskMinutes, re
 import { lessonAllowed, lessonById, syncTutBeat, beatOwnsRequest } from './tutorial.js';
 import { normalizeComeback, checkComeback, recordComebackWork, mapComebackReplacements, isComeback } from './comeback.js';
 import { isKit, kitCheck, kitMetric, kitChoose, kitProject } from './scenariokit.js';
-import { ensureScenarioResult } from './scenarioresults.js'; // PX-02C2 immutable ending snapshot
+import { ensureScenarioResult } from './scenarioresults.js';
+import { calendar as seasonCalendar, regionOf, weatherDay, kindAt, wetChance, officeFactor, carryStep, WALK_SHARE, forecastDays, shelterMinute, sizeMix, climateShift, accessSeason, shopperReason, seasonStart, seedOf as weatherSeed } from './seasons.js'; // GP-07 // PX-02C2 immutable ending snapshot
 import { climateInventory, climateCauseKey, climateSuggestion } from './climateavailability.js';
 import {floorCount,ensureFloors,served,verticalPlan,beginVertical,tickVertical,cancelVertical,sweepElevator,verticalRefund,freightPath} from './vertical.js';
 import { complaintContext, complaintKey, canonComplaintKey } from './complaints.js';
@@ -2149,6 +2150,7 @@ export class Sim {
     if (mod === FINANCIAL_MINUTE) this.financialBatch();
     this.auctionTick();
     if (mod % 5 === 0) { this.cr01RestoreCard(); this.convoTick(); }
+    if (mod % 30 === 0 && mod) this.weatherTick(); // GP-07 intraday weather character (presentation events only)
     // construction
     for (const ord of s.orders) if (ord.st === 'construction') {
       if (ord.vertical) {
@@ -2198,6 +2200,11 @@ export class Sim {
   }
   newDay() {
     const s = this.s, day = this.day;
+    // GP-07: in open-market play today's weather is drawn first (seasonal chance, same single draw) so it can
+    // shape today's shoppers and visits. Elsewhere the established end-of-day draw below is unchanged.
+    const shapedDay = this.seasonShaped();
+    if (shapedDay) { const prev = s.weather; s.weather = this.rnd() < wetChance(regionOf(s), day, prev === 'rain', true) ? 'rain' : 'fair'; if (s.weather !== prev) this.emit('weather', { w: s.weather }); this.weatherCarry(day); }
+    if (seasonStart(day)) this.present('season', { season: this.calendar(day).season, day });
     // close out yesterday
     const owner = s.staff.find((st) => st.role === 'owner');
     const booked = owner && owner.workDay === s.today.day ? toMin(owner.workUsed) : 0;
@@ -2238,11 +2245,12 @@ export class Sim {
     // Bound newly scheduled routine visits at large career sites. Existing traffic, move-ins and
     // move-outs still use the normal admission and recovery rules.
     const boundedAccess = !!marketReach(this);
+    const visitShape = shapedDay ? accessSeason(day) * (s.wxCarry?.visitMult ?? 1) : 1; // GP-07
     const pendingAccess = boundedAccess ? new Set(s.visits.filter(v => v.kind === 'access' || v.kind === 'bigaccess').map(v => v.unit)) : null;
     for (const tn of Object.values(s.tenants)) {
       const L = s.leases[tn.lease]; if (!L || tn.leaving || !s.objects[L.unit] || s.objects[L.unit].commercial !== 'occupied') continue;
       if (s.objects[L.unit].overlock) continue; // overlocked for non-payment: no access visits until the account is current
-      if (this.rnd() < ROUTINE_VISIT_CHANCE && !pendingAccess?.has(L.unit)) {
+      if (this.rnd() < ROUTINE_VISIT_CHANCE * visitShape && !pendingAccess?.has(L.unit)) {
         const kind = this.rnd() < 0.15 ? 'bigaccess' : 'access';
         const arrival = this.randomAccessTime(day);
         const patience = boundedAccess ? { accessDeadline: arrival + 120 } : {};
@@ -2260,9 +2268,9 @@ export class Sim {
     }
     for (const L of this.objs('loading')) { /* none */ }
     for (let i = 0; i < s.ground.length; i++) if (s.ground[i] === G.LOADING) s.dirt[0][i] = Math.min(1, s.dirt[0][i] + 0.006);
-    // weather: restrained
-    const prev = s.weather; s.weather = this.rnd() < (prev === 'rain' ? 0.45 : 0.12) ? 'rain' : 'fair';
-    if (s.weather !== prev) this.emit('weather', { w: s.weather });
+    // weather: restrained (established daily draw; open-market play drew today's weather above)
+    if (!shapedDay) { const prev = s.weather; s.weather = this.rnd() < (prev === 'rain' ? 0.45 : 0.12) ? 'rain' : 'fair'; if (s.weather !== prev) this.emit('weather', { w: s.weather }); }
+    this.weatherTick();
     this.emit('newday', { day });
   }
   financialBatch() {
@@ -2353,15 +2361,23 @@ export class Sim {
     const s = this.s, M = MARKETS[s.market.id]; const rep = this.reputation();
     const press = this.season(day) * (1 - this.compShare()) * this.reviewFactor() * this.settledDemand() * ((s.coTier || 1) >= 4 ? 1.1 : 1) * this.promoFactor();
     const ad = this.activeAd(), reach = marketReach(this);
+    // GP-07 seasonal customers: which sizes are wanted shifts through the year (each size keeps its annual
+    // total), bad weather moves walk-ins to later fair days or online, and climate demand follows heat and cold.
+    const shaped = this.seasonShaped(), seed = weatherSeed(s), region = regionOf(s);
+    const W = this.weatherToday(day), C = shaped ? s.wxCarry : null, walkF = C && C.day === day ? C.walkF : 1, carryMult = C && C.day === day ? C.walkMult : 1;
+    const onlineP = shaped ? 0.4 / (0.4 + WALK_SHARE * walkF) : 0.4;
     for (const sz of Object.keys(M.demand)) {
       const adF = this.adFactor(sz);
-      const lam = M.demand[sz] * (s.opts && s.opts.demand || 1) * demandFactor(s, day) * frac * (0.45 + 0.8 * rep) * (s.mode === 'tutorial' && !s.tut.done ? 0.75 : 1) * press * adF * shopperReach(reach, M.demand, sz);
+      const lam = M.demand[sz] * (s.opts && s.opts.demand || 1) * demandFactor(s, day) * frac * (0.45 + 0.8 * rep) * (s.mode === 'tutorial' && !s.tut.done ? 0.75 : 1) * press * adF * shopperReach(reach, M.demand, sz)
+        * (shaped ? sizeMix(sz, day) * carryMult : 1);
       let k = 0; const L = Math.exp(-lam); let p = 1; do { k++; p *= this.rnd(); } while (p > L); k--;
       for (let j = 0; j < k; j++) {
-        const needsClimate = this.rnd() < (s.opts && s.opts.climateShare != null ? s.opts.climateShare : M.climateShare);
-        const online = this.rnd() < 0.4;
+        const share0 = s.opts && s.opts.climateShare != null ? s.opts.climateShare : M.climateShare;
+        const needsClimate = this.rnd() < (shaped ? clamp(share0 + climateShift(region, day), 0, 1) : share0);
+        const online = this.rnd() < onlineP;
         const lo = Math.max(OFFICE_HOURS[0] + 0.5, frac < 1 ? this.hour + 0.3 : 0);
-        const t = online ? s.t + 1 + Math.floor(this.rnd() * MIN_PER_DAY * frac) : this.randomTime(day, lo, Math.max(lo + 0.5, OFFICE_HOURS[1] - 1));
+        let t = online ? s.t + 1 + Math.floor(this.rnd() * MIN_PER_DAY * frac) : this.randomTime(day, lo, Math.max(lo + 0.5, OFFICE_HOURS[1] - 1));
+        if (!online && shaped) t = (day - 1) * MIN_PER_DAY + shelterMinute(W, t - (day - 1) * MIN_PER_DAY); // waits out a storm
         const adHit = ad && adF > 1 && this.rnd() < (adF - 1) / adF ? ad.id : null;
         if (adHit) ad.inquiries = (ad.inquiries || 0) + 1;
         const arrival = Math.max(s.t + 1, t);
@@ -2447,6 +2463,27 @@ export class Sim {
   costIdx(day = this.day) { return this.pressureOn() ? 1.04 ** ((day - 1) / 365) : 1; }
   rentIdx() { return this.pressureOn() ? 1.03 ** ((this.day - 1) / 365) : 1; }
   season(day = this.day) { return this.pressureOn() ? 1 + 0.2 * Math.sin(2 * Math.PI * (day - 80) / 365) : 1; } // moving season peaks in early summer
+  // GP-07 living seasons and regional weather (derived from seed, region and day; never saved).
+  seasonShaped() { return this.pressureOn() && !this.s.scenario; }
+  region() { return regionOf(this.s); }
+  calendar(day = this.day) { return seasonCalendar(day); }
+  // Today's regional weather follows the saved daily rain flag; its character is derived (seed, region, day).
+  weatherToday(day = this.day) { return weatherDay(weatherSeed(this.s), regionOf(this.s), day, this.s.weather === 'rain'); }
+  weatherNow() { return kindAt(this.weatherToday(), this.hour); }
+  forecast(n = 5, day = this.day) { return forecastDays(weatherSeed(this.s), regionOf(this.s), day, this.s.weather === 'rain', this.seasonShaped(), n); }
+  weatherTick() { // the rain flag is not changed here; regional character changes are presentation only
+    const kind = this.weatherNow(), prev = this._wxKind; this._wxKind = kind;
+    if (prev !== undefined && kind !== prev) this.present('sky', { kind, prev });
+  }
+  // Presentation-only notices (sky changes, season arrivals, shopper chatter) stay out of the simulation event
+  // stream, so recorded event and state traces are unchanged. Bounded: headless runs never need to read them.
+  present(type, data = {}) { const q = this.presentation ||= []; q.push({ type, t: this.s.t, ...data }); if (q.length > 64) q.shift(); }
+  // Open-market saves carry the walk-in and visit backlog that bad weather pushed to later fair days.
+  weatherCarry(day) {
+    const s = this.s, W = this.weatherToday(day), c = s.wxCarry || { walk: 0, visit: 0 };
+    const walkF = officeFactor(W, 'walk'), a = carryStep(c.walk || 0, walkF, WALK_SHARE), b = carryStep(c.visit || 0, officeFactor(W, 'access'), 1);
+    s.wxCarry = { day, walk: a.pent, visit: b.pent, walkF, walkMult: a.mult, visitMult: b.mult, storm: W.kind === 'storm' || W.kind === 'snow' || c.day === day - 1 && !!c.stormToday, stormToday: W.kind === 'storm' || W.kind === 'snow' };
+  }
   seasonName(day = this.day) { const v = Math.sin(2 * Math.PI * (day - 80) / 365); return v > 0.5 ? 'Peak moving season' : v < -0.5 ? 'Winter slowdown' : v > 0 ? 'Busy season building' : 'Shoulder season'; }
   openComps() { return (this.s.mkt.comp || []).filter((c) => this.day >= c.opens); }
   compShare() {
@@ -3583,6 +3620,10 @@ export class Sim {
         if (this.moveVeh(veh, VS)) {
           veh.moving = false; veh.parked = veh.dest;
           ag.hidden = false; ag.f = 0; ag.x = veh.x; ag.y = veh.y;
+          if (ag.vt === 'prospect') { // GP-07: why this shopper came (season, size, weather). Presentation only; nothing is saved.
+            const W = this.weatherToday(), R = shopperReason(weatherSeed(s), regionOf(s), this.day, ag.size, ag.id, ag.climate, W.kind, !!s.wxCarry?.storm);
+            this.present('chatter', { ag: ag.id, why: R.id, text: R.text, x: ag.x, y: ag.y, f: 0 });
+          }
           const i = veh.dest;
           if (s.weather === 'rain' && (this.D.at.get(i) || []).some((id) => s.objects[id].type === 'canopy')) this.thought(ag, 'Nice covered loading area.', 'good');
           else if (s.weather === 'rain' && s.ground[i] === G.LOADING && ag.needCart) ag.exp.rain = true;

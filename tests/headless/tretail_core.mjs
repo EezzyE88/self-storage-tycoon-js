@@ -1,4 +1,5 @@
 import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
+import {withoutSeasons} from './gp07_legacy_shim.mjs';
 import { behaviorJSON } from './fo1-behavior.mjs';
 // Office Retail A1: retail core (Office Retail Rev 1.3, approved by the owner Nov 27 2026, A1 authorized the same day).
 // Stock-keeping shop at the office: catalog, supplier orders with commitments, receiving and restock jobs, displays and
@@ -11,6 +12,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { Sim, fmtTime } from '../../js/sim.js';
+withoutSeasons(Sim); // GP-07: these retail fixtures' seeded paths and reload continuations predate seasonal customers
 import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';
 import { makeScenario, makeSandbox, SCENARIOS, modeLabel, sandboxName } from '../../js/scenarios.js';
 import { makeMaple, makeEmptyLot } from '../../js/maple.js';

@@ -1697,3 +1697,15 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .walk-advice .row { margin-top: 6px; }
 .walk-advice .btn { min-height: 44px; }
 #ui .development-results .grow small { display:block; margin-top:3px; line-height:1.35; } /* PX-02D4 */
+/* GP-07 seasons and weather (Calendar) */
+.season-panel { margin: 4px 0 10px; } .season-panel h3 { margin: 6px 0 2px; }
+.wx-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 8px 0; }
+.wx-day { background: var(--paper2); border-radius: 10px; padding: 6px 2px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
+.wx-day b { font-size: 20px; line-height: 1.2; } .wx-day span { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wx-day small { font-size: 10px; color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
+.wx-day[data-wx="storm"], .wx-day[data-wx="snow"] { background: #dfe6ef; } .wx-day[data-wx="heat"] { background: #f8e7c4; }
+.season-panel .kv .up { color: #2f8f5b; } .season-panel .kv .down { color: #b83a2e; }
+/* GP-07 HUD: the weather icon sits in the clock chip's free top-right corner; the phone clock column fits "Day 1134 · Dec 18" */
+.hud .chip.clock { position: relative; }
+.hud .clock .wxicon { position: absolute; top: 4px; right: 5px; font-size: 13px; line-height: 1; font-style: normal; pointer-events: none; }
+@media (max-width:700px) { #ui .hud { grid-template-columns:minmax(0,1fr) 104px 44px; } }

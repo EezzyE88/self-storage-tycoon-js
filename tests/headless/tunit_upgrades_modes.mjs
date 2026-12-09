@@ -1,4 +1,5 @@
 import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
+import {withoutSeasons} from './gp07_legacy_shim.mjs'; // GP-07: the parent predates seasonal customers
 import { behaviorJSON } from './fo1-behavior.mjs';
 // Unit lighting & cameras are a universal SST mechanic (owner rule, Nov 24, 2026): Career, every scenario and Sandbox offer the
 // optional equipment for new units and eligible vacant-unit retrofits, with unchanged costs, installation, coverage, power,
@@ -130,18 +131,18 @@ await test('occupied and reserved units get outside equipment only (no interior 
 });
 
 await test('with no equipment chosen, 10 days of every mode (and the tutorial) are byte-identical to the parent d5e7cc3', async () => {
-  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim), restoreSeasons = withoutSeasons(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   const all = [['Tutorial', (M) => M.makeMaple()], ...MODES];
   for (const [name, mk] of all) {
     const a = useHistoricalDemand(mk(LOCAL)), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
     assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   }
-  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreSeasons(); }
 });
 
 await test('Sandbox results are unchanged from the parent for the same equipment purchase', async () => {
-  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim), restoreSeasons = withoutSeasons(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const kind of ['business', 'free']) {
     const run = (M) => { const s = M.makeSandbox({ kind, start: 'starter', cash: 100000 }); s.ensure(); const u = s.objs('unit').find((x) => x.cstate === 'operating' && !x.lease && !s.s.agents.some((g) => g.unit === x.id));
@@ -154,7 +155,7 @@ await test('Sandbox results are unchanged from the parent for the same equipment
       assert.equal(devLog[0].c, a.s.ledger.filter(l => l.cat === 'capex').reduce((n, l) => n - l.amt, 0), kind + ': recorded cost equals the capex charged'); }
     assert.equal(behaviorJSON(rest), behaviorJSON(b.s), kind);
   }
-  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreSeasons(); }
 });
 
 console.log(`ALL PASS: ${n} unit lighting/camera mode groups; native checks only, physical Safari NOT TESTED`);

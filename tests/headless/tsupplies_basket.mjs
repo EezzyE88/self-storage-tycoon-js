@@ -86,7 +86,7 @@ test('a basket sells on every second counter lease; online and additional-unit l
 });
 
 test('same seed ON vs OFF: identical RNG draws, leases and contribution; cash differs by exactly the margin', () => {
-  const run = (on) => { const sim = career(77), s = sim.s; s.policies.supplies = on; const R = instrument(sim); play(sim, 60);
+  const run = (on) => { const sim = useHistoricalDemand(career(77)), s = sim.s; /* recorded seeded path (GP-01/GP-07 shims) */ s.policies.supplies = on; const R = instrument(sim); play(sim, 60);
     return { sim, s, R, rngS: s.rngS, leases: Object.keys(s.leases).join(), tenants: Object.keys(s.tenants).length, lost: JSON.stringify(s.lost), rep: sim.reputation(), contrib: sim.metric('contrib30'), op: sim.opResult(30).amt }; };
   const A = run(true), B = run(false);
   assert.ok(A.s.supplies.sold >= 3); assert.equal(B.s.supplies.sold, 0); assert.equal(B.s.supplies.n, 0, 'toggle off: counter does not advance');

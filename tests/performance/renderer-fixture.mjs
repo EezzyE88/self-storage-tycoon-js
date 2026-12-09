@@ -14,7 +14,7 @@ let code = !base ? readFileSync('js/render.js','utf8') : /\.js$/.test(base) ? re
 code = code.replace("'./mapleaccess.js'", JSON.stringify(pathToFileURL(process.cwd()+'/js/mapleaccess.js').href));
 code = code.replace("'./walks.js'", JSON.stringify(pathToFileURL(process.cwd()+"/js/walks.js").href));
 code = code.replace("'./unitupgrades.js'", JSON.stringify(pathToFileURL(process.cwd()+'/js/unitupgrades.js').href));
-code = code.replace("'three'", JSON.stringify(pathToFileURL(process.cwd()+'/vendor/three.module.min.js').href)).replace("'./data.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/data.js').href)).replace("'./comeback.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/comeback.js').href)).replace("'./status.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/status.js').href)).replace('new THREE.WebGLRenderer(', 'new globalThis.MockWebGLRenderer(');
+code = code.replace("'three'", JSON.stringify(pathToFileURL(process.cwd()+'/vendor/three.module.min.js').href)).replace("'./data.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/data.js').href)).replace("'./comeback.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/comeback.js').href)).replace("'./status.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/status.js').href)).replace("'./seasons.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/seasons.js').href)).replace('new THREE.WebGLRenderer(', 'new globalThis.MockWebGLRenderer(');
 // The visual module has browser import-map dependencies too. Resolve them in
 // the CPU harness; this does not stub its scene-construction implementation.
 // A3 shop presentation: same treatment; its relative imports resolve to the real files.

@@ -160,13 +160,13 @@ export class Audio {
     this.ambG = this.humG = this.rainG = null;
   }
   // called each frame with coarse world state
-  update({ night = 0, rain = false, hvac = 0, speed = 1, mode = 'day' }) {
+  update({ night = 0, rain = false, wind = 0, hvac = 0, speed = 1, mode = 'day' }) {
     const c = this.ctx; if (!c || this.background || document.hidden || c.state !== 'running') return; const t = c.currentTime;
     this.startAmbience();
     // automation events pile up if re-issued every frame: only touch a param when its target moves
-    this.ramp(this.ambG.gain, 0.08 + (1 - night) * 0.06, t, 0.5);
+    this.ramp(this.ambG.gain, 0.08 + (1 - night) * 0.06 + (+wind || 0) * 0.05, t, 0.5);
     this.ramp(this.humG.gain, Math.min(0.05, hvac * 0.02), t, 0.5);
-    this.ramp(this.rainG.gain, rain ? 0.025 : 0, t, 0.45);
+    this.ramp(this.rainG.gain, rain === true ? 0.025 : 0.025 * (+rain || 0), t, 0.45);
     if (!this.musicOn || this.vol.music <= 0) return;
     this.music(t, night, mode);
   }

@@ -7,5 +7,6 @@ export function useHistoricalDemand(sim) {
     const s = this.s, market = MARKETS[s.market.id];
     return this.pressureOn() && market.settled && !s.scenario ? market.settled : 1;
   };
+  sim.seasonShaped = () => false; // GP-07 seasonal customers postdate these recorded replays (gp07_legacy_shim.mjs)
   return sim;
 }

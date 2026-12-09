@@ -30,6 +30,8 @@ import {driveExpansion, developmentOptions, developmentScope, productStates, ren
 import {behaviorJSON} from './fo1-behavior.mjs';
 import {makeMaple} from '../../js/maple.js';
 import {careerDriveOpportunity} from '../../js/careeropportunity.js';
+import {withoutSeasons} from './gp07_legacy_shim.mjs';
+withoutSeasons(Sim); // GP-07: the OBSERVED recordings and parent comparisons below predate seasonal customers
 
 const PARENT = process.argv[2];
 assert.ok(PARENT, 'usage: node tests/headless/tpx02d4_reinvestment.mjs <export of 550fbf2>');

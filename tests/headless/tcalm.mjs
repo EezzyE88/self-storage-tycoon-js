@@ -7,7 +7,7 @@ instantDetection(Sim); // OCS-07B: this two-year trajectory oracle predates walk
 let ok = true; const check = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n, x); ok &&= !!c; };
 let breaks = 0, warnedFirst = 0, darkHits = 0, darkPossible = 0, crit = 0, warnings = 0, gapMin = 1e9;
 for (const seed of [11, 22, 33]) {
-  const sim = makeMaple(seed); const s = sim.s; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.mode = 'sandbox'; s.open = true;
+  const sim = makeMaple(seed); const s = sim.s; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.mode = 'sandbox'; s.open = true; sim.seasonShaped = () => false; /* GP-07: recorded seeded notice days predate seasonal customers */
   let warnDay = null;
   for (let i = 0; i < 2 * 365 * 1440; i++) {
     sim.step();
@@ -29,7 +29,7 @@ check('story events are never shown as critical', crit === 0);
 console.log(ok ? 'ALL PASS' : 'SOME FAILED');
 { // pre-merge fix 4: after the player acknowledges the security notice twice, it only returns if security gets worse
   const { makeMaple } = await import('../../js/maple.js');
-  const sim = makeMaple(44); const s = sim.s; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.mode = 'sandbox'; s.open = true;
+  const sim = makeMaple(44); const s = sim.s; s.tut = { on: false, beat: 99, flags: {}, done: true }; s.mode = 'sandbox'; s.open = true; sim.seasonShaped = () => false; /* GP-07: recorded seeded notice days predate seasonal customers */
   const days = []; const secAt = [];
   for (let i = 0; i < 2 * 365 * 1440; i++) {
     sim.step(); sim.events.length = 0;

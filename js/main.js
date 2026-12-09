@@ -251,6 +251,8 @@ const game = {
     sim.events.length = 0; sim.poll(); this.drain();
   },
   drain() {
+    const shown = this.sim.presentation; // GP-07 sky, season and shopper notices (presentation only)
+    if (shown?.length) { this.sim.presentation = []; if (this.ui && !this.ui.title) for (const event of shown) this.ui.onEvent(event); }
     const events = this.sim.events;
     if (!events.length) return;
     if (!this.ui?.title) this.refreshCompanyGoals?.();
@@ -623,13 +625,15 @@ function tick(now) {
   perfWatch(rdt, idle || minGap > 0);
   const night = game.rend.ambient.intensity / 0.9;
   const sc = game.showcase, amode = game.ui.title ? 'title' : sc && sc.photo ? 'photo' : (s.speed === 0 || game.ui.modalOpen()) ? 'quiet' : game.ui.tool ? 'build' : night > 0.6 ? 'night' : 'day';
-  const raining = (game.rend.weatherOverride || s.weather) === 'rain', weatherPlaying = raining && s.speed > 0 && !game.ui.modalOpen();
-  game.audio.update({ night, rain: weatherPlaying, hvac: game.sim.objs('hvac').filter((h) => game.sim.works(h)).length, speed: s.speed, mode: amode });
-  if (!game.ui.title && weatherPlaying && now >= weatherFxNext) {
+  // GP-07: rain sound for rain and storms; thunder and lightning only in storms; wind adds a little air.
+  const wx = game.rend.wxKind || (s.weather === 'rain' ? 'rain' : 'clear'), audible = s.speed > 0 && !game.ui.modalOpen();
+  const raining = wx === 'rain' || wx === 'storm', weatherPlaying = raining && audible, storming = wx === 'storm' && audible;
+  game.audio.update({ night, rain: weatherPlaying ? (wx === 'storm' ? 1.5 : 1) : 0, wind: audible && (wx === 'wind' || wx === 'storm') ? 1 : 0, hvac: game.sim.objs('hvac').filter((h) => game.sim.works(h)).length, speed: s.speed, mode: amode });
+  if (!game.ui.title && storming && now >= weatherFxNext) {
     game.rend.lightning();
     game.audio.thunder(0.45 + Math.random() * 1.25);
     weatherFxNext = now + 9000 + Math.random() * 19000;
-  } else if (!weatherPlaying && now >= weatherFxNext) weatherFxNext = now + 8000;
+  } else if (!storming && now >= weatherFxNext) weatherFxNext = now + 8000;
 }
 requestAnimationFrame(loop);
 window.addEventListener('resize', () => game.rend.resize());
