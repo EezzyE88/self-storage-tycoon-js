@@ -68,6 +68,7 @@ import { moveOutCheck } from './moveout.js';
 import { assetTypeName, idleCorralCarts } from './removal.js';
 import { playMoveOut } from './moveoutplay.js';
 import { layoutCaptions, edgePoint, CAPTION_PRIORITY as CP } from './captions.js';
+import { dailyBrief, teamLoad, propertyPulse, roundOn, ROUND_HOURS, leavingSummary } from './dailyops.js'; // GP-08
 // Results of savearchive.keep(): older callers and test doubles may still return a plain boolean.
 const stored = (r) => r === true || !!(r && r.ok);
 // Put the optional pointer caption outside every interface surface. The ring is
@@ -2489,6 +2490,34 @@ export class UI {
     return `<section class="working-yard"><h3>Your working yard</h3><p class="note">Day ${R.first}–${R.today} · today so far${R.partialFirst ? ' · first day partial' : ''}</p><div class="kv">${work || '<span>Completed property work</span><span>None recorded yet</span>'}<span>Wages owed · this period</span><span>${money(R.payroll,true)}</span><span>Cash now</span><span>${money(P.cash,true)}</span><span>Bills owed, not yet paid</span><span>${money(P.committed,true)}</span><span>Recommended cash cushion (reserve)</span><span>${money(P.reserve,true)}</span><span>Available after bills &amp; reserve</span><span class="${P.available < 0 ? 'neg' : ''}">${money(P.available,true)}</span></div><details><summary>About this summary</summary><p class="note">Reporting began Day ${dayOf(R.fromT)} at ${fmtTime(R.fromT)}. Rolling 30 calendar days. No earlier completions or payroll are backfilled. Jobs are credited to the role that finished them. Hours show each completed job’s standard work requirement, not measured time saved. Office service and travel are excluded. Vendor completions carry no employee hours. Payroll accrues at 7:00 AM and is paid with weekly bills; it is not an extra cash charge. Staffing does not guarantee profit.</p></details><div class="yard-next"><small>${esc(R.next.detail)}</small><button class="btn" data-a="workingNext" data-v="${esc(R.next.tab)}">${esc(R.next.text)}</button></div></section>`;
   }
   // MI R2 Today: one-line yard status replaces the working-yard money block (its figures live in Business · Money).
+  // GP-08 U1: today's priorities. Read-only; each row names its evidence and offers one existing action.
+  briefActHtml(it) {
+    const A = it.act; if (!A) return '';
+    if (A.cmd) return this.cmdBtn(esc(A.label), A.cmd, 'pri');
+    if (A.a === 'requests') return `<button class="btn sm pri" data-a="requests">${esc(A.label)}</button>`;
+    if (A.section) return `<button class="btn sm pri" data-a="officeSection" data-v="${A.section[0]}" data-section="${esc(A.section[1])}">${esc(A.label)}</button>`;
+    if (A.view) return `<button class="btn sm pri" data-a="panelView" data-v="${esc(A.view)}">${esc(A.label)}</button>`;
+    if (A.focus) return `<button class="btn sm pri" data-a="focus" data-x="${A.focus.x}" data-y="${A.focus.y}" data-f="${A.focus.f || 0}">${esc(A.label)}</button>`;
+    return '';
+  }
+  dailyBriefHtml() {
+    const sim = this.sim; if (!sim.pressureOn() || !sim.s.open) return '';
+    const B = dailyBrief(sim), Y = B.yesterday;
+    const row = (it) => `<div class="item brief-item${it.rank === 0 || it.rank === 2 ? ' urgent' : ''}" data-brief="${esc(it.key)}"><div class="grow"><b>${esc(it.title)}</b><small>${esc(it.why)}</small></div><div class="row wrap">${this.briefActHtml(it)}</div></div>`;
+    const ylin = Y ? `<p class="note brief-yesterday">Yesterday: ${Y.leases} move-in${Y.leases === 1 ? '' : 's'} · ${Y.moveouts} move-out${Y.moveouts === 1 ? '' : 's'} · ${Y.lost} shopper${Y.lost === 1 ? '' : 's'} turned away · ${money(Y.rent)} rent collected</p>` : '';
+    const top = B.items.slice(0, 3), rest = B.items.slice(3);
+    const mgr = sim.hasManager() && roundOn(sim) ? `<p class="note">Your Manager runs a daily round at ${ROUND_HOURS.map((h) => h <= 12 ? `${h} AM` : `${h - 12} PM`).join(' and ')}: preparation that shoppers want goes first and worn gates, doors, elevators and HVAC get booked for service. Everything else stays with you.</p>` : '';
+    const LV = leavingSummary(sim), left = LV.n ? `<p class="note brief-leaving">Move-outs in the last 30 days: ${esc(LV.text)}.</p>` : '';
+    return `<h3>Today's priorities</h3><section class="daily-brief" aria-label="Today's priorities">${ylin}${left}${top.length ? `<div class="list">${top.map(row).join('')}</div>` : '<p class="note brief-clear"><b>All clear.</b> Nothing needs you today. Jobs, accounts and requests are being handled.</p>'}${rest.length ? `<details class="explanation" data-yard-detail="brief-more"><summary>${rest.length} more</summary><div class="list">${rest.map(row).join('')}</div></details>` : ''}${mgr}</section>`;
+  }
+  // GP-08 U2: measured work against paid hours, per role, from the existing work report.
+  teamLoadHtml() {
+    const sim = this.sim, L = teamLoad(sim); if (!L.rows.length) return '';
+    const rows = L.rows.map((r) => `<div class="item team-load"><div class="grow"><b>${esc(r.name)} · ${r.days ? `${fmtHours(r.perDay / 60)} a day of ${fmtHours(r.cap / 60)} (${Math.round(r.share * 100)}%)` : 'not measured yet'}</b><small>${r.top.length ? 'Mostly ' + esc(r.top.join(', ')) : 'No measured work yet'}${r.idle ? ' · mostly idle: standby capacity, or let go to save ' + money(r.wage * 30) + '/mo' : r.share > 0.85 ? ' · near capacity: jobs will start to wait' : ''}</small></div></div>`).join('');
+    const last = sim.s.ops?.rounds?.at(-1);
+    const round = sim.hasManager() ? `<p class="note">${roundOn(sim) ? (last && last.day === sim.day ? `Manager's ${last.h <= 12 ? last.h + ' AM' : last.h - 12 + ' PM'} round: ${last.did.length ? esc(last.did.join('; ')) : 'nothing to act on'}${last.left ? ` · ${last.left} left for you` : ''}.` : 'Manager daily round is on. The next round runs at the next scheduled hour.') : 'Manager daily round is off (Policies).'}</p>` : '';
+    return `<h3>Team load</h3><p class="note">Average over the last ${L.days || 0} measured day${L.days === 1 ? '' : 's'}. Paid hours you do not use are standby capacity, not waste, but they cost the same.</p><div class="list">${rows}</div>${round}`;
+  }
   yardStatusHtml() {
     const sim = this.sim, s = sim.s, R = workingYard(sim), un = operations(sim).unavailable.length;
     const waiting = s.tasks.filter((t) => !t.assigned).length;
@@ -2510,7 +2539,7 @@ export class UI {
     const owner = s.staff.find((x) => x.role === 'owner'), ownerLeft = owner ? sim.workRemaining(owner) : 0;
     // MI R2 Operate: Today (yard status, work queue, requests, feedback), Team (staff, hire, manager), Property (overlays, carts, policies).
     const C = []; const chunk = (view, html) => { if (html) C.push({ view, html }); };
-    chunk('Today', this.yardStatusHtml() + this.diagnosticLinkHtml());
+    chunk('Today', this.dailyBriefHtml() + this.yardStatusHtml() + this.diagnosticLinkHtml());
     let h = `<h3>Work queue (${tasks.length})</h3>${this.statusLegendHtml()}<div class="list">`;
     if (!tasks.length) h += `<p class="note">Nothing waiting. Equipment wear, move-outs, dirt and stranded carts create work here.</p>`;
     for (const t of tasks.slice(0, 14)) {
@@ -2534,7 +2563,7 @@ export class UI {
     if (todayDetails) h += `<details class="explanation today-details" data-yard-detail="today-details"><summary>Details · project and office coverage</summary>${todayDetails}</details>`;
     chunk('Today', h);
     const backlog = adminBacklog(sim), worked = staffWorkCategories(sim, 1);
-    h = `<h3>Staff</h3><p class="note">${backlog.pending.length} administrative items waiting · ${backlog.lapsed.length} automatic defaults applied, not done by staff.</p>
+    h = `${this.teamLoadHtml()}<h3>Staff</h3><p class="note">${backlog.pending.length} administrative items waiting · ${backlog.lapsed.length} automatic defaults applied, not done by staff.</p>
       ${backlog.pending.length ? `<details><summary>Waiting work</summary><ul>${backlog.pending.map(r => `<li>${esc(r.label || r.kind)} · ${Math.max(0, sim.day - r.day)} days waiting</li>`).join('')}</ul></details>` : ''}<div class="list">`;
     for (const st of s.staff) {
       const ag = s.agents.find((a) => a.sid === st.id); const t = ag && ag.task && s.tasks.find((x) => x.id === ag.task);
@@ -2564,7 +2593,7 @@ export class UI {
     h += `<h3>Policies</h3><div class="list">
       <div class="item"><div class="grow"><b>Porters recover carts</b><small>Porters return stranded carts to their corral</small></div><button class="toggle ${s.policies.porterCarts ? 'on' : ''}" data-a="policy" data-v="porterCarts" aria-label="Toggle"></button></div>
       <div class="item"><div class="grow"><b>Owner handles chores</b><small>When the office is quiet, hired staff get routine work first. The Owner fills unit-preparation, cleaning, cart and simple-repair gaps using available daily hours. Owner repairs are quick fixes in normal business play; HVAC and elevator repairs still need a Tech or vendor. Jobs wait when the Owner is busy or out of hours.</small></div><button class="toggle ${s.policies.ownerChores ? 'on' : ''}" data-a="policy" data-v="ownerChores" aria-label="Toggle"></button></div>
-      <div class="item"><div class="grow"><b>Preventive maintenance</b><small>Techs service equipment before it fails</small></div><button class="toggle ${s.policies.preventive ? 'on' : ''}" data-a="policy" data-v="preventive" aria-label="Toggle"></button></div>${this.walkPolicyItem()}${sim.hasManager() ? [['managerVendor','Vendor escalation'],['managerCarts','Cart purchases'],['managerBands','New-tenant pricing'],['managerNotices','Lien notice handling']].map(([key,label]) => `<div class="item"><div class="grow"><b>${label}</b></div>${this.cmdBtn(s.policies[key] === false ? 'Off' : 'Manager', {type:'policy',key,v:s.policies[key] === false})}</div>`).join('') : ''}</div>`;
+      <div class="item"><div class="grow"><b>Preventive maintenance</b><small>Techs service equipment before it fails</small></div><button class="toggle ${s.policies.preventive ? 'on' : ''}" data-a="policy" data-v="preventive" aria-label="Toggle"></button></div>${this.walkPolicyItem()}${sim.hasManager() ? [['mgrRound','Daily round (priorities)'],['managerVendor','Vendor escalation'],['managerCarts','Cart purchases'],['managerBands','New-tenant pricing'],['managerNotices','Lien notice handling']].map(([key,label]) => `<div class="item"><div class="grow"><b>${label}</b></div>${this.cmdBtn(s.policies[key] === false ? 'Off' : 'Manager', {type:'policy',key,v:s.policies[key] === false})}</div>`).join('') : ''}</div>`;
     chunk('Property', h);
     return this.sheet('Operate', `${s.staff.length} staff · ${tasks.length} tasks`, panesHtml('operate', this.panelView('operate'), C));
   }
@@ -4012,6 +4041,7 @@ export class UI {
     }
     if (waiting) h += `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>`;
     if (priority) h += `<small class="portfolio-attention">Needs Attention · ${esc(priority.cause)}</small>`;
+    if (multi && sm.pressureOn() && sm.s.open) { const pulse = propertyPulse(sm); h += `<small class="portfolio-pulse ${pulse.status}">Today · ${esc(pulse.text)}</small>`; } // GP-08 U4
     const ppl = policyLine(sm); if (ppl) h += `<small class="portfolio-pricing">${esc(ppl)}</small>`; // PX-02D3
     if (D) h += this.portfolioDetailHtml(C, f);
     h += `</div><div class="row wrap portfolio-actions">

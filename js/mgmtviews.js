@@ -2,6 +2,7 @@
 // Needs You attention list. Presentation only: nothing here changes simulation state, time or saves.
 import { dayOf } from './sim.js';
 import { walkAdvice } from './walks.js';
+import { propertyPulse } from './dailyops.js';
 
 // Fixed view names (MI R2 §8): identical at every phone size, in headings, switcher, badges and links.
 export const PANEL_VIEWS = {
@@ -58,6 +59,8 @@ export function attentionItems(ui, tab) {
       if (k === C.active) return;
       const sm = p.sim, waiting = sm.s.convos.filter((c) => !c.staffHandling && !sm.reviewHeld(c)).length;
       if (waiting) add('decision', { key: `prop:${k}:req`, group: `prop:${k}:req`, title: `${p.name}: ${plural(waiting, 'request')} to review`, detail: 'Owner decisions wait at that property.', btn: 'View', a: 'switchProp', v: k, dismissible: false });
+      const pulse = sm.pressureOn() && sm.s.open ? propertyPulse(sm) : null; // GP-08 U4: only failures and legal deadlines reach you from other properties
+      if (pulse?.top && (pulse.top.kind === 'fault' || pulse.top.key === 'legal')) add('critical', { key: `prop:${k}:${pulse.top.key}`, group: `prop:${k}:pulse`, title: `${p.name}: ${pulse.top.title}`, detail: pulse.top.why, btn: 'View', a: 'switchProp', v: k, dismissible: false });
       const pr = ui.portfolioAttention(sm);
       if (pr) add('waiting', { key: `prop:${k}:${pr.cause}`, group: `prop:${k}:attn`, title: `${p.name}: ${pr.cause}`, detail: 'Needs attention at that property.', btn: pr.label || 'Review', a: 'portfolioAttention', v: k, dismissible: true });
     });

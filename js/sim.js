@@ -49,6 +49,7 @@ import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenar
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
 import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay, pendingAdmin, closePendingAdmin } from './adminwork.js';
 import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
+import { managerRound, noteServiceIssue, serviceRequestTick, answerServiceRequest, bookService, leavingReason, noteLeaving, LEAVING_TEXT } from './dailyops.js'; // GP-08
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const sMode = (sim, dir, gate = null) => sim.s.secure ? { dir, gate } : gate;
@@ -1831,6 +1832,7 @@ export class Sim {
       else if (strat && changes.length) strat.price = { ...(strat.price || { day }), changes: [...(strat.price?.changes || []), ...changes], waiting: Object.values(s.adminWork?.recs || {}).filter(r => r.kind === 'band' && r.state === 'pending').length };
     }
     if (s.pp) policyReviewTick(this); // PX-02D3 standing existing-tenant review (opt-in only)
+    this.opsRound(); // GP-08 daily round (9 AM and 2 PM): acts on today's priorities inside its remit
   }
   // ---------------------------------------------------------------- PX-02D3 player actions (validated; refusals change nothing)
   act_pricePlan(a) { // apply the previewed new-tenant price changes now (the player's own decision)
@@ -1996,6 +1998,12 @@ export class Sim {
     adminRecord(this, `vendor:${t.id}`, 'vendor', ADMIN_MINUTES.vendor, { subject: t.id }); // OCS-07A
     return { ok: true, msg: `Vendor booked (~${pri ? 5 : 10} hours) - $${cost}` };
   }
+  // GP-08 daily-operations hooks, kept as methods so historical byte-identity fixtures can opt out (tests/headless/gp08_legacy_shim.mjs).
+  opsRound() { managerRound(this); }
+  opsReport(ag, th) { noteServiceIssue(this, ag, th); }
+  opsRequests() { serviceRequestTick(this); }
+  opsLeaving(tn, L, u, mk, cpx) { const why = leavingReason(this, tn, L, mk, cpx); noteLeaving(this, u, why); return why; }
+  act_bookService(a) { return bookService(this, a.obj); } // GP-08: preventive service before access equipment fails
   act_buyCarts(a) {
     const s = this.s, c = s.objects[a.corral]; if (!c || c.type !== 'corral' || c.cstate !== 'operating') return { ok: false, msg: 'Corral not ready' };
     const n = clamp(Math.floor(Number(a.n) || 1), 1, 50), cost = n * CART_COST;
@@ -2188,6 +2196,7 @@ export class Sim {
     if (s.shop) retailTick(this, mod);
     if (mod % 10 === 0) this.serveOffice();
     if (mod % 60 === 20) this.managerTick();
+    if (mod % 60 === 40) this.opsRequests(); // GP-08 tenant service requests
     if (mod % 60 === 0 && s.scenario && s.scenario.rules) hourlyTick(this);
     for (const t of s.tasks) if (t.vendor && s.t >= t.vendor) this.finishTask(t, null);
     // tutorial hooks run in tutorial module via sim.onTick
@@ -2237,9 +2246,10 @@ export class Sim {
       const cpx = this.compPrice(); const hazard = (1 / 320) * (1 + clamp(0.72 - tn.sat, 0, 1) * 5) * (1 + 1.5 * clamp(0.6 - s.exp.access, 0, 0.6) + 0.9 * clamp(0.6 - s.exp.security, 0, 0.6)) /* broken gates and dark lots drive tenants out */ * clamp(L.rent / mk, 0.8, 1.6) ** 2 * (L.incT != null && s.t - L.incT < 60 * MIN_PER_DAY ? 1.5 : 1) * (cpx != null && L.rent / mk > cpx + 0.05 ? 1 + this.compShare() * 2 : 1) * (0.85 + 0.15 * this.season(day));
       if (this.rnd() < hazard) {
         tn.leaving = true; const when = this.randomAccessTime(day + 2); this.schedule({ kind: 'moveout', tenant: tn.id, unit: u.id }, when);
+        const why = this.opsLeaving(tn, L, u, mk, cpx); // GP-08: the dominant real cause, no extra draw
         if (s.pp) ppNote(this, L.rent / mk > 1.04 ? 'leavingPrice' : 'leaving', { l: L.id });
         if (this.rnd() < 0.5) this.postReview(tn, true);
-        if (this.rnd() < 0.65) this.moveoutConvo(tn, L, u, L.rent / mk > 1.04);
+        if (this.rnd() < 0.65) this.moveoutConvo(tn, L, u, L.rent / mk > 1.04, why);
       }
     }
     // Bound newly scheduled routine visits at large career sites. Existing traffic, move-ins and
@@ -2831,10 +2841,10 @@ export class Sim {
         : `Why did my rate change? Unit ${u.num} went from ${this.fmtMoney(old)} to ${this.fmtMoney(proposed)}.`,
       actions: [{ label: 'Explain the market rate', action: { type: 'cv', op: 'rateExplain', lease: L.id } }, { label: `Hold ${this.fmtMoney(old)} for 6 months`, action: { type: 'cv', op: 'rateHold', lease: L.id } }, { label: 'Ignore', action: { type: 'cv', op: 'rateIgnore', lease: L.id } }] });
   }
-  moveoutConvo(tn, L, u, price) {
+  moveoutConvo(tn, L, u, price, why = null) {
     const offer = this.s.policies.retention && !tn.retainTried;
     this.convo({ key: 'mo' + tn.id, who: tn.name, obj: u.id, sev: 'attention', ttl: 10 * 60, def: 1, auto: offer && price ? 0 : 1, waitForOffice: !(offer && price) && (this.hour < OFFICE_HOURS[0] || this.hour >= OFFICE_HOURS[1]),
-      text: price ? `The rent on Unit ${u.num} is more than I want to pay. I'm moving out. What do I need to do?` : `I'm done with Unit ${u.num}. What do I need to do?`,
+      text: price ? `The rent on Unit ${u.num} is more than I want to pay. I'm moving out. What do I need to do?` : LEAVING_TEXT[why] ? LEAVING_TEXT[why](u.num) : `I'm done with Unit ${u.num}. What do I need to do?`, // GP-08: says why
       actions: [{ label: `Offer 10% off (${this.fmtMoney(Math.round(L.rent * 0.9))}/mo) to stay`, action: { type: 'cv', op: 'retain', tenant: tn.id } }, { label: 'Explain move-out steps', action: { type: 'cv', op: 'moveoutOk', tenant: tn.id } }] });
   }
   act_cv(a) {
@@ -2879,6 +2889,7 @@ export class Sim {
         if (a.op === 'sizeUp') { ag.size = a.size; return { ok: true, msg: `Recommended a ${a.size}. They'll take a look.` }; }
         ag.cramped = true; return { ok: true, msg: 'Told them a 10x10 will do.' };
       }
+      case 'srFix': case 'srList': case 'srIgnore': return answerServiceRequest(this, a); // GP-08
       case 'vendorFor': { const o = s.objects[a.obj]; if (!o) return { ok: false }; const t = this.ensureRepairTask(o); return this.act_callVendor({ task: t.id }); }
     }
     return { ok: false };
@@ -3499,6 +3510,7 @@ export class Sim {
     if (recent && s.t - recent.t < 20) { recent.n = (recent.n || 1) + 1; return; } // identical complaints are grouped, not spammed
     const th = { t: s.t, text, kind, f: ag.f || 0, x: ag.x, y: ag.y, ag: ag.id, ...extra };
     s.thoughts.push(th); if (s.thoughts.length > 40) s.thoughts.shift();
+    this.opsReport(ag, th); // GP-08: a tenant who met a real, fixable fault may report it
     this.emit('thought', th);
   }
   convo(c) {

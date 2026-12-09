@@ -18,7 +18,7 @@ const LABOR = new Set(['done', 'cleared']);
 const OPEN = new Set(['pending']);
 // Tenant conversations a person answers (R-2: charged only when the answer triggers no other record).
 // Strategic answers (match or hold prices, advertise), acknowledgements and counter questions charge nothing.
-export const CONVO_WORK_OPS = new Set(['rateExplain', 'rateHold', 'retain', 'moveoutOk', 'biCover', 'biReport']);
+export const CONVO_WORK_OPS = new Set(['rateExplain', 'rateHold', 'retain', 'moveoutOk', 'biCover', 'biReport', 'srFix', 'srList']); // GP-08: service requests
 const ROLE = { owner: 'owner', clerk: 'clerk', manager: 'manager', Clerk: 'clerk', Manager: 'manager' };
 
 const blankToday = (day) => ({ day, owner: 0, over: 0, clerk: 0, manager: 0, auto: 0 });

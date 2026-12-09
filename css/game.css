@@ -1709,3 +1709,11 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .hud .chip.clock { position: relative; }
 .hud .clock .wxicon { position: absolute; top: 4px; right: 5px; font-size: 13px; line-height: 1; font-style: normal; pointer-events: none; }
 @media (max-width:700px) { #ui .hud { grid-template-columns:minmax(0,1fr) 104px 44px; } }
+/* GP-08 Daily operations: today's priorities, team load, property pulse */
+#ui .daily-brief .brief-yesterday { margin:0 0 6px; }
+#ui .daily-brief .brief-item { border-left:4px solid var(--muted); }
+#ui .daily-brief .brief-item.urgent { border-left-color:var(--red); }
+#ui .daily-brief .brief-item .row { flex-shrink:0; }
+#ui .daily-brief .brief-clear { margin:4px 0; }
+#ui .team-load small { white-space:normal; }
+#ui .portfolio-pulse.urgent { color:var(--red); }
