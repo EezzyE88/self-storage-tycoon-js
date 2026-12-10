@@ -1,110 +1,48 @@
-# Integration summary — current verified November 9, 2026
+# Integration and release history
+**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (GP-10 released; tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | Final candidate for ChatGPT oversight and owner acceptance; not adopted.**
 
-## Integration model
+## GP-01 to GP-10 (exact identities observed in DOC-01 r2)
+Commit, tree, parent and date below were read with `git log` from a fresh clone; every listed commit is an ancestor of master `cef8ccb`. Review branches were read with `git ls-remote`. Pages runs and their success were read from the Actions API. Gate counts are recorded release evidence (not rerun).
 
-- `master` is the active integration branch and the repository default.
-- Units integrate through pull requests with Eddie's authorization.
-  - Merge commits: PRs #31, #33, #34, #35 and #37.
-  - Squash merges: PRs #38, #39 and #40.
-- There is no pre-merge CI. The exact-commit gate runs on each master push, and Pages deploys only after it passes.
-- `development` (`d3c9e13`) is a stale historical ancestor: 0 commits ahead of master, 88 behind. It is not used for integration. This record does not retire, move or delete it.
+| Unit | Released commit | Tree | Review branch | Pages run (deploy) | Recorded gate |
+|---|---|---|---|---|---|
+| GP-01 Career balance, construction milestones, acquisition lending | [`8b7a3bc`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/8b7a3bc88f6d17aaf0d43f9e982e63cbb28d64b3) | `4b451c8a` | review/gp01-8b7a3bc | [47868228023](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/47868228023) | 237/237 |
+| GP-02 Facility development and operating guidance | [`9635be9`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/9635be9232adfe18310d0c2b090c3ae6f431df59) | `aa5044c3` | review/gp02-9635be9 | [47921345115](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/47921345115) | 238/238 (GP02 release record, project files) |
+| GP-03 Freight scheduling, sustainable portfolio decisions | [`f6590fd`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/f6590fd1f595bd511904da0af57c5f6faf1b8447) | `7486692d` | review/gp03-f6590fd | [47976126981](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/47976126981) | 239/239 (as recorded in rev 1) |
+| GP-04 Earned portfolio cash for staged growth | [`0a70f64`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/0a70f6479f494940b363f05f3d55a4e41a324c21) | `462f0fc6` | review/gp04-0a70f64 | [48008933167](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48008933167) | 240/240 (as recorded in rev 1) |
+| GP-05 Scale career demand, sustainable growth | [`a27aa35`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/a27aa35aea2fa3c2763a0b1bf627e509456863f6) | `8355891a` | review/gp05-a27aa35 | [48023983683](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48023983683) | 241/241 |
+| GP-06 + GP-06R1 Portfolio growth plan; reserve-protected batch funding | `93ef97d` → [`258d789`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/258d789140d2657b3c0a4ea7da44ed5033dc25ac) | `3d8e66f7` | review/gp06-93ef97d, review/gp06r1-258d789 | [48164844554](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48164844554) | 243/243 |
+| GP-07 + GP-07R1 Seasons and regional weather (weather demand-neutral) | `3f70cae` → `766fafc` → [`a9d738e`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/a9d738eb05c869e6b23c6bb377a8a586a9e3605a) | `0acdab49` | review/gp07-3f70cae, review/gp07r1-a9d738e | [48282619481](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48282619481) | 244/244 |
+| GP-08 Daily operations (sold-out advice corrected) | `7a4bc3a` → `7fbb89b` → `a652f07` → [`749dea1`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/749dea191de1f5f6c656b7069f8508a9dfeb749f) | `40323f05` | review/gp08-749dea1 | [48324736334](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48324736334) | 245/245 |
+| GP-09 Distinct listings, scenario variety and accessibility | [`4aee584`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/4aee58468db4e61682b4dfd9c35457416b965a20) | `4490b9c5` | review/gp09-4aee584 | [48355163164](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48355163164) | 246/246 |
+| GP-10 Immersion, presentation and facility identity | [`cef8ccb`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/cef8ccb528fa7be601326750f6fbb499e0bdd482) | `d4e22a9d` | review/gp10-cef8ccb | [48463152869](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48463152869) | 247/247 |
 
-## Integrated after the November 5 checkpoint (`53fb2b3`, PR #31 docs only)
+GP-03 and GP-04 gate counts come from revision 1 (which cites prior release reports not present in the project files); they were not re-derived here. Their Pages runs did succeed (API).
 
-| PR | Master commit | Candidate (tree) | Summary |
-|---|---|---|---|
-| #33 | `1bd9eac` | `9e6eb63` | Five bug fixes: scenario strip name, camera restore after save/reload/Continue, two labels, Go Vertical goal after reload |
-| #34 | `c1d0dd1` | `6c286d5` | Checkpointed automatic chapter pauses |
-| #35 | `1139e87` | `4f3bd9f` | Paired automatic-Pause cues, two-floor lesson tool handoffs |
-| #37 | `4d64b99` | `a122665` | IFM-01A elevator inspection, restored-access count and notice, truthful blocked status |
-| #38 | `645c27a` | `099aa04` (`99d99181`) | Authorized advertising rebalance in `js/sim.js`: targeted ×1.5→×2.5, local search ×1.15→×1.45. Wording in `js/ui.js` |
-| #39 | `f1ebd1e` | `37e9a24` | Presentation-only investment guidance in `js/economics.js` and `js/ui.js`. Thresholds and payback math unchanged |
-| #40 | `2f8b377` | `7a98e3d` (`57fdb017`) | AG-01 Rev 1 acquisition guidance, presentation only. D1 unresolved |
+## GP-10 contents (from the diff 4aee584..cef8ccb, 5 files, +308/−31)
+`js/render.js` (scenery settings for Ironworks, Campus, Grand Opening, Storm Season, Chain Next Door; default backdrop groves; listing tree species; land-tinted fog; window glow after dark; property name on office board and building sign; OPEN/CLOSED office sign with evening glow), `js/main.js` (2 lines; site name passed to the renderer), `js/showcase.js` (build-completion sparkle), `tests/headless/tgp10_immersion.mjs` (7 groups), `tests/headless/current-regressions.json` (+1 entry). Presentation only: no economy, save format or simulation rule change. Decision recorded: open-topped unit rooms are the accepted miniature style.
 
-## Qualification and deployment
+## Release chronology before GP-01 (from deployment history)
+The Actions API lists 92 "Deploy to GitHub Pages" runs on master from November 1 to December 10, 2026: 89 success, 2 failures (`190dbda`, November 24; fixed by the build/deploy job split `ccc5cf2`) and 1 cancellation (`f0e08a2`, December 5, gate timeout; superseded by `c99f79d`). It also lists 35 older "pages build and deployment" runs from October 1 to November 1. The full table with run links is [reference/DEPLOYMENT-HISTORY.md](reference/DEPLOYMENT-HISTORY.md).
 
-- [GitHub Pages run #28](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/42656665611) (`42656665611`): gate log 139/139 on exact `2f8b377`; deploy job successful.
-- Live stamp `2f8b377`, observed November 9. 56/56 served files byte-identical to a local build is recorded in the AG-01 merge record.
-- Per-PR local evidence is retained in project reports. Physical iPhone results exist only as owner reports for AG-01 Rev 1, IFM-01A and the chapter-pause checkpoint. Six physical-device cases remain unrun; see [Current Status](CURRENT-STATUS.md).
-- Acceptance, beta and release remain unchanged. Unit 7 Rev 1 is planning only and not integrated.
+December releases before GP-01, with unit names from project records (commit identities and deploy success observed via API):
+| Date (UTC) | Master | Unit (project record) |
+|---|---|---|
+| Dec 3 | `cdae7e6`, `9b67d76`, `34c244e` | `cdae7e6`: baseline of the PX-02 playability evaluation (unit name not reconciled); `9b67d76`: first deploy containing PX-02A player trust `83acde4`; `34c244e`: PX-02B notice-aware rent |
+| Dec 4 | `1cc84cf`, `6b0cf86`, `74519d4`, `f8616de`, `6da1b15`, `4c74e1e` | PX-02B payment plan; CT-01 construction cost; PX-02D1; MI R2; VT-01; PX-02C1 |
+| Dec 5 | `c8ecc7e`, `d44a04d`, `c99f79d` | PX-02C2 results; PX-02C3 selection; PX-02D2 portfolio (`f0e08a2` cancelled) |
+| Dec 6 | `78b9b16`, `550fbf2` | PX-02D3 + OPS-01; REL-02 |
+| Dec 7 | `cb55a1c`, `80a2ef6`, `8b7a3bc` | PX-02D4 + TR-01; PX-02D5; GP-01 |
 
-**Historical boundary:** the November 5 (PR #30) and October 30 integration accounts below remain unchanged and must not be read as the current master or deployment state.
+November: Office Retail A1-A6 and OCS-07A/07B were first deployed with master `59637d4` (run 46242169955, November 29); SL-1 `0d61642` first deployed with `2603974` (run 45925640200, November 26 PT). Earlier November and October history: [commit lineage](reference/COMMIT-LINEAGE.md) and the repository's own `docs/releases/` (556 files) and `docs/history/` (33 files), which this package does not rewrite.
 
----
+## Retained candidates that are NOT in master
+Verified by `git merge-base --is-ancestor` against cef8ccb and, where noted, by `git bundle list-heads` on retained bundles. These are preserved, not released, and not reopened by this documentation.
+| Candidate | State | Where preserved |
+|---|---|---|
+| `25711d4` OCS-07B correction (visible walker) | Not in master; local-only candidate | `reports/ocs07b_correction_25711d4_20261201/` incremental bundle (head verified) |
+| `1e7c5ce`, `ae02cf5` MT-01A Maple inherited trouble (+ refinement) | Not in master; gameplay HOLD 5/10 recorded | `reports/mt01a_inherited_trouble_1e7c5ce_20261126/` full bundle; `reports/mt01a_refine_ae02cf5_20261127/` bundle (heads verified) |
+| `7986d39` OPS-01B starvation attempt | Rejected by owner Dec 5 | Report + evidence only in `reports/ops01b_starvation_7986d39_20261205/`; no source bundle located |
+| `b7a5618`, `eec7354`, `944ce8f`, `d42fc89`, `c6941d9`, `f8a5d05`, `2b680b3` | Older review candidates, not in master | Remote review/thread branches (observed) |
 
-## Preserved November 5 orientation record (historical; verbatim)
-
-# Integration summary — current verified November 5, 2026
-
-## PR #30 integrated
-
-- Base: `b483fc6607b7cbad506b6e55b037783be673c000`.
-- Candidate: `72a779ee6d6a40185dd94af12a36f79c1b56c0bf`.
-- Merge commit, verified master: `d7f49903076fd6bb3a70189b7e6efb9a7c0d9db9`; tree `04a0d67232b375a699c905e20186f4cc5d9a284e` (same as candidate), parents exactly base and candidate.
-- [PR #30](https://github.com/EezzyE88/self-storage-tycoon-js/pull/30): one candidate commit; five-file diff, +213/−4. Adds read-only `js/investmentprogress.js` and its test; changes `js/tutorial.js`, `js/ui.js` and regression manifest. No changes in the PR to simulation/economy/save/HUD/Statement/Pause.
-- Act II, Act III, graduation and post-graduation Business explain the relationship between built units, leases, contracted rent, occupancy and cost timing. Graduation uses future-tense market warning before Finish. No zero-lease success headline. Business reminder uses a 30-game-day default.
-
-## Qualification and deployment
-
-- Retained candidate report: 9/9 focused; 132/132 local gate; save-state parity; browser renders at 375×667 and 390×844; complete 26/26 evidence hashes.
-- [GitHub Pages run #20](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/42127848496) (`42127848496`): gate log 132/132, deploy job successful. Public site URL identified but direct served stamp not verified.
-- Unverified: physical iPhone check and unfamiliar-player comprehension/enjoyment. Acceptance/beta/release remain unchanged.
-
-**Historical boundary:** the original October 30 integration account below remains unchanged, including older source-specific verification. It must not be read as the current master/deployment state.
-
----
-
-## Preserved October 30 orientation record (historical; verbatim)
-
-# Integration summary — October 30, 2026
-
-## Completed integration
-
-The earlier master promotion to 4ed4a282fa9debe591fa823010be8511a6bcd816 remains part of retained history. Subsequent authorized integration advanced master and development through d155a92590a938005b00c16ec52d92b812205736 to exact runtime checkpoint **1765465b6b4ec7fafbf636919da19b1ae1f944cd**, tree **74129ffa4906aad471da9398901cdaee1c1c2be0**, sole parent **d155a92590a938005b00c16ec52d92b812205736**. Immediately before this documentation-only reconciliation, both remote master and development were verified at 1765465. No deployment, spending or acceptance change accompanied those integrations.
-
-d155a925 fixes single-property custom-name persistence by using the existing company save envelope whenever a company has at least one property. Older saves remain loadable; multi-property serialization is unchanged; names already absent from old bare saves cannot be reconstructed. 1765465 adds the bounded hold-to-build/double-tap repair: Build-armed short taps can participate in double-tap zoom without selecting or placing, the touch/pen hold threshold remains 240 ms, and movement over 7 px before the hold converts to pan. The player-facing guidance now matches that behavior.
-
-## Original-to-preserved identities
-
-| Work | Original local | Equivalent GitHub |
-| --- | --- | --- |
-| Growth | 22c4873 | 0dd93cb |
-| Opening notification | 5c4e303 | f5c88fa |
-| Milestone copy | 2c6980f | fff6294 |
-| Gate removal | 7bc8ab2 | 284d45a |
-| Records reconciliation | 6eeb44a | e81b66e |
-| Records wording | dc9ded6 | 10238f0 |
-| Normalization repair | 81418a0 | 92b5d93 |
-| Showcase normalization | 0b9ae39 | 3f417d7 |
-| Native qualification contracts | a530cd3 | 4ed4a28 |
-| Single-property name persistence | — | d155a925 |
-| Hold-build/double-tap repair | — | 1765465 |
-
-Exact historical trees and corresponding parent chains remain retained. Original objects and evidence remain in complete recovery archives; see [index](RECOVERY-INDEX.md).
-
-## Verification and qualification
-
-The registered CURRENT native gate ran once on original a530cd3fc6e28692e21a29d8b5991270eae8601f, exact tree 13f6810cf91e392457ff63b036ee51d89ba856a6: **114/114 PASS**, zero failures/errors/blocked/timeouts/not-run. GitHub equivalent 4ed4a282fa9debe591fa823010be8511a6bcd816 has the identical tree and sole parent 3f417d717de2b6056048acc90aea52875bf167db. That result is retained as exact-tree parent qualification and is not relabeled as a run on d155a925 or 1765465.
-
-d155a925 records **80 focused native groups PASS**: name 8, paused autosave 14, durable checkpoint 17, production-autosave recovery 15, transaction safety 8, financial context 14 and preservation chain 4. Its own record explicitly says no full registered gate was rerun and the 114/114 evidence remains parent-only.
-
-1765465 records **13/13 focused gesture checks PASS**. Bounded rendered touch at **375×667** and **390×844**, DPR 2, confirmed: double-tap zooms while Build is armed without creating a plan/order, quick drag pans without creating a plan/order, and hold produces the placement plan with Confirm. Cash stayed $60,000. Earlier contacts lasting 340 ms and 508 ms correctly crossed the 240 ms hold threshold; a second tap handled 694 ms after the first correctly stayed outside the 320 ms double-tap window and did not place.
-
-The earlier run on 81418a0 remains **108 PASS / 4 FAIL / 1 ERROR / 1 BLOCKED**, with subsequent focused passes recorded separately. Original older 67/10/18, 94/1 and 95/95 checkpoints remain historical. No failure was waived or silently relabeled.
-
-These results are not broad physical-Safari, intended-font, VoiceOver, enjoyment, force-kill or broad device-performance certification. The new phone-size evidence is bounded rendered touch, not a physical-iPhone claim. Independent full served-asset comparison and signed-out access remain unverified. Unfamiliar-player comprehension/enjoyment and broader beta/release acceptance remain incomplete and unchanged.
-
-## Deployment and remaining work
-
-[Existing temporary Stage 4A playtest](https://sst-stage4a-47473de-playtest.rainy-ash-3714.chatgpt.site) remains at the last retained deployment: version 4, game source 284d45a9e80db30b5db69d2694c2dbb7c7ec8284, hosting commit 01d661960583aabbab0800945008fbb6e0dfdbf1. No deployment followed d155a925 or 1765465. The Site therefore does not contain the current integrated runtime.
-
-Project appgprj_6ae44d18da6881918e415a2d6cfdbf18; saved version appgprj_6ae44d18da6881918e415a2d6cfdbf18~appgver_6932b776b7088191a1ee116f9e4b4962; deployment appgdep_6ae4972625e48191b87d349d9a545fb7. Stored archive sha256:eff694f1bf9b42ce0b3237c2fdaa5b4eefa1f95df8d58454e400ddd301e58a6d. Prior versions retained, URL/origin/public audience unchanged. No new Site query or gameplay run was performed for this records reconciliation. Normal saves were not accessed.
-
-| Finding | Current boundary |
-| --- | --- |
-| Single-property custom header name lost after Continue | **FIXED in d155a925 and integrated through 1765465.** Older saves remain loadable; names already absent from old bare saves cannot be reconstructed. |
-| Build-armed double-tap previously failed to zoom | **FIXED in 1765465 and integrated.** 13/13 focused gesture checks PASS plus bounded 375×667 / 390×844 rendered touch PASS. |
-| Stale v62-career-camera-clearance-20261023 build label | Confirmed hardcoded label, not exact commit proof. Unrepaired; packaging/source identity design remains separate. |
-| Earlier unexplained $100 difference | PARKED by Eddie, cause unconfirmed. Investigate only if it recurs or Eddie requests. Gate-removal fee is unrelated. |
-
-Runtime integration through 1765465 is complete, not broad release acceptance. Historical borrowing/payback decisions, prior failures and original qualification evidence remain intact. See the [previous summary](history/before-master-promotion-records-20261030/docs/INTEGRATION-SUMMARY.md) for earlier integration history.
+Historical records in the repository and project files remain the authority for each unit's acceptance; this table only reconciles identity and ancestry.

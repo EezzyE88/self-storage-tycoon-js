@@ -1,0 +1,48 @@
+# Economy, financing and career progression
+
+**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (GP-10 released; tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | Final candidate for ChatGPT oversight and owner acceptance; not adopted.**
+
+## Financial model
+`finance.js` is pure schedules/projections with no RNG, DOM or mutation except the explicitly named cash-record routine. Financial processing occurs at 7 AM. Routine daily forecast = property daily OPEX + staff wages + rounded revolving credit interest (balance × .0004) + applicable extra daily expense. `committed` totals accrued OPEX, payroll, interest. Recommended reserve = $500 + next 14 financial days of routine obligations + scheduled term payments in that interval. `position` reports cash after proposed spend, committed bills, reserve, available = cash − bills − reserve, and netLiquid = cash − bills − revolving loan balance. Do not confuse that last field with all-debt net worth.
+
+`outlook` projects 30 financial days; current leases only, notice-aware scheduled billing; routine costs settle on seven-day cycles; term payments separate. Forecast shows inflow/outflow/net/cash after, remaining committed bills and at-risk receivables. `downside` in this function subtracts one average bill. `sustainablegrowth.js` has a different planning downside, inflow × .9 minus costs. Forecast is not guaranteed earnings. Cash reporting retains 90-day daily records. Keep capital, loans, service, operating costs, profit, credits and transfers distinct. RN-01 rent notices require effective and expiry dates and at least 30 game days from issue at bill time. Notices suspended for noncurrent leases. Payment plans do not stop ordinary rent charges (recorded PX-02 decision).
+
+## Financing
+`Sim.loanTerms`: base annual rate 7.5%; tier ≥3 gives 6.5%; ordinary 60 months; eligible GP career acquisition purpose 120 months. Monthly amortizing payment rounds to cents; 120-month acquisition interest calculated from integer cents/basis points and final payment settles exact remaining balance. Ordinary term balance floor .5 versus acquisition 0. Revolving credit is distinct; explicit review shows resulting debt and interest; no automatic construction purchase. Approval limit (source-read at cef8ccb): rent roll × 0.45 minus existing monthly payments, converted to a present value at the loan's rate and term, floored to $5,000 and capped at $250,000; minimum loan $5,000; zero before tutorial graduation and in unlimited mode. Exact formula in [NUMERICAL-SPEC](NUMERICAL-SPEC.md).
+
+## Portfolio and sustainable development
+Up to five properties. Property offers include raw suburban parcels; urban and rural offers unlock at tier 3. In `main.js` offer base raw land $45k suburban / $70k urban / $25k rural, multiplied by 1+.1×(owned count−1), rounded to $1,000 and then working float added. Do not use this as a final purchase quote without checking float and current listing. Ordinary acquisition listings and Juniper variants have their own prices and condition; see scenarios/facilities. Shared Owner may be moved explicitly, with work capacity capped across properties. Property sales are implemented; exact sale settlement eligibility and valuation require `propertysales.js` audit.
+
+GP-04 reserve-protected transfer guidance and GP-06 batch development funding: `developmentFundingSources` excludes same site, noncareer/unlimited properties and mismatched clocks. Quote validates positive cent-exact amount, available donors and nonnegative cash/reserve availability after each debit. Confirm checks same company/site/properties/sim identity and exact fresh quote before posting; paired internal transfers conserve company cash and do not create a construction order. `sustainableGrowth` is planning only: portfolio max 5; 85% planning occupancy; reference capacity per open slot 275; 750 active leases requires ceil(750/.85)=883 operating units at that assumed occupancy. It is not a hard target or guarantee.
+
+GP-05 career scale: market reach only for eligible GP career, nonunlimited, stock >60 reachable operating units; factor min(regional cap, (units/60)^.72). Caps rural 2.6, Maple 2.9, blank 3.2, urban 3.4. Size coverage further influences reach. Empty shells/inaccessible stock do not add reach. GP-07 changes size preferences seasonally while retaining annual totals; R1 avoids changing total counts due to weather.
+
+## Career tiers
+`portfolioCareer` includes eligible properties, excludes creative, unfinished tutorial and scenarios except acknowledged valid won comeback; qualification is rent roll AND property count. Earned tiers do not fall when current qualification drops.
+| Tier | Rent roll | Property count | Recorded perk text |
+|---|---:|---:|---|
+| Owner-operator | 0 | 1 | Suburban parcels and operating facilities |
+| Local operator | 4,000 | 1 | Rush contractors +25%, 2× build; priority vendor repair ~5h vs ~10h |
+| Regional operator | 8,000 | 2 | Urban/rural parcels, 6.5% loan |
+| Portfolio operator | 14,000 | 3 | Bulk operating cost −8%, premium marketing +10% shoppers |
+| Magnate | 22,000 | 4 | Keep growing |
+Perk text in data confirmed; complete effective modifier audit remains separate.
+
+## Company ambitions and rewards
+Enabled for graduated tutorial root, noncreative, nonscenario. Built counts currently owned units marked `companyBuilt`, no longer under construction; inherited units are not newly built. Active leases require operating unit and matching lease pointer; delinquency is not excluded by this particular counter. Earned day is recorded once, claimed reward is distinct, typed property credit consumed only for qualifying cost. Reward ledger is nonoperating inflow so operating profit is not manufactured. Up to three pins. Career crossing records chapter/standing; Magnate summit recorded once. Source reward table:
+| Rung | Built: construction | Active leases: choose marketing or service |
+|---|---:|---|
+| 50 | 1,000 | — |
+| 100 | 2,000 | — |
+| 150 | 3,000 | 1,500 / 2,000 |
+| 200 | 4,000 | 2,500 / 3,000 |
+| 300 | 5,500 | 3,000 / 4,000 |
+| 500 | 7,500 | 4,500 / 6,000 |
+| 750 | 12,000 | 7,500 / 9,000 |
+Other goals: cash $100k (choose $6k credit construction/marketing/service); debt-free after >=$5k debt and >=7 days (choose $3k); 10 distinct repaired assets ($1.5k service); 25 built 5×5 ($1.5k construction); two owned properties ($3k construction); two open properties ($2.5k marketing); two profitable open properties over full 30 days ($2.5k marketing); regional tier; per-property $5k 30-day operating profit ($2.5k marketing or $3k service), six leased 5×5 ($1k marketing), 20 active 5×5 ($1.5k marketing), restored access ($1k service). These are implementation values, not new rewards.
+
+## Evidence and open questions
+GP-06R1 release record, Library `GP06-RELEASE-RECORD.md`, reports both 750 ambitions attained under one managed strategy and positive recurring contribution after principal for 90 days excluding first-month rent. Exact replay not retrieved here; earlier GP-06 candidate trajectory is not R1 evidence. Natural human pace/other seeds remain unverified. GP-09 reports inherited properties losing tenants slowly and multi-year payback; recorded accepted limitation, not a newly reproduced regression. No balance changes or tests in DOC-01.
+
+## Sources
+[js/finance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/finance.js); [js/sim.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/sim.js); [js/main.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/main.js); [js/career.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/career.js); [js/companygoals.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/companygoals.js); [js/careerscale.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/careerscale.js); [js/sustainablegrowth.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/sustainablegrowth.js); [js/developmentfunding.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/developmentfunding.js); [js/data.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/data.js). GP-01/07/08/09 retained evidence: see the [evidence citation register](RECOVERY-INDEX.md#evidence-citation-register).

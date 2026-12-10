@@ -1,31 +1,38 @@
-# Current native regression contract
+# Quality assurance, regression and release procedures
 
-Current candidate parent: `38c4db35d1214644a0b1f5eb7ade3868c2df9e67` (Sandbox fast reserve). Accepted master remains `ee39e0986718ce33fb84018a2c108249f793e3f8`. No lighting integration, deployment or merge is implied by this gate.
+**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (GP-10 released; tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | Final candidate for ChatGPT oversight and owner acceptance; not adopted.**
 
-Run from a clean, committed checkout:
+## Authority
+Read unchanged SST RT v4 ([E-01](RECOVERY-INDEX.md#evidence-citation-register)), especially risk-based verification and extraordinary owner testing. This is a navigation aid, not replacement policy. Historical test contract from [original TEST-MAINTENANCE](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/docs/TEST-MAINTENANCE.md) refers to 95 entries and an older candidate; preserve it in history. Current recorded gate: **247/247 on cef8ccb** (local and hosted Pages run 48463152869). The manifest at cef8ccb has 247 `current` entries, 12 `historical`, 1 `stress` and 1 `observations`; every entry is listed in [reference/TEST-MANIFEST.md](reference/TEST-MANIFEST.md).
 
-```bash
-python3 tests/headless/run_current_regressions.py --profile current --output /tmp/sst-current-qa
+## Levels
+- LIGHT: low-risk wording, layout, documentation or isolated change; exact source, diff, focused check, affected visual check if relevant.
+- STANDARD: ordinary gameplay/logic, isolated successor, focused/native regression and real rendered-browser check. Reuse unaffected evidence.
+- RELEASE: consequential save, finance, broad integration or release; stronger scope-appropriate checks, exact hosted/source identity, save/reload, mobile evidence and independent review where warranted. Physical-device risk-triggered, not automatic.
+For DOC-01 only, validate package bytes/checksums, relative link consistency, source identity references, protected runtime and absence of gameplay changes. No full native gate rerun necessary for offline documentation drafting. Future authorized repository integration is a separate event and may trigger hosted gate.
+
+## Native procedure
 ```
-
-Use a new empty output directory. Python 3.11+, Node with production Web Streams, and the exact existing Git fixtures are required. The runner exports committed source, captures separate stdout/stderr and declared completion markers, rejects incomplete output, and checks production export preservation. It neither opens browser/company storage nor fetches, installs or deploys anything.
-
-The manifest now registers **95 required entries**, including the runner-contract test, doorway jamb geometry, original fast-wait and Sandbox lifecycle tests. Counts are script entries, not unique features; imports can execute other suites. Eleven historical comparisons with missing or undeclared original input/pairing remain registered separately as BLOCKED, not PASS. Legacy ad-hoc probes are not silently presented as current regression evidence. `tests/run-headless.mjs` remains the unchanged discovery runner and is not the reliable release command.
-
-The prior 13-file test-maintenance scope is reused from exact `0526ab8c1e256e851f22bb59ca626f74b65338fd`. Its original text and assertions remain retrievable at that commit. Updates preserve meaningful checks: two actual opposite doorway-jamb positions; current Open House restoration materials; actual chooser object IDs versus display numbering; valid upper-floor fixture numbering; deliberate off-floor refusal; actual guide blocking/scrolling behavior; existing-vacancy investment controls; deterministic climate conversion, rental eligibility and real raw/compressed saves. Economic coefficients are not changed to satisfy a stochastic deadline.
-
-Floor-context tests retain mixed heights, four camera orientations, Exterior/F1–F3 context, active-floor selection, camera preservation, repeated-rebuild stability and exact complete simulation state. `sim.js`, `unitnumbering.js`, `vertical.js` and `openhouse.js` remain byte-identical to their original `1339648` baseline. The valid entire `main.js` identity assertion now points to exact `3c92a5e`, which intentionally introduced fast-reserve clock dispatch; the file is not ignored or normalized. `tfloor_view` is unchanged. Existing Pause, source-preservation and save assertions remain required.
-
-The current manifest preserves all exact prerequisite declarations. Numbering comparison exports `9700d9d4475555e1a4907d1702cb8d81d31ded55`; floor context reads `1339648652cf61bfce23a96a60cbb54a7006c32a` and `3c92a5eb6a8d906264e9019e26fa24a100bffb31`; coach/review-space checks retain their original immutable objects. Missing prerequisites are BLOCKED and never substituted with a current company.
-
-Other profiles:
-
-```bash
-python3 tests/headless/run_current_regressions.py --profile stress --output /tmp/sst-stress
-python3 tests/headless/run_current_regressions.py --profile observations --output /tmp/sst-observations
-python3 tests/headless/run_current_regressions.py --profile historical --output /tmp/sst-historical
+git checkout cef8ccb528fa7be601326750f6fbb499e0bdd482
+git rev-parse 'HEAD^{tree}'
+# expect d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8
+python3 tests/headless/run_current_regressions.py --profile current --output /tmp/sst-current-qa-new
 ```
+Use clean committed checkout, full Git history, unique empty output, required historical fixtures. Current hosted setup uses Node 22 and Python 3.13. Runner reads declared completion markers, logs and prerequisite identities; consult current manifest/runner for exact contract. Preserve `tests/headless/protected-files.json` and all fixture objects. Never edit a test just to obtain a pass or relabel a missing prerequisite. Registered counts are entries, not unique features. `stress`, `observations`, `historical` are separate profiles; historical missing input BLOCKED, observation not PASS. `tests/run-headless.mjs` is historical discovery, not the release gate.
 
-The stress profile runs 30 seeded mode runs of 120 game days each. Observations reproduce the original 20-day climate-conversion operator and record whether its historical deadline happened; OBSERVATION is never a regression PASS. The historical profile deliberately reports missing/undeclared original inputs as BLOCKED, with exit 2. The runner retains assessed stdout/stderr inside its report with byte counts and SHA256, alongside separate logs; a retained-log mismatch is ERROR. Its fourteen contract tests include truncation detection and exact capture identity, as well as false passes, missing completion, failures printed despite exit 0, exceptions, timeout, missing fixtures and status aggregation.
+## Evidence labels
+Observed: directly inspected current result/identity. Recorded: retained report, not rerun. Owner-reported: owner observation, not independently confirmed. Inferred: analysis, not verification. PASS/FAIL/BLOCKED/NOT RUN only for actually covered cases. Record setup failures separately. CPU render tests, DOM tests, Chromium touch, physical Safari and player experience are different evidence types. Use relevant 375×667 and 390×844 checks for mobile changes. Protect Pause, current-version save/load, financial integrity, designated saves and fixtures. No routine owner testing; all four RT v4 extraordinary conditions must hold.
 
-Native/CPU scene and controlled DOM results do not establish rendered WebGL, physical Safari, touch ergonomics, VoiceOver, enjoyment or device performance. No unchanged WebGL-disabled browser attempt is repeated.
+## Existing source and evidence map
+- `tests/headless/current-regressions.json` and `run_current_regressions.py`; protection and runner-contract tests.
+- `tgp01.mjs` … `tgp06r1.mjs`, `tgp07_seasons.mjs`, `tgp08_daily_ops.mjs`, `tgp09_scenario_career.mjs`, `tgp10_immersion.mjs` (7 groups; CPU scene construction, no GPU claim).
+- `tests/browser`, `tests/browser-qa`, `tests/performance`, `tests/stress`, `tests/fixtures`, `docs/qa`, `docs/releases` retained at exact source.
+- GP-10 recorded local+hosted 247/247, tgp10 7/7, rendered 14/14, before/after renders 120/120, live smoke 18/18; 128/128 served files matched. GP-10 physical waiver applies only to that release.
+- GP-09 recorded local+hosted 246/246, focused 8/8, rendered 28/28, live smoke 30/30; 128/128 served files matched.
+- GP-08 245/245, GP-06R1 243/243, GP-05 241/241 recorded; earlier release evidence remains source-specific.
+
+## Authorized release sequence (not authorized here)
+Confirm accepted candidate exact SHA/tree/ancestry, intended target and rollback; validate candidate evidence and recovery, ensure owner authorization; push/merge only as authorized; monitor exact hosted gate, build and deploy; verify live stamp and clean-build served bytes; focused production smoke on relevant state; preserve logs and recovery. `pages.yml` gate→build→deploy; documentation-only master push also triggers Pages. No deployment action or acceptance decision in DOC-01.
+
+## Maintenance
+Do not automatically rerun old device checks or GP gates for documentation. Historical shims isolate recorded fixtures, not live mechanics: GP-01 demand, GP-07 seasons and GP-08 daily ops. Review actual manifest and allowlists before any future modification. The full manifest content is listed (not rerun) in reference/TEST-MANIFEST.md. Raw historical logs are not re-certified; hosted run metadata for all 127 workflow runs is in reference/DEPLOYMENT-HISTORY.md.
