@@ -250,7 +250,7 @@ const game = {
   attach(sim, kind, opts = {}) {
     this.ui?.reserveWait?.stop('Session changed.');
     this.sim = sim; this.acc = 0; installTutorial(sim); // tutorial beats (Maple) + optional lessons (any non-scenario property)
-    if (this.rend) this.rend.setSim(sim);
+    if (this.rend) { this.rend.siteName = this.company?.props?.[this.company.active]?.name || null; this.rend.setSim(sim); } // GP-10: name-led signs and setting
     if (this.ui) {
       this.ui.tool = null; this.ui.sel = null; this.ui.plan = null; this.ui.setTab(null); this.ui.resetSession(opts.view); this.ui.renderActionBar();
       const s = sim.s; this.ui.setMeta(this.metaName() || (s.mode === 'tutorial' ? 'Maple Street Storage' : s.creative ? 'Creative Lot' : 'Empty Lot'), modeLabel(s));

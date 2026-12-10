@@ -311,6 +311,8 @@ export function installShowcase(game) {
       case 'lesson_done': celebrate('Lesson complete', e.title, ''); break;
       case 'drama': celebrate(e.k === 'breakin' ? 'Break-in' : e.k === 'pricewar' ? 'Price war' : 'News', e.title, e.sub, e.x != null ? { x: e.x + 0.5, z: e.y + 0.5, f: e.f } : null, 'warn'); break;
       case 'milestone': if (e.fresh !== false && MILESTONES[e.k] && !String(e.k).startsWith('scenario_')) celebrate('Milestone', MILESTONES[e.k], milestoneSub(e.k), officeAt()); break;
+      // GP-10 U4: a finished build gets a gentle sparkle over its footprint (presentation only; skipped at high speed).
+      case 'complete': if (e.cells?.length && s.speed <= 2) { const c = e.cells, x = c.reduce((a, q) => a + q.x, 0) / c.length + 0.5, z = c.reduce((a, q) => a + q.y, 0) / c.length + 0.5; fx.burst(x, z, c[0].f || 0, Math.min(90, 30 + c.length * 4)); } break;
       case 'commissioned': if (e.n >= 2) celebrate(
         // UL-2: an expansion of an already-open property is not a grand opening; it adds units to live leasing.
         e.propertyOpen ? 'New units open' : 'Units ready',

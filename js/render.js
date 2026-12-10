@@ -5,7 +5,7 @@ import { isComeback, targetInService, targetUnits } from './comeback.js';
 // Three.js presentation layer. Reads sim.s / sim.D; never mutates simulation state.
 import * as THREE from 'three';
 import { unitStatus, UNIT_STATUS, loadingStatus } from './status.js';
-import { G, FLOOR_H, TOOLS, vehicleDimensions } from './data.js';
+import { G, FLOOR_H, TOOLS, vehicleDimensions, OFFICE_HOURS } from './data.js';
 import { OpenHousePresentation } from './openhouse.js';
 import { WEATHER, daylight, grassColor, foliage, regionOf } from './seasons.js'; // GP-07 atmosphere
 import { ShopPresentation } from './shopview.js';
@@ -30,6 +30,12 @@ const SCENERY = {
   climate: { outer: '#a1b0a1', grass: '#9fbe99', leaf: '#456e61', wall: '#e0e4df', roof: '#546c7c', trim: '#91b0b5' },
   // HV-3 Harborview: salt-weathered greys, navy trim, rust accents; the working harbor lies behind the yard.
   ratereset: { outer: '#98a39d', grass: '#a3ad92', leaf: '#5b7466', wall: '#bcc3c4', roof: '#2f4a63', trim: '#a4532e', water: '#3f6f86', deck: '#8b7458', hull: '#26394d', white: '#eef1ef', concrete: '#a7aeae', crane: '#d9a53a' },
+  // GP-10 U1: the five settings that used the generic backdrop now show where each story takes place.
+  freightlift: { outer: '#8e8b82', grass: '#a0a488', leaf: '#5b6f4e', wall: '#9b5a43', roof: '#4b4f55', trim: '#c8b597', glass: '#4d5b66', rail: '#3d3d40', tie: '#6b5440' },
+  campus: { outer: '#7f9f64', grass: '#9cc27a', leaf: '#41703f', wall: '#a8543f', roof: '#56616b', trim: '#efe8d6', glass: '#4c5d6a', path: '#d9cfb8' },
+  grandopening: { outer: '#9cb36c', grass: '#a9c57b', leaf: '#679a49', wall: '#e7ddcb', roof: '#6e7e8b', trim: '#c99d6b', glass: '#56697a', lot: '#b9a682', slab: '#cfc8b8', sod: '#8fbf5e', asphalt: '#5d6271', flag: '#d24b3a' },
+  stormseason: { outer: '#a2a97c', grass: '#a7b07e', leaf: '#55684a', wall: '#cfc7b3', roof: '#7a5944', trim: '#6c737a', glass: '#4f5d68', water: '#58798a', pole: '#6e5a45', wire: '#2f3236', concrete: '#b9b6ad', canopy: '#e6e2d6', hay: '#cdb46a' },
+  chainnextdoor: { outer: '#8d948f', grass: '#a1ab8c', leaf: '#56705c', wall: '#e3e1dc', roof: '#555e67', trim: '#9aa3a8', glass: '#4b5a68', concrete: '#a9adab', brand: '#b8462e', crane: '#e0a83a' },
 };
 function tex(canvas, repeat = false) {
   const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -146,14 +152,23 @@ function plaqueTexture(text) {
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 48, 21);
   return tex(c);
 }
-function signTexture(text, bg = COL.officeTrim) {
+function signTexture(text, bg = COL.officeTrim, top = 'SELF STORAGE') {
   const c = mkCanvas(256, 64), g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, 256, 64); g.fillStyle = '#f5c542'; g.fillRect(0, 56, 256, 8);
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  if (text === 'OFFICE') {
-    g.font = '800 19px system-ui, sans-serif'; g.fillText('SELF STORAGE',128,17);
-    g.font = '800 25px system-ui, sans-serif'; g.fillText('OFFICE',128,41);
-  } else { g.font = '800 34px system-ui, sans-serif'; g.fillText(text, 128, 30); }
+  // GP-10 U1: long property names shrink to fit the board instead of running off it.
+  const fit = (t, px, y, max = 240) => { let n = px; g.font = `800 ${n}px system-ui, sans-serif`; while (n > 11 && g.measureText(t).width > max) { n--; g.font = `800 ${n}px system-ui, sans-serif`; } g.fillText(t, 128, y); };
+  if (text === 'OFFICE') { fit(top || 'SELF STORAGE', 19, 17); fit('OFFICE', 25, 41); }
+  else fit(text, 34, 30);
+  return tex(c);
+}
+// GP-10 U3: the office's window sign follows its real counter hours.
+function openSignTexture(on) {
+  const c = mkCanvas(128, 56), g = c.getContext('2d');
+  g.fillStyle = '#15191e'; g.fillRect(0, 0, 128, 56); g.lineWidth = 4; g.strokeStyle = on ? '#ff5a4e' : '#545b63'; g.strokeRect(5, 5, 118, 46);
+  g.fillStyle = on ? '#ffe9d2' : '#8d949b'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${on ? 30 : 22}px system-ui, sans-serif`;
+  if (on) { g.shadowColor = '#ff5a4e'; g.shadowBlur = 10; }
+  g.fillText(on ? 'OPEN' : 'CLOSED', 64, 29);
   return tex(c);
 }
 function statusTexture(state) {
@@ -222,6 +237,7 @@ export class Renderer {
     this.ovPlane.rotation.x = -Math.PI / 2; this.ovPlane.position.set(sim.s.W / 2, 0.03, sim.s.H / 2); this.ovPlane.renderOrder = 5; this.ovPlane.visible = false; this.scene.add(this.ovPlane);
     this.staticG = new THREE.Group(); this.scene.add(this.staticG);
     this.contextG = new THREE.Group(); this.scene.add(this.contextG);
+    this.officeG = new THREE.Group(); this.scene.add(this.officeG); // GP-10: office OPEN sign and evening glow
     this.dynG = new THREE.Group(); this.scene.add(this.dynG);
     this.previewG = new THREE.Group(); this.scene.add(this.previewG);
     this.lineZoneG = new THREE.Group(); this.lineZoneG.visible = false; this.scene.add(this.lineZoneG); this.buildMode = false;
@@ -257,6 +273,7 @@ export class Renderer {
       office: std(COL.office, {map:this.tx.office}), officeTrim: std(COL.officeTrim), glass: std(COL.glass, { roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.75 }),
       metal: std('#9aa1a8', { metalness: 0.6, roughness: 0.4 }), darkMetal: std('#3c4046', { metalness: 0.5, roughness: 0.5 }), yellow: std('#e8b923'),
       lamp: new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffd88a, emissiveIntensity: 0 }), lampOff: std('#555'),
+      winGlow: new THREE.MeshStandardMaterial({ color: 0x5d6a78, emissive: 0xffcf7a, emissiveIntensity: 0, roughness: 0.4, metalness: 0.2 }), // GP-10: neighbours' windows, lit after dark
       trunk: std('#6b4f35'), leaf: std('#4f7a3a'), leaf2: std('#5e8a41'), fence: std('#8b9096', { metalness: 0.5, roughness: 0.5 }),
       mesh: new THREE.MeshStandardMaterial({ color: 0x8b9096, transparent: true, opacity: 0.35, side: THREE.DoubleSide, metalness: 0.4 }),
       canopy: std('#e9e4d8', { transparent: true, opacity: 0.88, side: THREE.DoubleSide }), hvac: std('#c7ccd1', { metalness: 0.35, roughness: 0.5 }),
@@ -298,45 +315,72 @@ export class Renderer {
   }
   sceneryKey() {
     const s = this.sim.s, p = s.parcel;
-    return [s.W, s.H, p.x0, p.y0, p.x1, p.y1, Object.hasOwn(SCENERY, s.scenario?.id) ? s.scenario.id : 'default'].join(':');
+    return [s.W, s.H, p.x0, p.y0, p.x1, p.y1, Object.hasOwn(SCENERY, s.scenario?.id) ? s.scenario.id : 'default:' + this.treeSpecies()].join(':');
   }
   buildEnvironment() {
     const s = this.sim.s, p = s.parcel;
     this.environmentKey = this.sceneryKey();
     this.environment = Object.hasOwn(SCENERY, s.scenario?.id) ? SCENERY[s.scenario.id] : null;
     this.outer.material.color.set(this.environment?.outer || '#86b85a');
-    this.envLeaves = null; this.foliageMats = []; this.seasonKey = null;
+    this.envLeaves = null; this.envEvergreen = false; this.foliageMats = []; this.nightMats = []; this.seasonKey = null;
     if (this.environment) { this.buildScenarioEnvironment(s.scenario.id, this.environment); return; }
-    // trees: deterministic scatter outside the parcel
-    const spots = [];
-    for (let k = 0; k < 260; k++) {
-      const x = -30 + hash(k * 3 + 1) * (s.W + 60), y = -30 + hash(k * 7 + 2) * (s.H + 50);
+    // GP-10 U2: trees grow in groves near the property (no sparse scatter fading into the haze), and their
+    // species follows the property's name (Oak Ridge, Cedar Point, Willow Creek, Pine Hollow). Presentation only.
+    const species = this.treeSpecies(), spots = [];
+    const nb = []; for (let k = 0; k < 5; k++) { const w = 5 + hash(k) * 4; nb.push([3 + k * 9 + hash(k + 7) * 2, w]); }
+    const nearNeighbour = (x, y) => nb.some(([cx, w]) => Math.abs(x - cx) < w / 2 + 1 && Math.abs(y - (p.y0 - 7)) < 3.2);
+    for (let k = 0; k < 420 && spots.length < 120; k++) {
+      const x = p.x0 - 15 + hash(k * 3 + 1) * (p.x1 - p.x0 + 30), y = p.y0 - 17 + hash(k * 7 + 2) * (p.y1 - p.y0 + 18);
       if (x > p.x0 - 1.2 && x < p.x1 + 2.2 && y > p.y0 - 1.2 && y < p.y1 + 5.5) continue;
       if (y > p.y1 + 0.8) continue; // street band + foreground stays clear
-      spots.push([x, y, 0.8 + hash(k * 11) * 0.9]);
+      if (nearNeighbour(x, y)) continue;
+      const grove = hash(Math.floor((x + 40) / 6) * 31 + Math.floor((y + 40) / 6) * 17 + 5);
+      if (grove > 0.62 && hash(k * 19 + 3) > 0.12) continue; // clearings between groves
+      spots.push([x, y, 0.75 + hash(k * 11) * 0.85]);
     }
     for (let x = 1; x < s.W; x += 5) spots.push([x + 0.5, p.y1 + 4.8, 0.55]);
-    const trunkG = new THREE.CylinderGeometry(0.08, 0.12, 1, 6), leafG = new THREE.IcosahedronGeometry(0.7, 1);
+    const tall = species === 'pine' || species === 'cedar';
+    const trunkG = new THREE.CylinderGeometry(0.08, 0.12, 1, 6);
+    const leafG = species === 'pine' ? new THREE.ConeGeometry(0.62, 1.7, 7) : species === 'cedar' ? new THREE.ConeGeometry(0.42, 2.1, 7) : new THREE.IcosahedronGeometry(0.7, 1);
     const trunks = new THREE.InstancedMesh(trunkG, this.mat.trunk, spots.length), leaves = new THREE.InstancedMesh(leafG, this.mat.leaf, spots.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
     spots.forEach(([x, y, k], i) => {
       m.compose(v.set(x, 0.5 * k, y), q.identity(), sc.set(k, k, k)); trunks.setMatrixAt(i, m);
-      q.setFromEuler(new THREE.Euler(hash(i) * 3, hash(i + 9) * 3, 0));
-      m.compose(v.set(x, 1.25 * k, y), q, sc.set(k * (1.0 + hash(i+4)*.25), k * (1.12 + hash(i+8)*.30), k * 1.1)); leaves.setMatrixAt(i, m);
+      if (tall) { q.setFromEuler(new THREE.Euler(0, hash(i + 9) * 3, 0)); m.compose(v.set(x, (species === 'cedar' ? 1.45 : 1.3) * k, y), q, sc.set(k, k * (0.9 + hash(i + 8) * 0.3), k)); }
+      else if (species === 'willow') { q.setFromEuler(new THREE.Euler(0, hash(i + 9) * 3, 0)); m.compose(v.set(x, 1.05 * k, y), q, sc.set(k * 1.45, k * 0.85, k * 1.45)); }
+      else { q.setFromEuler(new THREE.Euler(hash(i) * 3, hash(i + 9) * 3, 0)); m.compose(v.set(x, 1.25 * k, y), q, sc.set(k * (1.0 + hash(i+4)*.25), k * (1.12 + hash(i+8)*.30), k * 1.1)); }
+      leaves.setMatrixAt(i, m);
       leaves.setColorAt(i, new THREE.Color().setHSL(0.25 + hash(i * 5) * 0.04, 0.30, 0.40 + hash(i * 13) * 0.12));
     });
     trunks.castShadow = leaves.castShadow = true; this.envG.add(trunks, leaves);
-    this.envLeaves = leaves; this.foliageMats = []; this.seasonKey = null; // GP-07 seasonal recolour
-    // neighbours: a couple of simple buildings across the street for context
+    this.envLeaves = leaves; this.envEvergreen = tall; this.foliageMats = []; this.seasonKey = null; // GP-07 seasonal recolour
+    // Willow Creek: the creek that names it runs behind the trees.
+    if (species === 'willow') {
+      const creek = new THREE.Mesh(this.geo.box, new THREE.MeshStandardMaterial({ color: 0x5f8fa6, roughness: 0.35, metalness: 0.1 }));
+      creek.scale.set(p.x1 - p.x0 + 40, 0.03, 2.4); creek.position.set((p.x0 + p.x1) / 2, 0.0, p.y0 - 13.5); creek.receiveShadow = true; creek.castShadow = false; this.envG.add(creek);
+    }
+    // neighbours: a couple of simple buildings across the street for context; their windows light up after dark
+    const wins = [];
     for (let k = 0; k < 5; k++) {
       const b = new THREE.Mesh(this.geo.box, new THREE.MeshStandardMaterial({ color: ['#d6cbb6', '#c3d0d0', '#dcd2c0', '#c4cbbd', '#d2c5b5'][k], map:this.tx.facade, roughness: 0.9 }));
       const w = 5 + hash(k) * 4, h = 1.6 + hash(k + 3) * 1.8;
       b.scale.set(w, h, 4); b.position.set(3 + k * 9 + hash(k + 7) * 2, h / 2, p.y0 - 7); b.castShadow = b.receiveShadow = true; this.envG.add(b);
       const roof = new THREE.Mesh(this.geo.box, this.mat.roof); roof.scale.set(w + .16, .12, 4.16); roof.position.set(b.position.x, h + .06, b.position.z); roof.castShadow = true; this.envG.add(roof);
+      for (let fl = 0.55; fl < h - 0.35; fl += 1.05) for (let c = 0; c < Math.floor(w / 1.4); c++) if (hash(k * 41 + c * 7 + Math.round(fl * 10)) < 0.7) wins.push([b.position.x - w / 2 + 0.8 + c * 1.4, fl + 0.25, p.y0 - 5 + 0.03]);
+    }
+    if (wins.length) {
+      const wm = new THREE.InstancedMesh(this.geo.box, this.mat.winGlow, wins.length);
+      wins.forEach(([x, y, z], i) => { m.compose(v.set(x, y, z), q.identity(), sc.set(0.7, 0.45, 0.05)); wm.setMatrixAt(i, m); });
+      wm.castShadow = false; wm.receiveShadow = false; this.envG.add(wm);
     }
   }
+  // GP-10 U1: a career listing's tree species comes from its name; everything else keeps the broadleaf default.
+  treeSpecies() {
+    const n = String(this.siteName || '');
+    return /^Pine\b/.test(n) ? 'pine' : /^Cedar Point\b/.test(n) ? 'cedar' : /^Willow\b/.test(n) ? 'willow' : 'oak';
+  }
   buildScenarioEnvironment(id, palette) {
-    const s = this.sim.s, p = s.parcel, batches = new Map();
+    const s = this.sim.s, p = s.parcel, batches = new Map(); this.envSign = null;
     const group = new THREE.Group(); group.name = 'scenery-' + id; this.envG.add(group);
     // Batch repeated primitives by material. Decorative scenery adds no shadow-map passes.
     // Keep the parcel, its boundary and the entire entrance/foreground free of new props.
@@ -381,8 +425,8 @@ export class Renderer {
         const x = 1 + k * 9;
         pad(x, rear, 7.8, 9, '#8d9b75'); building(x, rear, 5.5, 4.5, 2, k % 2 ? '#bca99b' : palette.wall);
         put('cone', palette.roof, x, 2.8, rear, 7, 1.6, 6.2);
-        box(palette.trim, x - 1.5, 1.2, rear + 2.28, 1, .8, .05);
-        box(palette.trim, x + 1.5, 1.2, rear + 2.28, 1, .8, .05);
+        box('win:' + palette.trim, x - 1.5, 1.2, rear + 2.28, 1, .8, .05);
+        box('win:' + palette.trim, x + 1.5, 1.2, rear + 2.28, 1, .8, .05);
         box('#806c5d', x, .7, rear + 2.3, .7, 1.4, .06);
         tree(x + 3.3, rear + 2.6, .95);
       }
@@ -399,8 +443,8 @@ export class Renderer {
         const wall = k % 2 ? palette.trim : palette.wall;
         pad(x, z, 7.8, 9, '#777e83'); building(x, z, 6.5, 6, h, wall);
         for (let floor = 1; floor < h - .4; floor += 1.15) for (let col = 0; col < 3; col++) {
-          box(palette.roof, x - 2 + col * 2, floor, z + 3.03, .85, .6, .05);
-          box(palette.roof, x + 3.28, floor, z - 2 + col * 2, .05, .6, .85);
+          box('win:' + palette.roof, x - 2 + col * 2, floor, z + 3.03, .85, .6, .05);
+          box('win:' + palette.roof, x + 3.28, floor, z - 2 + col * 2, .05, .6, .85);
         }
         box(palette.roof, x + 1.3, h + .5, z, 1.7, .7, 1.5);
       }
@@ -415,7 +459,7 @@ export class Renderer {
       for (let k = 0; k < 3; k++) {
         const x = 4 + k * 14;
         pad(x, rear, 12.5, 10, '#c4cbc7'); building(x, rear, 10, 6, 3.4);
-        box(palette.trim, x, 1.85, rear + 3.04, 8.6, 2.5, .08);
+        box('win:' + palette.trim, x, 1.85, rear + 3.04, 8.6, 2.5, .08);
         box(palette.wall, x, 1.9, rear + 3.1, .18, 2.6, .12);
         box(palette.roof, x, 2.9, rear + 3.6, 5, .15, 1.4);
         for (const dx of [-3, 3]) box(palette.trim, x + dx, 3.8, rear - .4, 1.8, .6, 1.3);
@@ -459,10 +503,107 @@ export class Renderer {
       }
       for (let k = 0; k < 4; k++) tree(p.x0 - 9, p.y0 + 3 + k * 7, .7 + hash(k + 40) * .2);
       for (let k = 0; k < 3; k++) put('sph', palette.trim, 20 + k * 3, .25, -20 - k * 2, .5, .5, .5); // mooring buoys
+    } else if (id === 'freightlift') {
+      // Old warehouse district: long brick warehouses with sawtooth roofs, a chimney stack, a water tower and a rail spur.
+      for (let k = 0; k < 3; k++) {
+        const x = 4 + k * 12;
+        pad(x, rear, 11.5, 9, '#8a8478'); building(x, rear, 10, 6, 3.2);
+        for (let t = 0; t < 5; t++) { box(palette.roof, x - 4 + t * 2, 3.7, rear, 1.2, .8, 6); box('win:' + palette.glass, x - 3.38 + t * 2, 3.66, rear, .05, .62, 5.6); }
+        for (let c = 0; c < 4; c++) box('win:' + palette.glass, x - 3.6 + c * 2.4, 2.1, rear + 3.03, 1.2, .8, .05);
+        box(palette.trim, x, .9, rear + 3.04, 2.2, 1.8, .06);
+      }
+      put('cyl', palette.wall, 30, 4, rear - 6, .9, 8, .9);
+      for (const [dx, dz] of [[-.8, -.8], [.8, -.8], [-.8, .8], [.8, .8]]) put('cyl', palette.rail, -6 + dx, 2, rear - 4 + dz, .14, 4, .14);
+      put('cyl', palette.trim, -6, 4.8, rear - 4, 2.4, 1.6, 2.4); put('cone', palette.roof, -6, 5.95, rear - 4, 2.6, .7, 2.6);
+      for (const dz of [-.45, .45]) box(palette.rail, (p.x0 + p.x1) / 2, .05, rear - 6.5 + dz, 70, .06, .1);
+      for (let k = 0; k < 38; k++) box(palette.tie, -16 + k * 1.8, .02, rear - 6.5, .3, .04, 1.3);
+      for (const x of [p.x0 - 5.5, p.x1 + 5.5]) for (let k = 0; k < 3; k++) {
+        const z = p.y0 + 3 + k * 7;
+        pad(x, z, 6.8, 7.5, '#8a8478'); building(x, z, 4.2, 5.5, 3.4, k % 2 ? palette.wall : '#86503c');
+        for (let fl = 0; fl < 2; fl++) for (let c = 0; c < 3; c++) box('win:' + palette.glass, x + (x < p.x0 ? 2.13 : -2.13), 1 + fl * 1.3, z - 1.8 + c * 1.8, .05, .7, .8);
+      }
+    } else if (id === 'campus') {
+      // State University next door: red-brick halls with white porticos, a clock tower, the quad and student housing.
+      for (let k = 0; k < 3; k++) {
+        const x = 5 + k * 15;
+        pad(x, rear, 12, 9, palette.path); building(x, rear, 10, 5.5, 3);
+        put('cone', palette.roof, x, 3.85, rear, 11, 1.4, 6.4);
+        for (let fl = 0; fl < 2; fl++) for (let c = 0; c < 5; c++) box('win:' + palette.glass, x - 4 + c * 2, .9 + fl * 1.1, rear + 2.78, .8, .65, .05);
+        box(palette.trim, x, .75, rear + 2.8, 1.3, 1.5, .06);
+        for (const dx of [-1, 1]) put('cyl', palette.trim, x + dx * .95, .9, rear + 3.3, .22, 1.8, .22);
+      }
+      box(palette.wall, 12.5, 3, rear - 6, 1.8, 6, 1.8); put('cone', palette.roof, 12.5, 6.9, rear - 6, 2.4, 1.8, 2.4);
+      box(palette.trim, 12.5, 5.2, rear - 5.08, .9, .9, .05);
+      pad((p.x0 + p.x1) / 2, rear - 7.5, 44, 1.1, palette.path);
+      for (let k = 0; k < 9; k++) tree(-4 + k * 6.5, rear - 10, .85 + hash(k + 70) * .25);
+      for (const x of [p.x0 - 5, p.x1 + 5]) for (let k = 0; k < 3; k++) {
+        const z = p.y0 + 4 + k * 8;
+        pad(x, z, 6.5, 7, palette.path); building(x, z, 4, 6, 3.6, k % 2 ? '#b9a48c' : palette.wall);
+        for (let fl = 0; fl < 3; fl++) for (let c = 0; c < 3; c++) box('win:' + palette.glass, x + (x < p.x0 ? 2.03 : -2.03), .7 + fl * 1.05, z - 2 + c * 2, .05, .55, .8);
+      }
+    } else if (id === 'grandopening') {
+      // A brand-new subdivision: fresh houses on graded lots, two still in timber frame, young street trees.
+      for (let k = 0; k < 5; k++) {
+        const x = 2 + k * 9, z = rear;
+        pad(x, z, 8, 8, palette.lot);
+        if (k === 1 || k === 3) {
+          box(palette.slab, x, .06, z, 4.4, .12, 4);
+          for (const [dx, dz] of [[-2, -1.8], [2, -1.8], [-2, 1.8], [2, 1.8], [0, -1.8], [0, 1.8]]) box(palette.trim, x + dx, 1, z + dz, .14, 2, .14);
+          for (const dz of [-1.8, 1.8]) box(palette.trim, x, 2, z + dz, 4.2, .14, .14);
+          for (const dx of [-2, 2]) box(palette.trim, x + dx, 2, z, .14, .14, 3.7);
+        } else {
+          building(x, z, 4.6, 4, 2); put('cone', palette.roof, x, 2.75, z, 5.8, 1.3, 5.2);
+          for (const dx of [-1.2, 1.2]) box('win:' + palette.glass, x + dx, 1.1, z + 2.03, .9, .7, .05);
+          box('#7a5a42', x, .6, z + 2.04, .6, 1.2, .05);
+        }
+        tree(x + 3.4, z + 3, .45);
+      }
+      box(palette.asphalt, (p.x0 + p.x1) / 2, .02, rear - 6, 64, .04, 3);
+      for (const x of [p.x0 - 5, p.x1 + 5]) for (let k = 0; k < 3; k++) {
+        const z = p.y0 + 4 + k * 8;
+        pad(x, z, 5, 6, k === 1 ? palette.lot : palette.sod);
+        if (k !== 1) { building(x, z, 3.6, 4, 1.9); put('cone', palette.roof, x, 2.6, z, 4.8, 1.2, 5.2); }
+        else for (let n = 0; n < 4; n++) box(palette.trim, x - 1.5 + n, .3, z - 2, .06, .6, .06);
+      }
+    } else if (id === 'stormseason') {
+      // Open highway country: a drainage ditch, a utility line on timber poles, a truck stop and a storm-bent windbreak.
+      box(palette.water, (p.x0 + p.x1) / 2, .005, rear - 2.6, 72, .02, 1.6);
+      for (let k = 0; k < 9; k++) { const x = -12 + k * 8.5; put('cyl', palette.pole, x, 2.4, rear - 5, .16, 4.8, .16); box(palette.pole, x, 4.6, rear - 5, .1, .1, 1.6); }
+      for (const dz of [-.7, .7]) box(palette.wire, (p.x0 + p.x1) / 2, 4.66, rear - 5 + dz, 72, .03, .03);
+      pad(33, rear - 1, 13, 8, palette.concrete);
+      for (const dx of [-3.5, 3.5]) for (const dz of [-1.6, 1.6]) put('cyl', palette.trim, 30 + dx, 1.2, rear - 1 + dz, .2, 2.4, .2);
+      box(palette.canopy, 30, 2.5, rear - 1, 9, .3, 4.6);
+      building(37.5, rear - 1, 4, 4.5, 2.3); box('win:' + palette.glass, 37.5, 1, rear + 1.28, 2.8, 1.1, .05); for (const dz of [-1, 1]) box('win:' + palette.glass, 35.47, 1.2, rear - 1 + dz, .05, .7, 1);
+      for (let k = 0; k < 10; k++) tree(-10 + k * 7, rear - 10, .75 + hash(k + 90) * .3);
+      for (const x of [p.x0 - 5, p.x1 + 5]) for (let k = 0; k < 3; k++) {
+        const z = p.y0 + 4 + k * 8;
+        if (k === 1) { building(x, z, 4, 5, 2.4); put('cone', palette.roof, x, 3.2, z, 4.8, 1.2, 5.8); for (const dz of [-1.3, 1.3]) box('win:' + palette.glass, x + (x < p.x0 ? 2.03 : -2.03), 1.2, z + dz, .05, .7, .9); }
+        else for (let b = 0; b < 3; b++) put('cyl', palette.hay, x - 1 + b, .45, z + (b % 2) * .6, .9, .9, .9);
+      }
+    } else if (id === 'chainnextdoor') {
+      // A city block where Vaultline, the national chain, is putting up a big climate-controlled store; its crane still stands.
+      pad(12, rear - 1, 18, 10, palette.concrete); building(12, rear - 1, 15, 7, 4.8);
+      box(palette.brand, 12, 4.2, rear + 2.53, 15.1, .9, .05);
+      for (let c = 0; c < 6; c++) box('win:' + palette.glass, 6 + c * 2.4, 2.1, rear + 2.53, 1.6, 1.5, .05);
+      box(palette.brand, 12, 1, rear + 2.55, 2.4, 2, .06);
+      box(palette.crane, 21.5, 5.5, rear - 4, .5, 11, .5); box(palette.crane, 17.5, 10.8, rear - 4, 10, .4, .4); box(palette.trim, 23.6, 10.2, rear - 4, 1.2, 1, 1);
+      for (let k = 0; k < 2; k++) {
+        const x = 30 + k * 9, h = 3.6 + k * 1.4;
+        pad(x, rear, 8, 9, palette.concrete); building(x, rear, 6.5, 6, h, k ? palette.trim : '#b7aa98');
+        for (let floor = 1; floor < h - .4; floor += 1.15) for (let col = 0; col < 3; col++) box('win:' + palette.glass, x - 2 + col * 2, floor, rear + 3.03, .85, .6, .05);
+      }
+      for (const x of [p.x0 - 5, p.x1 + 5]) for (let k = 0; k < 3; k++) {
+        const z = p.y0 + 4 + k * 8;
+        pad(x, z, 6.5, 7, palette.concrete); building(x, z, 4, 5.5, 2.6, k % 2 ? palette.trim : '#c9bfae');
+        box('win:' + palette.glass, x + (x < p.x0 ? 2.03 : -2.03), .9, z, .05, 1.1, 3.4);
+      }
+      this.envSign = { text: 'VAULTLINE', bg: palette.brand, x: 12, y: 4.2, z: rear + 2.58, w: 6, h: 1.1 };
     }
     const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion();
     for (const { shape, color, placements } of batches.values()) {
-      const material = new THREE.MeshStandardMaterial({ color, roughness: .9 });
+      const win = color.startsWith('win:'); // GP-10: window panes light up after dark (one shared batch per colour)
+      const material = new THREE.MeshStandardMaterial(win ? { color: color.slice(4), roughness: .45, emissive: 0xffcf7a, emissiveIntensity: 0 } : { color, roughness: .9 });
+      if (win) this.nightMats.push(material);
       if (color === palette.leaf || color === palette.grass) this.foliageMats.push({ m: material, base: material.color.clone(), grass: color !== palette.leaf }); // GP-07
       if (color === palette.roof) this.foliageMats.push({ m: material, base: material.color.clone(), roof: true });
       const mesh = new THREE.InstancedMesh(this.geo[shape], material, placements.length);
@@ -471,6 +612,11 @@ export class Renderer {
       });
       mesh.instanceMatrix.needsUpdate = true; mesh.receiveShadow = true; mesh.castShadow = false;
       group.add(mesh);
+    }
+    if (this.envSign) { // a painted fascia sign is a plain plane, not a batch
+      const E = this.envSign; this.envSign = null;
+      const sign = new THREE.Mesh(this.geo.plane, new THREE.MeshBasicMaterial({ map: signTexture(E.text, E.bg) }));
+      sign.scale.set(E.w, E.h, 1); sign.position.set(E.x, E.y, E.z); group.add(sign);
     }
   }
   // graphics level: 2 = full, 1 = lighter (lower resolution + smaller shadows), 0 = lowest (DPR 1, no shadows)
@@ -733,7 +879,7 @@ export class Renderer {
     });
   }
   clearGroup(g) { while (g.children.length) { const c = g.children[0]; g.remove(c); this.disposeTree(c); } }
-  clearStatic() { this.clearGroup(this.staticG); this.clearGroup(this.contextG); this.openHouse = null; this.shopView = null; this.anim = []; this.badges = []; this.statusSlots = []; this.statusBatches = new Map(); }
+  clearStatic() { this.clearGroup(this.staticG); this.clearGroup(this.contextG); this.clearGroup(this.officeG); this.openHouse = null; this.shopView = null; this.anim = []; this.badges = []; this.statusSlots = []; this.statusBatches = new Map(); }
   add(mesh, f = 0, tag = {}) { mesh.userData = { f, ...tag }; mesh.castShadow = mesh.castShadow ?? true;
     // Tiny box props retain appearance/selection, but phones skip their shadow-map draw.
     if (this.mobile && mesh.geometry === this.geo.box && Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z) <= 0.85) mesh.castShadow = false; this.staticG.add(mesh); return mesh; }
@@ -913,7 +1059,7 @@ export class Renderer {
         for(const [w,d,x,z] of [[o.w,.18,cx,o.y],[o.w,.18,cx,o.y+o.h],[.18,o.h,o.x,cz],[.18,o.h,o.x+o.w,cz]])
           this.box(w,.25,d,this.mat.foundation,x,.125,z,0,{roof:true,shell:o.id,shellBase:true}).castShadow=false;
         for (let k = 1; k < 4; k++) this.box(0.08, 0.1, o.h + 0.2, this.mat.roofTrim, o.x + o.w * k / 4, H + 0.17, cz, 0, { roof: true });
-        const sign = this.faceMesh(Math.min(4, o.w * 0.5), 0.55, new THREE.MeshBasicMaterial({ map: this.signTex('STORAGE') }), cx, H - 0.45, o.y + o.h + 0.02, [0, 1], 0, { roof: true });
+        const sign = this.faceMesh(Math.min(4, o.w * 0.5), 0.55, new THREE.MeshBasicMaterial({ map: this.signTex(this.signName() ? this.signName() + ' STORAGE' : 'STORAGE') }), cx, H - 0.45, o.y + o.h + 0.02, [0, 1], 0, { roof: true });
         break;
       }
       case 'office': {
@@ -941,7 +1087,15 @@ export class Renderer {
         this.box(d[0] ? .85 : 1.8, .10, d[0] ? 1.8 : .85, this.mat.officeTrim, dxw + d[0] * .4, 1.4, dzw + d[1] * .4, 0,{obj:o.id});
         for(const side of [-1,1])this.box(.06,1.35,.06,this.mat.metal,dxw+d[0]*.7-d[1]*side*.78,.675,dzw+d[1]*.7+d[0]*side*.78,0,{obj:o.id});
         for(const side of [-1,1])this.box(.06,.40,.06,this.mat.darkMetal,fx+d[0]*.13-d[1]*side*len*.32,1.62,fz+d[1]*.13+d[0]*side*len*.32,0,{obj:o.id});
-        this.faceMesh(Math.min(2.8,len-.3),.48,new THREE.MeshBasicMaterial({map:this.signTex('OFFICE')}),fx+d[0]*.13,1.84,fz+d[1]*.13,d,0,{obj:o.id,officeSign:true});
+        this.faceMesh(Math.min(2.8,len-.3),.48,new THREE.MeshBasicMaterial({map:this.signTex('OFFICE',this.signName())}),fx+d[0]*.13,1.84,fz+d[1]*.13,d,0,{obj:o.id,officeSign:true});
+        // GP-10 U3: an OPEN/CLOSED window sign and a warm interior glow after dark, both from the real counter hours.
+        { const side=[-d[1],d[0]],k=len*.37,tx=this.tx; tx.openSign ||= [openSignTexture(false), openSignTexture(true)];
+          // Kept in their own group so the established static/floor geometry is unchanged.
+          const sm=new THREE.MeshBasicMaterial({map:tx.openSign[0]}),om=new THREE.Mesh(this.geo.plane,sm);
+          om.scale.set(.52,.23,1);om.position.set(fx+d[0]*.1+side[0]*k,1.12,fz+d[1]*.1+side[1]*k);om.rotation.y=Math.atan2(d[0],d[1]);om.userData={obj:o.id,openSign:true};this.officeG.add(om);
+          const glow=new THREE.Mesh(this.geo.plane,new THREE.MeshBasicMaterial({map:tx.glow,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));
+          glow.rotation.x=-Math.PI/2;glow.scale.set(o.w+1.6,o.h+1.6,1);glow.position.set(cx,.12,cz);glow.renderOrder=4;glow.userData={decoration:'officeGlow'};this.officeG.add(glow);
+          this.anim.push({k:'officeOpen',mesh:om,glow,o,mats:[sm]}); }
         break;
       }
       case 'gate': {
@@ -1121,7 +1275,13 @@ export class Renderer {
       }
     }
   }
-  signTex(t) { this.tx.signs ||= {}; return (this.tx.signs[t] ||= signTexture(t)); }
+  signTex(t, top) { this.tx.signs ||= {}; return (this.tx.signs[t + '|' + (top || '')] ||= signTexture(t, undefined, top)); }
+  // GP-10 U1: the property's own name on its office board and building sign (presentation only; set by game.attach).
+  signName() {
+    const n = String(this.siteName || '').trim();
+    if (!n || !/Storage|Lofts/i.test(n)) return null;
+    return n.replace(/\s+Storage(\s+Yard)?$/i, '').toUpperCase() || null;
+  }
   buildFence() {
     const s = this.sim.s, p = s.parcel;
     const segs = [];
@@ -1421,6 +1581,8 @@ export class Renderer {
         case 'rollup': { A.mesh.material = this.doorFinish(o); const tgt = o.doorOpen ? 0.12 : 1; const cur = A.mesh.scale.y / (A.H * 0.74); const n = cur + (tgt - cur) * Math.min(1, dt * 5); A.mesh.scale.y = A.H * 0.74 * n; A.mesh.position.y = (o.f || 0) * FLOOR_H + A.H * 0.74 - A.H * 0.74 * n / 2; break; }
         case 'secureGate': { A.mesh.position[A.position] = A.origin + o.open[A.panel] * A.travel; break; }
         case 'gate': { A.mesh.position.x = A.x0 - (o.open || 0) * A.travel; break; }
+        case 'officeOpen': { const h=sim.hour,on=s.open!==false&&h>=OFFICE_HOURS[0]&&h<OFFICE_HOURS[1];const map=this.tx.openSign[on?1:0];if(A.mesh.material.map!==map){A.mesh.material.map=map;A.mesh.material.needsUpdate=true;}
+          const g=on?Math.min(1,night*1.4)*.55:0;A.glow.material.opacity=g;A.glow.visible=g>.01&&this.view==='ext';A.mesh.visible=this.view==='ext'||this.view===0;break; }
         case 'keypadLed': { A.mesh.material = o.cond < 0.2 ? this.mat.cartDmg : this.mat.yellow; break; }
         case 'door': { const open = o.openT != null && s.t - o.openT < 3; A.cur = (A.cur || 0) + ((open ? 1 : 0) - (A.cur || 0)) * Math.min(1, dt * 8); const side = o.dir[1] ? [1, 0] : [0, 1]; A.mesh.position.x = A.cx + o.dir[0] * 0.09 + side[0] * A.cur * A.w * 0.8; A.mesh.position.z = A.cz + o.dir[1] * 0.09 + side[1] * A.cur * A.w * 0.8; break; }
         case 'elev': { A.mesh.position.y = o.pos * FLOOR_H + 0.63; A.mesh.visible = !(this.view === 0 && o.pos > 0.5); A.mesh.material = !sim.works(o) ? this.mat.cartDmg : this.mat.elevCab; break; }
@@ -1481,7 +1643,7 @@ export class Renderer {
     if (L) {
       const col = new THREE.Color(), n = L.count;
       for (let i = 0; i < n; i++) {
-        const decid = hash(i * 7 + 3) < F.decid, hh = 0.25 + hash(i * 5) * 0.04, ll = 0.40 + hash(i * 13) * 0.12;
+        const decid = !this.envEvergreen && hash(i * 7 + 3) < F.decid, hh = 0.25 + hash(i * 5) * 0.04, ll = 0.40 + hash(i * 13) * 0.12;
         col.setHSL(hh, 0.30 + F.fresh * 0.1, ll + F.fresh * 0.05);
         if (decid) {
           const turn = F.autumn * (0.6 + hash(i * 17) * 0.4);
@@ -1536,6 +1698,12 @@ export class Renderer {
     if (kind === 'heat' && dayK > 0) sky.lerp(this._c4 ||= new THREE.Color(0xf0dcb4), dayK * .35);
     if (flash) sky.lerp(this._c5 ||= new THREE.Color(0xe8efff), flash * 0.62);
     this.scene.background = sky; this.scene.fog.color.copy(sky);
+    // GP-10 U2: the outer ground fills the phone view, so distant land fades into a land-tinted haze rather than a
+    // grey 'sky' band; after dark, neighbouring windows light up. Presentation only.
+    const haze = this._haze ||= new THREE.Color(); haze.copy(this.outer.material.color).lerp(sky, Math.min(1, 0.5 + overcast * 0.35 + night * 0.3));
+    this.scene.fog.color.copy(haze);
+    const lit = Math.max(0, Math.min(1, (night - 0.2) / 0.5)); this.windowGlow = lit;
+    this.mat.winGlow.emissiveIntensity = lit * 1.15; for (const m of this.nightMats || []) m.emissiveIntensity = lit * 1.05;
     // Atmospheric depth: fog and precipitation soften the background, never the facility at the view centre.
     const fogT = { fog: [66, 122], rain: [76, 150], storm: [72, 136], snow: [72, 132], heat: [78, 168] }[kind] || [80, 160];
     const fk = Math.min(1, dt * 0.6); this.scene.fog.near += (fogT[0] - this.scene.fog.near) * fk; this.scene.fog.far += (fogT[1] - this.scene.fog.far) * fk;
