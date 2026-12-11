@@ -83,7 +83,7 @@ export const CATALOG = {
   },
   turnaround: {
     level: 'challenging', hook: 'Fix a neglected facility and lift rent before cash runs out.', focus: 'Pricing and repairs', variety: 'fixed',
-    start: ['$7,000 cash', '23 units, 12 leased', '10 empty units need make-ready; 3 accounts are behind'],
+    start: ['$7,000 cash', '23 units, 12 leased', '11 empty units need make-ready; 3 accounts are behind'],
     fact: 'At market rates the 23 units earn about $3,350 a month, below the $3,550 rent goal. Winning takes higher rents or more units.',
     finish: 'No minimum. Test wins finished Day 15–43.',
     stars: [{ text: 'Cash after bills and debt $7,000 or more (your start)', marks: ['$7,000'] }],

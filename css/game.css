@@ -111,6 +111,10 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 h3:first-child { margin-top: 2px; }
 .list { display: flex; flex-direction: column; gap: 6px; }
 .item { background: #fff; border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+/* GP-12B: a decision keeps its full text width; its two buttons sit underneath */
+.item.mgmt-decision { flex-wrap: wrap; }
+.item.mgmt-decision > .grow { flex: 1 1 100%; }
+.item.mgmt-decision > .row { flex: 1 1 100%; justify-content: flex-end; }
 .item .grow { flex: 1; min-width: 0; } .item .grow b { display: block; font-size: 13.5px; } .item .grow small { color: var(--muted); font-size: 11.5px; }
 .portfolio-property { flex-wrap: wrap; }
 .portfolio-property .grow { flex: 1 0 100%; }

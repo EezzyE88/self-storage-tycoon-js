@@ -45,6 +45,7 @@ export function monthReviewExtras(sim, period) {
     debt: Math.round((s.loan?.bal || 0) + term),
     roll,
     leaving: leavingSummary(sim, period.end - period.start + 1).text || '',
+    decisions: decisionDigest(sim), // GP-12B: open decisions and how many are new since the last review
   };
 }
 
@@ -55,7 +56,7 @@ function turnedAway(sim, days) {
   for (const x of sim.s.mkt?.lostLog || []) if (x.d > sim.day - days && AVAIL_LOSS.has(x.r)) out[x.sz] = (out[x.sz] || 0) + 1;
   return out;
 }
-export function managementDecisions(sim) {
+function rawDecisions(sim) {
   const s = sim.s;
   if (!sim.pressureOn() || !s.open || s.creative || (s.mode === 'tutorial' && !(s.tut && s.tut.done))) return [];
   const units = sim.objs('unit').filter((u) => u.cstate === 'operating');
@@ -73,7 +74,7 @@ export function managementDecisions(sim) {
       const keys = [...new Set(under.map((L) => { const u = s.objects[L.unit]; return `${u.size}|${u.env}`; }))];
       const gain = keys.reduce((a, k) => a + sim.rentReviewPreview(k, 0.1).delta, 0);
       const unhappy = under.filter((L) => (s.tenants[L.tenant]?.sat ?? 1) < 0.45).length;
-      if (gain >= 20) out.push({ key: 'review', rank: 2, title: `${plural(under.length, 'tenant')} pay well under market`,
+      if (gain >= 20) out.push({ key: 'review', rank: 2, sub: 'review', mag: under.length, magTxt: plural(under.length, 'tenant'), title: `${plural(under.length, 'tenant')} pay well under market`,
         why: `They have paid at least 10% under today's market for six months or more. A +10% notice would add about ${money(gain)}/mo once it takes effect (30 days' notice).`,
         tradeoff: `Higher rent raises move-out pressure${unhappy ? `: ${plural(unhappy, 'of them is', 'of them are')} already unhappy` : ''}. Each move-out costs a vacancy and a clean-out; a +5% notice is gentler. Doing nothing keeps them settled.`,
         act: { label: 'Review rents', section: ['business', 'New-tenant rents'] } });
@@ -87,7 +88,7 @@ export function managementDecisions(sim) {
   if (oc.pct >= 0.9 && sold.length) {
     const [sz, n] = sold[0], u = units.find((x) => x.size === sz), ask = sim.askFor(u);
     const P = sim.financialPosition();
-    out.push({ key: 'grow', rank: 3, title: `Full: ${plural(n, 'shopper')} wanted a ${sz} this month`,
+    out.push({ key: 'grow', rank: 3, sub: sz, subs: sold.map(([k]) => k), mag: n, magTxt: `${plural(n, 'shopper')} turned away`, title: `Full: ${plural(n, 'shopper')} wanted a ${sz} this month`,
       why: `Every ${sz} is leased. At your ${money(ask)} asking rent, each extra ${sz} you could fill would add about that much a month. Cash available after bills and the reserve: ${money(P.available)}.`,
       tradeoff: 'Building more means construction cost and time before rent; demand can also fall back. Staying as you are is a fair choice: a full property is earning.',
       act: { label: 'Develop this property', section: ['growth', 'Develop this property'] } });
@@ -97,7 +98,7 @@ export function managementDecisions(sim) {
   const P = sim.financialPosition(), line = s.loan?.bal || 0;
   if (line >= 500 && P.available >= 500) {
     const amt = Math.floor(Math.min(line, P.available) / 100) * 100, save = Math.round(amt * 0.012);
-    if (amt >= 500) out.push({ key: 'debt', rank: 4, title: `Repay ${money(amt)} of the credit line?`,
+    if (amt >= 500) out.push({ key: 'debt', rank: 4, sub: 'debt', mag: line, magTxt: `${money(line)} owed`, title: `Repay ${money(amt)} of the credit line?`,
       why: `You owe ${money(line)} on the credit line at about 1.2% a month. Repaying ${money(amt)} saves about ${money(save)} a month in interest and still leaves the reserve covered.`,
       tradeoff: 'Cash you repay is no longer on hand for building or surprises; you can draw on the line again later, with interest.',
       act: { label: 'Financing', section: ['business', 'Financing'] } });
@@ -106,17 +107,75 @@ export function managementDecisions(sim) {
   // 4. Upper-floor pricing: the D trade-off, shown only when the evidence points one way.
   const U = upperPricingSummary(sim);
   if (U) {
-    if (U.mode === 'same' && U.vacant >= 2 && U.walked >= 4) out.push({ key: 'upper', rank: 5, title: `${plural(U.vacant, 'upstairs unit')} empty: price upstairs ${U.pct}% lower?`,
+    if (U.mode === 'same' && U.vacant >= 2 && U.walked >= 4) out.push({ key: 'upper', rank: 5, sub: 'same', mag: U.walked, magTxt: `${plural(U.walked, 'shopper')} left`, title: `${plural(U.vacant, 'upstairs unit')} empty: price upstairs ${U.pct}% lower?`,
       why: `${plural(U.walked, 'shopper')} for those sizes left without renting this month while ${U.vacant === 1 ? 'an upstairs unit sat' : 'upstairs units sat'} empty. Upstairs units ask the ground-floor rent, but stairs and lifts make them less convenient; the local market rents them for about ${U.pct}% less.`,
       tradeoff: `Asking ${U.pct}% less upstairs helps those units fill, but every new upstairs lease then brings ${U.pct}% less. Existing leases keep their rent either way.`,
       act: { label: 'New-tenant rents', section: ['business', 'New-tenant rents'] } });
-    else if (U.mode === 'market' && U.vacant === 0 && U.turned >= 4) out.push({ key: 'upper', rank: 5, title: 'Upstairs is full: go back to the ground-floor rent?',
+    else if (U.mode === 'market' && U.vacant === 0 && U.turned >= 4) out.push({ key: 'upper', rank: 5, sub: 'market', mag: U.turned, magTxt: `${plural(U.turned, 'shopper')} turned away`, title: 'Upstairs is full: go back to the ground-floor rent?',
       why: `All ${U.units} upstairs units are leased and ${plural(U.turned, 'shopper')} were turned away for those sizes this month. Upstairs units ask ${U.pct}% less than the ground floor.`,
       tradeoff: `The ground-floor rent earns ${U.pct}% more on each new upstairs lease, but upstairs units then fill more slowly when they come free.`,
       act: { label: 'New-tenant rents', section: ['business', 'New-tenant rents'] } });
   }
   out.sort((a, b) => a.rank - b.rank);
-  return out.slice(0, 3);
+  return out;
+}
+
+// ------------------------------------------------------------------ GP-12B: the decision lifecycle
+// A decision the player sets aside ("Not now") or acts on stays out of the list for REVIEW_DAYS, then returns only if its
+// evidence still holds. A set-aside decision comes back sooner when its evidence changes materially: a new
+// variant (another size sells out, the other upstairs mode) or its measure at least doubles. Acting on a decision is
+// recognised (Rent review sent, building started, credit repaid, upstairs pricing changed) and shown for the same
+// interval. State lives in s.decisions (saved with the property). The monthly toast counts only decisions that were not
+// open at the previous monthly review.
+export const REVIEW_DAYS = 30;
+export const DECISION_NAMES = { review: 'Rent review', grow: 'Growth', debt: 'Credit line', upper: 'Upstairs pricing' };
+const subsOf = (x) => x.subs || [x.sub];
+const material = (d, e) => subsOf(d).some((k) => !subsOf(e).includes(k)) || (e.st === 'defer' && d.mag >= 2 * e.mag && d.mag - e.mag >= 2);
+function held(sim, d) { // the lifecycle entry still holding decision d back, or null
+  const e = sim.s.decisions?.[d.key];
+  return e && sim.s.t < e.until && !material(d, e) ? e : null;
+}
+export function managementDecisions(sim) { return rawDecisions(sim).filter((d) => !held(sim, d)).slice(0, 3); }
+// Everything the Performance list shows: open decisions, the ones set aside, and the ones recently acted on.
+export function decisionLifecycle(sim) {
+  const s = sim.s, open = managementDecisions(sim), out = { open, deferred: [], done: [] };
+  for (const [key, e] of Object.entries(s.decisions || {})) {
+    if (!(s.t < e.until) || open.some((d) => d.key === key)) continue;
+    const row = { key, name: DECISION_NAMES[key] || key, ...e, untilDay: Math.floor(e.until / MIN_PER_DAY) + 1 };
+    (e.st === 'done' ? out.done : out.deferred).push(row);
+  }
+  return out;
+}
+export function act_decision(sim, a) {
+  const s = sim.s;
+  if (a.op === 'restore') { if (!s.decisions?.[a.key]) return { ok: false }; delete s.decisions[a.key]; return { ok: true, msg: `${DECISION_NAMES[a.key] || 'Decision'} is back on the list.` }; }
+  if (a.op !== 'defer') return { ok: false };
+  const d = managementDecisions(sim).find((x) => x.key === a.key); if (!d) return { ok: false, msg: 'That decision is no longer open.' };
+  prune(s); (s.decisions ||= {})[d.key] = { st: 'defer', t: s.t, until: s.t + REVIEW_DAYS * MIN_PER_DAY, sub: d.sub, subs: subsOf(d), mag: d.mag, magTxt: d.magTxt, title: d.title };
+  return { ok: true, msg: `Set aside for ${REVIEW_DAYS} days. It comes back sooner if the numbers change a lot.` };
+}
+function prune(s) { for (const [k, e] of Object.entries(s.decisions || {})) if (!(s.t < e.until)) delete s.decisions[k]; }
+// Which open decision an action answers (checked before the action runs).
+const ACTS = { rentReview: 'review', repay: 'debt', payoff: 'debt', upperPricing: 'upper', build: 'grow', verticalUpgrade: 'grow' };
+export function decisionBefore(sim, a) {
+  const key = ACTS[a.type]; if (!key || !sim.s.open) return null;
+  const d = managementDecisions(sim).find((x) => x.key === key); if (!d) return null;
+  return { key, d, ids: key === 'grow' ? new Set(Object.keys(sim.s.objects)) : null, upper: sim.s.market.upper };
+}
+export function decisionAfter(sim, pre, a, r) {
+  if (!pre || !r || r.ok === false) return;
+  const s = sim.s, { key, d } = pre;
+  if (key === 'grow' && a.type === 'build' && !Object.keys(s.objects).some((id) => !pre.ids.has(id) && s.objects[id]?.type === 'unit')) return; // only building rentable units counts
+  if (key === 'upper' && (a.v || 'same') === (pre.upper || 'same')) return; // choosing the mode already in force is not an answer
+  const what = { review: 'Rent review sent', grow: 'Building started', debt: 'Credit line repaid', upper: 'Upstairs pricing changed' }[key];
+  prune(s); (s.decisions ||= {})[key] = { st: 'done', t: s.t, day: sim.day, until: s.t + REVIEW_DAYS * MIN_PER_DAY, sub: d.sub, subs: subsOf(d), mag: d.mag, magTxt: d.magTxt, title: d.title, what };
+}
+// Monthly review: how many decisions are open, and how many are new since the last review.
+export function decisionDigest(sim) {
+  const s = sim.s, open = managementDecisions(sim), ids = open.map((d) => `${d.key}|${d.sub}`);
+  const prev = new Set(s.mkt.decSeen || []);
+  s.mkt.decSeen = ids;
+  return { open: open.length, fresh: ids.filter((x) => !prev.has(x)).length };
 }
 
 // ------------------------------------------------------------------ C: market demand, explained

@@ -69,7 +69,7 @@ import { assetTypeName, idleCorralCarts } from './removal.js';
 import { playMoveOut } from './moveoutplay.js';
 import { layoutCaptions, edgePoint, CAPTION_PRIORITY as CP } from './captions.js';
 import { dailyBrief, teamLoad, propertyPulse, roundOn, ROUND_HOURS, leavingSummary } from './dailyops.js'; // GP-08
-import { managementDecisions, demandNote, MOVEOUT_RULES, moveoutRule, moveoutContext, SIZE_RULES, sizeRule } from './gp11mgmt.js'; // GP-11
+import { managementDecisions, decisionLifecycle, REVIEW_DAYS, demandNote, MOVEOUT_RULES, moveoutRule, moveoutContext, SIZE_RULES, sizeRule } from './gp11mgmt.js'; // GP-11
 import { UPPER_MODES, upperPricingSummary } from './upperfloor.js'; // GP-11 D
 // Results of savearchive.keep(): older callers and test doubles may still return a plain boolean.
 const stored = (r) => r === true || !!(r && r.ok);
@@ -546,7 +546,7 @@ export class UI {
         if (act.type === 'loan') { this.showCreditReview(act.amt); break; }
         if (act.type === 'cancelOrder' && !el.dataset.confirmed) { this.confirmCancelOrder(act.id); break; }
         if (act.type === 'cancelOrder') this.closeModal(); // the confirmed tap closes its dialog, restoring the previous speed
-        const result = this.do(act, true); if (result.ok && ['loan', 'borrow'].includes(act.type) && this.sim.s.lesson?.id === 'financing') { this.do({ type: 'tutFlag', flag: 'finAck' }); this.sim.poll(); this.renderTut(true); } if (act.type === 'renovate') { this.sim.poll(); if (!this.sim.s.objects[this.sel]) { const nu = this.sim.objs('unit').filter((u) => u.id > act.unit).pop(); this.sel = nu ? nu.id : null; } } if (['expandOffice', 'commission', 'delegateTask', 'delegateTaskFor', 'ownerTask', 'ownerMakeReady', 'renovate', 'collect', 'policy', 'borrow', 'payoff', 'loan', 'repay', 'ad', 'upperPricing'].includes(act.type)) this.renderSheet(true); break; }
+        const result = this.do(act, true); if (result.ok && ['loan', 'borrow'].includes(act.type) && this.sim.s.lesson?.id === 'financing') { this.do({ type: 'tutFlag', flag: 'finAck' }); this.sim.poll(); this.renderTut(true); } if (act.type === 'renovate') { this.sim.poll(); if (!this.sim.s.objects[this.sel]) { const nu = this.sim.objs('unit').filter((u) => u.id > act.unit).pop(); this.sel = nu ? nu.id : null; } } if (['expandOffice', 'commission', 'delegateTask', 'delegateTaskFor', 'ownerTask', 'ownerMakeReady', 'renovate', 'collect', 'policy', 'borrow', 'payoff', 'loan', 'repay', 'ad', 'upperPricing', 'decision'].includes(act.type)) this.renderSheet(true); break; }
       case 'sel': this.select(+v, true); break;
       case 'mg01': this.openMoveOut(+v); break;
       case 'convo': this.answerConversation(+el.dataset.id, +el.dataset.i); break;
@@ -2669,8 +2669,13 @@ export class UI {
   }
   // GP-11 A: optional decisions for an established property, each with both sides. Live, read-only.
   decisionsHtml() {
-    const D = managementDecisions(this.sim); if (!D.length) return '';
-    return `<h3>Decisions to consider</h3><p class="note">Optional. Each one is a real trade-off from your property's own numbers; doing nothing is always allowed.</p><div class="list mgmt-decisions">${D.map((d) => `<div class="item mgmt-decision" data-decision="${esc(d.key)}"><div class="grow"><b>${esc(d.title)}</b><small>${esc(d.why)}</small><small class="tradeoff"><b>Trade-off:</b> ${esc(d.tradeoff)}</small></div><div class="row wrap">${this.briefActHtml(d)}</div></div>`).join('')}</div>`;
+    // GP-12B: each decision can be set aside ("Not now") for REVIEW_DAYS days or until its numbers change a lot; acting on one
+    // is recognised and the decision rests for the same interval.
+    const L = decisionLifecycle(this.sim), D = L.open; if (!D.length && !L.deferred.length && !L.done.length) return '';
+    const open = D.length ? `<div class="list mgmt-decisions">${D.map((d) => `<div class="item mgmt-decision" data-decision="${esc(d.key)}"><div class="grow"><b>${esc(d.title)}</b><small>${esc(d.why)}</small><small class="tradeoff"><b>Trade-off:</b> ${esc(d.tradeoff)}</small></div><div class="row wrap">${this.briefActHtml(d)}${this.cmdBtn('Not now', { type: 'decision', key: d.key, op: 'defer' })}</div></div>`).join('')}</div>` : '<p class="note">Nothing new to decide right now.</p>';
+    const done = L.done.map((e) => `<div class="item mgmt-decision-done" data-decision="${esc(e.key)}"><div class="grow"><b>✓ ${esc(e.what)} on Day ${e.day}</b><small>${esc(e.name)} will not be raised again before Day ${e.untilDay}, and then only if it still applies.</small></div></div>`).join('');
+    const later = L.deferred.map((e) => `<div class="item mgmt-decision-later" data-decision="${esc(e.key)}"><div class="grow"><b>${esc(e.name)} · set aside</b><small>Back on Day ${e.untilDay} if it still applies, or sooner if the numbers change a lot (it was ${esc(e.magTxt)}).</small></div><div class="row wrap">${this.cmdBtn('Bring back', { type: 'decision', key: e.key, op: 'restore' })}</div></div>`).join('');
+    return `<h3>Decisions to consider</h3><p class="note">Optional. Each one is a real trade-off from your property's own numbers; doing nothing is always allowed. "Not now" sets one aside for ${REVIEW_DAYS} days.</p>${open}${done || later ? `<div class="list mgmt-decisions-rest">${done}${later}</div>` : ''}`;
   }
   advertisingHtml() {
     const sim = this.sim, s = sim.s, active = sim.activeAd();
@@ -3258,7 +3263,7 @@ export class UI {
       case 'comp_announce': this.toast(`Competitor: ${e.name} is being built ${e.dist} mi away and opens Day ${e.opens}. See Business → Your market.`, 'bad'); this.sfx('attention'); break;
       case 'comp_open': this.toast(`${e.name} opened, pricing about ${Math.round((1 - e.price) * 100)}% under market`, 'bad'); break;
       case 'review': if (e.stars <= 2 || e.stars === 5) this.toast(`${e.stars}-star review: "${e.text}"`, e.stars <= 2 ? 'bad' : 'good'); break;
-      case 'report': { const n = managementDecisions(this.sim).length; this.toast(`Month ${e.month} review: grade ${e.grade}${n ? ` · ${n} decision${n === 1 ? '' : 's'} to consider` : ''}. Open Business › Performance to read it.`, e.grade <= 'B' ? 'good' : 'bad'); this.sfx('milestone'); break; } // GP-11
+      case 'report': { const X = this.sim.s.mkt.reports.at(-1)?.gp11?.decisions, n = X ? X.fresh : 0; this.toast(`Month ${e.month} review: grade ${e.grade}${n ? ` · ${n} new decision${n === 1 ? '' : 's'} to consider` : ''}. Open Business › Performance to read it.`, e.grade <= 'B' ? 'good' : 'bad'); this.sfx('milestone'); break; } // GP-11
       case 'lost': break;
       case 'access_restored': this.holdNotice(`${e.equip} repaired: ${e.n > 1 ? e.n + ' units' : e.name} regained customer access`, 'good'); break;
       case 'access_lost': this.heldNotice = null; this.toast(`${e.n > 1 ? e.n + ' units' : e.name} lost customer access - ${e.why}`, 'bad'); this.sfx('fault'); break;

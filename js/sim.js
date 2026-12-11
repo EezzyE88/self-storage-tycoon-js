@@ -21,7 +21,7 @@ import { normalizeProjects, projectOffers, matchesProject, startProject, reconci
 import { ensureWorkReport, recordWork, recordWorkCategory, recordTaskMinutes, recordPayroll } from './workreport.js';
 import { lessonAllowed, lessonById, syncTutBeat, beatOwnsRequest } from './tutorial.js';
 import { normalizeComeback, checkComeback, recordComebackWork, mapComebackReplacements, isComeback } from './comeback.js';
-import { monthReviewExtras, standingAnswer } from './gp11mgmt.js';
+import { monthReviewExtras, standingAnswer, decisionBefore, decisionAfter, act_decision as decisionAct } from './gp11mgmt.js';
 import { upperAsk, upperFloorDiscount, UPPER_MODES } from './upperfloor.js';
 import { isKit, kitCheck, kitMetric, kitChoose, kitProject } from './scenariokit.js';
 import { ensureScenarioResult } from './scenarioresults.js';
@@ -57,6 +57,7 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const sMode = (sim, dir, gate = null) => sim.s.secure ? { dir, gate } : gate;
 // OPS-01: a vehicle refused every step for this many minutes is stalled; departures stop waiting for it.
 const STALL_MIN = 30;
+export const LIFT_WAIT = { days: 3 }; // GV-02: passenger elevator waits are averaged over this many recent riding days (see elevWaitStatus)
 // The mark is transient (not enumerable, so never saved): ordinary saves stay byte-identical, and after a load a
 // vehicle that is still blocked starts its count again.
 const markStall = (v, t) => Object.defineProperty(v, 'stall', { value: t, writable: true, configurable: true, enumerable: false });
@@ -1376,8 +1377,10 @@ export class Sim {
     if (!fn) return { ok: false, msg: 'Unknown action ' + a.type };
     const track = isComeback(this.s) && ['build', 'renovate'].includes(a.type);
     const before = track ? new Set(Object.keys(this.s.objects)) : null;
+    const dPre = this.decisionHook(a); // GP-12B: does this action answer an open management decision?
     const r = fn.call(this, a) || { ok: true };
     this.ensure();
+    if (dPre) decisionAfter(this, dPre, a, r);
     if (track && r.ok) {
       const added=Object.keys(this.s.objects).filter(id => !before.has(id)).map(Number);
       mapComebackReplacements(this, added);
@@ -2338,8 +2341,26 @@ export class Sim {
       default: return isKit(s) ? kitMetric(this, k) : (scenarioMetric(this, k) ?? 0);
     }
   }
-  // GV-01: the elevator-wait goal needs live service. A broken, unpowered or extension-closed cab, a cab nobody has
-  // boarded, or an average with no boarding in the last 7 days is unmet (99). el.avgWait itself is unchanged.
+  // GV-01: the elevator-wait goal needs live service. A broken, unpowered or extension-closed cab, a building nobody has
+  // ridden, or no boarding anywhere in the last 7 days is unmet (99). el.avgWait itself is unchanged.
+  // GV-02: the wait is what passengers actually waited on the last LIFT_WAIT.days days with riders (within the last 7 days),
+  // across every cab (one sample per boarding), plus everyone still queuing with the time they have waited so far. GV-01 took the worst per-cab average, which
+  // only moves when someone boards that cab: a quiet second lift kept one slow ride for days and blocked the goal while
+  // passengers were waiting a few minutes. Congestion still counts in full: every slow boarding and every person stuck in a
+  // queue is in the average.
+  noteLiftWait(w) {
+    const s = this.s, d = this.day, log = (s.liftWaits ||= []);
+    let last = log[log.length - 1]; if (!last || last[0] !== d) { last = [d, 0, 0]; log.push(last); }
+    last[1]++; last[2] = Math.round((last[2] + w) * 100) / 100;
+    while (log.length > LIFT_WAIT.days) log.shift(); // the last LIFT_WAIT.days days that had riders
+  }
+  liftWaitSamples() {
+    const s = this.s, d = this.day, agent = (id) => s.agents.find((a) => a.id === id);
+    let n = 0, sum = 0, queued = 0;
+    for (const [day, k, w] of s.liftWaits || []) if (day > d - 7) { n += k; sum += w; } // riding days within the GV-01 7-day freshness rule
+    for (const el of this.objs('elevator')) if (el.cstate === 'operating') for (const id of el.q.flat()) { const a = agent(id); if (a && Number.isFinite(a.elevT0)) { queued++; sum += Math.max(0, s.t - a.elevT0); } }
+    return { n, queued, sum };
+  }
   elevWaitStatus() {
     const s = this.s, els = this.objs('elevator').filter((e) => e.cstate === 'operating');
     if (!els.length) return { v: 99, note: 'no elevator' };
@@ -2347,7 +2368,9 @@ export class Sim {
     if (els.some((e) => e.extensionDrain || e.serviceTestUntil > s.t)) return { v: 99, note: 'closed for extension' };
     const fresh = els.filter((e) => Number.isFinite(e.avgWait) && Number.isFinite(e.lastBoardT) && s.t - e.lastBoardT <= 7 * MIN_PER_DAY);
     if (!fresh.length) return { v: 99, note: els.some((e) => Number.isFinite(e.lastBoardT)) ? 'no riders this week' : 'no riders yet' };
-    return { v: Math.max(...fresh.map((e) => e.avgWait)), note: null };
+    const W = this.liftWaitSamples();
+    if (!W.n) return { v: Math.max(...fresh.map((e) => e.avgWait)), note: null }; // no passenger log yet (state from before GV-02)
+    return { v: W.sum / (W.n + W.queued), note: null, riders: W.n, queued: W.queued };
   }
   goalMet(g) { const v = this.metric(g.k); return g.cmp === '<' ? v < g.v : v >= g.v; }
   scenarioCheck(day) {
@@ -2472,6 +2495,8 @@ export class Sim {
   askFor(u) { return this.upperAskOf(u, this.s.market.ask[productKey(u.size, u.env)]); } // GP-11 D: floor-sensitive asking rent
   // GP-11 D hooks (one place each, so whole-state parent comparisons in tests can turn the change off)
   upperAskOf(u, ask) { return upperAsk(this.s, u, ask); }
+  decisionHook(a) { return decisionBefore(this, a); } // GP-12B hook (one place, so whole-state parent comparisons can turn it off)
+  act_decision(a) { return decisionAct(this, a); } // GP-12B: set a management decision aside ("Not now") or bring it back
   act_upperPricing(a) { // GP-11 D: how upstairs units are priced (new leases only; existing rents unchanged)
     if (!UPPER_MODES[a.v]) return { ok: false };
     this.s.market.upper = a.v;
@@ -4210,7 +4235,7 @@ export class Sim {
     delete el.rescueAt;
     el.convoed = false;
     if(el.serviceTestUntil>s.t)return;
-    if(el.dispatchMode==='sweep-v1'){sweepElevator(this,el);return;}
+    if(el.dispatchMode==='sweep-v1'){const aboard=new Set(el.riders.map(r=>r.a));sweepElevator(this,el);for(const r of el.riders)if(!aboard.has(r.a)){const a=agent(r.a);if(a&&Number.isFinite(a.elevWaited))this.noteLiftWait(a.elevWaited);}return;} // GV-02: record each sweep-v1 boarding
     for (const r of el.riders) { const a = agent(r.a); if (a) { a.inElev = true; a.f = Math.round(el.pos); a.x = el.x + 0.5; a.y = el.y + 0.5; if (a.cart) { const c = this.cartById(a.cart); if (c) { c.f = a.f; c.x = a.x; c.y = a.y; } } } }
     if (el.door > 0) { el.door--; return; }
     const atFloor = Math.abs(el.pos - Math.round(el.pos)) < 1e-6; const fl = Math.round(el.pos);
@@ -4226,7 +4251,7 @@ export class Sim {
         const used = el.riders.reduce((acc, r) => acc + r.slots, 0), slots = a.cart ? 2 : 1;
         if (used + slots > el.cap) break;
         q.shift(); el.riders.push({ a: a.id, dest: a.elevDest, slots }); changed = true;
-        const w = s.t - a.elevT0; a.elevWaited = w; el.avgWait = (el.avgWait || 0) * 0.85 + w * 0.15; el.lastBoardT = s.t;
+        const w = s.t - a.elevT0; a.elevWaited = w; el.avgWait = (el.avgWait || 0) * 0.85 + w * 0.15; el.lastBoardT = s.t; this.noteLiftWait(w); // GV-02
         if (a.kind === 'cust' && w > 40) this.thought(a, "I've been waiting forever for the elevator.", 'bad');
         a.inElev = true; this.wear(el, 0.0022); el.trips++;
       }

@@ -102,7 +102,7 @@ export const LOSS_TITLE = { turnaround: 'The turnaround ran out of time.', verti
   freightlift: 'The freight lift won.', campus: 'The rush came and went.' };
 export const LOSS_TIP = {
   turnaround: 'Legacy rents are low, and the original units alone, even full at market rent, fall short of the rent goal. Clear the make-ready backlog and the three late accounts and keep reputation up. Then close the rent gap: ask above market rent for new leases in Business › Prices, add units early enough to fill them before Day 150, or both.',
-  vertical: 'The goals need upstairs units leased, a short elevator wait from recent riders and a positive 30-day result, held for seven mornings. Fit out the second floor early so the 30-day result has time to build, and keep the lift working.',
+  vertical: 'The goals need upstairs units leased, a short average elevator wait for passengers over the last three days and a positive 30-day result, held for seven mornings. Fit out the second floor early so the 30-day result has time to build, and keep the lift working.',
   climate: 'Climate tenants judge the cooling: keep HVAC capacity and power ahead of the units you add, and fill climate units early enough for 30 days of rent to count before the deadline.',
   freightlift: 'The lift is the binding constraint: keep it maintained and repaired fast, because ten mornings out of service ends the run. Upper-floor rent only grows if the empty rows are fitted out and leased.',
   campus: 'The graduation clean-outs have to be finished before the short fall rush. Bring on help for the wave, let it go when the work is done, and have units ready while shoppers are around.',
