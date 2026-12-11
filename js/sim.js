@@ -21,6 +21,8 @@ import { normalizeProjects, projectOffers, matchesProject, startProject, reconci
 import { ensureWorkReport, recordWork, recordWorkCategory, recordTaskMinutes, recordPayroll } from './workreport.js';
 import { lessonAllowed, lessonById, syncTutBeat, beatOwnsRequest } from './tutorial.js';
 import { normalizeComeback, checkComeback, recordComebackWork, mapComebackReplacements, isComeback } from './comeback.js';
+import { monthReviewExtras, standingAnswer } from './gp11mgmt.js';
+import { upperAsk, upperFloorDiscount, UPPER_MODES } from './upperfloor.js';
 import { isKit, kitCheck, kitMetric, kitChoose, kitProject } from './scenariokit.js';
 import { ensureScenarioResult } from './scenarioresults.js';
 import { calendar as seasonCalendar, regionOf, weatherDay, kindAt, wetChance, forecastDays, shelterMinute, sizeMix, climateShift, accessSeason, shopperReason, seasonStart, seedOf as weatherSeed } from './seasons.js'; // GP-07 // PX-02C2 immutable ending snapshot
@@ -1701,24 +1703,26 @@ export class Sim {
     return Object.values(s.leases).filter((L) => {
       const u = s.objects[L.unit]; if (!u || productKey(u.size, u.env) !== key || L.status !== 'current' || L.rentNotice || (L.holdUntil && L.holdUntil > s.t)) return false;
       const since = Math.max(L.start != null ? (L.start - 1) * MIN_PER_DAY : -1e9, L.incT ?? -1e9);
-      return s.t - since >= 180 * MIN_PER_DAY && L.rent < ask;
+      return s.t - since >= 180 * MIN_PER_DAY && L.rent < this.upperAskOf(u, ask); // GP-11 D: an upstairs lease is capped at the upstairs asking rent
     });
   }
   rentReviewPreview(key, pct) {
     const ask = this.s.market.ask[key];
     if (!Number.isFinite(ask)) return { n: 0, delta: 0 };
-    const c = this.rentReviewCands(key).filter(L => Math.round(Math.min(Math.round(L.rent * (1 + pct)), ask)) > Math.round(L.rent));
-    return { n: c.length, delta: c.reduce((a, L) => a + Math.min(Math.round(L.rent * (1 + pct)), ask) - L.rent, 0) };
+    const cap = (L) => this.upperAskOf(this.s.objects[L.unit], ask);
+    const c = this.rentReviewCands(key).filter(L => Math.round(Math.min(Math.round(L.rent * (1 + pct)), cap(L))) > Math.round(L.rent));
+    return { n: c.length, delta: c.reduce((a, L) => a + Math.min(Math.round(L.rent * (1 + pct)), cap(L)) - L.rent, 0) };
   }
   // Notice is per lease. Existing rent, receivables, and increase consequences stay unchanged until a due bill.
   act_rentReview(a) {
     const s = this.s, pct = clamp(Number(a.pct) || 0, 0.01, 0.15), ask = s.market.ask[a.key];
     if (!Number.isFinite(ask)) return { ok: false };
-    const c = this.rentReviewCands(a.key).filter(L => Math.round(Math.min(Math.round(L.rent * (1 + pct)), ask)) > Math.round(L.rent));
+    const cap = (L) => this.upperAskOf(s.objects[L.unit], ask);
+    const c = this.rentReviewCands(a.key).filter(L => Math.round(Math.min(Math.round(L.rent * (1 + pct)), cap(L))) > Math.round(L.rent));
     if (!c.length) { this.emit('refuse'); return { ok: false, msg: 'No eligible tenants with a positive rent increase' }; }
     let delta = 0;
     for (const L of c) {
-      const nr = Math.min(Math.round(L.rent * (1 + pct)), ask);
+      const nr = Math.min(Math.round(L.rent * (1 + pct)), cap(L));
       delta += this.issueRentNotice(L, nr, pct);
     }
     if (s.pp) ppNote(this, 'noticeOwner', { n: c.length, v: delta, p: Math.round(pct * 100), key: a.key }); // PX-02D3 observed outcome (opt-in only)
@@ -2362,6 +2366,7 @@ export class Sim {
     if (f && f.cashDays && sc.badDays >= f.cashDays) { sc.status = 'lost'; sc.endDay = day; sc.why = `Cash after bills and debt stayed below ${cashText(sc, f.cashBelow)} for ${f.cashDays} days`; this.emit('scenario_end', { won: false }); return; }
     if (failing && sc.badDays === 1) this.emit('cash_warn', { msg: `Scenario risk: cash after bills and debt below ${cashText(sc, f.cashBelow)} - ${f.cashDays} days of this ends the run` });
   }
+  gp11Review(period) { return monthReviewExtras(this, period); } // GP-11 B hook
   settledDemand() {
     const s = this.s, settled = MARKETS[s.market.id].settled;
     if (!this.pressureOn() || !settled || s.scenario) return 1;
@@ -2464,7 +2469,14 @@ export class Sim {
     if (this.s.shop && !x.rx && (x.kind === 'moveout' || x.kind === 'bigaccess' || x.online)) retailTenantEvent(this, x, x.t); // A2 tenant shop trips
   }
   marketRent(u) { const M = MARKETS[this.s.market.id]; return M.rent[u.size] * (u.env === 'climate' ? M.climatePremium : 1) * this.rentIdx(); }
-  askFor(u) { return this.s.market.ask[productKey(u.size, u.env)]; }
+  askFor(u) { return this.upperAskOf(u, this.s.market.ask[productKey(u.size, u.env)]); } // GP-11 D: floor-sensitive asking rent
+  // GP-11 D hooks (one place each, so whole-state parent comparisons in tests can turn the change off)
+  upperAskOf(u, ask) { return upperAsk(this.s, u, ask); }
+  act_upperPricing(a) { // GP-11 D: how upstairs units are priced (new leases only; existing rents unchanged)
+    if (!UPPER_MODES[a.v]) return { ok: false };
+    this.s.market.upper = a.v;
+    return { ok: true, msg: a.v === 'same' ? 'Upstairs units now ask the ground-floor rent. Existing leases keep their rent.' : `Upstairs units now ask ${Math.round((1 - upperFloorDiscount(this.s)) * 100)}% less, like the local market. Existing leases keep their rent.` };
+  }
   reputation() { const e = this.s.exp; return (e.access * 1 + e.convenience * 1.3 + e.cleanliness * 0.9 + e.security * 0.9 + e.climate * 0.5 + e.service * 0.7 + e.value * 1.1 + (e.comfort ?? 0.8) * 0.4) / 6.8; }
   // ============================================================ MARKET PRESSURE
   // Competitors, seasons, reviews and rising costs. An ignored property levels off and slips;
@@ -2644,7 +2656,8 @@ export class Sim {
     const growPts = clamp(4 + growth * 80, 0, 15);
     const score = (oc.pct * 20 + clamp(contrib / Math.max(1, roll), 0, 0.7) / 0.7 * 20 + rep * 20 + (rating != null ? (rating - 1) / 4 * 10 : 7) + clamp((priceR - 0.8) / 0.2, 0, 1) * 10 + upkeep + growPts) * 100 / 105;
     const grade = score >= 88 ? 'A' : score >= 76 ? 'B' : score >= 64 ? 'C' : score >= 52 ? 'D' : 'F';
-    const R = { day, period, month: s.mkt.reports.length + 1, grade, score: Math.round(score), priceR, growth, upkeep: Math.round(upkeep), growPts: Math.round(growPts), stale, eqOk, occ: oc.pct, occN: oc.occ, units: oc.n, roll, rollPrev: prev ? prev.roll : null, collected, contrib, rep, repPrev: prev ? prev.rep : null, rating, leases: sum('leases'), moveouts: sum('moveouts'), lost, sug: sug.slice(0, 3).map((x) => x.text), season: this.seasonName(day), comps: this.openComps().map((c) => c.name) };
+    const gp11 = this.gp11Review(period); // GP-11 B: cash vs profit, reserves, debt, why rent changed
+    const R = { gp11, day, period, month: s.mkt.reports.length + 1, grade, score: Math.round(score), priceR, growth, upkeep: Math.round(upkeep), growPts: Math.round(growPts), stale, eqOk, occ: oc.pct, occN: oc.occ, units: oc.n, roll, rollPrev: prev ? prev.roll : null, collected, contrib, rep, repPrev: prev ? prev.rep : null, rating, leases: sum('leases'), moveouts: sum('moveouts'), lost, sug: sug.slice(0, 3).map((x) => x.text), season: this.seasonName(day), comps: this.openComps().map((c) => c.name) };
     s.mkt.reports.push(R); if (s.mkt.reports.length > 12) s.mkt.reports.shift();
     this.emit('report', { month: R.month, grade });
   }
@@ -2843,9 +2856,22 @@ export class Sim {
   }
   moveoutConvo(tn, L, u, price, why = null) {
     const offer = this.s.policies.retention && !tn.retainTried;
-    this.convo({ key: 'mo' + tn.id, who: tn.name, obj: u.id, sev: 'attention', ttl: 10 * 60, def: 1, auto: offer && price ? 0 : 1, waitForOffice: !(offer && price) && (this.hour < OFFICE_HOURS[0] || this.hour >= OFFICE_HOURS[1]),
+    const c = ({ key: 'mo' + tn.id, who: tn.name, obj: u.id, sev: 'attention', ttl: 10 * 60, def: 1, auto: offer && price ? 0 : 1, waitForOffice: !(offer && price) && (this.hour < OFFICE_HOURS[0] || this.hour >= OFFICE_HOURS[1]),
       text: price ? `The rent on Unit ${u.num} is more than I want to pay. I'm moving out. What do I need to do?` : LEAVING_TEXT[why] ? LEAVING_TEXT[why](u.num) : `I'm done with Unit ${u.num}. What do I need to do?`, // GP-08: says why
       actions: [{ label: `Offer 10% off (${this.fmtMoney(Math.round(L.rent * 0.9))}/mo) to stay`, action: { type: 'cv', op: 'retain', tenant: tn.id } }, { label: 'Explain move-out steps', action: { type: 'cv', op: 'moveoutOk', tenant: tn.id } }] });
+    if (!this.standingRequest(c)) this.convo(c);
+  }
+  // GP-11 E: without a Clerk or Manager, the Owner's standing answers (Operate > Policies) answer a routine
+  // move-out or sizing question at once instead of the request holding time until answered. Same actions, same records.
+  standingRequest(c) {
+    const s = this.s;
+    if (s.staff.some((st) => st.role === 'clerk') || this.hasManager() || s.convos.some((x) => x.key === c.key)) return false;
+    const i = standingAnswer(this, c); if (i == null) return false;
+    const act = c.actions[i], seq0 = adminSeq(this), r = this.dispatch(act.action);
+    if (r && r.ok === false && !r.resolved) return false; // could not be answered now: the Owner sees the request as before (a declined offer is resolved)
+    this.noteConvoWork({ ...c, id: this.id() }, act, r, seq0);
+    this.mgr(`Standing answer to ${c.who}: ${act.label}${r && r.msg ? ' - ' + r.msg : ''}`, { request: true, standing: true });
+    return true;
   }
   act_cv(a) {
     const s = this.s;
@@ -3650,9 +3676,9 @@ export class Sim {
           ag.hidden = true; ag.st = 'office'; s.officeQ.push(ag.id);
           if (ag.vt === 'prospect' && ag.size === '10x10' && !ag.climate && this.rnd() < 0.3) { // GDD §26 prospect sizing
             const big = this.objs('unit').some((x) => x.cstate === 'operating' && x.commercial === 'ready' && x.size === '10x20' && !x.blocked);
-            if (big) { ag.sizeQ = true; this.convo({ key: 'size' + ag.id, who: 'A prospect', sev: 'attention', ttl: 40, auto: 0,
+            if (big) { ag.sizeQ = true; const c = ({ key: 'size' + ag.id, who: 'A prospect', sev: 'attention', ttl: 40, auto: 0,
               text: "I'm storing a two-bedroom apartment. Is a 10x10 enough?",
-              actions: [{ label: `Recommend a 10x20 (${this.fmtMoney(s.market.ask[productKey('10x20', 'std')])}/mo)`, action: { type: 'cv', op: 'sizeUp', ag: ag.id, size: '10x20' } }, { label: 'A 10x10 will do', action: { type: 'cv', op: 'sizeKeep', ag: ag.id } }] }); }
+              actions: [{ label: `Recommend a 10x20 (${this.fmtMoney(s.market.ask[productKey('10x20', 'std')])}/mo)`, action: { type: 'cv', op: 'sizeUp', ag: ag.id, size: '10x20' } }, { label: 'A 10x10 will do', action: { type: 'cv', op: 'sizeKeep', ag: ag.id } }] }); if (!this.standingRequest(c)) this.convo(c); }
           }
         }
         break;

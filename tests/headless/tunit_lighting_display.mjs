@@ -16,6 +16,7 @@ import { makeMaple, makeEmptyLot } from '../../js/maple.js';
 import { UPGRADE, retrofitEligible, mountedOn } from '../../js/unitupgrades.js';
 import { UI } from '../../js/ui.js';
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+import { withoutGp11 } from './gp11_legacy_shim.mjs'; // GP-11: parent comparisons predate floor-sensitive pricing and the monthly money review
 // PI-01C: s.unitBuilds is the Investment Check-in's observational record; equivalence excludes only that key.
 // unitBuilds (PI-01C) and devLog (PX-02D4) are observational records the simulation never reads; devLog is accounted below.
 const simState = (st) => behaviorJSON({ ...st, unitBuilds: undefined, devLog: undefined });
@@ -160,17 +161,17 @@ await test('rendered fixtures: heads at or below the wall top on drive-up and in
 });
 
 await test('with no equipment, 10 days of every mode (and the tutorial) are byte-identical to deb16a9', async () => {
-  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim), restoreWalk = instantDetection(CAP1Sim), restoreOps = withoutDailyOps(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim), restoreWalk = instantDetection(CAP1Sim), restoreOps = withoutDailyOps(CAP1Sim), restoreGp11 = withoutGp11(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const [name, mk] of [['Tutorial', (M) => M.makeMaple()], ...MODES]) {
     const a = useHistoricalDemand(mk(LOCAL)), b = mk(P); a.s.speed = 1; b.s.speed = 1; days(a, 10); days(b, 10);
     assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), name);
   }
-  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreOps(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreOps(); restoreGp11(); }
 });
 
 await test('with equipment bought, 10 days of every mode are byte-identical to deb16a9', async () => {
-  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim), restoreWalk = instantDetection(CAP1Sim), restoreOps = withoutDailyOps(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(CAP1Sim), restoreAdmin = withoutAdminRecords(CAP1Sim), restoreWalk = instantDetection(CAP1Sim), restoreOps = withoutDailyOps(CAP1Sim), restoreGp11 = withoutGp11(CAP1Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   let bought = 0;
   for (const [name, mk] of MODES) {
@@ -183,7 +184,7 @@ await test('with equipment bought, 10 days of every mode are byte-identical to d
     assert.equal(run(LOCAL, { retrofitEligible }), run(P, PU), name);
   }
   assert.ok(bought >= 10, 'purchases ' + bought);
-  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreOps(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreOps(); restoreGp11(); }
 });
 
 console.log(`ALL PASS: ${n} unit lighting display groups; native checks only, physical Safari NOT TESTED`);

@@ -20,6 +20,7 @@ import { activeStrategy, bandsOn } from './pricingpolicy.js';
 const dayOf = (t) => Math.floor(t / MIN_PER_DAY) + 1;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const money = (v) => '$' + Math.round(v).toLocaleString('en-US');
+const sentence = (x) => (/[.!?]$/.test(x) ? x : x + '.');
 const pctTxt = (v) => `${Math.round(v * 100)}%`;
 const AVAIL_LOSS = new Set(['noReady', 'noSize', 'noClimate']);
 const ACCESS_EQUIP = { gate: 'gate', elevator: 'elevator', hvac: 'HVAC', door: 'automatic door' };
@@ -75,13 +76,23 @@ export function dailyBrief(sim) {
   const legal = late.filter((L) => L.status === 'notice' || L.status === 'auction');
   if (legal.length) add(2, { key: 'legal', kind: 'collections', title: `${plural(legal.length, 'account')} in lien notice or auction`, why: `${money(legal.reduce((a, L) => a + sim.owed(L), 0))} owed. Dates are fixed; payment plans and pulls are your call.`, act: { label: 'Collections', section: ['business', 'Collections'] } });
   // Vacant units waiting for preparation.
-  const prep = [];
+  const prep = [], unreachable = [];
   for (const u of sim.objs('unit')) {
     if (u.cstate !== 'operating' || u.commercial !== 'unready' || u.lease) continue;
+    // GP-11 C: a unit customers cannot reach cannot rent however well it is prepared. Point at the access
+    // problem instead of the preparation job (Cedar Creek's Damaged Driveway was listed as "Prepare ... first").
+    if (u.blocked || u.missing?.length) { unreachable.push(u); continue; }
     const t = taskFor(s, 'makeready', u.id); if (!openJob(t)) continue;
     prep.push({ u, t, want: asked[u.size] || 0, age: Math.max(0, sim.day - dayOf(t.created)) });
   }
   prep.sort((a, b) => b.want - a.want || b.age - a.age);
+  unreachable.sort((a, b) => (asked[b.size] || 0) - (asked[a.size] || 0));
+  for (const u of unreachable.slice(0, 2)) {
+    const want = asked[u.size] || 0, cedar = s.scenario?.id === 'comeback' && s.scenario.targets?.some((x) => x.id === u.id);
+    add(3, { key: 'reach:' + u.id, kind: 'access', obj: u.id, title: `${u.name} can't rent until customers can reach it`,
+      why: `${sentence((u.missing && u.missing[0]) || 'Customers cannot reach this unit')}${cedar ? ' This is the Damaged Driveway: put a Drive Aisle on the two cells in front of the door (Review driveway repair on the unit).' : ''} Preparing it will not help until then.${want ? ` ${plural(want, 'shopper')} wanted a ${u.size} in the last 7 days.` : ''}`,
+      act: { label: 'Show unit', obj: u.id } });
+  }
   for (const p of prep.filter((p) => p.want > 0).slice(0, 2)) add(3, { key: 'prep:' + p.u.id, kind: 'prep', obj: p.u.id, task: p.t.id,
     title: `Prepare ${p.u.name} (${p.u.size}) first`, why: `${plural(p.want, 'shopper')} wanted a ${p.u.size} in the last 7 days and found none ready. ${money(s.market.ask[`${p.u.size}|${p.u.env}`] || 0)}/mo asking rent waits on it.`,
     act: { label: 'Assign', cmd: { type: 'ownerTask', task: p.t.id } } });

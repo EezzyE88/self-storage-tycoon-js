@@ -19,6 +19,7 @@ import * as WK from '../../js/walks.js';
 import { toMin, fromMin } from '../../js/worktime.js';
 import { instantDetection, withoutWorkCategories } from './ocs07b_legacy_shim.mjs';
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+import { withoutGp11 } from './gp11_legacy_shim.mjs'; // GP-11: parent comparisons predate floor-sensitive pricing and the monthly money review
 
 const PARENT = process.argv[2] ? resolve(process.argv[2]) : null;
 let n = 0; const test = async (name, f) => { await f(); console.log('PASS ' + name); n++; };
@@ -154,8 +155,8 @@ await test('OQ-07B-4 / PB-11 critical failures are never delayed: fault-to-task 
   assert.ok(PARENT, 'base export argument required');
   const Base = await import(PARENT + '/js/scenarios.js');
   const timeTo = (sim, o) => { o.cond = 0.15; const t0 = sim.s.t; for (let k = 0; k < 120; k++) { sim.step(); const e = sim.events.find((x) => x.type === 'task_new'); sim.events.length = 0; if (e && sim.s.tasks.some((t) => t.id === e.task && t.obj === o.id)) return sim.s.t - t0; } return null; };
-  const restore = instantDetection(Sim), restoreOps = withoutDailyOps(Sim); let b, xs; // GP-08: only the parent comparisons here predate daily operations
-  try { b = Base.makeScenario('chainnextdoor', 61); xs = WK.WALK_FREQ.map(() => makeScenario('chainnextdoor', 61)); for (const s of [b, ...xs]) { run(s, 3 * MIN_PER_DAY + 9 * 60 + 7); } } finally { restore(); restoreOps(); }
+  const restore = instantDetection(Sim), restoreOps = withoutDailyOps(Sim), restoreGp11 = withoutGp11(Sim); let b, xs; // GP-08: only the parent comparisons here predate daily operations
+  try { b = Base.makeScenario('chainnextdoor', 61); xs = WK.WALK_FREQ.map(() => makeScenario('chainnextdoor', 61)); for (const s of [b, ...xs]) { run(s, 3 * MIN_PER_DAY + 9 * 60 + 7); } } finally { restore(); restoreOps(); restoreGp11(); }
   for (let k = 0; k < xs.length; k++) assert.equal(behaviorJSON(xs[k].s), behaviorJSON(b.s), 'start from the same state as the base');
   WK.WALK_FREQ.forEach((f, k) => xs[k].dispatch({ type: 'policy', key: 'walk', v: f }));
   const kinds = ['light', 'camera', 'gate', 'elevator', 'hvac'];
@@ -170,7 +171,7 @@ await test('OQ-07B-4 / PB-11 critical failures are never delayed: fault-to-task 
 await test('Against 07A 151da2e: with instant detection (as in Creative and the tutorial) the successor is identical minute by minute; with the default daily walk the first difference is a degraded-equipment or dirt task held for the walk', async () => {
   assert.ok(PARENT, 'base export argument required');
   const Base = await import(PARENT + '/js/scenarios.js');
-  const restore = instantDetection(Sim), restoreOps = withoutDailyOps(Sim); // GP-08: only the parent comparisons here predate daily operations
+  const restore = instantDetection(Sim), restoreOps = withoutDailyOps(Sim), restoreGp11 = withoutGp11(Sim); // GP-08: only the parent comparisons here predate daily operations
   try {
     for (const [id, seed] of [['ratereset', 71], ['chainnextdoor', 72]]) {
       const b = Base.makeScenario(id, seed), x = makeScenario(id, seed);
@@ -180,7 +181,7 @@ await test('Against 07A 151da2e: with instant detection (as in Creative and the 
       }
       assert.equal(x.s.walk, undefined);
     }
-  } finally { restore(); restoreOps(); }
+  } finally { restore(); restoreOps(); restoreGp11(); }
   const b = Base.makeScenario('ratereset', 73), x = makeScenario('ratereset', 73); let first = null, fields = [], held = [];
   for (let m = 0; m < 3 * MIN_PER_DAY && first == null; m++) { b.step(); x.step(); b.events.length = x.events.length = 0; const cb = behaviorJSON(b.s), cx = behaviorJSON(withoutWorkCategories(x.s)); if (cb !== cx) { first = x.s.t; const B0 = JSON.parse(cb), X0 = JSON.parse(cx); fields = Object.keys({ ...X0, ...B0 }).filter((k) => JSON.stringify(X0[k]) !== JSON.stringify(B0[k])); held = B0.tasks.filter((t) => !X0.tasks.some((u) => u.id === t.id)); } }
   assert.ok(first != null);

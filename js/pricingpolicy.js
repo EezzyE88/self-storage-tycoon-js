@@ -225,7 +225,7 @@ export function leaseProposal(sim, L, policy) {
   const since = Math.max(L.start != null ? (L.start - 1) * MIN_PER_DAY : -1e9, L.incT ?? -1e9);
   if (s.t - since < 180 * MIN_PER_DAY) return skip('Under 180 days since move-in or last increase');
   if (s.t - since < P.wait * MIN_PER_DAY) return skip(`Under ${P.wait} days since move-in or last increase`);
-  const k = pkey(u.size, u.env), ask = s.market.ask[k];
+  const k = pkey(u.size, u.env), ask = sim.askFor(u); // GP-11 D: upstairs leases cap at the upstairs asking rent
   if (!Number.isFinite(ask) || !(L.rent < ask)) return skip('Already at or above new-tenant rent');
   const mk = sim.marketRent(u), target = Math.min(Math.floor(mk * P.target), ask), capped = Math.floor(L.rent * (1 + P.cap));
   const nr = Math.min(capped, target);

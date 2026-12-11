@@ -20,6 +20,7 @@ import { officePanelState } from '../../js/officepanel.js';
 import { toMin, fromMin } from '../../js/worktime.js';
 import { instantDetection } from './ocs07b_legacy_shim.mjs';
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+import { withoutGp11 } from './gp11_legacy_shim.mjs'; // GP-11: parent comparisons predate floor-sensitive pricing and the monthly money review
 
 const PARENT = process.argv[2] ? resolve(process.argv[2]) : null;
 let n = 0; const test = async (name, f) => { await f(); console.log('PASS ' + name); n++; };
@@ -225,7 +226,7 @@ await test('Pause and save/load never lose or repeat a charge: paused taps wait,
 
 await test('Against accepted base cd6b859: passive play is identical apart from the administrative records; active play differs only in the authorized ledger until a capacity decision', async () => {
   assert.ok(PARENT, 'base export argument required');
-  const restoreWalk = instantDetection(Sim), restoreOps = withoutDailyOps(Sim); try { // GP-08: cd6b859 predates daily operations. OCS-07B: cd6b859 predates walk detection; walks are measured in tocs07b_property_walks
+  const restoreWalk = instantDetection(Sim), restoreOps = withoutDailyOps(Sim), restoreGp11 = withoutGp11(Sim); try { // GP-08: cd6b859 predates daily operations. OCS-07B: cd6b859 predates walk detection; walks are measured in tocs07b_property_walks
   const Base = await import(PARENT + '/js/scenarios.js');
   const canon = (s, ledger) => { const c = { ...s }; delete c.adminWork; if (!ledger) { c.staff = s.staff.map((st) => st.role === 'owner' ? { ...st, workUsed: 0 } : st); c.days = s.days.map((d) => ({ ...d, ownerUsed: 0 })); c.today = { ...s.today, ownerUsed: 0 }; } return behaviorJSON(c); };
   const pair = (id, seed) => { const b = Base.makeScenario(id, seed), x = makeScenario(id, seed); b.s.policies.ownerChores = x.s.policies.ownerChores = true; return [b, x]; };
@@ -261,7 +262,7 @@ await test('Against accepted base cd6b859: passive play is identical apart from 
   console.log(`  active attribution: charge applied at minute ${chargedAt}; ledger-only through minute ${lastLedgerOnly} (Owner remaining ${remainingAtLast.x} vs base ${remainingAtLast.b} min); ${first == null ? 'no behavioral divergence within 3 days' : `first behavioral difference at minute ${first}: ${diffFields.join(', ')}`}`);
   void ox; void ob;
   audit(x);
-  } finally { restoreWalk(); restoreOps(); }
+  } finally { restoreWalk(); restoreOps(); restoreGp11(); }
 });
 
 await test('Protected files unchanged; no new policy, card or panel; the Owner line shows Admin minutes and after-hours only when present', async () => {

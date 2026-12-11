@@ -15,6 +15,7 @@ import { frontageOf, validateFrontage, layoutIds } from '../../js/frontage.js';
 import { accessState } from '../../js/mapleaccess.js';
 import { HV_SITE_LAYOUT, HARBORVIEW_SITE } from '../../js/harborviewsite.js';
 import { withoutDailyOps } from './gp08_legacy_shim.mjs';
+import { withoutGp11 } from './gp11_legacy_shim.mjs'; // GP-11: parent comparisons predate floor-sensitive pricing and the monthly money review
 
 const MASTER = process.argv[2];
 assert.ok(MASTER, 'usage: node tests/headless/tharborview.mjs <export of master ccc5cf2>');
@@ -97,7 +98,7 @@ await test('HV-1 saves: older-generation saves are refused and current saves rel
 });
 
 await test('HV-1 isolation: every other scenario starts and runs 10 days byte-identically to master ccc5cf2', () => {
-  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim), restoreOps = withoutDailyOps(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
+  const restoreOffice = legacyOfficeAccounting(Sim), restoreAdmin = withoutAdminRecords(Sim), restoreWalk = instantDetection(Sim), restoreOps = withoutDailyOps(Sim), restoreGp11 = withoutGp11(Sim); // OCS-07A: automatic 0-minute records are measured in tocs07a_admin_ledger. CAP-1: this parent predates minute office time; deltas are measured in tcap1_office_minutes
   try {
   for (const id of Object.keys(SCENARIOS).filter((x) => x !== 'ratereset')) for (const seed of [7, 11]) {
     const a = makeScenario(id, seed), b = M.makeScenario(id, seed);
@@ -105,7 +106,7 @@ await test('HV-1 isolation: every other scenario starts and runs 10 days byte-id
     days(a, 10); days(b, 10);
     assert.equal(behaviorJSON(a.s), behaviorJSON(b.s), id + ' day 10');
   }
-  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreOps(); }
+  } finally { restoreOffice(); restoreAdmin(); restoreWalk(); restoreOps(); restoreGp11(); }
 });
 
 // ---------------------------------------------------------------- HV-2 harbor business
