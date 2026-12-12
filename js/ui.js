@@ -5003,8 +5003,9 @@ export class UI {
       startJob: (id) => sim.dispatch({ type: 'hubCartStart', task: id }),
       onFinish: (token) => { const res = sim.dispatch({ type: 'hubCartFinish', token }); if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg, 'good'); } return res; },
       onLeave: (token) => { sim.dispatch({ type: 'hubCartLeave', token }); this.g.autosavePaused?.(); this.toast('Cart job returned to the work queue. No Owner hours used.'); },
-      onClose: () => { if (this.hub === session) this.hub = null; if (this.sim === sim) this.resumePopup('hub'); this.renderSheet(true); },
+      onClose: () => { if (this.hub === session) this.hub = null; if (this.sim === sim) this.resumePopup('hub'); this.renderSheet(true); this.hWalkKey = null; this.syncHubWalk(); },
     });
+    this.hWalkKey = null; this.syncHubWalk();
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }

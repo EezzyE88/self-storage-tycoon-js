@@ -330,8 +330,8 @@ export function enterFirstPerson(opts) {
     if (goal == null) { hint(mode === 'explore' ? 'Guide walks you to a job. Tap the ground to walk anywhere.' : 'No route found.'); return; }
     let route = bfsTo(goal, true);
     // R1-A: stop one step short of a loose cart (the cart is then in front of you, not underfoot)
-    const o = objective(); if (route && o && o.kind === 'cart' && route.length > 2 && sim.unnode(route[route.length - 2]).f === o.f) route = route.slice(0, -1);
-    if (route && route.length < 2 && nearCart()) { faceCart(); return; }
+    const o = objective(); if (route && o && o.kind === 'cart' && route.length >= 2 && sim.unnode(route[route.length - 2]).f === o.f) route = route.slice(0, -1);
+    if (route && route.length < 2 && o && o.kind === 'cart') { faceCart(); if (!nearCart()) hint('The cart is just ahead. Step up to it.'); return; }
     if (!follow(route, 'guide')) hint(goal === sim.node(P.f, Math.floor(P.x), Math.floor(P.z)) ? 'You are here.' : cart.held ? 'No cart route from here. Carts need halls and a working elevator.' : 'No walking route from here.');
   };
   const tapTo = (cx, cy) => {
