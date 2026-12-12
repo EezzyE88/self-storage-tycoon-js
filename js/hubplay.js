@@ -307,6 +307,19 @@ export function enterFirstPerson(opts) {
     for (const c of s.carts) if ((c.f || 0) === P.f && Math.hypot(c.x - P.x, c.y - P.z) < 1.1) { const t = opts.jobFor(c.id); if (t) return t; }
     return null;
   };
+  // R1 stall fix: a loose cart beside you that has no job you can take says why, once per cart you walk up to
+  const STRAY = ['stranded', 'damaged'];
+  let blockedSaid = null;
+  const sayBlocked = () => {
+    if (mode !== 'explore' || !opts.whyNot) return;
+    let c = null, best = 1.35; // the nearest stray cart, a little before arm's reach, so the reason is given as you walk up to it
+    for (const k of s.carts) { const d = Math.hypot(k.x - P.x, k.y - P.z); if (STRAY.includes(k.st) && !k.corral && (k.f || 0) === P.f && d < best) { best = d; c = k; } }
+    if (!c) { blockedSaid = null; return; }
+    if (blockedSaid === c.id) return; blockedSaid = c.id;
+    const why = opts.whyNot(c.id); if (why) hint(why, 4);
+  };
+  let anyJobT = -1, anyJob = false; // the explore card only promises jobs that exist (checked twice a second)
+  const strayJobs = () => { if (time - anyJobT > 0.5 || time < anyJobT) { anyJobT = time; anyJob = !!opts.jobFor && s.carts.some((c) => STRAY.includes(c.st) && opts.jobFor(c.id)); } return anyJob; };
 
   // ---------------------------------------------------------------- routes (tap-to-move and Guide)
   const bfsTo = (goalN, vertical) => {
@@ -672,14 +685,14 @@ export function enterFirstPerson(opts) {
   const hud = (o) => {
     const fl = `Floor ${P.f + 1}`;
     let title, detail;
-    if (mode === 'explore') { title = 'Walking the facility'; detail = s.carts.some((c) => c.st === 'stranded' || c.st === 'damaged') ? 'Stray carts are real jobs: walk up to one to return it.' : 'Tap the ground to walk there, or use the stick.'; }
+    if (mode === 'explore') { title = 'Walking the facility'; detail = strayJobs() ? 'Stray carts are real jobs: walk up to one to return it.' : 'Tap the ground to walk there, or use the stick.'; }
     else if (!cart.held) { title = mode === 'practice' ? 'Practice: fetch the cart' : 'Cart Roundup: find the cart'; detail = 'Follow the gold to the loose cart.'; }
     else { title = mode === 'practice' ? 'Practice: push it home' : 'Cart Roundup: push it home'; detail = `Take it to ${cart.home ? (sim.objName(cart.home) || 'the corral') : 'the corral'}${cart.home && (cart.home.f || 0) !== P.f ? ` on Floor ${(cart.home.f || 0) + 1}` : ''}.${stats.bumps ? ` ${stats.bumps} bump${stats.bumps === 1 ? '' : 's'}.` : ''}`; }
     // action
     let kind = null, label = '';
     if (mode !== 'explore' && nearCart()) { kind = 'take'; label = 'Take the cart'; }
     else if (mode !== 'explore' && atCorral()) { kind = 'park'; label = 'Park in corral'; }
-    else if (mode === 'explore') { const t = strayHere(); if (t) { kind = 'job'; label = `Return this cart · ${sim.taskHours(t)}h`; } }
+    else if (mode === 'explore') { const t = strayHere(); if (t) { kind = 'job'; label = `Return this cart · ${sim.taskHours(t)}h`; blockedSaid = null; } else sayBlocked(); }
     actionKind = kind;
     const fo = floorOptions();
     const key = [title, detail, kind, label, fl, fo.map((x) => x.kind + x.f).join(), set.stick, guide, !!path].join('|');

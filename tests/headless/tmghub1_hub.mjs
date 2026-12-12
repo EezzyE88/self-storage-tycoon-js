@@ -160,4 +160,31 @@ test('walk graph: every stray cart and its corral are reachable on SST\'s pedest
   const sim = setup(); assert.equal(JSON.stringify(sim.s).includes('haptics'), false);
 }
 test('R1 preferences: vibration on bumps defaults on and can be turned off; device-only, never in a save; other settings unchanged', () => {});
+test('R1 stall fix: a cart job the Owner picked up but has not started can be taken over by hand (the player is the Owner); hours booked once; Leave frees it; Porter and started jobs stay refused', () => {
+  let porterChecked = 0;
+  for (const seed of [17, 23, 31]) {
+    const sim = setup(seed), [t] = strand(sim, 1), o = owner(sim), ag = sim.s.agents.find((a) => a.sid === o.id), e0 = econ(sim.s);
+    const left0 = toMin(sim.workRemaining(o)), need = toMin(sim.taskHours(t));
+    // the sim's own automatic Owner chore picks the job up
+    assert.equal(sim.pickTask(ag, true), true); assert.equal(ag.task, t.id); assert.equal(t.assigned, o.id); assert.equal(toMin(sim.workRemaining(o)), left0 - need);
+    const chk = cartJobCheck(sim, t); assert.equal(chk.ok, true, chk.why); assert.equal(chk.takeover, true); assert.equal(cartJobs(sim).length, 1);
+    const r = sim.dispatch({ type: 'hubCartStart', task: t.id }); assert.equal(r.ok, true, r.msg);
+    assert.equal(ag.task, null); assert.equal(t.hubClaim.token, r.token); assert.equal(t.assigned, o.id); assert.equal(toMin(sim.workRemaining(o)), left0 - need); // booked once
+    assert.ok(!sim.s.agents.some((a) => a.task === t.id || (a.queue || []).includes(t.id)));
+    assert.equal(sim.dispatch({ type: 'hubCartLeave', token: r.token }).ok, true);
+    assert.equal(t.assigned, null); assert.equal(toMin(sim.workRemaining(o)), left0); assert.equal(cartJobCheck(sim, t).ok, true);
+    // queued for the Owner (Send Owner while busy): taken over the same way, and finished exactly once
+    assert.equal(sim.pickTask(ag, true), true); const [u] = strand(sim, 1); ag.queue = [u.id]; sim.reserveTaskWork(o, u); u.assigned = o.id; u.queued = true;
+    const cu = cartJobCheck(sim, u); assert.equal(cu.ok, true, cu.why); assert.equal(cu.takeover, true);
+    const ru = sim.dispatch({ type: 'hubCartStart', task: u.id }); assert.equal(ru.ok, true, ru.msg); assert.deepEqual(ag.queue, []); assert.equal(ag.task, t.id);
+    assert.equal(sim.dispatch({ type: 'hubCartFinish', token: ru.token }).ok, true); assert.equal(sim.dispatch({ type: 'hubCartFinish', token: ru.token }).ok, false);
+    assert.equal(sim.s.hub.done, 1);
+    // started work, or a Porter's job, is never taken over
+    t.prog = 0.1; assert.equal(cartJobCheck(sim, t).ok, false); t.prog = 0;
+    sim.releaseTask(ag); sim.dispatch({ type: 'hire', role: 'porter' }); const pg = sim.s.agents.find((a) => a.role === 'porter');
+    if (pg && sim.startTask(pg, t)) { const cp = cartJobCheck(sim, t); assert.equal(cp.ok, false); assert.equal(cp.why, 'claimed'); porterChecked++; }
+    void e0;
+  }
+  assert.ok(porterChecked > 0, 'a Porter-held job was checked');
+});
 console.log(`ALL PASS: ${passes} MG-HUB-1 hub groups`);

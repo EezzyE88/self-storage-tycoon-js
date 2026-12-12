@@ -73,20 +73,31 @@ export function cartHome(sim, c) {
   return home && home.cstate === 'operating' ? home : sim.objs('corral').find((o) => o.cstate === 'operating') || sim.objs('corral')[0] || null;
 }
 
+// MG-HUB-1R1 stall fix: a cart job the Owner has picked up (automatic chores, or Send Owner) but not started is the
+// player's own job, since the player IS the Owner. It can be taken over by hand; any other claim still blocks it.
+function ownerPending(s, t, owner, ag) {
+  if (!owner || !ag || t.assigned !== owner.id || t.prog || t.vendor || t.hubClaim || t.mg01Claim) return false;
+  if (s.agents.some((a) => a !== ag && (a.task === t.id || (a.queue || []).includes(t.id)))) return false;
+  return ag.task === t.id || (ag.queue || []).includes(t.id);
+}
+function bookedToday(sim, owner, t) { return !!owner && t.workBooked === owner.id && t.workBookedDay === sim.day; }
+
 export function cartJobCheck(sim, t) {
   const s = sim.s;
   if (!t || !s.tasks.includes(t) || t.type !== 'carts' || t.phase !== 1) return { ok: false, why: 'job' };
   const c = cartForJob(sim, t); if (!c) return { ok: false, why: 'cart' };
+  const owner = ownerOf(s), ag = owner && s.agents.find((g) => g.sid === owner.id), mine = ownerPending(s, t, owner, ag);
+  // who holds the job is checked before the corral, so the player is told the real reason
+  if (!mine && (t.assigned || t.queued || t.vendor || t.prog || t.hubClaim || t.mg01Claim)) return { ok: false, why: 'claimed', by: t.vendor ? 'vendor' : t.assigned };
+  if (!mine && s.agents.some((a) => a.task === t.id || (a.queue || []).includes(t.id))) return { ok: false, why: 'claimed' };
   const home = cartHome(sim, c); if (!home || home.cstate !== 'operating') return { ok: false, why: 'corral' };
-  if (t.assigned || t.queued || t.vendor || t.prog || t.hubClaim || t.mg01Claim) return { ok: false, why: 'claimed' };
-  if (s.agents.some((a) => a.task === t.id || (a.queue || []).includes(t.id))) return { ok: false, why: 'claimed' };
   if (guided(s)) return { ok: false, why: 'guided' };
-  const owner = ownerOf(s), ag = owner && s.agents.find((g) => g.sid === owner.id);
   if (!owner || !ag || !ROLES.owner.can.includes(t.need)) return { ok: false, why: 'owner' };
   if (t.unreachable != null || !sim.taskCell(t)) return { ok: false, why: 'route' };
-  const need = sim.taskHours(t), left = sim.workRemaining(owner);
+  // the Owner's own pending booking comes back when it is taken over, so it counts as available
+  const need = sim.taskHours(t), left = sim.workRemaining(owner) + (mine && bookedToday(sim, owner, t) ? need : 0);
   if (toMin(left) < toMin(need)) return { ok: false, why: 'hours', need, left };
-  return { ok: true, need, left, cart: c.id, corral: home.id };
+  return { ok: true, need, left, cart: c.id, corral: home.id, takeover: mine };
 }
 export function cartJobs(sim) { return sim.s.tasks.filter((t) => t.type === 'carts' && cartJobCheck(sim, t).ok); }
 
@@ -95,6 +106,11 @@ export function startCartJob(sim, a) {
   const c = cartJobCheck(sim, t);
   if (!c.ok) return { ok: false, msg: c.why === 'hours' ? `Owner has ${fmtHours(c.left)} available today; this needs ${c.need}h.` : 'This cart job is not available to do yourself right now.' };
   const owner = ownerOf(s);
+  if (c.takeover) { // release the Owner's own not-started assignment through the sim's normal paths (booking refunded)
+    const ag = s.agents.find((g) => g.sid === owner.id);
+    if (ag.task === t.id) sim.releaseTask(ag);
+    else { ag.queue = (ag.queue || []).filter((x) => x !== t.id); sim.refundTaskWork(owner, t); t.assigned = null; t.queued = false; }
+  }
   if (!sim.reserveTaskWork(owner, t)) return { ok: false, msg: 'Owner has no work hours left for this today.' };
   const h = state(s), token = ++h.sessions;
   t.assigned = owner.id; t.queued = false; t.hubClaim = { id: 'MG-10', token, day: sim.day };

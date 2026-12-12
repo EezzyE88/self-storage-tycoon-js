@@ -4973,7 +4973,7 @@ export class UI {
         <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
       </div>
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
-      <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}${tog('haptics', st.haptics, 'Vibration on bumps')}</div>
+      <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? tog('haptics', st.haptics, 'Vibration on bumps') : ''}</div>${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? '' : '<p class="note">This device can’t vibrate (iPhone Safari doesn’t allow it), so bumps shake the view and thud instead.</p>'}
       <div class="row wrap">${[0.6, 1, 1.5].map((x) => pick('sens', String(x), String(st.sens), x === 1 ? 'Look speed: normal' : x < 1 ? 'Look speed: slow' : 'Look speed: fast')).join('')}</div>
       <div class="row wrap">${tog('offers', st.offers, 'Return-it-yourself buttons on cart jobs')}</div>
       <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)})</p>
@@ -4998,8 +4998,18 @@ export class UI {
     if (mode === 'cart') { r = this.do({ type: 'hubCartStart', task: taskId }); if (!r.ok) { this.resumePopup('hub'); this.toast(r.msg, 'bad'); this.sfx('refuse'); return false; } }
     const session = this.hub = { sim, mode };
     const jobFor = (cartId) => { const t = s.tasks.find((x) => x.type === 'carts' && x.cart === cartId); return t && cartJobCheck(sim, t).ok ? t : null; };
+    // R1 stall fix: say why a stray cart you walked up to has no "Return this cart" button (it was silent before)
+    const whyNot = (cartId) => {
+      const t = s.tasks.find((x) => x.type === 'carts' && x.cart === cartId); if (!t) return 'No job is open for this cart yet.';
+      const c = cartJobCheck(sim, t); if (c.ok) return null;
+      if (c.why === 'claimed') { if (c.by === 'vendor') return 'A vendor is booked for this cart.'; const st = s.staff.find((x) => x.id === c.by); return st ? `Your ${st.role === 'porter' ? 'Porter' : st.role} is already on this cart.` : 'Someone is already on this cart.'; }
+      if (c.why === 'hours') return `This cart needs ${c.need}h of Owner time; ${fmtHours(c.left)} is left today.`;
+      if (c.why === 'guided') return 'Finish the lesson first.';
+      if (c.why === 'route' || c.why === 'corral') return 'This cart can’t be pushed home right now: no working corral route.';
+      return 'This cart can’t be returned by hand right now.';
+    };
     session.play = enterFirstPerson({
-      game: this.g, sim, mode, task: taskId, token: r && r.token, cart: r && r.cart, corral: r && r.corral, jobFor,
+      game: this.g, sim, mode, task: taskId, token: r && r.token, cart: r && r.cart, corral: r && r.corral, jobFor, whyNot,
       startJob: (id) => sim.dispatch({ type: 'hubCartStart', task: id }),
       onFinish: (token) => { const res = sim.dispatch({ type: 'hubCartFinish', token }); if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg, 'good'); } return res; },
       onLeave: (token) => { sim.dispatch({ type: 'hubCartLeave', token }); this.g.autosavePaused?.(); this.toast('Cart job returned to the work queue. No Owner hours used.'); },
