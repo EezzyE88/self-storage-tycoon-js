@@ -17,7 +17,8 @@ const EYE = 0.74, R_PLAYER = 0.17, R_CART = 0.15, CART_AHEAD = 0.5, WALK = 2.1, 
 const DEADZONE = 0.16, BUMP_COOLDOWN = 0.55, DIVE = 0.85;
 const ACTOR = Object.freeze({ kind: 'staff' });
 
-const CSS = `#hubfp{position:fixed;inset:0;z-index:880;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,Arial,sans-serif;color:#f4f6f3;--ink:#13202a}
+const CSS = `body.hubfp-on>:not(#hubfp):not(canvas){visibility:hidden!important}
+#hubfp{position:fixed;inset:0;z-index:880;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,Arial,sans-serif;color:#f4f6f3;--ink:#13202a}
 #hubfp *{box-sizing:border-box}#hubfp button{font:inherit;min-height:44px;min-width:44px;border-radius:12px;border:1px solid #6f7f88;background:#1c2b36e6;color:#fff;padding:0 12px;touch-action:manipulation}
 #hubfp button:focus-visible{outline:3px solid #ffd36b;outline-offset:2px}#hubfp button:disabled{opacity:.45}
 #hubfp .hf-top{position:absolute;left:0;right:0;top:0;display:flex;gap:6px;align-items:flex-start;padding:calc(6px + env(safe-area-inset-top)) 8px 0;pointer-events:none}
@@ -143,8 +144,8 @@ export function enterFirstPerson(opts) {
   const thud = () => { try { const a = g.audio; if (a && a.ctx && a.ctx.state === 'running' && !a.background) a.noise(0.12, { gain: 0.03, freq: 160, q: 0.7 }); } catch {} };
 
   // ---------------------------------------------------------------- enter
-  const uiRoot = document.getElementById('ui'), uiVis = uiRoot ? uiRoot.style.visibility : '';
-  if (uiRoot) uiRoot.style.visibility = 'hidden'; // the tycoon HUD steps aside; it is restored exactly on leave
+  // The tycoon HUD and any banner it raises (everything on the page but the 3D view) step aside while walking.
+  document.body.classList.add('hubfp-on');
   rend.fpCam = fpCam; rend.fpHide = hide; rend.setSelection(null); rend.setFocus(null); rend.selMesh.visible = false;
   rend.applyFpView(P.f); rend.resize();
   const dive = { t: set.reduce ? DIVE : 0 };
@@ -401,7 +402,7 @@ export function enterFirstPerson(opts) {
       rend.center.copy(saved.center); rend.azimuth = saved.azimuth; rend.targetAz = saved.targetAz; rend.zoom = saved.zoom; rend.rot = saved.rot; rend.camElev = saved.camElev;
       rend.setView(saved.view); rend.updateCamera(); rend.ovPlane.visible = saved.ov;
       rend.setSelection(saved.sel); rend.setFocus(saved.focusT);
-      host.remove(); if (uiRoot) uiRoot.style.visibility = uiVis;
+      host.remove(); document.body.classList.remove('hubfp-on');
       if (opts.onClose) opts.onClose(result, { ...stats, secs: (performance.now() - stats.t0) / 1000 });
     }, fadeMs + 20);
   };
@@ -453,9 +454,10 @@ export function enterFirstPerson(opts) {
           }
         }
       }
+      if (lookDown > 0) { lookDown -= dt; P.pitch += (-0.42 - P.pitch) * Math.min(1, dt * (set.reduce ? 30 : 6)); lastLook = time; }
       if (turnTo != null) { let da = ((turnTo - P.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; P.yaw += da * Math.min(1, dt * (set.reduce ? 30 : 9)); if (Math.abs(da) < 0.01) turnTo = null; }
       // camera alignment: level the view while moving unless the player has just looked around
-      if (want && time - lastLook > 1.2) { const target = cart.held ? -0.3 : -0.06; P.pitch += (target - P.pitch) * Math.min(1, dt * 2.5); }
+      if (want && time - lastLook > 1.2) { const target = cart.held ? -0.24 : -0.06; P.pitch += (target - P.pitch) * Math.min(1, dt * 2.5); }
       if (moved) stats.steps += dt;
       // self-check: the player (and a pushed cart) only ever stand where SST's walk graph allows
       stats.frames++; const pi = cellIdx(P.x, P.z);
@@ -485,6 +487,7 @@ export function enterFirstPerson(opts) {
     // ---- gold guide: beam and ring on the objective, dots along the route on this floor
     const o = objective();
     beam.visible = ring.visible = !!o && o.f === P.f;
+    if (o && beam.visible) { const near = Math.hypot(o.x - P.x, o.z - P.z); beam.visible = near > 1.6; goldMat.opacity = Math.min(0.55, (near - 1.6) * 0.3); } // the beam marks the way, not your face
     if (o) {
       const y = o.f * FLOOR_H; beam.position.set(o.x, y + 0.8 + Math.sin(time * 2.4) * 0.05, o.z); ring.position.set(o.x, y + 0.04, o.z);
       ring.scale.setScalar(o.kind === 'corral' ? 1.6 + Math.sin(time * 3) * 0.06 : 1 + Math.sin(time * 3) * 0.06);
@@ -493,8 +496,8 @@ export function enterFirstPerson(opts) {
     // ---- HUD
     hud(o);
   };
-  let walkPhase = 0, routeT = 0, lastHud = '';
-  const faceCart = () => { turnTo = Math.atan2(-(cart.x - P.x), -(cart.z - P.z)); };
+  let walkPhase = 0, routeT = 0, lastHud = '', lookDown = 0;
+  const faceCart = () => { turnTo = Math.atan2(-(cart.x - P.x), -(cart.z - P.z)); lookDown = 0.5; }; // look at the cart you walked up to
   const drawRoute = () => {
     let p = null;
     if (mode !== 'explore') { const goal = objectiveNode(); if (goal != null) p = bfsTo(goal, true); }
@@ -520,7 +523,7 @@ export function enterFirstPerson(opts) {
     else if (mode === 'explore') { const t = strayHere(); if (t) { kind = 'job'; label = `Return this cart · ${sim.taskHours(t)}h`; } }
     actionKind = kind;
     const fo = floorOptions();
-    const key = [title, detail, kind, label, fl, fo.map((x) => x.kind + x.f).join(), set.stick].join('|');
+    const key = [title, detail, kind, label, fl, fo.map((x) => x.kind + x.f).join(), set.stick, guide, !!path].join('|');
     if (key !== lastHud) {
       lastHud = key; ui.title.textContent = title; ui.detail.textContent = detail; ui.floor.textContent = fl;
       ui.act.textContent = label; ui.act.classList.toggle('hide', !kind);
