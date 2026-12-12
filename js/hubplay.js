@@ -338,7 +338,7 @@ export function enterFirstPerson(opts) {
   const follow = (p, why) => { if (!p || p.length < 2) { path = null; return false; } path = p; pathI = 1; guide = why === 'guide'; ui.guide.classList.toggle('on', guide); return true; };
   const stopPath = () => { path = null; guide = false; ui.guide.classList.remove('on'); };
   const guideMe = () => {
-    if (guide) { stopPath(); return; }
+    if (guide || (mode === 'explore' && path)) { stopPath(); return; } // the free-walk Stop button ends a tap walk
     const goal = objectiveNode(); stats.guideUses++;
     if (goal == null) { hint(mode === 'explore' ? 'Guide walks you to a job. Tap the ground to walk anywhere.' : 'No route found.'); return; }
     let route = bfsTo(goal, true);
