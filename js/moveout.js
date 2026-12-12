@@ -6,11 +6,15 @@
 // - Leaving returns the job unchanged and refunds the hours. A save holding a claim is released on load.
 // - Completion runs once, through the normal finishTask path (rent-ready, milestone, work report).
 // - Cadence: at most one featured opportunity per five genuine move-out jobs, per property (state.mg01).
-// No money, rent, reputation, RNG or Pause changes here.
+// No money, rent, RNG or Pause changes here. Reputation: see the MG-HUB-2R reward below (cleanliness only, capped).
 // MG-HUB-2 (Immersive Move-Out Turnaround) adds, without changing any rule above:
 // - moveOutVacated(): the disposal authority, derived only from records the game already saves (no new save fields):
 //   the job was opened by endLease when the unit was vacated, and the tenant's account records that unit's lease
 //   closed by a genuine move-out that day. Auction clean-outs, renovations and seeded units have no such record.
+// MG-HUB-2R (owner-approved reward values): a personally completed turnaround of a genuine move-out after at least one
+// month of tenancy adds up to +0.03 to the cleanliness experience, at most +0.06 in any rolling 30 game days and never
+// above 0.95. Applied once, inside finishMoveOut after the single settlement succeeds. No cash. The only saved addition
+// is state.mg01.rw, a pruned list of { d: day, a: amount } for the rolling cap (absent = empty history).
 // - moveOutPlan(): a read-only, deterministic description of the real unit (size, access, climate, days vacant,
 //   tenancy length, facility cleanliness, dirt at the door) for the first-person scene. No sim RNG is used.
 // - handoffMoveOut(): the player hands the claimed job to staff through the existing delegation path.
@@ -29,6 +33,10 @@ export function recoverMoveOut(sim) {
     else {
       for (const k of ['eligible', 'sessions', 'done']) if (!nat(m[k])) m[k] = 0;
       if (m.featuredAt !== null && !(nat(m.featuredAt) && m.featuredAt >= 1 && m.featuredAt <= m.eligible)) m.featuredAt = null;
+      if (m.rw !== undefined) { // MG-HUB-2R rolling-cap history: keep only well-formed entries; anything else is dropped
+        const rw = Array.isArray(m.rw) ? m.rw.filter((e) => e && nat(e.d) && Number.isFinite(e.a) && e.a > 0 && e.a <= MG01_REWARD + 1e-9).map((e) => ({ d: e.d, a: e.a })) : [];
+        if (rw.length) m.rw = rw.slice(-16); else delete m.rw;
+      }
     }
   }
   // Interruption recovery: a claim cannot outlive the page that held it.
@@ -103,13 +111,15 @@ export function finishMoveOut(sim, a) {
   if (!u || u.type !== 'unit' || u.lease || !owner || (!booked && !sim.reserveTaskWork(owner, t))) {
     releaseClaim(sim, t); return { ok: false, msg: 'The job changed; it was returned to the work queue.' };
   }
+  const basis = moveOutRewardBasis(sim, t); // judged on the job as it stood when the Owner finished it
   delete t.mg01Claim;
   sim.recordLocalOwnerWork(toMin(t.workHours));
   // The Owner did the work: credit it to the Owner role without disturbing the Owner's current walk or queue.
   sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id });
   state(s).done++;
+  const reward = applyMoveOutReward(sim, basis);
   sim.emit('mg01_done', { unit: u.id });
-  return { ok: true, unit: u.id, msg: `${u.name} is clean and rent-ready.` };
+  return { ok: true, unit: u.id, reward, msg: `${u.name} is clean and rent-ready. ${reward.msg}` };
 }
 
 // ---------------------------------------------------------------- MG-HUB-2 Immersive Move-Out Turnaround (read-only plan)
@@ -128,7 +138,7 @@ const SMALL = ['boxes', 'bag', 'paint', 'lamp', 'chair', 'bag', 'boxes', 'rug'],
 // of its unit, else null. Uses only existing saved records: the job's creation time equals the unit's vacatedAt (both
 // set by endLease) and a customer account holds that day's 'lease_closed' event for this unit "(moveout)". Months of
 // tenancy come from the same lease's 'lease_opened' event when the account history still holds it.
-export function moveOutVacated(sim, t) {
+export function moveOutVacated(sim, t, detail = false) {
   const s = sim.s, u = t && s.objects[t.obj];
   if (!t || t.type !== 'makeready' || !u || u.type !== 'unit' || !Number.isFinite(u.vacatedAt) || t.created !== u.vacatedAt) return null;
   const day = dayOfT(u.vacatedAt), names = [String(u.num ?? u.name ?? u.id)];
@@ -137,9 +147,53 @@ export function moveOutVacated(sim, t) {
     const c = ev.find((e) => e && e.kind === 'lease_closed' && e.day === day && names.some((n) => e.note === `Unit ${n} closed (moveout)` || e.note === `Unit ${n} closed (move-out)`));
     if (!c) continue;
     const o = c.leaseId != null ? ev.find((e) => e && e.kind === 'lease_opened' && e.leaseId === c.leaseId) : null;
-    return { day, months: o && Number.isFinite(o.day) ? Math.max(0, Math.floor((day - o.day) / 30)) : 0 };
+    const known = !!(o && Number.isFinite(o.day)), months = known ? Math.max(0, Math.floor((day - o.day) / 30)) : 0;
+    if (!detail) return { day, months };
+    // MG-HUB-2R tenancy for the reward: the lease's opening record, else (opening record not kept, e.g. tenants already
+    // renting when the property was acquired) the customer account's 'since' time, which is never later than this lease.
+    if (known) return { day, months, known, from: 'lease' };
+    const since = Number.isFinite(a.since) ? a.since : null;
+    return since == null ? { day, months: 0, known: false } : { day, months: Math.max(0, Math.floor((u.vacatedAt - since) / 1440 / 30)), known: true, from: 'account' };
   }
   return null;
+}
+// ---------------------------------------------------------------- MG-HUB-2R capped reputation reward (owner-approved values)
+export const MG01_REWARD = 0.03, MG01_REWARD_CAP = 0.06, MG01_REWARD_WINDOW = 30, MG01_REWARD_CEILING = 0.95, MG01_REWARD_MIN_MONTHS = 1;
+const r6 = (x) => Math.round(x * 1e6) / 1e6;
+// Whether this job could earn the reward if the Owner settles it now (read-only). Genuine move-out of a still-vacant
+// unit (the same disposal authority as the leftovers), standard make-ready only, tenancy of at least one whole month.
+export function moveOutRewardBasis(sim, t) {
+  if (!t || t.type !== 'makeready' || t.total !== WORK.makeready) return { ok: false, why: 'job' };
+  const u = sim.s.objects[t.obj], v = moveOutVacated(sim, t, true);
+  if (!v || !u || u.lease || u.commercial !== 'unready') return { ok: false, why: 'notMoveOut' };
+  if (!v.known) return { ok: false, why: 'tenancyUnknown' };
+  if (v.months < MG01_REWARD_MIN_MONTHS) return { ok: false, why: 'shortTenancy', months: v.months };
+  return { ok: true, day: v.day, months: v.months };
+}
+// Cleanliness reward still available today under the rolling 30-day cap (read-only).
+export function moveOutRewardRoom(sim) {
+  const m = sim.s.mg01, day = sim.day, rw = m && Array.isArray(m.rw) ? m.rw : [];
+  const inWin = rw.filter((e) => e.d <= day && day - e.d < MG01_REWARD_WINDOW), used = r6(inWin.reduce((a, e) => a + e.a, 0));
+  return { used, room: r6(Math.max(0, MG01_REWARD_CAP - used)), reopens: inWin.length ? Math.min(...inWin.map((e) => e.d)) + MG01_REWARD_WINDOW : null };
+}
+const pts = (x) => { const v = Math.round(x * 1000) / 10; return Number.isInteger(v) ? String(v) : v.toFixed(1); };
+// Called once from finishMoveOut, after the settlement succeeded. Returns the benefit actually applied and why.
+function applyMoveOutReward(sim, basis) {
+  const s = sim.s, none = (why, msg) => ({ applied: 0, reputation: 0, why, msg });
+  if (!basis.ok) return none(basis.why, basis.why === 'shortTenancy' ? 'No reputation bonus: the tenant rented for less than a month.'
+    : basis.why === 'tenancyUnknown' ? 'No reputation bonus: the length of this tenancy is not on record.' : 'No reputation bonus: this was not a tenant move-out.');
+  const e = s.exp, c0 = Number.isFinite(e.cleanliness) ? e.cleanliness : 0;
+  const R = moveOutRewardRoom(sim), ceil = r6(Math.max(0, MG01_REWARD_CEILING - c0));
+  const amt = Math.max(0, Math.floor(Math.min(MG01_REWARD, R.room, ceil) * 1e6 + 1e-6) / 1e6);
+  if (amt <= 0) return R.room <= 0 ? none('cap', `No reputation bonus: the 30-day bonus limit is reached${R.reopens != null ? ` (opens again on Day ${R.reopens})` : ''}.`)
+    : none('ceiling', 'No reputation bonus: cleanliness is already at the 95% limit.');
+  const rep0 = sim.reputation();
+  e.cleanliness = r6(c0 + amt);
+  const m = state(s), day = sim.day;
+  m.rw = [...(Array.isArray(m.rw) ? m.rw : []).filter((x) => x.d <= day && day - x.d < MG01_REWARD_WINDOW), { d: day, a: amt }];
+  const rep = sim.reputation() - rep0, why = amt >= MG01_REWARD ? 'full' : amt >= R.room ? 'capPartial' : 'ceilingPartial';
+  const tail = why === 'full' ? '' : why === 'capPartial' ? ', the most allowed in 30 days' : ', held at the 95% limit', p = pts(amt);
+  return { applied: amt, reputation: rep, why, msg: `Reputation +${rep >= 0.0005 ? pts(rep) : 'under 0.1'} (cleanliness +${p} point${p === '1' ? '' : 's'}${tail}).` };
 }
 // What the Owner finds in this unit: derived from the real unit and sim state, identical every time it is asked.
 export function moveOutPlan(sim, t) {

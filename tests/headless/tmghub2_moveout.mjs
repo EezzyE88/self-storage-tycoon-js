@@ -3,7 +3,8 @@
 // unit (auction clean-outs, scenario-seeded and other preparation jobs have none); the claim, Leave, reload and
 // exactly-once completion are MG-01's own (tmg01_* unchanged); hand-off to staff releases the claim (hours refunded)
 // and uses the existing delegation path, or leaves the job queued; no money, rent, reputation, RNG, clock or speed
-// change; Pause-safe. The reputation reward is not implemented (no decided cap exists). No rendered claim here.
+// change; Pause-safe. MG-HUB-2R: the only allowed economy-side change is the capped cleanliness reward on a genuine
+// personal completion (tested in tmghub2r_reward.mjs), so econ() below leaves cleanliness out. No rendered claim here.
 import assert from 'node:assert/strict';
 import { makeMaple } from '../../js/maple.js';
 import { Sim } from '../../js/sim.js';
@@ -23,7 +24,7 @@ function moveOut(sim, why = 'moveout') {
   const L = leased(sim).find((L) => !sim.s.tasks.some((t) => t.obj === L.unit)); assert.ok(L, 'a leased unit to vacate');
   sim.endLease(L, why); return sim.s.tasks.find((t) => t.type === 'makeready' && t.obj === L.unit);
 }
-const econ = (s) => JSON.stringify({ cash: s.cash, ledger: s.ledger.length, rng: s.rngS, rep: s.rep, reputation: s.reputation, exp: s.exp, speed: s.speed, t: s.t, leases: Object.keys(s.leases).length, finance: s.finance });
+const econ = (s) => JSON.stringify({ cash: s.cash, ledger: s.ledger.length, rng: s.rngS, rep: s.rep, reputation: s.reputation, exp: { ...s.exp, cleanliness: null }, speed: s.speed, t: s.t, leases: Object.keys(s.leases).length, finance: s.finance });
 
 test('disposal authority: derived from existing records only (no new save fields); genuine move-outs qualify, auction clean-outs do not', () => {
   const sim = setup(), t = moveOut(sim);
@@ -59,7 +60,7 @@ test('exactly once: a turnaround settles through mg01Finish once; repeats, Leave
   assert.equal(sim.dispatch({ type: 'mg01Finish', token }).ok, true); assert.equal(u.commercial, 'ready'); assert.ok(!sim.s.tasks.includes(t));
   assert.equal(sim.dispatch({ type: 'mg01Finish', token }).ok, false); assert.equal(sim.dispatch({ type: 'mg01Leave', token }).ok, false); assert.equal(sim.dispatch({ type: 'mg01Handoff', token }).ok, false);
   assert.equal(toMin(sim.workRemaining(ow)), left - toMin(sim.taskHours(t))); assert.equal(sim.s.mg01.done, 1);
-  assert.equal(econ(sim.s), e0, 'no money, rent, reputation, RNG or clock change');
+  assert.equal(econ(sim.s), e0, 'no money, rent, RNG or clock change (the capped cleanliness reward is tested in tmghub2r_reward)');
 });
 test('Leave mid-job and resume: hours refunded, job unchanged and claimable again with the same plan', () => {
   const sim = setup(), t = moveOut(sim), ow = owner(sim), left = sim.workRemaining(ow), p0 = moveOutPlan(sim, t), pick = (x) => JSON.stringify({ a: x.assigned, p: x.prog, t: x.total, v: moveOutVacated(sim, x), f: x.mg01Featured, c: x.mg01Claim }), j0 = pick(t);
@@ -100,9 +101,11 @@ test('Pause: with the game paused, plan and hand-off status read nothing new and
   const { token } = sim.dispatch({ type: 'mg01Start', task: t.id }); assert.equal(sim.s.speed, 0);
   assert.equal(sim.dispatch({ type: 'mg01Finish', token }).ok, true); assert.equal(sim.s.speed, 0);
 });
-test('reputation reward: not implemented (no decided cap exists); completion leaves reputation and experience untouched', () => {
-  const sim = setup(), t = moveOut(sim), r0 = sim.reputation ? JSON.stringify(sim.reputation()) : null, x0 = JSON.stringify(sim.s.exp);
-  const { token } = sim.dispatch({ type: 'mg01Start', task: t.id }); sim.dispatch({ type: 'mg01Finish', token });
-  assert.equal(JSON.stringify(sim.s.exp), x0); if (r0 !== null) assert.equal(JSON.stringify(sim.reputation()), r0);
+test('reputation reward (MG-HUB-2R): completion changes only cleanliness, by exactly the reported applied amount', () => {
+  const sim = setup(), t = moveOut(sim), x0 = { ...sim.s.exp };
+  const { token } = sim.dispatch({ type: 'mg01Start', task: t.id }); const r = sim.dispatch({ type: 'mg01Finish', token });
+  assert.equal(r.ok, true); assert.ok(r.reward && r.reward.applied >= 0 && r.reward.applied <= 0.03);
+  assert.ok(Math.abs(sim.s.exp.cleanliness - x0.cleanliness - r.reward.applied) < 1e-9);
+  assert.deepEqual({ ...sim.s.exp, cleanliness: 0 }, { ...x0, cleanliness: 0 });
 });
 console.log(`ALL PASS: ${passes} MG-HUB-2 move-out groups`);
