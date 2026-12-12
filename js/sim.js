@@ -48,7 +48,7 @@ import { normalizeSupplies, sellAtCounter } from './supplies.js';
 import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, recordRetailWork, shopAction, RETAIL_TASKS, RETAIL, retailRand, retailRoleCan } from './retail.js';
 import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
-import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
+import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut, handoffMoveOut } from './moveout.js';
 import { recoverHub, hubClaimed, startCartJob, leaveCartJob, finishCartJob } from './hub.js';
 import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay, pendingAdmin, closePendingAdmin } from './adminwork.js';
 import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
@@ -1992,6 +1992,7 @@ export class Sim {
   act_mg01Start(a) { return startMoveOut(this, a); }
   act_mg01Leave(a) { return leaveMoveOut(this, a); }
   act_mg01Finish(a) { return finishMoveOut(this, a); }
+  act_mg01Handoff(a) { return handoffMoveOut(this, a); } // MG-HUB-2: hand the claimed job to staff
   // MG-10 Cart Roundup (Activity Hub): claim, leave and finish one stray-cart job personally (js/hub.js).
   act_hubCartStart(a) { return startCartJob(this, a); }
   act_hubCartLeave(a) { return leaveCartJob(this, a); }

@@ -6,6 +6,8 @@
 // elevators, and stairs for people only, never for a cart), with soft wall sliding.
 // Controls, all usable together: drag to look; a virtual stick (steer or strafe); tap the ground to walk there;
 // Guide to walk the gold route to the current objective. Keyboard: WASD/arrows, Space/Enter acts, Esc pauses.
+// MG-HUB-2: an activity (js/moveoutfp.js, the Immersive Move-Out Turnaround) can ride on this layer through a small set
+// of hooks (objective, action, HUD, taps, drags, in-unit movement, camera); with no activity every path is unchanged.
 // Mechanics ported as plain JS from the recovered Hub prototype (sst-activity-hub-review-candidate 9d63328:
 // radial stick dead zone, dive timing, slide-along-wall collision and bump cooldown); no framework imported.
 import * as THREE from 'three';
@@ -47,6 +49,7 @@ const CSS = `body.hubfp-on>:not(#hubfp):not(canvas){visibility:hidden!important}
 #hubfp .hf-fade{position:absolute;inset:0;background:#0d161d;opacity:1;pointer-events:none;transition:opacity .25s}
 #hubfp .hf-veil{position:absolute;inset:0;background:#101820dd;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center}#hubfp .hf-veil.show{display:flex}
 #hubfp .hf-veil strong{font-size:22px}#hubfp .hf-veil p{margin:0;color:#d3dcdc;font-size:13px;max-width:320px}#hubfp .hf-veil button{min-width:180px}#hubfp .hf-veil .pri{background:#f2c94c;color:#1b1f22;font-weight:760}
+#hubfp.hf-inside .hf-run,#hubfp.hf-inside .hf-guide,#hubfp.hf-inside .hf-floorbtn,#hubfp.hf-inside .hf-compass{display:none!important}
 #hubfp .hf-floor{position:absolute;right:10px;top:calc(64px + env(safe-area-inset-top));background:#13202ac7;border-radius:10px;padding:4px 8px;font-size:12px;font-weight:700;pointer-events:none}
 @media (max-height:700px){#hubfp .hf-stick{width:116px;height:116px}#hubfp .hf-act{min-height:52px}#hubfp .hf-hint{bottom:calc(136px + env(safe-area-inset-bottom))}}`;
 
@@ -129,6 +132,7 @@ export function enterFirstPerson(opts) {
   // ---------------------------------------------------------------- state
   const owner = s.staff.find((x) => x.role === 'owner'), ownerAg = owner && s.agents.find((a) => a.sid === owner.id);
   let mode = opts.mode, token = opts.token || null, taskId = opts.task || null;
+  let act = opts.activity || null, actPtr = null; // MG-HUB-2 activity riding on this walk (null: MG-HUB-1 behavior)
   const P = { f: 0, x: 0, z: 0, yaw: 0, pitch: -0.05 };
   const spawn = () => {
     if (ownerAg && !ownerAg.hidden && inb(Math.floor(ownerAg.x), Math.floor(ownerAg.y)) && standable(ownerAg.f || 0, sim.idx(Math.floor(ownerAg.x), Math.floor(ownerAg.y)))) return { f: ownerAg.f || 0, x: ownerAg.x, z: ownerAg.y };
@@ -154,6 +158,7 @@ export function enterFirstPerson(opts) {
     }
     P.yaw = best ? best.yaw : Math.round(mid / (Math.PI / 2)) * (Math.PI / 2);
   }
+  if (act && act.spawn) { const sp = act.spawn(); if (sp) Object.assign(P, sp); }
   const cart = { id: null, held: false, x: 0, z: 0, f: 0, yaw: 0, phantom: false, home: null, mesh: null };
   const stats = { runTaps: 0, maxRun: 0, t0: 0, bumps: 0, lastBump: -9, steps: 0, inputs: 0, taps: 0, guideUses: 0, stuck: 0, offGraph: 0, frames: 0 };
   let path = null, pathI = 0, guide = false, lastLook = -9, time = 0, paused = false, closed = false, busy = false, result = null, ride = null;
@@ -289,6 +294,7 @@ export function enterFirstPerson(opts) {
   // ---------------------------------------------------------------- objectives
   const corralCell = () => cart.home ? (sim.taskCell({ type: 'x', obj: cart.home.id }) || { f: cart.home.f || 0, x: cart.home.x, y: cart.home.y }) : null;
   const objective = () => {
+    if (act) return act.objective();
     if (mode === 'explore') return null;
     if (!cart.held) return { f: cart.f, x: cart.x, z: cart.z, kind: 'cart' };
     const h = cart.home; if (!h) return null;
@@ -328,6 +334,7 @@ export function enterFirstPerson(opts) {
   };
   const objectiveNode = () => {
     const o = objective(); if (!o) return null;
+    if (o.cell) return sim.node(o.cell.f, o.cell.x, o.cell.y); // an activity names the exact cell to walk to
     if (o.kind === 'corral') { const c = corralCell(); return c ? sim.node(c.f, c.x, c.y) : null; }
     // the walkable cell next to the cart, chosen like a staff member would approach it
     const cx = Math.floor(o.x), cz = Math.floor(o.z);
@@ -348,6 +355,7 @@ export function enterFirstPerson(opts) {
     if (!follow(route, 'guide')) hint(goal === sim.node(P.f, Math.floor(P.x), Math.floor(P.z)) ? 'You are here.' : cart.held ? 'No cart route from here. Carts need halls and a working elevator.' : 'No walking route from here.');
   };
   const tapTo = (cx, cy) => {
+    if (act && act.tap && act.tap(cx, cy)) return;
     const rect = rend.canvas.getBoundingClientRect(), ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
     const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, fpCam);
     // tap the cart itself to take it
@@ -410,7 +418,8 @@ export function enterFirstPerson(opts) {
       const ang = Math.atan2(-(cart.x - P.x), -(cart.z - P.z)); turnTo = ang;
       const v = fwd(ang); P.x = cart.x - v.x * CART_AHEAD; P.z = cart.z - v.z * CART_AHEAD;
       if (!legal(P.x, P.z, ang)) { P.x = Math.floor(cart.x) + 0.5 - v.x * 0.01; P.z = Math.floor(cart.z) + 0.5 - v.z * 0.01; }
-      P.yaw = ang; cart.yaw = ang; P.pitch = Math.min(P.pitch, PUSH_PITCH); sfx('cart'); hint(set.stick ? 'Push with the stick, or tap where to go. Gold shows the way.' : 'Tap where to go. Gold shows the way.', 3.2);
+      P.yaw = ang; cart.yaw = ang; P.pitch = Math.min(P.pitch, PUSH_PITCH); sfx('cart'); if (act && act.took) act.took(); else hint(set.stick ? 'Push with the stick, or tap where to go. Gold shows the way.' : 'Tap where to go. Gold shows the way.', 3.2);
+    } else if (act) { if (actionKind) act.act(actionKind);
     } else if (actionKind === 'park') {
       busy = true; stopPath();
       const secs = Math.round((performance.now() - stats.t0) / 100) / 10;
@@ -424,8 +433,16 @@ export function enterFirstPerson(opts) {
       if (!r || !r.ok) { hint(r && r.msg || 'This cart job is not available right now.'); sfx('refuse'); return; }
       mode = 'cart'; token = r.token; taskId = t.id; opts.corral = r.corral; loadCart(r.cart); stats.t0 = performance.now(); stats.bumps = 0;
       actionKind = 'take'; doAction();
+    } else if (actionKind === 'unitjob') { // MG-HUB-2: a unit waiting to be turned over, taken on at its door
+      const u = unitHere(); if (!u || !opts.startMoveOut) return;
+      const r = opts.startMoveOut(u.task);
+      if (!r || !r.ok || !r.activity) { hint(r && r.msg || 'This unit is not available to turn over right now.'); sfx('refuse'); return; }
+      startActivity(r.activity);
     }
   };
+  // In free walk, the vacant unit whose door you are standing at, when its make-ready job can be done by hand.
+  const unitHere = () => (mode === 'explore' && !act && opts.unitJobFor ? opts.unitJobFor(P) : null);
+  const startActivity = (a) => { act = a; mode = 'moveout'; taskId = a.task; stopPath(); stats.t0 = performance.now(); lastHud = ''; act.init(makeCtx()); };
   let turnTo = null;
   const fmtSecs = (x) => x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${x.toFixed(1)} s`;
 
@@ -441,6 +458,7 @@ export function enterFirstPerson(opts) {
     if (e.target.closest('button') || paused || closed) return;
     e.preventDefault(); g.lastInput = performance.now();
     if (stick.id == null && inStickZone(e)) { const r = stickRect(); stick.id = e.pointerId; stick.ox = r.left + r.width / 2; stick.oy = r.top + r.height / 2; moveStick(e); stats.inputs++; }
+    else if (act && actPtr == null && act.down && act.down(e)) { actPtr = e.pointerId; stats.inputs++; }
     else if (look.id == null) { look.id = e.pointerId; look.sx = look.lx = e.clientX; look.sy = look.ly = e.clientY; look.t0 = performance.now(); look.moved = false; }
     try { host.setPointerCapture(e.pointerId); } catch {}
   };
@@ -455,6 +473,7 @@ export function enterFirstPerson(opts) {
   const onMove = (e) => {
     g.lastInput = performance.now();
     if (e.pointerId === stick.id) { moveStick(e); return; }
+    if (actPtr != null && e.pointerId === actPtr) { if (act && act.move) act.move(e); return; }
     if (e.pointerId === look.id) {
       const dx = e.clientX - look.lx, dy = e.clientY - look.ly; look.lx = e.clientX; look.ly = e.clientY;
       if (Math.hypot(e.clientX - look.sx, e.clientY - look.sy) > 9) look.moved = true;
@@ -463,6 +482,7 @@ export function enterFirstPerson(opts) {
   };
   const onUp = (e) => {
     if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; ui.knob.style.transform = ''; }
+    else if (actPtr != null && e.pointerId === actPtr) { actPtr = null; if (act && act.up) act.up(e); }
     else if (e.pointerId === look.id) { look.id = null; if (!look.moved && performance.now() - look.t0 < 450) { stats.inputs++; tapTo(e.clientX, e.clientY); } }
   };
   host.addEventListener('pointerdown', onDown); host.addEventListener('pointermove', onMove);
@@ -492,8 +512,8 @@ export function enterFirstPerson(opts) {
   ui.run.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); runTap(); } });
   ui.run.addEventListener('click', (e) => { if (e.detail === 0) runTap(); }); // keyboard and switch access activate with a click
   const pause = (title, text) => {
-    if (closed) return; paused = true; stopPath(); runTaps.length = 0; runLevel = 0; stick.id = look.id = null; stick.x = stick.y = 0; ui.knob.style.transform = ''; keys.clear();
-    ui.vt.textContent = title; ui.vp.textContent = text || (mode === 'cart' ? 'The clock is held while you are walking. Leave returns this cart job to the queue unchanged.' : 'The clock is held while you are walking the facility.');
+    if (closed) return; paused = true; stopPath(); runTaps.length = 0; runLevel = 0; stick.id = look.id = null; if (actPtr != null) { actPtr = null; if (act && act.up) act.up(null); } stick.x = stick.y = 0; ui.knob.style.transform = ''; keys.clear();
+    ui.vt.textContent = title; ui.vp.textContent = text || (act ? act.pauseText() : mode === 'cart' ? 'The clock is held while you are walking. Leave returns this cart job to the queue unchanged.' : 'The clock is held while you are walking the facility.');
     ui.veil.classList.add('show'); ui.resume.focus();
   };
   const resume = () => { paused = false; ui.veil.classList.remove('show'); };
@@ -502,6 +522,7 @@ export function enterFirstPerson(opts) {
   const leave = () => {
     if (closed || busy) return; busy = true;
     if (mode === 'cart' && token != null && opts.onLeave) opts.onLeave(token);
+    else if (act && act.leave) act.leave();
     finish(null);
   };
   ui.leave.addEventListener('click', leave); ui.vleave.addEventListener('click', leave);
@@ -512,9 +533,9 @@ export function enterFirstPerson(opts) {
   const finish = (res) => {
     result = res;
     if (res && (res.ok || res.practice)) {
-      ui.vt.textContent = res.practice ? 'Practice complete' : 'Cart returned'; ui.vp.textContent = res.msg + (res.practice ? ' Practice never changes your property.' : '');
+      ui.vt.textContent = res.title || (res.practice ? 'Practice complete' : 'Cart returned'); ui.vp.textContent = res.msg + (res.practice ? ' Practice never changes your property.' : '');
       ui.resume.textContent = 'Back to the office'; ui.vleave.textContent = 'Keep walking';
-      ui.resume.onclick = () => close(); ui.vleave.onclick = () => { ui.veil.classList.remove('show'); ui.resume.textContent = 'Resume'; ui.vleave.textContent = 'Leave'; ui.resume.onclick = resume; ui.vleave.onclick = leave; mode = 'explore'; cart.id = null; cart.held = false; token = null; busy = false; paused = false; stats.bumps = 0; };
+      ui.resume.onclick = () => close(); ui.vleave.onclick = () => { ui.veil.classList.remove('show'); ui.resume.textContent = 'Resume'; ui.vleave.textContent = 'Leave'; ui.resume.onclick = resume; ui.vleave.onclick = leave; if (act) { act.dispose(); act = null; host.classList.remove('hf-inside'); } mode = 'explore'; cart.id = null; cart.held = false; token = null; busy = false; paused = false; stats.bumps = 0; };
       paused = true; ui.veil.classList.add('show'); ui.resume.focus();
       return;
     }
@@ -525,6 +546,7 @@ export function enterFirstPerson(opts) {
     setTimeout(() => {
       window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKey, true); document.removeEventListener('visibilitychange', onVis);
       cancelAnimationFrame(raf); rend.onFrame = prevFrame;
+      if (act) { act.dispose(); act = null; }
       rend.scene.remove(G); // the walk's own guide and cart geometry and materials are disposed here
       dotGeo.dispose(); dots.material.dispose(); dots.dispose(); beam.geometry.dispose(); ring.geometry.dispose(); ring.material.dispose(); goldMat.dispose(); kit.dispose();
       rend.fpCam = null; rend.fpHide = null; rend.setFpSigns(false);
@@ -546,8 +568,10 @@ export function enterFirstPerson(opts) {
     if (hintT > 0 && (hintT -= dt) <= 0) ui.hint.classList.remove('show');
     // R1-A: walking up to the loose cart turns you to it (unless you are looking around yourself), so the cart is in
     // view above the buttons rather than behind them.
-    { const near = !paused && mode !== 'explore' && nearCart(); if (near && !wasNear && time - lastLook > 0.8 && !path) faceCart(); wasNear = near; }
-    if (!paused && !ride) {
+    { const near = !paused && mode !== 'explore' && nearCart() && !(act && act.inside()); if (near && !wasNear && time - lastLook > 0.8 && !path) faceCart(); wasNear = near; }
+    // MG-HUB-2: inside a unit the activity moves the player itself (unit floors are not on the walk graph)
+    if (!paused && !ride && act && act.inside()) { act.drive(dt, stick, keys); stats.frames++; }
+    else if (!paused && !ride) {
       // ---- intended motion
       let fwdIn = 0, sideIn = 0, turnIn = 0;
       const steer = cart.held || set.turn === 'steer';
@@ -624,6 +648,7 @@ export function enterFirstPerson(opts) {
     holdBack += ((cart.held ? HOLD_BACK : 0) - holdBack) * Math.min(1, dt * 6); const hb = fwd(P.yaw);
     fpCam.position.set(P.x - hb.x * holdBack, P.f * FLOOR_H + EYE + bob + (1 - ease) * 7, P.z - hb.z * holdBack + (1 - ease) * 3.5);
     fpCam.rotation.set(P.pitch - (1 - ease) * 1.05 + sh, P.yaw, 0);
+    if (act && act.camera) act.camera(fpCam, ease);
     // shadows and the sun follow the player
     rend.center.set(P.x, 0, P.z);
     // ---- the pushed cart lags a touch behind the turn, which reads as weight
@@ -644,13 +669,14 @@ export function enterFirstPerson(opts) {
     } else cartMesh.visible = false;
     if (kick > 0) kick = Math.max(0, kick - dt * 0.5);
     drawLoose(dt);
+    if (act) act.frame(dt, paused);
     // ---- gold guide: beam and ring on the objective, dots along the route on this floor
     const o = objective();
     beam.visible = ring.visible = !!o && o.f === P.f;
     if (o && beam.visible) { const near = Math.hypot(o.x - P.x, o.z - P.z); beam.visible = near > 1.6; goldMat.opacity = Math.min(0.55, (near - 1.6) * 0.3); } // the beam marks the way, not your face
     if (o) {
       const y = o.f * FLOOR_H; beam.position.set(o.x, y + 0.8 + Math.sin(time * 2.4) * 0.05, o.z); ring.position.set(o.x, y + 0.04, o.z);
-      ring.scale.setScalar(o.kind === 'corral' ? 1.6 + Math.sin(time * 3) * 0.06 : 1 + Math.sin(time * 3) * 0.06);
+      ring.scale.setScalar(o.kind === 'corral' || o.kind === 'dumpster' ? 1.6 + Math.sin(time * 3) * 0.06 : 1 + Math.sin(time * 3) * 0.06);
     }
     routeT -= dt; if (routeT <= 0) { routeT = 0.4; drawRoute(); }
     // ---- HUD
@@ -700,22 +726,25 @@ export function enterFirstPerson(opts) {
   const hud = (o) => {
     const fl = `Floor ${P.f + 1}`;
     let title, detail;
-    if (mode === 'explore') { title = 'Walking the facility'; detail = strayJobs() ? 'Stray carts are real jobs: walk up to one to return it.' : 'Tap the ground to walk there, or use the stick.'; }
+    if (act) ({ title, detail } = act.hud());
+    else if (mode === 'explore') { title = 'Walking the facility'; detail = strayJobs() ? 'Stray carts are real jobs: walk up to one to return it.' : 'Tap the ground to walk there, or use the stick.'; }
     else if (!cart.held) { title = mode === 'practice' ? 'Practice: fetch the cart' : 'Cart Roundup: find the cart'; detail = 'Follow the gold to the loose cart.'; }
     else { title = mode === 'practice' ? 'Practice: push it home' : 'Cart Roundup: push it home'; detail = `Take it to ${cart.home ? (sim.objName(cart.home) || 'the corral') : 'the corral'}${cart.home && (cart.home.f || 0) !== P.f ? ` on Floor ${(cart.home.f || 0) + 1}` : ''}.${stats.bumps ? ` ${stats.bumps} bump${stats.bumps === 1 ? '' : 's'}.` : ''}`; }
     // action
     let kind = null, label = '';
-    if (mode !== 'explore' && nearCart()) { kind = 'take'; label = 'Take the cart'; }
+    if (act) { const a = act.action(); if (a) { kind = a.kind; label = a.label; } }
+    else if (mode !== 'explore' && nearCart()) { kind = 'take'; label = 'Take the cart'; }
     else if (mode !== 'explore' && atCorral()) { kind = 'park'; label = 'Park in corral'; }
-    else if (mode === 'explore') { const t = strayHere(); if (t) { kind = 'job'; label = `Return this cart · ${sim.taskHours(t)}h`; blockedSaid = null; } else sayBlocked(); }
+    else if (mode === 'explore') { const t = strayHere(); if (t) { kind = 'job'; label = `Return this cart · ${sim.taskHours(t)}h`; blockedSaid = null; } else { const u = unitHere(); if (u) { kind = 'unitjob'; label = u.label; } else sayBlocked(); } }
     actionKind = kind;
     const fo = floorOptions();
-    const key = [title, detail, kind, label, fl, fo.map((x) => x.kind + x.f).join(), set.stick, guide, !!path].join('|');
+    const inside = !!(act && act.inside());
+    const key = [title, detail, kind, label, fl, fo.map((x) => x.kind + x.f).join(), set.stick, guide, !!path, inside].join('|');
     if (key !== lastHud) {
-      lastHud = key; ui.title.textContent = title; ui.detail.textContent = detail; ui.floor.textContent = fl;
+      lastHud = key; host.classList.toggle('hf-inside', inside); ui.title.textContent = title; ui.detail.textContent = detail; ui.floor.textContent = fl;
       ui.act.textContent = label; ui.act.classList.toggle('hide', !kind);
       ui.floors.forEach((b, i) => { const x = fo[i]; b.classList.toggle('hide', !x); if (x) { b.dataset.f = x.f; b.textContent = `${x.kind} to Floor ${x.f + 1}`; } });
-      ui.guide.classList.toggle('hide', mode === 'explore' && !path);
+      ui.guide.classList.toggle('hide', (mode === 'explore' && !path) || !!(act && !objective()));
       ui.guide.textContent = mode === 'explore' ? 'Stop' : guide ? 'Stop guide' : 'Guide me';
     }
     // compass toward the objective
@@ -732,13 +761,24 @@ export function enterFirstPerson(opts) {
   let raf = 0; const keepAwake = () => { if (closed) return; rend.camV = (rend.camV || 0) + 1; raf = requestAnimationFrame(keepAwake); }; raf = requestAnimationFrame(keepAwake);
   hint(mode === 'explore' ? 'Drag to look around. Tap the ground to walk there. Tap Run fast to run.' : set.stick ? 'Drag to look. Use the stick or tap the ground to walk. Gold shows the way.' : 'Drag to look. Tap the ground to walk. Gold shows the way.', 4);
 
+  // MG-HUB-2: what an activity may use (the same scene, cart, inputs and HUD this walk already owns).
+  function makeCtx() {
+    return { THREE, sim, s, rend, g, G, fpCam, P, cart, cartMesh, kit, host, ui, set, hint, sfx, thud, FLOOR_H, EYE,
+      nearCart, faceTo: (yaw) => { turnTo = yaw; }, stopPath, standable, nbr, allowed, pause,
+      cartFace: () => faceCart(), lookAt: (x, z) => { turnTo = Math.atan2(-(x - P.x), -(z - P.z)); },
+      end: (res) => { if (closed) return; busy = true; result = res; close(); },
+      finish: (res) => { busy = true; finish(res); }, isBusy: () => busy, release: () => { busy = false; },
+      ray: (cx, cy) => { const rect = rend.canvas.getBoundingClientRect(), rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1), fpCam); return rc; },
+      stats };
+  }
+  if (act) act.init(makeCtx());
   // Test and diagnostics surface (read-only apart from the same inputs a player has).
   const api = {
     get mode() { return mode; }, get closed() { return closed; }, get paused() { return paused; }, get held() { return cart.held; }, get action() { return actionKind; },
     get token() { return token; }, get time() { return time; }, get fpCam() { return fpCam; }, get task() { return taskId; }, stats, player: P, cart, floors: floorOptions, objective, guide: guideMe, act: doAction, leave, pause, resume, close, tapTo,
     route: () => { const goal = objectiveNode(); return goal == null ? null : bfsTo(goal, true); }, goFloor, legal,
     setStick: (x, y) => { stick.x = x; stick.y = y; if ((x || y) && path) stopPath(); },
-    get following() { return !!path; }, get runLevel() { return runLevel; }, run: runTap,
+    get following() { return !!path; }, get runLevel() { return runLevel; }, run: runTap, get activity() { return act; },
   };
   return api;
 }

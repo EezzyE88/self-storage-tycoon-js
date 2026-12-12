@@ -64,7 +64,7 @@ import { officeSiteStep, openingSteps, openingStepsNote, openNeeds } from './ope
 import { cancelLineOutcome, cancelLineNotice } from './securityline.js';
 import { verticalLayout, verticalDone, verticalCheck, authoredPlacement } from './blueprint.js';
 import { expansionEvidence, cancellationBreakdown, served } from './vertical.js';
-import { moveOutCheck } from './moveout.js';
+import { moveOutCheck, moveOutPlan, moveOutHandoffCheck } from './moveout.js';
 import { assetTypeName, idleCorralCarts } from './removal.js';
 import { playMoveOut } from './moveoutplay.js';
 import { cartJobCheck, cartJobs } from './hub.js'; // MG-HUB-1 Activity Hub
@@ -554,6 +554,7 @@ export class UI {
         const result = this.do(act, true); if (result.ok && ['loan', 'borrow'].includes(act.type) && this.sim.s.lesson?.id === 'financing') { this.do({ type: 'tutFlag', flag: 'finAck' }); this.sim.poll(); this.renderTut(true); } if (act.type === 'renovate') { this.sim.poll(); if (!this.sim.s.objects[this.sel]) { const nu = this.sim.objs('unit').filter((u) => u.id > act.unit).pop(); this.sel = nu ? nu.id : null; } } if (['expandOffice', 'commission', 'delegateTask', 'delegateTaskFor', 'ownerTask', 'ownerMakeReady', 'renovate', 'collect', 'policy', 'borrow', 'payoff', 'loan', 'repay', 'ad', 'upperPricing', 'decision'].includes(act.type)) this.renderSheet(true); break; }
       case 'sel': this.select(+v, true); break;
       case 'mg01': this.openMoveOut(+v); break;
+      case 'mg01c': this.openMoveOutClassic(+v); break;
       case 'hubWalk': this.openHub('explore'); break;
       case 'hubCart': this.openHub('cart', +v); break;
       case 'hubPractice': this.openHub('practice'); break;
@@ -2566,7 +2567,7 @@ export class UI {
       const delegateSt = delegate && delegate.st;
       const who = t.assigned === 'vendor' ? 'Vendor booked' : t.assigned ? staffName(t.assigned) + (t.queued ? ' (queued)' : '') : t.unreachable ? 'Unreachable - check routes' : 'Unassigned';
       const loc = t.obj && s.objects[t.obj] ? s.objects[t.obj] : t.x != null ? t : null;
-      h += `<div class="item job"><div class="grow"><b>${t.pri >= 2 ? '<span class="pill r">Urgent</span> ' : ''}${t.mg01Featured && !t.assigned ? '<span class="pill g">Featured</span> ' : ''}${esc(t.label)}</b><small>${who}${t.prog ? ' · ' + pct(t.prog) : ''} · ${hrs}h work</small>${t.mg01Featured && !t.assigned && moveOutCheck(sim, t).ok ? '<p class="note">Optional: sweep and mop it yourself. The unit is rent-ready the moment it is clean.</p>' : ''}${t.assigned ? `<p class="note">${esc(this.jobWait(t))}</p>` : ''}${!t.assigned ? this.delegationHtml(t) : ''}${!t.assigned && (t.need === 'repair_complex' || t.need === 'repair_simple') ? this.spendingHtml(t.need === 'repair_complex' ? 650 : 250, 0, 'after vendor') : ''}</div><div class="row wrap">
+      h += `<div class="item job"><div class="grow"><b>${t.pri >= 2 ? '<span class="pill r">Urgent</span> ' : ''}${t.mg01Featured && !t.assigned ? '<span class="pill g">Featured</span> ' : ''}${esc(t.label)}</b><small>${who}${t.prog ? ' · ' + pct(t.prog) : ''} · ${hrs}h work</small>${t.mg01Featured && !t.assigned && moveOutCheck(sim, t).ok ? '<p class="note">Optional: turn it over yourself in first person (inspect, haul, sweep, mop). The unit is rent-ready the moment it passes.</p>' : ''}${t.assigned ? `<p class="note">${esc(this.jobWait(t))}</p>` : ''}${!t.assigned ? this.delegationHtml(t) : ''}${!t.assigned && (t.need === 'repair_complex' || t.need === 'repair_simple') ? this.spendingHtml(t.need === 'repair_complex' ? 650 : 250, 0, 'after vendor') : ''}</div><div class="row wrap">
         ${loc ? `<button class="btn sm" data-a="focus" data-x="${loc.x}" data-y="${loc.y}">View</button>` : ''}
         ${!t.assigned && delegateSt && sim.taskDelegation(t)?.status !== 'available' ? `<button class="btn sm pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id })}'>Queue ${ROLES[delegateSt.role].name} · ${hrs}h</button>` : ''}
         ${!t.assigned && ownerCan ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id, forceOwner: true })}' ${hrs > ownerLeft ? 'disabled' : ''}>Send Owner · ${hrs}h</button>` : ''}
@@ -4906,8 +4907,15 @@ export class UI {
     const c = moveOutCheck(this.sim, t); if (!c.ok && c.why !== 'hours') return '';
     return `<button class="btn ${size} ${c.featured ? 'pri' : ''}" data-a="mg01" data-v="${t.id}" ${c.ok ? '' : 'disabled'}>Clean it yourself · ${this.sim.taskHours(t)}h</button>`;
   }
+  // MG-HUB-2: the Immersive Move-Out Turnaround (first person, js/moveoutfp.js). The original MG-01 screen stays
+  // available as Classic, and is used if the first-person layer cannot load.
   openMoveOut(id) {
-    if (this.mg01 || this.title) return false;
+    const sim = this.sim, t = sim.s.tasks.find((x) => x.id === id);
+    if (!t || !moveOutCheck(sim, t).ok) { this.toast('This unit-preparation job is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; }
+    return this.openHub('moveout', id);
+  }
+  openMoveOutClassic(id) {
+    if (this.mg01 || this.hub || this.title) return false;
     const sim = this.sim, t = sim.s.tasks.find((x) => x.id === id);
     if (!t || !moveOutCheck(sim, t).ok) { this.toast('This unit-preparation job is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; }
     this.pauseForPopup('mg01');
@@ -4946,11 +4954,11 @@ export class UI {
   syncHubWalk() {
     const b = this.$('hubWalkBtn'); if (!b) return;
     if (!document.getElementById('hubwalk-style')) { const st = document.createElement('style'); st.id = 'hubwalk-style'; st.textContent = HUBWALK_CSS; document.head.appendChild(st); }
-    const on = !this.title && !this.hub && !this.mg01 && this.hubEligible(), n = on ? cartJobs(this.sim).length : 0, key = on + '|' + n;
+    const on = !this.title && !this.hub && !this.mg01 && this.hubEligible(), carts = on ? cartJobs(this.sim).length : 0, units = on ? this.sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(this.sim, t).ok).length : 0, n = carts + units, key = on + '|' + carts + '|' + units;
     if (this.hWalkKey === key) return; this.hWalkKey = key;
     b.hidden = !on; const dot = b.querySelector('.hubdot'); if (dot) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : String(n); }
-    b.setAttribute('aria-label', n ? `Walk the facility in first person. ${n} stray cart${n === 1 ? '' : 's'} to return.` : 'Walk the facility in first person');
-    if (on && n && !this.hubTipShown && hubSettings().offers && hubRecords().carts === 0) { this.hubTipShown = true; this.toast('A cart is loose. Tap the walking figure by the floor buttons to push it back yourself.'); }
+    b.setAttribute('aria-label', n ? `Walk the facility in first person. ${[carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', units ? `${units} unit${units === 1 ? '' : 's'} to turn over` : ''].filter(Boolean).join(', ')}.` : 'Walk the facility in first person');
+    if (on && carts && !this.hubTipShown && hubSettings().offers && hubRecords().carts === 0) { this.hubTipShown = true; this.toast('A cart is loose. Tap the walking figure by the floor buttons to push it back yourself.'); }
   }
   hubCardHtml() {
     const sim = this.sim, s = sim.s;
@@ -4958,7 +4966,7 @@ export class UI {
     const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length;
     const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : ''].filter(Boolean).join(' · ');
     return `<h3>Activity Hub</h3><section class="hub-card"><p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
-      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
+      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
   }
   showHub() {
     const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok);
@@ -4969,26 +4977,47 @@ export class UI {
       <h3>Playable now</h3><div class="list">
         <div class="item"><div class="grow"><b>Walk the facility</b><small>First person, any time. Walk up to a stray cart to take on its real job.</small></div><button class="btn sm pri" data-a="hubWalk">Walk</button></div>
         <div class="item"><div class="grow"><b>Cart Roundup</b><small>${carts.length ? `${carts.length} stray cart${carts.length === 1 ? '' : 's'} waiting. Uses the job's Owner hours, like Send Owner.` : 'No stray carts right now.'}</small></div>${carts.length ? `<button class="btn sm" data-a="hubCart" data-v="${carts[0].id}">Start</button>` : ''}</div>
-        <div class="item"><div class="grow"><b>Move-Out Turnaround</b><small>${clean.length ? `${clean.length} unit${clean.length === 1 ? '' : 's'} ready to clean from the Work queue.` : 'Appears on make-ready jobs in the Work queue.'}</small></div></div>
+        <div class="item"><div class="grow"><b>Move-Out Turnaround</b><small>${clean.length ? `${clean.length} unit${clean.length === 1 ? '' : 's'} to turn over. First person: inspect, haul leftovers, sweep, mop, patch. Classic is the original sweep-and-mop screen.` : 'Appears when a tenant moves out and the unit needs preparing. Uses the job\'s Owner hours, like Send Owner.'}</small></div>${clean.length ? `<div class="row"><button class="btn sm pri" data-a="mg01" data-v="${clean[0].id}">Play</button><button class="btn sm" data-a="mg01c" data-v="${clean[0].id}">Classic</button></div>` : ''}</div>
         <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
       </div>
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
       <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? tog('haptics', st.haptics, 'Vibration on bumps') : ''}</div>${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? '' : '<p class="note">This device can’t vibrate (iPhone Safari doesn’t allow it), so bumps shake the view and thud instead.</p>'}
       <div class="row wrap">${[0.6, 1, 1.5].map((x) => pick('sens', String(x), String(st.sens), x === 1 ? 'Look speed: normal' : x < 1 ? 'Look speed: slow' : 'Look speed: fast')).join('')}</div>
       <div class="row wrap">${tog('offers', st.offers, 'Return-it-yourself buttons on cart jobs')}</div>
-      <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)})</p>
+      <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)}) · units turned over: ${r.units} (best ${secs(r.unitBest)})</p>
     </div></div>`;
   }
   openHub(mode, taskId = null) {
     if (this.hub || this.mg01 || this.title) return false;
     this.hub = { loading: true };
-    import('./hubplay.js').then((m) => { this.hub = null; this.startHub(m.enterFirstPerson, mode, taskId); }, () => { this.hub = null; this.toast('The facility walk could not load.', 'bad'); });
+    Promise.all([import('./hubplay.js'), import('./moveoutfp.js')]).then(([m, mo]) => { this.hub = null; this.startHub(m.enterFirstPerson, mode, taskId, mo.moveOutActivity); }, () => { this.hub = null; if (mode === 'moveout') this.openMoveOutClassic(taskId); else this.toast('The facility walk could not load.', 'bad'); });
     return true;
   }
-  startHub(enterFirstPerson, mode, taskId) {
+  startHub(enterFirstPerson, mode, taskId, moveOutActivity = null) {
     if (this.hub || this.mg01 || this.title) return false;
     const sim = this.sim, s = sim.s;
     let r = null;
+    // MG-HUB-2: claim a genuine make-ready job (mg01Start, exactly as MG-01) and build its first-person turnaround
+    const makeMO = (id) => {
+      const t = s.tasks.find((x) => x.id === id), plan = t && moveOutPlan(sim, t);
+      if (!t || !plan || !moveOutActivity || !moveOutCheck(sim, t).ok) return { ok: false, msg: 'This unit is not available to turn over right now.' };
+      const hours = sim.taskHours(t), st = sim.dispatch({ type: 'mg01Start', task: id }); if (!st.ok) return st;
+      const token = st.token;
+      return { ok: true, activity: moveOutActivity({ sim, task: id, token, plan, hours,
+        onFinish: () => { const res = sim.dispatch({ type: 'mg01Finish', token }); if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg, 'good'); } return res; },
+        onLeave: () => { sim.dispatch({ type: 'mg01Leave', token }); this.g.autosavePaused?.(); this.toast('Unit preparation returned to the work queue. No Owner hours used.'); },
+        onHandoff: () => { const res = sim.dispatch({ type: 'mg01Handoff', token }); this.g.autosavePaused?.(); this.toast(res.msg, res.delegated ? 'good' : ''); return res; },
+        handoffStatus: () => moveOutHandoffCheck(sim, t) }) };
+    };
+    const unitJobFor = (P) => {
+      for (const t of s.tasks) {
+        if (t.type !== 'makeready' || !moveOutCheck(sim, t).ok) continue;
+        const u = s.objects[t.obj]; if (!u || (u.f || 0) !== P.f) continue;
+        if (sim.unitFront(u).some((c) => Math.hypot(c.x + 0.5 - P.x, c.y + 0.5 - P.z) < 0.8)) return { task: t.id, label: `Turn over ${u.name} · ${sim.taskHours(t)}h` };
+      }
+      return null;
+    };
+    if (mode === 'moveout') { const t = s.tasks.find((x) => x.id === taskId); if (!t || !moveOutCheck(sim, t).ok) { this.toast('This unit-preparation job is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; } }
     if (mode === 'cart') {
       const t = s.tasks.find((x) => x.id === taskId);
       if (!t || !cartJobCheck(sim, t).ok) { this.toast('This cart job is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; }
@@ -4996,6 +5025,8 @@ export class UI {
     if (this.modalOpen()) this.closeModal();
     this.pauseForPopup('hub');
     if (mode === 'cart') { r = this.do({ type: 'hubCartStart', task: taskId }); if (!r.ok) { this.resumePopup('hub'); this.toast(r.msg, 'bad'); this.sfx('refuse'); return false; } }
+    let activity = null;
+    if (mode === 'moveout') { const m = makeMO(taskId); if (!m.ok) { this.resumePopup('hub'); this.toast(m.msg, 'bad'); this.sfx('refuse'); return false; } activity = m.activity; }
     const session = this.hub = { sim, mode };
     const jobFor = (cartId) => { const t = s.tasks.find((x) => x.type === 'carts' && x.cart === cartId); return t && cartJobCheck(sim, t).ok ? t : null; };
     // R1 stall fix: say why a stray cart you walked up to has no "Return this cart" button (it was silent before)
@@ -5009,7 +5040,8 @@ export class UI {
       return 'This cart can’t be returned by hand right now.';
     };
     session.play = enterFirstPerson({
-      game: this.g, sim, mode, task: taskId, token: r && r.token, cart: r && r.cart, corral: r && r.corral, jobFor, whyNot,
+      game: this.g, sim, mode, task: taskId, token: r && r.token, cart: r && r.cart, corral: r && r.corral, jobFor, whyNot, activity,
+      unitJobFor: moveOutActivity ? unitJobFor : null, startMoveOut: (id) => makeMO(id),
       startJob: (id) => sim.dispatch({ type: 'hubCartStart', task: id }),
       onFinish: (token) => { const res = sim.dispatch({ type: 'hubCartFinish', token }); if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg, 'good'); } return res; },
       onLeave: (token) => { sim.dispatch({ type: 'hubCartLeave', token }); this.g.autosavePaused?.(); this.toast('Cart job returned to the work queue. No Owner hours used.'); },
