@@ -67,6 +67,8 @@ import { expansionEvidence, cancellationBreakdown, served } from './vertical.js'
 import { moveOutCheck } from './moveout.js';
 import { assetTypeName, idleCorralCarts } from './removal.js';
 import { playMoveOut } from './moveoutplay.js';
+import { cartJobCheck, cartJobs } from './hub.js'; // MG-HUB-1 Activity Hub
+import { hubSettings, saveHubSettings, hubRecords } from './hubprefs.js'; // the first-person layer (three.js) loads on demand
 import { layoutCaptions, edgePoint, CAPTION_PRIORITY as CP } from './captions.js';
 import { dailyBrief, teamLoad, propertyPulse, roundOn, ROUND_HOURS, leavingSummary } from './dailyops.js'; // GP-08
 import { managementDecisions, decisionLifecycle, REVIEW_DAYS, demandNote, MOVEOUT_RULES, moveoutRule, moveoutContext, SIZE_RULES, sizeRule } from './gp11mgmt.js'; // GP-11
@@ -549,6 +551,11 @@ export class UI {
         const result = this.do(act, true); if (result.ok && ['loan', 'borrow'].includes(act.type) && this.sim.s.lesson?.id === 'financing') { this.do({ type: 'tutFlag', flag: 'finAck' }); this.sim.poll(); this.renderTut(true); } if (act.type === 'renovate') { this.sim.poll(); if (!this.sim.s.objects[this.sel]) { const nu = this.sim.objs('unit').filter((u) => u.id > act.unit).pop(); this.sel = nu ? nu.id : null; } } if (['expandOffice', 'commission', 'delegateTask', 'delegateTaskFor', 'ownerTask', 'ownerMakeReady', 'renovate', 'collect', 'policy', 'borrow', 'payoff', 'loan', 'repay', 'ad', 'upperPricing', 'decision'].includes(act.type)) this.renderSheet(true); break; }
       case 'sel': this.select(+v, true); break;
       case 'mg01': this.openMoveOut(+v); break;
+      case 'hubWalk': this.openHub('explore'); break;
+      case 'hubCart': this.openHub('cart', +v); break;
+      case 'hubPractice': this.openHub('practice'); break;
+      case 'hubSheet': this.showHub(); break;
+      case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderSheet(true); this.sfx('click'); break; }
       case 'convo': this.answerConversation(+el.dataset.id, +el.dataset.i); break;
       case 'accountList': this.accountListAll = !this.accountListAll; this.renderSheet(true); break;
       case 'tutNext': { const b = curBeat(this.sim); if (b) this.do({ type: 'tutFlag', flag: b.flag || b.id }); this.renderTut(true); this.sim.poll(); this.sfx('confirm'); break; }
@@ -2548,7 +2555,7 @@ export class UI {
     // MI R2 Operate: Today (yard status, work queue, requests, feedback), Team (staff, hire, manager), Property (overlays, carts, policies).
     const C = []; const chunk = (view, html) => { if (html) C.push({ view, html }); };
     chunk('Today', this.dailyBriefHtml() + this.yardStatusHtml() + this.diagnosticLinkHtml());
-    let h = `<h3>Work queue (${tasks.length})</h3>${this.statusLegendHtml()}<div class="list">`;
+    let h = this.hubCardHtml() + `<h3>Work queue (${tasks.length})</h3>${this.statusLegendHtml()}<div class="list">`;
     if (!tasks.length) h += `<p class="note">Nothing waiting. Equipment wear, move-outs, dirt and stranded carts create work here.</p>`;
     for (const t of tasks.slice(0, 14)) {
       const ownerCan = sim.roleCan('owner', t), hrs = sim.taskHours(t);
@@ -2561,6 +2568,7 @@ export class UI {
         ${!t.assigned && delegateSt && sim.taskDelegation(t)?.status !== 'available' ? `<button class="btn sm pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id })}'>Queue ${ROLES[delegateSt.role].name} · ${hrs}h</button>` : ''}
         ${!t.assigned && ownerCan ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id, forceOwner: true })}' ${hrs > ownerLeft ? 'disabled' : ''}>Send Owner · ${hrs}h</button>` : ''}
         ${t.type === 'makeready' ? this.moveOutButton(t) : ''}
+        ${t.type === 'carts' ? this.cartButton(t) : ''}
         ${!t.assigned && (t.need === 'repair_complex' || t.need === 'repair_simple') ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'callVendor', task: t.id })}'>Vendor</button>` : ''}
         <button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'taskPri', task: t.id, pri: t.pri >= 2 ? 0 : 2 })}'>${t.pri >= 2 ? 'Normal' : 'Urgent'}</button></div></div>`;
     }
@@ -4914,6 +4922,68 @@ export class UI {
         this.toast(fin && fin.ok ? fin.msg : fin ? fin.msg || 'The job could not be completed.' : 'Unit preparation returned to the work queue. No Owner hours used.', fin && fin.ok ? 'good' : fin ? 'bad' : '');
         this.renderSheet(true);
       },
+    });
+    return true;
+  }
+  // ---------------------------------------------------------------- MG-HUB-1 Activity Hub
+  cartButton(t) {
+    if (!hubSettings().offers) return '';
+    const c = cartJobCheck(this.sim, t); if (!c.ok && c.why !== 'hours') return '';
+    return `<button class="btn sm" data-a="hubCart" data-v="${t.id}" ${c.ok ? '' : 'disabled'}>Return it yourself · ${this.sim.taskHours(t)}h</button>`;
+  }
+  hubCardHtml() {
+    const sim = this.sim, s = sim.s, guided = !!(s.tut && s.tut.on && !s.tut.done) || !!s.lesson;
+    const owner = s.staff.find((x) => x.role === 'owner'), present = owner && s.agents.some((a) => a.sid === owner.id);
+    if (guided || !present) return '';
+    const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length;
+    const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : ''].filter(Boolean).join(' · ');
+    return `<h3>Activity Hub</h3><section class="hub-card"><p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
+      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
+  }
+  showHub() {
+    const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok);
+    const tog = (k, on, label) => `<button class="btn sm ${on ? 'pri' : ''}" data-a="hubSet" data-k="${k}" aria-pressed="${on}">${label}: ${on ? 'On' : 'Off'}</button>`;
+    const pick = (k, val, cur, label) => `<button class="btn sm ${cur === val ? 'pri' : ''}" data-a="hubSet" data-k="${k}" data-v="${val}" aria-pressed="${cur === val}">${label}</button>`;
+    const secs = (x) => x == null ? 'none yet' : x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${x.toFixed(1)} s`;
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal hub-modal"><div class="row"><h2 style="flex:1">Activity Hub</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
+      <h3>Playable now</h3><div class="list">
+        <div class="item"><div class="grow"><b>Walk the facility</b><small>First person, any time. Walk up to a stray cart to take on its real job.</small></div><button class="btn sm pri" data-a="hubWalk">Walk</button></div>
+        <div class="item"><div class="grow"><b>Cart Roundup</b><small>${carts.length ? `${carts.length} stray cart${carts.length === 1 ? '' : 's'} waiting. Uses the job's Owner hours, like Send Owner.` : 'No stray carts right now.'}</small></div>${carts.length ? `<button class="btn sm" data-a="hubCart" data-v="${carts[0].id}">Start</button>` : ''}</div>
+        <div class="item"><div class="grow"><b>Move-Out Turnaround</b><small>${clean.length ? `${clean.length} unit${clean.length === 1 ? '' : 's'} ready to clean from the Work queue.` : 'Appears on make-ready jobs in the Work queue.'}</small></div></div>
+        <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
+      </div>
+      <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
+      <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}</div>
+      <div class="row wrap">${[0.6, 1, 1.5].map((x) => pick('sens', String(x), String(st.sens), x === 1 ? 'Look speed: normal' : x < 1 ? 'Look speed: slow' : 'Look speed: fast')).join('')}</div>
+      <div class="row wrap">${tog('offers', st.offers, 'Return-it-yourself buttons on cart jobs')}</div>
+      <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)})</p>
+    </div></div>`;
+  }
+  openHub(mode, taskId = null) {
+    if (this.hub || this.mg01 || this.title) return false;
+    this.hub = { loading: true };
+    import('./hubplay.js').then((m) => { this.hub = null; this.startHub(m.enterFirstPerson, mode, taskId); }, () => { this.hub = null; this.toast('The facility walk could not load.', 'bad'); });
+    return true;
+  }
+  startHub(enterFirstPerson, mode, taskId) {
+    if (this.hub || this.mg01 || this.title) return false;
+    const sim = this.sim, s = sim.s;
+    let r = null;
+    if (mode === 'cart') {
+      const t = s.tasks.find((x) => x.id === taskId);
+      if (!t || !cartJobCheck(sim, t).ok) { this.toast('This cart job is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; }
+    }
+    if (this.modalOpen()) this.closeModal();
+    this.pauseForPopup('hub');
+    if (mode === 'cart') { r = this.do({ type: 'hubCartStart', task: taskId }); if (!r.ok) { this.resumePopup('hub'); this.toast(r.msg, 'bad'); this.sfx('refuse'); return false; } }
+    const session = this.hub = { sim, mode };
+    const jobFor = (cartId) => { const t = s.tasks.find((x) => x.type === 'carts' && x.cart === cartId); return t && cartJobCheck(sim, t).ok ? t : null; };
+    session.play = enterFirstPerson({
+      game: this.g, sim, mode, task: taskId, token: r && r.token, cart: r && r.cart, corral: r && r.corral, jobFor,
+      startJob: (id) => sim.dispatch({ type: 'hubCartStart', task: id }),
+      onFinish: (token) => { const res = sim.dispatch({ type: 'hubCartFinish', token }); if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg, 'good'); } return res; },
+      onLeave: (token) => { sim.dispatch({ type: 'hubCartLeave', token }); this.g.autosavePaused?.(); this.toast('Cart job returned to the work queue. No Owner hours used.'); },
+      onClose: () => { if (this.hub === session) this.hub = null; if (this.sim === sim) this.resumePopup('hub'); this.renderSheet(true); },
     });
     return true;
   }

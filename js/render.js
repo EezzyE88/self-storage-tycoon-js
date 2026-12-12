@@ -632,6 +632,7 @@ export class Renderer {
   resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
     this.r.setSize(w, h, false); this.aspect = w / h; this.updateCamera(); if (this.post) this.post.resize();
+    if (this.fpCam) { this.fpCam.aspect = this.aspect; this.fpCam.updateProjectionMatrix(); } // MG-HUB-1 first-person camera
   }
   updateCamera() {
     this.camV = (this.camV || 0) + 1;
@@ -1541,6 +1542,7 @@ export class Renderer {
       this.umbrella(m, a, y < 0.5 && !ip && !sim.D.shellAt[Math.floor(a.y) * s.W + Math.floor(a.x)]);
       m.visible = this.floorVisible(Math.round(y / FLOOR_H)) && !(this.view === 'ext' && sim.D.shellAt[Math.floor(a.y) * s.W + Math.floor(a.x)]);
       if (this.view === 0 && y > 0.5) m.visible = false;
+      if (this.fpHide && this.fpHide.has(a.id)) m.visible = false; // MG-HUB-1: the player is the Owner
     }, dt);
     // carts: corral slots / with agent / stranded
     const agentOf = new Map(); for (const a of s.agents) if (a.cart) agentOf.set(a.cart, a);
@@ -1563,6 +1565,7 @@ export class Renderer {
       if (rot != null) m.rotation.y = rot;
       m.userData.bed.material = c.cond < 0.2 || c.st === 'damaged' ? this.mat.cartDmg : this.mat.cart;
       m.visible = this.floorVisible(c.f || 0) && !(this.view === 'ext' && sim.D.shellAt[Math.floor(z) * s.W + Math.floor(x)]) && !(this.view === 0 && y > 0.5);
+      if (this.fpHide && this.fpHide.has('cart' + c.id)) m.visible = false; // MG-HUB-1: drawn by the first-person layer while pushed
     }, dt);
   }
   updateAnim(dt, night) {
@@ -1953,7 +1956,25 @@ export class Renderer {
     if (sb) { this.selMesh.visible = true; this.selMesh.scale.set(sb.w + 0.08, sb.H + 0.08, sb.h + 0.08); this.selMesh.position.set(sb.x + sb.w / 2, sb.f * FLOOR_H + sb.H / 2, sb.y + sb.h / 2); }
     else this.selMesh.visible = false;
     if (this.fx) this.fx.update(dt);
-    if (this.post && this.post.active()) this.post.render(this.scene, this.camera); else this.r.render(this.scene, this.camera);
+    const cam = this.fpCam || this.camera; // MG-HUB-1: first-person camera while walking the facility
+    if (this.post && this.post.active()) this.post.render(this.scene, cam); else this.r.render(this.scene, cam);
+  }
+  // MG-HUB-1 first-person view of floor f: the facility at full height around the player. Walls keep their full
+  // height on every floor, roofs stay as ceilings, contents of the floors above are hidden (seen from below they would
+  // float), and the selected upper-floor plate is the walking surface. Leaving calls setView with the saved view.
+  applyFpView(f) {
+    this.view = f; this.drawGround(); this.applyView();
+    this.f2Plate.visible = f > 0; this.f2Plate.position.y = f * FLOOR_H;
+    for (const group of this.contextG.children) group.visible = false;
+    for (const m of this.staticG.children) {
+      const u = m.userData;
+      if (u.roof) { m.visible = true; continue; }
+      if (u.canopy) { m.material.opacity = 0.88; continue; }
+      if (u.shellWall) { m.visible = true; this.setWallH(m, FLOOR_H); continue; }
+      if (u.fl != null) { m.visible = u.fl <= f; continue; }
+      m.visible = (u.f || 0) <= f;
+    }
+    this.ovPlane.visible = false; this.focus.visible = false;
   }
 }
 

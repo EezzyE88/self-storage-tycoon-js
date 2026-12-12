@@ -1,0 +1,126 @@
+// SST Activity Hub (MG-HUB-1), simulation side. No DOM.
+// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Two are playable: MG-01 Move-Out
+//   Turnaround (hosted unchanged through js/moveout.js) and MG-10 Cart Roundup (first-person, this file).
+//   The rest stay registered as planned so no ID is ever reused or dropped.
+// - Shared contract, as MG-01 established it: only a genuine, available SST job qualifies; the Owner claims it
+//   exclusively; its standard hours are booked against today's Owner capacity exactly as Send Owner; leaving returns
+//   the job unchanged and refunds the hours; a claim never survives a reload; completion runs once through the
+//   normal finishTask path. No money, rent, reputation, RNG or Pause changes here.
+// - MG-10: a stranded or damaged cart's recovery job ('carts', phase 1, unassigned). The Owner walks to the cart and
+//   pushes it back to its corral in first person; the cart then settles exactly as a Porter or Owner return does.
+// Legacy saves gain no state until a hands-on cart job is started (state.hub).
+import { toMin, fmtHours } from './worktime.js';
+import { ROLES } from './data.js';
+import { moveOutCheck } from './moveout.js';
+
+// id, catalogue number, title, status. 'live' entries are playable in this build.
+export const HUB_CATALOGUE = [
+  ['MG-01', 1, 'Move-out turnaround', 'live'], ['MG-02', 2, 'Lost key service and lock drilling', 'planned'],
+  ['MG-03', 3, 'Unit size consultation', 'planned'], ['MG-04', 4, 'Unit tour and sales conversation', 'planned'],
+  ['MG-05', 5, 'Blocked drive aisle', 'planned'], ['MG-06', 6, 'Cart loading assistance', 'planned'],
+  ['MG-07', 7, 'Jammed roll-up door', 'planned'], ['MG-08', 8, 'Gate and keypad fault', 'planned'],
+  ['MG-09', 9, 'Dark hallway and elevator quick fixes', 'planned'], ['MG-10', 10, 'Cart roundup', 'live'],
+  ['MG-11', 11, 'Lien auction auctioneer', 'planned'], ['MG-12', 12, 'Auction preview', 'planned'],
+  ['MG-13', 13, 'Rent negotiation', 'planned'], ['MG-14', 14, 'Retention call', 'planned'],
+  ['MG-15', 15, 'New rental preparation', 'planned'], ['MG-16', 16, 'Supply delivery and restocking', 'planned'],
+  ['MG-17', 17, 'Tenant unit transfer', 'planned'], ['MG-18', 18, 'Leak hunt and rainy day containment', 'planned'],
+  ['MG-19', 19, 'Drainage clearing', 'planned'], ['MG-20', 20, 'Flood preparation with sandbags', 'planned'],
+  ['MG-21', 21, 'Sign and light refurbishment', 'planned'], ['MG-22', 22, 'Unit organization service', 'planned'],
+  ['MG-23', 23, 'Community event setup', 'planned'], ['MG-24', 24, 'Pest hunt', 'planned'],
+  ['MG-25', 25, 'Curb appeal and open house preparation', 'planned'],
+].map(([id, n, title, status]) => Object.freeze({ id, n, title, status }));
+
+// Which genuine SST job each live activity plays, and how its availability is checked.
+export const HUB_ACTIVITIES = Object.freeze({
+  'MG-01': Object.freeze({ id: 'MG-01', task: 'makeready', check: (sim, t) => moveOutCheck(sim, t), start: 'mg01Start', leave: 'mg01Leave', finish: 'mg01Finish' }),
+  'MG-10': Object.freeze({ id: 'MG-10', task: 'carts', check: (sim, t) => cartJobCheck(sim, t), start: 'hubCartStart', leave: 'hubCartLeave', finish: 'hubCartFinish' }),
+});
+export function hubActivityFor(t) { return t && Object.values(HUB_ACTIVITIES).find((a) => a.task === t.type) || null; }
+
+const nat = (n) => Number.isInteger(n) && n >= 0;
+function state(s) { return (s.hub ||= { v: 1, sessions: 0, done: 0 }); }
+function ownerOf(s) { return s.staff.find((x) => x.role === 'owner') || null; }
+function guided(s) { return !!(s.tut && s.tut.on && !s.tut.done) || !!s.lesson; }
+function releaseClaim(sim, t) {
+  const owner = ownerOf(sim.s);
+  if (owner) sim.refundTaskWork(owner, t);
+  if (owner && t.assigned === owner.id) t.assigned = null;
+  t.queued = false; delete t.hubClaim;
+}
+
+// Called from the Sim constructor after recoverMoveOut. A claim cannot outlive the page that held it.
+export function recoverHub(sim) {
+  const s = sim.s, h = s.hub;
+  if (h !== undefined) {
+    if (!h || typeof h !== 'object' || Array.isArray(h) || h.v !== 1) delete s.hub;
+    else for (const k of ['sessions', 'done']) if (!nat(h[k])) h[k] = 0;
+  }
+  for (const t of Array.isArray(s.tasks) ? s.tasks : []) if (t && t.hubClaim !== undefined) releaseClaim(sim, t);
+}
+export function hubClaimed(t) { return !!(t && t.hubClaim); }
+
+// The cart a recovery job is about, when it can be pushed by hand: lying loose (stranded or damaged), not in a corral
+// and not already on someone's hands.
+export function cartForJob(sim, t) {
+  const c = t && t.type === 'carts' ? sim.cartById(t.cart) : null;
+  if (!c || c.corral || !['stranded', 'damaged'].includes(c.st)) return null;
+  if (sim.s.agents.some((a) => a.cart === c.id)) return null;
+  return c;
+}
+// The operating corral the cart belongs to (the same rule finishTask uses).
+export function cartHome(sim, c) {
+  const s = sim.s, home = s.objects[c.home];
+  return home && home.cstate === 'operating' ? home : sim.objs('corral').find((o) => o.cstate === 'operating') || sim.objs('corral')[0] || null;
+}
+
+export function cartJobCheck(sim, t) {
+  const s = sim.s;
+  if (!t || !s.tasks.includes(t) || t.type !== 'carts' || t.phase !== 1) return { ok: false, why: 'job' };
+  const c = cartForJob(sim, t); if (!c) return { ok: false, why: 'cart' };
+  const home = cartHome(sim, c); if (!home || home.cstate !== 'operating') return { ok: false, why: 'corral' };
+  if (t.assigned || t.queued || t.vendor || t.prog || t.hubClaim || t.mg01Claim) return { ok: false, why: 'claimed' };
+  if (s.agents.some((a) => a.task === t.id || (a.queue || []).includes(t.id))) return { ok: false, why: 'claimed' };
+  if (guided(s)) return { ok: false, why: 'guided' };
+  const owner = ownerOf(s), ag = owner && s.agents.find((g) => g.sid === owner.id);
+  if (!owner || !ag || !ROLES.owner.can.includes(t.need)) return { ok: false, why: 'owner' };
+  if (t.unreachable != null || !sim.taskCell(t)) return { ok: false, why: 'route' };
+  const need = sim.taskHours(t), left = sim.workRemaining(owner);
+  if (toMin(left) < toMin(need)) return { ok: false, why: 'hours', need, left };
+  return { ok: true, need, left, cart: c.id, corral: home.id };
+}
+export function cartJobs(sim) { return sim.s.tasks.filter((t) => t.type === 'carts' && cartJobCheck(sim, t).ok); }
+
+export function startCartJob(sim, a) {
+  const s = sim.s, t = s.tasks.find((x) => x.id === a.task);
+  const c = cartJobCheck(sim, t);
+  if (!c.ok) return { ok: false, msg: c.why === 'hours' ? `Owner has ${fmtHours(c.left)} available today; this needs ${c.need}h.` : 'This cart job is not available to do yourself right now.' };
+  const owner = ownerOf(s);
+  if (!sim.reserveTaskWork(owner, t)) return { ok: false, msg: 'Owner has no work hours left for this today.' };
+  const h = state(s), token = ++h.sessions;
+  t.assigned = owner.id; t.queued = false; t.hubClaim = { id: 'MG-10', token, day: sim.day };
+  return { ok: true, token, task: t.id, cart: c.cart, corral: c.corral, msg: `Owner is returning a cart (${c.need}h)` };
+}
+
+export function leaveCartJob(sim, a) {
+  const t = sim.s.tasks.find((x) => x.hubClaim && x.hubClaim.token === a.token);
+  if (!t) return { ok: false, msg: 'Nothing to leave' };
+  releaseClaim(sim, t);
+  return { ok: true, msg: 'Cart job returned to the work queue. No Owner hours used.' };
+}
+
+export function finishCartJob(sim, a) {
+  const s = sim.s, t = s.tasks.find((x) => x.hubClaim && x.hubClaim.token === a.token);
+  if (!t) return { ok: false, msg: 'This cart job was already finished or returned.' };
+  const owner = ownerOf(s), c = sim.cartById(t.cart), home = c && cartHome(sim, c);
+  const booked = owner && t.workBooked === owner.id && t.workBookedDay === sim.day;
+  if (!c || !home || home.cstate !== 'operating' || !owner || (!booked && !sim.reserveTaskWork(owner, t))) {
+    releaseClaim(sim, t); return { ok: false, msg: 'The job changed; it was returned to the work queue.' };
+  }
+  delete t.hubClaim;
+  sim.recordLocalOwnerWork(toMin(t.workHours));
+  // The Owner did the work: credit it to the Owner role without disturbing the Owner's current walk or queue.
+  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id });
+  state(s).done++;
+  sim.emit('hub_done', { id: 'MG-10', corral: home.id });
+  return { ok: true, corral: home.id, msg: `Cart returned to ${sim.objName(home) || 'the corral'}.` };
+}

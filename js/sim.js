@@ -49,6 +49,7 @@ import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, recordReta
 import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut } from './moveout.js';
+import { recoverHub, hubClaimed, startCartJob, leaveCartJob, finishCartJob } from './hub.js';
 import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay, pendingAdmin, closePendingAdmin } from './adminwork.js';
 import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
 import { managerRound, noteServiceIssue, serviceRequestTick, answerServiceRequest, bookService, leavingReason, noteLeaving, LEAVING_TEXT } from './dailyops.js'; // GP-08
@@ -183,6 +184,7 @@ export class Sim {
     if (state.lessonOffer === 'financing') state.lessonOffer = null;
     this.rebuild();
     recoverMoveOut(this);
+    recoverHub(this);
   }
   // deterministic rng (mulberry32) stored in state
   rnd() {
@@ -1902,13 +1904,14 @@ export class Sim {
     const s = this.s, t = s.tasks.find((x) => x.id === a.task); if (!t) return { ok: false, msg: 'Task gone' };
     const owner = s.staff.find((x) => x.role === 'owner'); const ag = owner && s.agents.find((g) => g.sid === owner.id);
     if (!ag && this.companyOwner && !owner) {
-      const delegated = !a.forceOwner && !t.assigned && !t.vendor && !moveOutClaimed(t) && this.assignStaffFirst(t);
+      const delegated = !a.forceOwner && !t.assigned && !t.vendor && !moveOutClaimed(t) && !hubClaimed(t) && this.assignStaffFirst(t);
       if (delegated) { this.emit('task_assigned'); return { ok: true, msg: `${ROLES[delegated.role].name} ${delegated.name} assigned` }; }
       return { ok: false, msg: 'Owner is at another property. Use Work Here in Portfolio, hire local staff, or call a vendor.' };
     }
     if (!ag) { this.emit('refuse'); return { ok: false, msg: 'The Owner needs an operating office first - call a vendor instead' }; }
     if (t.vendor) return { ok: false, msg: 'A vendor is already booked for this' };
     if (moveOutClaimed(t)) return { ok: false, msg: 'The Owner is cleaning this unit now' };
+    if (hubClaimed(t)) return { ok: false, msg: 'The Owner is returning this cart now' };
     if (t.assigned && t.assigned !== owner.id) return { ok: false, msg: 'Already assigned to someone else' };
     // Asking again for work the Owner already holds succeeds without touching progress, queue, capacity or cost.
     if (ag.task === t.id) return { ok: true, already: true, msg: 'Owner is already on it' };
@@ -1966,6 +1969,7 @@ export class Sim {
     const t = this.s.tasks.find(t => t.id === a.task);
     if (!t) return { ok: false, msg: 'Task gone' };
     if (moveOutClaimed(t)) return { ok: false, msg: 'The Owner is cleaning this unit now' };
+    if (hubClaimed(t)) return { ok: false, msg: 'The Owner is returning this cart now' };
     const d = this.taskDelegation(t);
     if (!d || d.status !== 'available') return { ok: false, msg: d?.message || 'No staff role can handle this job' };
     const ag = this.s.agents.find(ag => ag.kind === 'staff' && ag.sid === d.staff);
@@ -1988,11 +1992,16 @@ export class Sim {
   act_mg01Start(a) { return startMoveOut(this, a); }
   act_mg01Leave(a) { return leaveMoveOut(this, a); }
   act_mg01Finish(a) { return finishMoveOut(this, a); }
+  // MG-10 Cart Roundup (Activity Hub): claim, leave and finish one stray-cart job personally (js/hub.js).
+  act_hubCartStart(a) { return startCartJob(this, a); }
+  act_hubCartLeave(a) { return leaveCartJob(this, a); }
+  act_hubCartFinish(a) { return finishCartJob(this, a); }
   act_taskPri(a) { const t = this.s.tasks.find((x) => x.id === a.task); if (t) t.pri = a.pri; return { ok: true }; }
   act_callVendor(a) {
     const s = this.s, t = s.tasks.find((x) => x.id === a.task); if (!t) return { ok: false };
     if (t.vendor) return { ok: false, msg: 'A vendor is already booked' };
     if (moveOutClaimed(t)) return { ok: false, msg: 'The Owner is cleaning this unit now' };
+    if (hubClaimed(t)) return { ok: false, msg: 'The Owner is returning this cart now' };
     const cost = t.need === 'repair_complex' ? 650 : 250;
     if (!this.unlimited() && s.cash < cost) return { ok: false, msg: 'Not enough cash' };
     for (const ag of s.agents) { if (ag.task === t.id) { if (ag.cart) this.dropCart(ag); ag.task = null; ag.st = 'idle'; } if (ag.queue) ag.queue = ag.queue.filter((x) => x !== t.id); }
@@ -4324,6 +4333,7 @@ export class Sim {
     this.syncStaffWork(owner);
     for (const t of s.tasks) {
       if (t.assigned === owner.id && t.mg01Claim) this.act_mg01Leave({ token: t.mg01Claim.token });
+      if (t.assigned === owner.id && t.hubClaim) this.act_hubCartLeave({ token: t.hubClaim.token });
       if (t.workBooked === owner.id) {
         if (t.workBookedDay === this.day) {
           const worked = Math.max(0, Math.round(((t.prog || 0) - (t.workBookedProg || 0)) * t.total));
