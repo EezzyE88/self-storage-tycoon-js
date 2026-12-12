@@ -151,4 +151,13 @@ test('walk graph: every stray cart and its corral are reachable on SST\'s pedest
     assert.ok(((sim.node(home.f, home.x, home.y) / WH) | 0) === (sim.s.objects[c.home].f || 0));
   }
 });
+{
+  const mem = new Map(); globalThis.localStorage = { getItem: (k) => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  const P = await import('../../js/hubprefs.js');
+  const d = P.hubSettings(); assert.equal(d.haptics, true); assert.equal(d.stick, true); assert.equal(d.turn, 'steer'); assert.equal(d.offers, true);
+  P.saveHubSettings({ haptics: false }); assert.equal(P.hubSettings().haptics, false); assert.equal(P.hubSettings().stick, true);
+  mem.set('sst.hub.settings.v1', JSON.stringify({ haptics: 'yes', sens: 99 })); assert.equal(P.hubSettings().haptics, true); assert.equal(P.hubSettings().sens, 2);
+  const sim = setup(); assert.equal(JSON.stringify(sim.s).includes('haptics'), false);
+}
+test('R1 preferences: vibration on bumps defaults on and can be turned off; device-only, never in a save; other settings unchanged', () => {});
 console.log(`ALL PASS: ${passes} MG-HUB-1 hub groups`);

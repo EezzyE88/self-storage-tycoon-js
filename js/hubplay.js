@@ -13,9 +13,14 @@ import { FLOOR_H } from './data.js';
 import { hubSettings, noteRecord } from './hubprefs.js';
 export { hubSettings, saveHubSettings, hubRecords } from './hubprefs.js';
 
-const EYE = 0.74, R_PLAYER = 0.17, R_CART = 0.15, CART_AHEAD = 0.5, WALK = 2.1, PUSH = 1.65, GUIDE = 2.3;
-const DEADZONE = 0.16, BUMP_COOLDOWN = 0.55, DIVE = 0.85;
+// R1: R_VIEW keeps the eye a short step back from walls (the camera never fills the screen with a wall); R_BODY is the
+// body used against thin fixtures (lamp and camera poles). The pushed cart is probed at its middle and its front lip.
+const EYE = 0.74, R_PLAYER = 0.24, R_BODY = 0.15, R_CART = 0.15, R_LIP = 0.1, CART_AHEAD = 0.5, CART_LIP = 0.7, R_POST = 0.05, WALK = 2.1, PUSH = 1.65, GUIDE = 2.3;
+const DEADZONE = 0.16, BUMP_COOLDOWN = 0.55, DIVE = 0.85, PUSH_PITCH = -0.3, HOLD_BACK = 0.15, NEAR_CART = 1.25;
+// Run (Eddie, R1): tap Run again and again; the faster the taps, the faster you run (about 5 taps a second is a sprint).
+const RUN_WINDOW = 1200, RUN_FULL = 5, RUN_WALK = 1.4, RUN_PUSH = 0.6, RUN_HOLD = 600;
 const ACTOR = Object.freeze({ kind: 'staff' });
+const fwd = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
 
 const CSS = `body.hubfp-on>:not(#hubfp):not(canvas){visibility:hidden!important}
 #hubfp{position:fixed;inset:0;z-index:880;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,Arial,sans-serif;color:#f4f6f3;--ink:#13202a}
@@ -30,6 +35,10 @@ const CSS = `body.hubfp-on>:not(#hubfp):not(canvas){visibility:hidden!important}
 #hubfp .hf-hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));background:#13202ad0;border-radius:10px;padding:5px 10px;font-size:12px;color:#e8eeea;max-width:calc(100% - 24px);text-align:center;pointer-events:none;opacity:0;transition:opacity .2s}#hubfp .hf-hint.show{opacity:1}
 #hubfp .hf-actions{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;align-items:stretch;width:min(52vw,210px)}
 #hubfp.right .hf-actions{right:12px}#hubfp.left .hf-actions{left:12px}
+#hubfp .hf-run{align-self:flex-end;width:74px;height:74px;min-height:74px;border-radius:50%;padding:0;font-size:15px;font-weight:800;letter-spacing:.02em;background:radial-gradient(circle at 50% 50%,#2a3b47 0,#2a3b47 58%,#1c2b36 59%);border:2px solid #ffffff66;position:relative;overflow:hidden;box-shadow:0 2px 8px #0006}
+#hubfp .hf-run i{position:absolute;left:0;right:0;bottom:0;height:var(--run,0%);background:linear-gradient(#ffb23f,#ff7a2f);opacity:.85;transition:height .08s linear;pointer-events:none}#hubfp .hf-run span{position:relative}
+#hubfp .hf-run.go{border-color:#ffd36b}#hubfp.left .hf-run{align-self:flex-start}
+@media (max-height:700px){#hubfp .hf-run{width:66px;height:66px;min-height:66px}}
 #hubfp .hf-act{min-height:56px;font-size:16px;font-weight:760;background:#f2c94c;color:#1b1f22;border-color:#ffe39a}#hubfp .hf-act.hide{display:none}
 #hubfp .hf-alt{font-size:14px;background:#2a3b47ee}#hubfp .hf-alt.hide{display:none}#hubfp .hf-guide.on{background:#ffe08a;color:#1b1f22}
 #hubfp .hf-stick{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;border:2px solid #ffffff55;background:#0d161d55;pointer-events:none}
@@ -42,6 +51,45 @@ const CSS = `body.hubfp-on>:not(#hubfp):not(canvas){visibility:hidden!important}
 @media (max-height:700px){#hubfp .hf-stick{width:116px;height:116px}#hubfp .hf-act{min-height:52px}#hubfp .hf-hint{bottom:calc(136px + env(safe-area-inset-bottom))}}`;
 
 const ARROW = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2l7 18-7-4-7 4z" fill="#ffd34d" stroke="#5a4510" stroke-width="1"/></svg>';
+
+// R1-A: a recognizable storage-facility platform cart at eye level: a blue deck on four swivel casters, a low wire
+// side rail and a tall handle with a yellow grip. Local +x is the way it rolls (the renderer's cart convention); the
+// handle is at -x, toward the player. Geometry and materials are this walk's own and are disposed when it ends.
+function cartKit() {
+  const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
+  const mat = {
+    deck: new THREE.MeshStandardMaterial({ color: 0x2f74c0, roughness: 0.55, metalness: 0.15 }),
+    dmg: new THREE.MeshStandardMaterial({ color: 0xb4493a, roughness: 0.6, metalness: 0.1 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0xc3cad0, roughness: 0.4, metalness: 0.55 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x1e2124, roughness: 0.9 }),
+    grip: new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.6 }),
+  };
+  const make = () => {
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const part = (geo, m, sx, sy, sz, x, y, z, parent = body) => { const o = new THREE.Mesh(geo, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
+    const deck = part(box, mat.deck, 0.48, 0.035, 0.26, 0, 0.1, 0);
+    part(box, mat.metal, 0.48, 0.02, 0.02, 0, 0.083, 0.12); part(box, mat.metal, 0.48, 0.02, 0.02, 0, 0.083, -0.12); // deck frame
+    const wheels = [];
+    for (const [x, z] of [[0.19, 0.095], [0.19, -0.095], [-0.19, 0.095], [-0.19, -0.095]]) {
+      const fork = new THREE.Group(); fork.position.set(x, 0.045, z); body.add(fork);
+      part(box, mat.metal, 0.03, 0.03, 0.035, 0, 0.03, 0, fork);
+      const w = new THREE.Group(); fork.add(w);
+      const tyre = part(cyl, mat.rubber, 0.09, 0.03, 0.09, 0, 0, 0, w); tyre.rotation.x = Math.PI / 2;
+      wheels.push({ fork, w });
+    }
+    for (const z of [0.115, -0.115]) { // low wire side rails on three posts
+      for (const x of [0.2, 0, -0.2]) part(cyl, mat.metal, 0.016, 0.12, 0.016, x, 0.175, z);
+      part(cyl, mat.metal, 0.016, 0.44, 0.016, 0, 0.235, z).rotation.z = Math.PI / 2;
+    }
+    for (const z of [0.11, -0.11]) part(cyl, mat.metal, 0.02, 0.36, 0.02, -0.23, 0.29, z); // handle uprights
+    const grip = part(cyl, mat.grip, 0.028, 0.25, 0.028, -0.23, 0.47, 0); grip.rotation.x = Math.PI / 2;
+    part(box, mat.deck, 0.02, 0.06, 0.26, 0.235, 0.13, 0); // front lip
+    root.userData = { deck, wheels, body, grip, spin: 0 };
+    return root;
+  };
+  const dispose = () => { box.dispose(); cyl.dispose(); for (const m of Object.values(mat)) m.dispose(); };
+  return { make, dispose, mat };
+}
 
 // opts: { game, sim, mode: 'explore'|'cart'|'practice', task, token, cart, corral, startJob(taskId) -> {ok,token,cart,corral,msg},
 //         onFinish() -> {ok,msg}, onLeave(), onClose(result) }
@@ -67,6 +115,16 @@ export function enterFirstPerson(opts) {
     return a;
   };
   const standable = (f, i) => !!(sim.D.walk[f] && sim.D.walk[f][i]);
+  // R1-E: free-standing lamp and camera poles are solid (the same objects and positions the renderer draws as poles).
+  const posts = [];
+  for (const o of Object.values(s.objects)) {
+    if ((o.type !== 'light' && o.type !== 'camera') || o.mount || o.cstate === 'construction') continue;
+    const i = sim.idx(o.x, o.y), inside = !!sim.D.shellAt[i], unitTop = !inside && sim.D.unitAt[0] && sim.D.unitAt[0][i];
+    if (inside || (o.type === 'light' && unitTop)) continue;
+    posts.push({ f: o.f || 0, x: o.x + 0.5, z: o.y + 0.5 });
+  }
+  // A pole blocks a move that brings the body (or a cart probe) into it; moving away from one is always allowed.
+  const postAt = (f, x, z, r, ox, oz) => { for (const p of posts) if (p.f === f) { const d = Math.hypot(p.x - x, p.z - z); if (d < r + R_POST && d < Math.hypot(p.x - ox, p.z - oz) - 1e-6) return p; } return null; };
 
   // ---------------------------------------------------------------- state
   const owner = s.staff.find((x) => x.role === 'owner'), ownerAg = owner && s.agents.find((a) => a.sid === owner.id);
@@ -81,12 +139,23 @@ export function enterFirstPerson(opts) {
     return { f: 0, x: W / 2, z: H / 2 };
   };
   Object.assign(P, spawn());
-  // Face into the property (the nearest quarter turn toward its middle), not into the office wall.
-  { const a = Math.atan2(-(W / 2 - P.x), -(H / 2 - P.z)); P.yaw = Math.round(a / (Math.PI / 2)) * (Math.PI / 2); }
   // Start a step inside the cell so the radius never begins against a wall.
   P.x = Math.floor(P.x) + 0.5; P.z = Math.floor(P.z) + 0.5;
+  // R1-C: face the longest open view along SST's walk graph (an aisle, not a wall); ties go toward the property's middle.
+  {
+    const mid = Math.atan2(-(W / 2 - P.x), -(H / 2 - P.z)), f0 = P.f;
+    let best = null;
+    for (let q = 0; q < 4; q++) {
+      const yaw = q * Math.PI / 2, v = fwd(yaw), sx = Math.round(v.x), sz = Math.round(v.z);
+      let x = Math.floor(P.x), z = Math.floor(P.z), run = 0;
+      while (run < 24) { const nx = x + sx, nz = z + sz; if (!inb(nx, nz) || !allowed(f0, sim.idx(x, z), false).has(sim.idx(nx, nz))) break; x = nx; z = nz; run++; }
+      const off = Math.abs(((yaw - mid + Math.PI * 3) % (Math.PI * 2)) - Math.PI), score = Math.min(run, 10) - off * 0.4;
+      if (!best || score > best.score) best = { yaw, score };
+    }
+    P.yaw = best ? best.yaw : Math.round(mid / (Math.PI / 2)) * (Math.PI / 2);
+  }
   const cart = { id: null, held: false, x: 0, z: 0, f: 0, yaw: 0, phantom: false, home: null, mesh: null };
-  const stats = { t0: 0, bumps: 0, lastBump: -9, steps: 0, inputs: 0, taps: 0, guideUses: 0, stuck: 0, offGraph: 0, frames: 0 };
+  const stats = { runTaps: 0, maxRun: 0, t0: 0, bumps: 0, lastBump: -9, steps: 0, inputs: 0, taps: 0, guideUses: 0, stuck: 0, offGraph: 0, frames: 0 };
   let path = null, pathI = 0, guide = false, lastLook = -9, time = 0, paused = false, closed = false, busy = false, result = null, ride = null;
   const hide = new Set(); if (ownerAg) hide.add(ownerAg.id);
 
@@ -121,7 +190,12 @@ export function enterFirstPerson(opts) {
   const dots = new THREE.InstancedMesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthWrite: false }), DOTS);
   dots.count = 0; dots.renderOrder = 29; dots.frustumCulled = false; G.add(dots);
   const tmpM = new THREE.Matrix4();
-  const cartMesh = rend.cartMesh(); cartMesh.visible = false; G.add(cartMesh); cart.mesh = cartMesh;
+  const kit = cartKit();
+  const cartMesh = kit.make(); cartMesh.visible = false; G.add(cartMesh); cart.mesh = cartMesh;
+  // Every cart on this floor is drawn with the same eye-level model (the renderer still places them: corral slots,
+  // a porter's cart, a stray cart's angle); the renderer's tycoon-scale cart meshes step aside while walking.
+  const loose = new Map();
+  for (const c of s.carts) hide.add('cart' + c.id);
 
   // ---------------------------------------------------------------- DOM
   const host = document.createElement('div'); host.id = 'hubfp'; host.className = set.hand === 'left' ? 'left' : 'right';
@@ -130,18 +204,18 @@ export function enterFirstPerson(opts) {
     <div class="hf-compass hide" aria-hidden="true"><i>${ARROW}</i><span class="hf-dist"></span></div><div class="hf-floor"></div>
     <div class="hf-hint" role="status"></div>
     <div class="hf-stick${set.stick ? '' : ' hide'}" aria-hidden="true"><div class="hf-knob"></div></div>
-    <div class="hf-actions"><button class="hf-alt hf-floorbtn hide"></button><button class="hf-alt hf-floorbtn hide"></button><button class="hf-alt hf-floorbtn hide"></button><button class="hf-alt hf-guide">Guide me</button><button class="hf-act hide"></button></div>
+    <div class="hf-actions"><button class="hf-run" aria-label="Run: tap again and again, faster taps run faster"><i></i><span>Run</span></button><button class="hf-alt hf-floorbtn hide"></button><button class="hf-alt hf-floorbtn hide"></button><button class="hf-alt hf-floorbtn hide"></button><button class="hf-alt hf-guide">Guide me</button><button class="hf-act hide"></button></div>
     <div class="hf-veil" role="dialog" aria-modal="true"><strong class="hf-vt">Paused</strong><p class="hf-vp"></p><button class="pri hf-resume">Resume</button><button class="hf-vleave">Leave</button></div>
     <div class="hf-fade"></div>`;
   document.body.appendChild(host);
   const $ = (c) => host.querySelector(c);
   const ui = { title: $('.hf-title'), detail: $('.hf-detail'), compass: $('.hf-compass'), arrow: $('.hf-compass i'), dist: $('.hf-dist'), floor: $('.hf-floor'), hint: $('.hf-hint'),
     stick: $('.hf-stick'), knob: $('.hf-knob'), act: $('.hf-act'), guide: $('.hf-guide'), floors: [...host.querySelectorAll('.hf-floorbtn')], veil: $('.hf-veil'), vt: $('.hf-vt'), vp: $('.hf-vp'),
-    resume: $('.hf-resume'), vleave: $('.hf-vleave'), fade: $('.hf-fade'), pause: $('.hf-pause'), leave: $('.hf-leave') };
+    run: $('.hf-run'), resume: $('.hf-resume'), vleave: $('.hf-vleave'), fade: $('.hf-fade'), pause: $('.hf-pause'), leave: $('.hf-leave') };
   const fadeMs = set.reduce ? 60 : 250; ui.fade.style.transitionDuration = fadeMs + 'ms';
   let hintT = 0; const hint = (msg, secs = 2.6) => { ui.hint.textContent = msg; ui.hint.classList.add('show'); hintT = secs; };
   const sfx = (k) => { try { g.audio && g.audio.play(k); } catch {} };
-  const thud = () => { try { const a = g.audio; if (a && a.ctx && a.ctx.state === 'running' && !a.background) a.noise(0.12, { gain: 0.03, freq: 160, q: 0.7 }); } catch {} };
+  const thud = (hard) => { try { const a = g.audio; if (a && a.ctx && a.ctx.state === 'running' && !a.background) a.noise(hard ? 0.16 : 0.1, { gain: hard ? 0.07 : 0.035, freq: hard ? 120 : 190, q: 0.7 }); } catch {} };
 
   // ---------------------------------------------------------------- enter
   // The tycoon HUD and any banner it raises (everything on the page but the 3D view) step aside while walking.
@@ -153,7 +227,6 @@ export function enterFirstPerson(opts) {
   requestAnimationFrame(() => { ui.fade.style.opacity = '0'; });
 
   // ---------------------------------------------------------------- geometry helpers
-  const fwd = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
   const cellIdx = (x, z) => sim.idx(Math.floor(x), Math.floor(z));
   // Is the circle (x,z,r) on floor f legal when entered from cell `from`? Orthogonal steps only, along SST's edges.
   const clear = (f, x, z, r, from, cartOn) => {
@@ -174,25 +247,43 @@ export function enterFirstPerson(opts) {
     if (lz > 1 - r && !(inb(cx, cz + 1) && A.has(j + W))) return false;
     return true;
   };
-  const cartPoint = (x, z, yaw) => { const v = fwd(yaw); return { x: x + v.x * CART_AHEAD, z: z + v.z * CART_AHEAD }; };
+  const cartPoint = (x, z, yaw, k = CART_AHEAD) => { const v = fwd(yaw); return { x: x + v.x * k, z: z + v.z * k }; };
+  let hitPost = null;
   const legal = (x, z, yaw) => {
-    const from = cellIdx(P.x, P.z);
+    const from = cellIdx(P.x, P.z); hitPost = null;
     if (!clear(P.f, x, z, R_PLAYER, from, cart.held)) return false;
-    if (cart.held) { const q = cartPoint(x, z, yaw); if (!clear(P.f, q.x, q.z, R_CART, cellIdx(x, z), true)) return false; }
+    if (cart.held) {
+      const q = cartPoint(x, z, yaw); if (!clear(P.f, q.x, q.z, R_CART, cellIdx(x, z), true)) return false;
+      // the front lip may not poke through a wall either (soft: the lip only needs its own cell's open sides)
+      const l = cartPoint(x, z, yaw, CART_LIP), qi = cellIdx(q.x, q.z), li = cellIdx(l.x, l.z);
+      if (li !== qi && !clear(P.f, l.x, l.z, R_LIP, qi, true)) return false;
+      const q0 = cartPoint(P.x, P.z, P.yaw), l0 = cartPoint(P.x, P.z, P.yaw, CART_LIP);
+      if ((hitPost = postAt(P.f, q.x, q.z, R_CART, q0.x, q0.z) || postAt(P.f, l.x, l.z, R_LIP, l0.x, l0.z))) return false;
+    }
+    if ((hitPost = postAt(P.f, x, z, R_BODY, P.x, P.z))) return false;
     return true;
   };
-  // Port of the prototype's slide(): whole step, then each axis alone.
+  // Port of the prototype's slide(): whole step, then each axis alone; a pole is passed by sliding round it.
   const step = (dx, dz) => {
     const nx = P.x + dx, nz = P.z + dz;
     if (legal(nx, nz, P.yaw)) { P.x = nx; P.z = nz; return 0; }
+    const post = hitPost;
+    if (post) {
+      const ox = P.x - post.x, oz = P.z - post.z, m = Math.hypot(ox, oz) || 1, d = Math.hypot(dx, dz);
+      let tx = -oz / m, tz = ox / m; if (tx * dx + tz * dz < 0) { tx = -tx; tz = -tz; }
+      if (legal(P.x + tx * d, P.z + tz * d, P.yaw)) { P.x += tx * d; P.z += tz * d; return 1; }
+    }
     if (dx && legal(nx, P.z, P.yaw)) { P.x = nx; return 1; }
     if (dz && legal(P.x, nz, P.yaw)) { P.z = nz; return 1; }
     return 2;
   };
   const bump = (hard) => {
     if (!cart.held || time - stats.lastBump < BUMP_COOLDOWN) return;
-    stats.lastBump = time; stats.bumps++; thud(); if (hard && !set.reduce) shake = 0.12;
+    stats.lastBump = time; stats.bumps++; thud(hard); kick = hard ? 0.08 : 0.04;
+    if (!set.reduce) shake = hard ? 0.16 : 0.07;
+    if (set.haptics) try { navigator.vibrate && navigator.vibrate(hard ? 28 : 12); } catch {}
   };
+  let kick = 0;
   let shake = 0;
 
   // ---------------------------------------------------------------- objectives
@@ -209,7 +300,7 @@ export function enterFirstPerson(opts) {
     const o = objective(), q = cartPoint(P.x, P.z, P.yaw);
     return Math.hypot(q.x - o.x, q.z - o.z) < 1.45 || Math.hypot(P.x - o.x, P.z - o.z) < 1.25;
   };
-  const nearCart = () => !cart.held && cart.id != null && cart.f === P.f && Math.hypot(cart.x - P.x, cart.z - P.z) < 1.05;
+  const nearCart = () => !cart.held && cart.id != null && cart.f === P.f && Math.hypot(cart.x - P.x, cart.z - P.z) < NEAR_CART;
   // In free exploration, a genuine stray cart you are standing next to can be taken on as its real job.
   const strayHere = () => {
     if (mode !== 'explore' || !opts.jobFor) return null;
@@ -237,7 +328,11 @@ export function enterFirstPerson(opts) {
     if (guide) { stopPath(); return; }
     const goal = objectiveNode(); stats.guideUses++;
     if (goal == null) { hint(mode === 'explore' ? 'Guide walks you to a job. Tap the ground to walk anywhere.' : 'No route found.'); return; }
-    if (!follow(bfsTo(goal, true), 'guide')) hint(goal === sim.node(P.f, Math.floor(P.x), Math.floor(P.z)) ? 'You are here.' : cart.held ? 'No cart route from here. Carts need halls and a working elevator.' : 'No walking route from here.');
+    let route = bfsTo(goal, true);
+    // R1-A: stop one step short of a loose cart (the cart is then in front of you, not underfoot)
+    const o = objective(); if (route && o && o.kind === 'cart' && route.length > 2 && sim.unnode(route[route.length - 2]).f === o.f) route = route.slice(0, -1);
+    if (route && route.length < 2 && nearCart()) { faceCart(); return; }
+    if (!follow(route, 'guide')) hint(goal === sim.node(P.f, Math.floor(P.x), Math.floor(P.z)) ? 'You are here.' : cart.held ? 'No cart route from here. Carts need halls and a working elevator.' : 'No walking route from here.');
   };
   const tapTo = (cx, cy) => {
     const rect = rend.canvas.getBoundingClientRect(), ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
@@ -284,10 +379,10 @@ export function enterFirstPerson(opts) {
     if (actionKind === 'take') {
       cart.held = true; stopPath(); if (cart.id !== 'practice') hide.add('cart' + cart.id);
       // camera alignment: face the cart and push it from behind
-      const ang = Math.atan2(-(cart.x - P.x), -(cart.z - P.z)); turnTo = ang; P.pitch = Math.max(P.pitch, -0.3);
+      const ang = Math.atan2(-(cart.x - P.x), -(cart.z - P.z)); turnTo = ang;
       const v = fwd(ang); P.x = cart.x - v.x * CART_AHEAD; P.z = cart.z - v.z * CART_AHEAD;
       if (!legal(P.x, P.z, ang)) { P.x = Math.floor(cart.x) + 0.5 - v.x * 0.01; P.z = Math.floor(cart.z) + 0.5 - v.z * 0.01; }
-      P.yaw = ang; cart.yaw = ang; sfx('cart'); hint(set.stick ? 'Push with the stick, or tap where to go. Gold shows the way.' : 'Tap where to go. Gold shows the way.', 3.2);
+      P.yaw = ang; cart.yaw = ang; P.pitch = Math.min(P.pitch, PUSH_PITCH); sfx('cart'); hint(set.stick ? 'Push with the stick, or tap where to go. Gold shows the way.' : 'Tap where to go. Gold shows the way.', 3.2);
     } else if (actionKind === 'park') {
       busy = true; stopPath();
       const secs = Math.round((performance.now() - stats.t0) / 100) / 10;
@@ -354,6 +449,7 @@ export function enterFirstPerson(opts) {
       if (paused) return;
       if ((k === ' ' || k === 'enter') && !e.target.closest?.('button')) { e.preventDefault(); if (actionKind) doAction(); return; }
       if (k === 'g') { guideMe(); return; }
+      if (k === 'shift') { keys.add(k); return; }
       if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { e.preventDefault(); keys.add(k); if (path) stopPath(); }
     } else keys.delete(k);
   };
@@ -361,8 +457,14 @@ export function enterFirstPerson(opts) {
   ui.act.addEventListener('click', doAction);
   ui.guide.addEventListener('click', () => { stats.inputs++; guideMe(); });
   ui.floors.forEach((b) => b.addEventListener('click', () => { stats.inputs++; goFloor(+b.dataset.f); }));
+  // Run: each tap counts on pointer down (no click delay); taps in the last second set the pace.
+  const runTaps = []; let runLevel = 0;
+  const runTap = () => { if (paused || closed || ride) return; const now = performance.now(); runTaps.push(now); stats.runTaps++; stats.inputs++; g.lastInput = now; };
+  ui.run.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); runTap(); });
+  ui.run.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); runTap(); } });
+  ui.run.addEventListener('click', (e) => { if (e.detail === 0) runTap(); }); // keyboard and switch access activate with a click
   const pause = (title, text) => {
-    if (closed) return; paused = true; stopPath(); stick.id = look.id = null; stick.x = stick.y = 0; ui.knob.style.transform = ''; keys.clear();
+    if (closed) return; paused = true; stopPath(); runTaps.length = 0; runLevel = 0; stick.id = look.id = null; stick.x = stick.y = 0; ui.knob.style.transform = ''; keys.clear();
     ui.vt.textContent = title; ui.vp.textContent = text || (mode === 'cart' ? 'The clock is held while you are walking. Leave returns this cart job to the queue unchanged.' : 'The clock is held while you are walking the facility.');
     ui.veil.classList.add('show'); ui.resume.focus();
   };
@@ -395,9 +497,9 @@ export function enterFirstPerson(opts) {
     setTimeout(() => {
       window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKey, true); document.removeEventListener('visibilitychange', onVis);
       cancelAnimationFrame(raf); rend.onFrame = prevFrame;
-      rend.scene.remove(G); // the pushed cart shares the renderer's geometry and materials: only the guide's own are disposed
-      dotGeo.dispose(); dots.material.dispose(); dots.dispose(); beam.geometry.dispose(); ring.geometry.dispose(); ring.material.dispose(); goldMat.dispose();
-      rend.fpCam = null; rend.fpHide = null;
+      rend.scene.remove(G); // the walk's own guide and cart geometry and materials are disposed here
+      dotGeo.dispose(); dots.material.dispose(); dots.dispose(); beam.geometry.dispose(); ring.geometry.dispose(); ring.material.dispose(); goldMat.dispose(); kit.dispose();
+      rend.fpCam = null; rend.fpHide = null; rend.setFpSigns(false);
       // exact tycoon camera, floor and selection
       rend.center.copy(saved.center); rend.azimuth = saved.azimuth; rend.targetAz = saved.targetAz; rend.zoom = saved.zoom; rend.rot = saved.rot; rend.camElev = saved.camElev;
       rend.setView(saved.view); rend.updateCamera(); rend.ovPlane.visible = saved.ov;
@@ -412,7 +514,11 @@ export function enterFirstPerson(opts) {
   const update = (dt) => {
     if (prevFrame) prevFrame(dt);
     time += dt;
+    if (dt > 0) { let dy = ((P.yaw - lastYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; yawRate += (dy / dt - yawRate) * Math.min(1, dt * 10); lastYaw = P.yaw; }
     if (hintT > 0 && (hintT -= dt) <= 0) ui.hint.classList.remove('show');
+    // R1-A: walking up to the loose cart turns you to it (unless you are looking around yourself), so the cart is in
+    // view above the buttons rather than behind them.
+    { const near = !paused && mode !== 'explore' && nearCart(); if (near && !wasNear && time - lastLook > 0.8 && !path) faceCart(); wasNear = near; }
     if (!paused && !ride) {
       // ---- intended motion
       let fwdIn = 0, sideIn = 0, turnIn = 0;
@@ -422,7 +528,17 @@ export function enterFirstPerson(opts) {
       if (keys.has('a') || keys.has('arrowleft')) { if (steer) turnIn = 1; else sideIn = -1; }
       if (keys.has('d') || keys.has('arrowright')) { if (steer) turnIn = -1; else sideIn = 1; }
       if (keys.has('q')) sideIn = -1; if (keys.has('e')) sideIn = 1;
-      const speed = cart.held ? PUSH : WALK;
+      // ---- run pace from the recent Run taps (Shift on a keyboard is a steady run)
+      { const now = performance.now(); while (runTaps.length && now - runTaps[0] > RUN_WINDOW) runTaps.shift();
+        const last = runTaps.length ? now - runTaps[runTaps.length - 1] : 1e9;
+        // pace = the tap rate over the last few taps: one tap is a jog, about 5 taps a second a full sprint
+        const n = Math.min(4, runTaps.length), rate = n >= 2 ? (n - 1) * 1000 / Math.max(60, runTaps[runTaps.length - 1] - runTaps[runTaps.length - n]) : n;
+        const target = keys.has('shift') ? 0.7 : last > RUN_HOLD + 400 ? 0 : Math.max(0.15, Math.min(1, (rate - 1) / (RUN_FULL - 1)));
+        runLevel += (target - runLevel) * Math.min(1, dt * (target > runLevel ? 7 : 2.5)); if (runLevel < 0.01) runLevel = 0; stats.maxRun = Math.max(stats.maxRun, runLevel); }
+      const runK = 1 + runLevel * (cart.held ? RUN_PUSH : RUN_WALK);
+      // Run with no stick, keys or route moves you straight ahead (steer with a drag), so one thumb can run.
+      if (runLevel > 0.05 && !stick.x && !stick.y && !path && !keys.size) fwdIn = 1;
+      const speed = (cart.held ? PUSH : WALK) * runK;
       if (turnIn) { const ny = P.yaw + turnIn * 2.3 * dt * set.sens; if (!cart.held || legal(P.x, P.z, ny)) P.yaw = ny; else bump(false); turnTo = null; }
       let moved = 0, want = 0;
       if (fwdIn || sideIn) {
@@ -439,12 +555,14 @@ export function enterFirstPerson(opts) {
           // Intermediate waypoints count once the player is in their cell (a pushed cart cannot always reach a cell's
           // centre at a corner or in a lift car); only the final one needs the centre.
           const last = pathI >= path.length - 1, inCell = Math.floor(P.x) === c.x && Math.floor(P.z) === c.y;
-          if (d < 0.12 || (!last && inCell && (d < 0.45 || sim.unnode(path[pathI + 1]).f !== P.f))) { pathI++; if (pathI >= path.length) { stopPath(); if (nearCart()) faceCart(); } }
+          // a waypoint on a pole's cell counts once you stand beside the pole (its centre is the pole itself)
+          const poled = inCell && d < R_BODY + R_POST + 0.12 && posts.some((q) => q.f === P.f && Math.floor(q.x) === c.x && Math.floor(q.z) === c.y);
+          if (d < 0.12 || poled || (!last && inCell && (d < 0.45 || sim.unnode(path[pathI + 1]).f !== P.f))) { pathI++; if (pathI >= path.length) { stopPath(); if (nearCart()) faceCart(); } }
           else {
             const ang = Math.atan2(-dx, -dz); let da = ((ang - P.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
             const turnRate = set.reduce ? 20 : 7; P.yaw += da * Math.min(1, dt * turnRate);
             if (Math.abs(da) < 1.1) {
-              const sp = Math.min(d, (guide ? GUIDE : WALK) * (cart.held ? PUSH / WALK : 1) * dt);
+              const sp = Math.min(d, (guide ? GUIDE : WALK) * (cart.held ? PUSH / WALK : 1) * runK * dt);
               const res = step(dx / d * sp, dz / d * sp); want = 1; moved = res < 2 ? 1 : 0;
               if (res === 2) { // a cart swinging into a wall: square up on the cell centre first
                 if (cart.held && legal(P.x, P.z, ang)) { P.yaw = ang; }
@@ -457,20 +575,26 @@ export function enterFirstPerson(opts) {
       if (lookDown > 0) { lookDown -= dt; P.pitch += (-0.42 - P.pitch) * Math.min(1, dt * (set.reduce ? 30 : 6)); lastLook = time; }
       if (turnTo != null) { let da = ((turnTo - P.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; P.yaw += da * Math.min(1, dt * (set.reduce ? 30 : 9)); if (Math.abs(da) < 0.01) turnTo = null; }
       // camera alignment: level the view while moving unless the player has just looked around
-      if (want && time - lastLook > 1.2) { const target = cart.held ? -0.24 : -0.06; P.pitch += (target - P.pitch) * Math.min(1, dt * 2.5); }
+      if (want && time - lastLook > 1.2) { const target = cart.held ? PUSH_PITCH : -0.06; P.pitch += (target - P.pitch) * Math.min(1, dt * 2.5); }
       if (moved) stats.steps += dt;
       // self-check: the player (and a pushed cart) only ever stand where SST's walk graph allows
       stats.frames++; const pi = cellIdx(P.x, P.z);
       if (!standable(P.f, pi) && !sim.D.staffPassage?.has(pi)) stats.offGraph++;
       if (cart.held) { const q = cartPoint(P.x, P.z, P.yaw), qi = cellIdx(q.x, q.z); if (!standable(P.f, qi) && !sim.D.staffPassage?.has(qi)) stats.offGraph++; }
-      walkPhase += moved ? dt * (cart.held ? 7 : 8.5) : 0;
+      walkPhase += moved ? dt * (cart.held ? 7 : 8.5) * (1 + runLevel * 0.6) : 0;
     }
     // ---- dive (tycoon height down to eye level) and camera
     dive.t = Math.min(DIVE, dive.t + dt); const k = dive.t / DIVE, ease = 1 - Math.pow(1 - k, 3);
-    const bob = set.reduce ? 0 : Math.sin(walkPhase) * 0.012;
+    const bob = set.reduce ? 0 : Math.sin(walkPhase) * 0.012 * (1 + runLevel * 0.8);
+    // a little wider view at a sprint (not with reduced motion); the Run button fills with the pace
+    const fovT = 70 + (set.reduce ? 0 : runLevel * 7); if (Math.abs(fpCam.fov - fovT) > 0.05) { fpCam.fov += (fovT - fpCam.fov) * Math.min(1, dt * 6); fpCam.updateProjectionMatrix(); }
+    const pct = Math.round(runLevel * 100) + '%'; if (ui.run.style.getPropertyValue('--run') !== pct) { ui.run.style.setProperty('--run', pct); ui.run.classList.toggle('go', runLevel > 0.05); }
     if (shake > 0) shake = Math.max(0, shake - dt);
     const sh = shake > 0 ? (Math.random() - 0.5) * shake * 0.08 : 0;
-    fpCam.position.set(P.x, P.f * FLOOR_H + EYE + bob + (1 - ease) * 7, P.z + (1 - ease) * 3.5);
+    // R1-A: while pushing, the eye eases a short step back behind the handle (inside the body radius, so never into a
+    // wall): the handle sits low in view with the deck and the way ahead above it, on a portrait phone's narrow view.
+    holdBack += ((cart.held ? HOLD_BACK : 0) - holdBack) * Math.min(1, dt * 6); const hb = fwd(P.yaw);
+    fpCam.position.set(P.x - hb.x * holdBack, P.f * FLOOR_H + EYE + bob + (1 - ease) * 7, P.z - hb.z * holdBack + (1 - ease) * 3.5);
     fpCam.rotation.set(P.pitch - (1 - ease) * 1.05 + sh, P.yaw, 0);
     // shadows and the sun follow the player
     rend.center.set(P.x, 0, P.z);
@@ -482,8 +606,16 @@ export function enterFirstPerson(opts) {
       }
       const showOwn = cart.held || cart.phantom;
       cartMesh.visible = showOwn && cart.f === P.f;
-      if (showOwn) { cartMesh.position.set(cart.x, cart.f * FLOOR_H, cart.z); cartMesh.rotation.y = cart.yaw + Math.PI / 2; const c = !cart.phantom && sim.cartById(cart.id); cartMesh.userData.bed.material = c && (c.cond < 0.2 || c.st === 'damaged') ? rend.mat.cartDmg : rend.mat.cart; }
+      if (showOwn) {
+        const u = cartMesh.userData, kx = fwd(cart.yaw), back = kick;
+        const px = cartMesh.position.x, pz = cartMesh.position.z;
+        cartMesh.position.set(cart.x - kx.x * back, cart.f * FLOOR_H, cart.z - kx.z * back); cartMesh.rotation.y = cart.yaw + Math.PI / 2;
+        const c = !cart.phantom && sim.cartById(cart.id); u.deck.material = c && (c.cond < 0.2 || c.st === 'damaged') ? kit.mat.dmg : kit.mat.deck;
+        rollCart(cartMesh, Math.hypot(cartMesh.position.x - px, cartMesh.position.z - pz), cart.held ? yawRate : 0, dt);
+      }
     } else cartMesh.visible = false;
+    if (kick > 0) kick = Math.max(0, kick - dt * 0.5);
+    drawLoose(dt);
     // ---- gold guide: beam and ring on the objective, dots along the route on this floor
     const o = objective();
     beam.visible = ring.visible = !!o && o.f === P.f;
@@ -496,7 +628,34 @@ export function enterFirstPerson(opts) {
     // ---- HUD
     hud(o);
   };
-  let walkPhase = 0, routeT = 0, lastHud = '', lookDown = 0;
+  let walkPhase = 0, routeT = 0, lastHud = '', lookDown = 0, yawRate = 0, lastYaw = P.yaw, wasNear = false, holdBack = 0;
+  // Casters spin with the distance rolled and swivel into a turn; the cart leans a touch on a sharp turn (weight).
+  const rollCart = (m, dist, rate, dt) => {
+    const u = m.userData; u.spin += dist / 0.045;
+    const sw = Math.max(-0.9, Math.min(0.9, rate * 0.35));
+    for (const w of u.wheels) { w.w.rotation.z = -u.spin; w.fork.rotation.y += (sw - w.fork.rotation.y) * Math.min(1, dt * 8); }
+    if (!set.reduce) u.body.rotation.x += (Math.max(-0.06, Math.min(0.06, -rate * 0.025)) - u.body.rotation.x) * Math.min(1, dt * 6);
+  };
+  const drawLoose = (dt) => {
+    const seen = new Set(), nest = new Map();
+    for (const c of s.carts) {
+      if (c.id === cart.id && cart.held) continue;
+      if ((c.f || 0) !== P.f) continue;
+      const pm = rend.pool.cart && rend.pool.cart.get(c.id); let x = pm ? pm.position.x : c.x, z = pm ? pm.position.z : c.y, ry = pm ? pm.rotation.y : 0;
+      // corral carts stand nested in one neat row along the corral (the tycoon view's slots overlap at eye level)
+      const co = c.st === 'corral' && s.objects[c.corral], cb = co && rend.boundsOf(co);
+      if (cb) { const k = nest.get(c.corral) || 0; nest.set(c.corral, k + 1); const along = cb.w >= cb.h, span = Math.max(cb.w, cb.h), step = Math.min(0.13, (span - 0.5) / 8);
+        if (along) { x = cb.x + 0.3 + k * step; z = cb.y + cb.h / 2; ry = 0; } else { x = cb.x + cb.w / 2; z = cb.y + 0.3 + k * step; ry = -Math.PI / 2; } }
+      if (Math.hypot(x - P.x, z - P.z) > 16) continue;
+      let m = loose.get(c.id); if (!m) { m = kit.make(); loose.set(c.id, m); G.add(m); }
+      const px = m.position.x, pz = m.position.z, moving = m.visible;
+      m.position.set(x, pm ? pm.position.y : (c.f || 0) * FLOOR_H, z); m.rotation.y = ry; m.visible = true;
+      m.userData.deck.material = c.cond < 0.2 || c.st === 'damaged' ? kit.mat.dmg : kit.mat.deck;
+      if (moving) rollCart(m, Math.hypot(x - px, z - pz), 0, dt);
+      seen.add(c.id); hide.add('cart' + c.id);
+    }
+    for (const [id, m] of loose) if (!seen.has(id)) m.visible = false;
+  };
   const faceCart = () => { turnTo = Math.atan2(-(cart.x - P.x), -(cart.z - P.z)); lookDown = 0.5; }; // look at the cart you walked up to
   const drawRoute = () => {
     let p = null;
@@ -543,7 +702,7 @@ export function enterFirstPerson(opts) {
   rend.onFrame = update;
   // keep the main loop drawing every frame while walking (it otherwise idles at 4 fps when the clock is held)
   let raf = 0; const keepAwake = () => { if (closed) return; rend.camV = (rend.camV || 0) + 1; raf = requestAnimationFrame(keepAwake); }; raf = requestAnimationFrame(keepAwake);
-  hint(mode === 'explore' ? 'Drag to look around. Tap the ground to walk there.' : set.stick ? 'Drag to look. Use the stick or tap the ground to walk. Gold shows the way.' : 'Drag to look. Tap the ground to walk. Gold shows the way.', 4);
+  hint(mode === 'explore' ? 'Drag to look around. Tap the ground to walk there. Tap Run fast to run.' : set.stick ? 'Drag to look. Use the stick or tap the ground to walk. Gold shows the way.' : 'Drag to look. Tap the ground to walk. Gold shows the way.', 4);
 
   // Test and diagnostics surface (read-only apart from the same inputs a player has).
   const api = {
@@ -551,7 +710,7 @@ export function enterFirstPerson(opts) {
     get token() { return token; }, get time() { return time; }, get fpCam() { return fpCam; }, get task() { return taskId; }, stats, player: P, cart, floors: floorOptions, objective, guide: guideMe, act: doAction, leave, pause, resume, close, tapTo,
     route: () => { const goal = objectiveNode(); return goal == null ? null : bfsTo(goal, true); }, goFloor, legal,
     setStick: (x, y) => { stick.x = x; stick.y = y; if ((x || y) && path) stopPath(); },
-    get following() { return !!path; },
+    get following() { return !!path; }, get runLevel() { return runLevel; }, run: runTap,
   };
   return api;
 }

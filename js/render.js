@@ -12,6 +12,7 @@ import { ShopPresentation } from './shopview.js';
 
 const CELL = 32; // px per cell on ground textures
 const WALL_H = 1.25; // drive-up unit height
+const FP_PLAQUE = 0.6, FP_NIGHT_FILL = 0.55, FP_MARK = new THREE.Matrix4().makeScale(0.55, 0.55, 1); // MG-HUB-1R1 eye-level presentation (walking only)
 const unitWallH = (u) => u && u.access === 'drive' ? WALL_H : 1.05; // same heights the unit shell uses
 const COL = {
   grass: '#9fcb6a', grass2: '#95c262', asphalt: '#565d70', concrete: '#ded5c4', street: '#67708a', sidewalk: '#e6decd',
@@ -965,7 +966,7 @@ export class Renderer {
     for(const slot of this.statusSlots){const state=unitStatus(slot.o);if(slot.state!==state){slot.state=state;changed=true;}}
     if(!changed)return;
     for(const mesh of this.statusBatches.values())mesh.count=0;
-    for(const slot of this.statusSlots){const mesh=this.statusBatches.get(slot.f+':'+slot.state);slot.batch=mesh;slot.index=mesh.count;mesh.setMatrixAt(mesh.count++,slot.matrix);}
+    for(const slot of this.statusSlots){const mesh=this.statusBatches.get(slot.f+':'+slot.state);slot.batch=mesh;slot.index=mesh.count;mesh.setMatrixAt(mesh.count++,this.fpSigns?(slot.fpMatrix||=slot.matrix.clone().multiply(FP_MARK)):slot.matrix);}
     for(const mesh of this.statusBatches.values())mesh.instanceMatrix.needsUpdate=true;
   }
   // Decorative batches are floor-scoped and non-shadowing; simulation footprints stay authoritative.
@@ -1031,7 +1032,7 @@ export class Renderer {
         this.anim.push({ k: 'rollup', mesh: door, o, H });
         const band=this.box(o.dir[0] ? .16 : along*.78, .08, o.dir[0] ? along*.78 : .16, this.statusMaterials[unitStatus(o)], fx+o.dir[0]*.055, H+.18, fz+o.dir[1]*.055, f, {obj:o.id});
         band.castShadow=false; this.anim.push({k:'unitStatus',mesh:band,o});
-        this.faceMesh(0.42, 0.17, this.plaque(String(o.num)), fx + o.dir[0] * 0.012, H * 0.87, fz + o.dir[1] * 0.012, o.dir, f);
+        this.faceMesh(0.42, 0.17, this.plaque(String(o.num)), fx + o.dir[0] * 0.012, H * 0.87, fz + o.dir[1] * 0.012, o.dir, f, { plaque: true });
         const side=[-o.dir[1],o.dir[0]],mark=this.faceMesh(.27,.27,this.statusMarks[unitStatus(o)],fx+o.dir[0]*.02-side[0]*along*.33,H*.83,fz+o.dir[1]*.02-side[1]*along*.33,o.dir,f,{obj:o.id,statusMark:true});
         // Reuse this transform in shared state batches, not a draw per unit.
         mark.updateMatrix();this.statusSlots.push({o,f,matrix:mark.matrix.clone()});this.staticG.remove(mark);
@@ -1618,7 +1619,7 @@ export class Renderer {
         else if (u.commercial === 'ready') k = 'rent'; else if (u.commercial === 'reserved') k = 'reserved';
         else if (u.lease && sim.s.leases[u.lease] && sim.s.leases[u.lease].status !== 'current') k = 'lien';
       }
-      B.sp.visible = !!k && (this.view !== 'ext' || u.access === 'drive') && this.floorVisible(u.f || 0) && !(this.view === 0 && (u.f || 0) > 0);
+      B.sp.visible = !!k && !this.fpCam && (this.view !== 'ext' || u.access === 'drive') && this.floorVisible(u.f || 0) && !(this.view === 0 && (u.f || 0) > 0);
       if (k && B.sp.material.map !== this.tx.badges[k]) { B.sp.material.map = this.tx.badges[k]; B.sp.material.needsUpdate = true; }
       if (k) { const bob = 0; const px=(this.canvas.clientHeight || 800)/(this.frustum/this.zoom); const size=Math.max(.65,Math.min(1.05,18/px)); B.sp.scale.set(size,size,1); B.sp.position.y = (u.f || 0) * FLOOR_H + (u.access === 'drive' ? WALL_H : 1.05) + 0.62 + bob; }
     }
@@ -1692,6 +1693,7 @@ export class Renderer {
     this.hemi.intensity = 0.88 + dayK * 0.32 - rain * 0.06 + flash * 1.25 + (this.snowK || 0) * dayK * 0.1;
     this.hemi.color.setRGB(0.66 + dayK * 0.27, 0.72 + dayK * 0.23, 0.88 + dayK * 0.10);
     this.ambient.intensity = night * 0.85 + flash * 0.75;
+    if (this.fpCam) { this.ambient.intensity += night * FP_NIGHT_FILL; this.hemi.intensity += night * 0.22; } // MG-HUB-1R1: eye-level night fill, walking only
     // Warm miniature daylight; retain V62's night fill and operational light cues.
     if(dayK>0)this.hemi.color.lerp(this._c1 ||= new THREE.Color(0xfff0d8),dayK*.28*(1-overcast*.6));
     const sky = this._sky ||= new THREE.Color();
@@ -1939,7 +1941,7 @@ export class Renderer {
     const sim = this.sim, s = sim.s; this.time += dt;
     if (this.onFrame) this.onFrame(dt);
     if (Math.abs(this.targetAz - this.azimuth) > 1e-3) { this.azimuth += (this.targetAz - this.azimuth) * Math.min(1, dt * 8); this.updateCamera(); }
-    if (s.structV !== this.lastStruct) { this.lastStruct = s.structV; sim.ensure(); this.rebuildStatic(); }
+    if (s.structV !== this.lastStruct) { this.lastStruct = s.structV; sim.ensure(); this.rebuildStatic(); if (this.fpCam) this.applyFpView(this.view); }
     else if (s.t - this.lastGroundT >= 60 || this.baySignature !== s.vehicles.map(v=>v.dest).join(',')) { this.lastGroundT = s.t; this.drawGround(); }
     if (this.overlay && (this.lastOv < 0 || this.time - this.lastOv > 0.5)) { this.lastOv = this.time; this.drawOverlay(); }
     const night = this.updateSky(dt);
@@ -1975,6 +1977,18 @@ export class Renderer {
       m.visible = (u.f || 0) <= f;
     }
     this.ovPlane.visible = false; this.focus.visible = false;
+    this.setFpSigns(true);
+  }
+  // MG-HUB-1R1: unit number plaques and status marks are sized for the overhead camera; at eye level they shrink to
+  // door-plate size. Restored exactly by setFpSigns(false) when the walk ends.
+  setFpSigns(on) {
+    on = !!on;
+    for (const m of this.staticG.children) {
+      if (!m.userData.plaque) continue;
+      const b = m.userData.baseScale ||= m.scale.clone();
+      if (on) m.scale.set(b.x * FP_PLAQUE, b.y * FP_PLAQUE, b.z); else m.scale.copy(b);
+    }
+    if (this.fpSigns !== on) { this.fpSigns = on; this.updateStatusMarks(true); }
   }
 }
 

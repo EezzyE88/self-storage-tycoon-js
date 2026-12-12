@@ -69,6 +69,8 @@ import { assetTypeName, idleCorralCarts } from './removal.js';
 import { playMoveOut } from './moveoutplay.js';
 import { cartJobCheck, cartJobs } from './hub.js'; // MG-HUB-1 Activity Hub
 import { hubSettings, saveHubSettings, hubRecords } from './hubprefs.js'; // the first-person layer (three.js) loads on demand
+// MG-HUB-1R1: the map's Walk button (same 44 px+ target and card look as the view controls; a gold dot counts cart jobs).
+const HUBWALK_CSS = `.hubwalk{position:relative;width:44px;height:44px;border-radius:12px;background:rgba(246,243,236,.95);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink2);border:0;padding:0}.hubwalk[hidden]{display:none}.hubwalk svg{width:22px;height:22px}.hubwalk:focus-visible{outline:3px solid var(--yellow,#f2c94c);outline-offset:2px}.hubwalk .hubdot{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 4px;border-radius:10px;background:#f2c94c;color:#1b1f22;font:700 11px/19px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 3px #0005}.hubwalk .hubdot[hidden]{display:none}@media (max-width:700px){.hubwalk{width:46px;height:46px}}`;
 import { layoutCaptions, edgePoint, CAPTION_PRIORITY as CP } from './captions.js';
 import { dailyBrief, teamLoad, propertyPulse, roundOn, ROUND_HOURS, leavingSummary } from './dailyops.js'; // GP-08
 import { managementDecisions, decisionLifecycle, REVIEW_DAYS, demandNote, MOVEOUT_RULES, moveoutRule, moveoutContext, SIZE_RULES, sizeRule } from './gp11mgmt.js'; // GP-11
@@ -214,6 +216,7 @@ export class UI {
       <div class="viewctl">
         <div class="seg floorseg" id="floors"><button data-a="view" data-v="ext" class="on">EXT</button><button data-a="view" data-v="0">F1</button><button data-a="floorChoose" aria-label="Choose building and floor">Floors</button></div>
         <button class="viewmore" data-a="viewMore" aria-label="More camera controls" aria-expanded="false">${I.view}</button>
+        <button class="hubwalk" id="hubWalkBtn" data-a="hubWalk" aria-label="Walk the facility in first person" title="Walk the facility" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.2" r="2"/><path d="M10.5 21l2-6.5 3 3V21M8 12.5l2.6-4.2 3.6.4 2.4 3.3M12.6 14.5l-1.8-5"/></svg><i class="hubdot" hidden></i></button>
         <div class="viewextra">
         <div class="seg rotseg"><button data-a="rot" data-v="-1" aria-label="Rotate view left">${I.rotL}</button><button data-a="rot" data-v="1" aria-label="Rotate view right">${I.rotR}</button></div>
           <div class="seg"><button data-a="zoom" data-v="1.25" aria-label="Zoom in">${I.plus}</button><button data-a="zoom" data-v="0.8" aria-label="Zoom out">${I.minus}</button><button data-a="fit" aria-label="Fit property">${PIN.fit}</button></div>
@@ -4299,7 +4302,7 @@ export class UI {
     const cash = Math.round(s.cash);
     const sub = this.cashSub; if (cash !== this.hCash || sub !== this.hSub) { this.hCash = cash; this.hSub = sub; const el = this.$('cash'); el.innerHTML = `${money(cash)}<small title="Cash movement excluding borrowing and principal repayments; includes construction and transfers. Not profit.">${sub || (s.creative ? 'Creative' : 'Cash')}</small>`; el.classList.toggle('neg', cash < 0); }
     if (now - (this.goalT || 0) > 1000) { // next career goal, always visible as a thin bar under the cash
-      this.goalT = now; const goals = this.renderCareerGoal(); this.pollProgress(goals || null);
+      this.goalT = now; this.syncHubWalk(); const goals = this.renderCareerGoal(); this.pollProgress(goals || null);
       const pending = goals?.state.pendingChapter;
       if (pending && !this.title && !this.modalOpen() && !this.requestPanel && !this.tool) {
         delete goals.state.pendingChapter;
@@ -4931,10 +4934,27 @@ export class UI {
     const c = cartJobCheck(this.sim, t); if (!c.ok && c.why !== 'hours') return '';
     return `<button class="btn sm" data-a="hubCart" data-v="${t.id}" ${c.ok ? '' : 'disabled'}>Return it yourself · ${this.sim.taskHours(t)}h</button>`;
   }
+  // The Hub is offered whenever the Owner is on site and no tutorial or lesson is guiding the player.
+  hubEligible() {
+    const s = this.sim.s, guided = !!(s.tut && s.tut.on && !s.tut.done) || !!s.lesson;
+    const owner = s.staff.find((x) => x.role === 'owner');
+    return !guided && !!owner && s.agents.some((a) => a.sid === owner.id);
+  }
+  // MG-HUB-1R1 discoverability: a Walk button sits with the map's view controls whenever the Hub is available, with a
+  // dot when hands-on cart jobs are waiting; the first stray cart of a session (before any cart is returned by hand)
+  // gets one short tip pointing at it. Presentation only.
+  syncHubWalk() {
+    const b = this.$('hubWalkBtn'); if (!b) return;
+    if (!document.getElementById('hubwalk-style')) { const st = document.createElement('style'); st.id = 'hubwalk-style'; st.textContent = HUBWALK_CSS; document.head.appendChild(st); }
+    const on = !this.title && !this.hub && !this.mg01 && this.hubEligible(), n = on ? cartJobs(this.sim).length : 0, key = on + '|' + n;
+    if (this.hWalkKey === key) return; this.hWalkKey = key;
+    b.hidden = !on; const dot = b.querySelector('.hubdot'); if (dot) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : String(n); }
+    b.setAttribute('aria-label', n ? `Walk the facility in first person. ${n} stray cart${n === 1 ? '' : 's'} to return.` : 'Walk the facility in first person');
+    if (on && n && !this.hubTipShown && hubSettings().offers && hubRecords().carts === 0) { this.hubTipShown = true; this.toast('A cart is loose. Tap the walking figure by the floor buttons to push it back yourself.'); }
+  }
   hubCardHtml() {
-    const sim = this.sim, s = sim.s, guided = !!(s.tut && s.tut.on && !s.tut.done) || !!s.lesson;
-    const owner = s.staff.find((x) => x.role === 'owner'), present = owner && s.agents.some((a) => a.sid === owner.id);
-    if (guided || !present) return '';
+    const sim = this.sim, s = sim.s;
+    if (!this.hubEligible()) return '';
     const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length;
     const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : ''].filter(Boolean).join(' · ');
     return `<h3>Activity Hub</h3><section class="hub-card"><p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
@@ -4953,7 +4973,7 @@ export class UI {
         <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
       </div>
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
-      <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}</div>
+      <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}${tog('haptics', st.haptics, 'Vibration on bumps')}</div>
       <div class="row wrap">${[0.6, 1, 1.5].map((x) => pick('sens', String(x), String(st.sens), x === 1 ? 'Look speed: normal' : x < 1 ? 'Look speed: slow' : 'Look speed: fast')).join('')}</div>
       <div class="row wrap">${tog('offers', st.offers, 'Return-it-yourself buttons on cart jobs')}</div>
       <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)})</p>
