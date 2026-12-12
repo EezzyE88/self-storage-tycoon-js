@@ -16,7 +16,7 @@ export { hubSettings, saveHubSettings, hubRecords } from './hubprefs.js';
 // R1: R_VIEW keeps the eye a short step back from walls (the camera never fills the screen with a wall); R_BODY is the
 // body used against thin fixtures (lamp and camera poles). The pushed cart is probed at its middle and its front lip.
 const EYE = 0.74, R_PLAYER = 0.24, R_BODY = 0.15, R_CART = 0.15, R_LIP = 0.1, CART_AHEAD = 0.5, CART_LIP = 0.7, R_POST = 0.05, WALK = 2.1, PUSH = 1.65, GUIDE = 2.3;
-const DEADZONE = 0.16, BUMP_COOLDOWN = 0.55, DIVE = 0.85, PUSH_PITCH = -0.3, HOLD_BACK = 0.15, NEAR_CART = 1.25;
+const DEADZONE = 0.16, BUMP_COOLDOWN = 0.55, DIVE = 0.85, PUSH_PITCH = -0.3, HOLD_BACK = 0.15, NEAR_CART = 1.25, TAP_REACH = 30;
 // Run (Eddie, R1): tap Run again and again; the faster the taps, the faster you run (about 5 taps a second is a sprint).
 const RUN_WINDOW = 1200, RUN_FULL = 5, RUN_WALK = 1.4, RUN_PUSH = 0.6, RUN_HOLD = 600;
 const ACTOR = Object.freeze({ kind: 'staff' });
@@ -355,15 +355,30 @@ export function enterFirstPerson(opts) {
       const v = new THREE.Vector3(cart.x, P.f * FLOOR_H + 0.25, cart.z).project(fpCam);
       if (v.z < 1 && Math.hypot((v.x - ndc.x) * rect.width / 2, (v.y - ndc.y) * rect.height / 2) < 46 && nearCart()) { doAction(); return; }
     }
-    const pt = new THREE.Vector3(); if (!rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -P.f * FLOOR_H), pt)) return;
-    if (pt.distanceTo(fpCam.position) > 30) return;
-    let tx = Math.floor(pt.x), tz = Math.floor(pt.z); if (!inb(tx, tz)) return;
-    if (!standable(P.f, sim.idx(tx, tz))) { // nearest standable neighbour of the tapped spot
-      let b = null; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inb(tx + dx, tz + dz) && standable(P.f, sim.idx(tx + dx, tz + dz))) { const d = Math.hypot(tx + dx + 0.5 - pt.x, tz + dz + 0.5 - pt.z); if (!b || d < b.d) b = { x: tx + dx, z: tz + dz, d }; }
-      if (!b) { hint('Can’t walk there.'); return; } tx = b.x; tz = b.z;
+    const pt = new THREE.Vector3(); if (!rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -P.f * FLOOR_H), pt)) return; // sky: nothing to walk to
+    // Walk toward the tapped spot: the farthest cell you can actually reach (on foot, or with the cart) along the line
+    // from you to it, up to TAP_REACH m. A spot beyond the lot, too far, or inside a building still moves you that way.
+    const here = sim.node(P.f, Math.floor(P.x), Math.floor(P.z)), reach = reachable(), dx = pt.x - P.x, dz = pt.z - P.z, len = Math.hypot(dx, dz);
+    const span = Math.min(len, TAP_REACH);
+    let goal = null, got = 0;
+    for (let d = span; d > 0.6 && goal == null; d -= 0.5) {
+      const x = P.x + dx / len * d, z = P.z + dz / len * d, tx = Math.floor(x), tz = Math.floor(z);
+      if (!inb(tx, tz)) continue;
+      // the cell itself, or its nearest reachable neighbour, as before
+      let best = null;
+      for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const cx = tx + ox, cz = tz + oz; if (!inb(cx, cz)) continue; const n = sim.node(P.f, cx, cz); if (n === here || !reach.has(n)) continue; const e = Math.hypot(cx + 0.5 - x, cz + 0.5 - z) + (ox || oz ? 0.01 : 0); if (!best || e < best.e) best = { n, e }; }
+      if (best) { goal = best.n; got = d; }
     }
+    if (goal == null) { hint(cart.held ? 'The cart can’t go that way. Try the gold route or the stick.' : 'Can’t walk that way from here. Try another spot or the stick.'); return; }
+    if (!follow(bfsTo(goal, false), 'tap')) { hint(cart.held ? 'The cart can’t get there.' : 'No way through from here.'); return; }
     stats.taps++;
-    if (!follow(bfsTo(sim.node(P.f, tx, tz), false), 'tap')) hint(cart.held ? 'The cart can’t get there.' : 'No way through from here.');
+    if (len - got > 3) hint(len > TAP_REACH && got > TAP_REACH - 3 ? 'Walking that way. Tap again to go farther.' : 'Walking as close as you can get.', 2.2);
+  };
+  // every cell you can reach from here on this floor, on foot or with the held cart (same rules as routes)
+  const reachable = () => {
+    const start = sim.node(P.f, Math.floor(P.x), Math.floor(P.z)), seen = new Set([start]), q = [start];
+    for (let k = 0; k < q.length; k++) for (const m of nbr(q[k], cart.held, false)) if (!seen.has(m) && ((m / WH) | 0) === P.f) { seen.add(m); q.push(m); }
+    return seen;
   };
 
   // ---------------------------------------------------------------- floors (elevators and stairs)
