@@ -1,8 +1,8 @@
 # Integration and release history
-**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (GP-10 released; tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | Final candidate for ChatGPT oversight and owner acceptance; not adopted.**
+**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
-## GP-01 to GP-10 (exact identities observed in DOC-01 r2)
-Commit, tree, parent and date below were read with `git log` from a fresh clone; every listed commit is an ancestor of master `cef8ccb`. Review branches were read with `git ls-remote`. Pages runs and their success were read from the Actions API. Gate counts are recorded release evidence (not rerun).
+## GP-01 to MG-HUB-2 (exact release identities)
+GP-01 through GP-10 identities were observed in DOC-01 r2. DOC-02 added DOC-01 integration, GP-11, GP-12, MG-HUB-1 and MG-HUB-2 from exact Git ancestry, remote review-branch identities and retained release records. Gate counts are recorded release evidence, not rerun for documentation.
 
 | Unit | Released commit | Tree | Review branch | Pages run (deploy) | Recorded gate |
 |---|---|---|---|---|---|
@@ -16,14 +16,26 @@ Commit, tree, parent and date below were read with `git log` from a fresh clone;
 | GP-08 Daily operations (sold-out advice corrected) | `7a4bc3a` → `7fbb89b` → `a652f07` → [`749dea1`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/749dea191de1f5f6c656b7069f8508a9dfeb749f) | `40323f05` | review/gp08-749dea1 | [48324736334](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48324736334) | 245/245 |
 | GP-09 Distinct listings, scenario variety and accessibility | [`4aee584`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/4aee58468db4e61682b4dfd9c35457416b965a20) | `4490b9c5` | review/gp09-4aee584 | [48355163164](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48355163164) | 246/246 |
 | GP-10 Immersion, presentation and facility identity | [`cef8ccb`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/cef8ccb528fa7be601326750f6fbb499e0bdd482) | `d4e22a9d` | review/gp10-cef8ccb | [48463152869](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48463152869) | 247/247 |
+| DOC-01 documentation reconciliation | [`708aa0d`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/708aa0d9fbace51eb1e398f75cc87d1d57c9755d) | `1ce38d4` | master integration | not separately cited in DOC-02 evidence | documentation-only |
+| GP-11 Meaningful management decisions, guidance and pacing | [`5cf36bb`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/5cf36bb20c163f78d7307dffe2c7d101bdad0faa) | `f1a2c5a` | review/gp11-5cf36bb | [48853390256](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48853390256) | 248/248 |
+| GP-12 Elevator fairness, decision lifecycle and polish | [`23d0b84`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/23d0b846fc34a682f619e0fc719e3b26aa7746d7) | `3b45e8f` | review/gp12-23d0b84 | [48873174642](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48873174642) | 249/249 |
+| MG-HUB-1 Activity Hub, first-person layer and Cart Roundup | [`df40703`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/df4070322eb09a5e4eaeb2f836d188fb70a2a216) | `7929dce` | review/mghub1r1-df40703 | [49017601701](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/49017601701) | 250/250 |
+| MG-HUB-2 Immersive Move-Out Turnaround and reputation reward | [`e29da8c`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/e29da8cceb7f4d9ab7af3e31590b46da569cb589) | `19c71ef` | review/mghub2t-e29da8c | [49055901791](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/49055901791) | 255/255 |
 
 GP-03 and GP-04 gate counts come from revision 1 (which cites prior release reports not present in the project files); they were not re-derived here. Their Pages runs did succeed (API).
 
 ## GP-10 contents (from the diff 4aee584..cef8ccb, 5 files, +308/−31)
 `js/render.js` (scenery settings for Ironworks, Campus, Grand Opening, Storm Season, Chain Next Door; default backdrop groves; listing tree species; land-tinted fog; window glow after dark; property name on office board and building sign; OPEN/CLOSED office sign with evening glow), `js/main.js` (2 lines; site name passed to the renderer), `js/showcase.js` (build-completion sparkle), `tests/headless/tgp10_immersion.mjs` (7 groups), `tests/headless/current-regressions.json` (+1 entry). Presentation only: no economy, save format or simulation rule change. Decision recorded: open-topped unit rooms are the accepted miniature style.
 
+## Post-DOC-01 release contents
+- GP-11 added up to three optional management decisions grounded in property numbers, monthly cash-flow and rent-roll explanations, clearer demand/access guidance, optional upper-floor market pricing for new leases, and standing answers for routine move-out and counter sizing questions when no Clerk or Manager is employed. Physical iPhone testing was waived for GP-11 only; retained evidence records 130/130 served files.
+- GP-12 added fairer elevator-wait measurement, the decision lifecycle ("Not now" rests a decision for 30 days or until material change, acting is recognized, monthly notices count only new decisions), and scenario/presentation corrections. Physical iPhone testing was waived for GP-12 only; retained evidence records 130/130 served files.
+- MG-HUB-1 added the 25-ID Activity Hub registry, shared genuine-job contract, first-person facility layer and MG-10 Cart Roundup. Eddie reported all six physical iPhone Safari checks successful at `df40703`; retained evidence records 133/133 served files. The historical `df40703` commit message is preserved without rewriting Git history.
+- MG-HUB-2 made MG-01 an immersive first-person turnaround in the real facility and added the approved capped cleanliness reputation reward. The release chain is `df40703` → `e812682` → `789aebe` → `7b07b28` → `e29da8c`. Retained evidence records 134/134 served files. Eddie's physical-device observations were general; no per-step PASS marks exist.
+- PX-REVIEW is completed and closed against `df40703`, including reported executable gameplay evaluation and both 750-unit ambitions attained. Its raw report and outputs were unavailable to DOC-02 and are not reconstructed here.
+
 ## Release chronology before GP-01 (from deployment history)
-The Actions API lists 92 "Deploy to GitHub Pages" runs on master from November 1 to December 10, 2026: 89 success, 2 failures (`190dbda`, November 24; fixed by the build/deploy job split `ccc5cf2`) and 1 cancellation (`f0e08a2`, December 5, gate timeout; superseded by `c99f79d`). It also lists 35 older "pages build and deployment" runs from October 1 to November 1. The full table with run links is [reference/DEPLOYMENT-HISTORY.md](reference/DEPLOYMENT-HISTORY.md).
+At DOC-02 preparation the Actions API reported 132 workflow runs in total: 97 "Deploy to GitHub Pages" runs and 35 older "pages build and deployment" runs. The five runs after DOC-01 were DOC-01 integration, GP-11, GP-12, MG-HUB-1 and MG-HUB-2, all successful. Earlier history includes 2 failures (`190dbda`, November 24; fixed by the build/deploy job split `ccc5cf2`) and 1 cancellation (`f0e08a2`, December 5, gate timeout; superseded by `c99f79d`). The full table with run links is [reference/DEPLOYMENT-HISTORY.md](reference/DEPLOYMENT-HISTORY.md).
 
 December releases before GP-01, with unit names from project records (commit identities and deploy success observed via API):
 | Date (UTC) | Master | Unit (project record) |
@@ -37,7 +49,7 @@ December releases before GP-01, with unit names from project records (commit ide
 November: Office Retail A1-A6 and OCS-07A/07B were first deployed with master `59637d4` (run 46242169955, November 29); SL-1 `0d61642` first deployed with `2603974` (run 45925640200, November 26 PT). Earlier November and October history: [commit lineage](reference/COMMIT-LINEAGE.md) and the repository's own `docs/releases/` (556 files) and `docs/history/` (33 files), which this package does not rewrite.
 
 ## Retained candidates that are NOT in master
-Verified by `git merge-base --is-ancestor` against cef8ccb and, where noted, by `git bundle list-heads` on retained bundles. These are preserved, not released, and not reopened by this documentation.
+Verified by `git merge-base --is-ancestor` against `cef8ccb` in DOC-01 and, where noted, by `git bundle list-heads` on retained bundles. DOC-02 did not have those candidate objects in its shallow exact-source checkout, so it preserves the DOC-01 ancestry statement as historical rather than silently carrying it forward as a new check. These candidates are preserved, not released, and not reopened by this documentation.
 | Candidate | State | Where preserved |
 |---|---|---|
 | `25711d4` OCS-07B correction (visible walker) | Not in master; local-only candidate | `reports/ocs07b_correction_25711d4_20261201/` incremental bundle (head verified) |

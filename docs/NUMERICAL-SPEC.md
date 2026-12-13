@@ -1,9 +1,9 @@
 # Current numerical catalogue
 
-**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (GP-10 released; tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | Final candidate for ChatGPT oversight and owner acceptance; not adopted.**
+**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
 ## Authority and use
-Values below were read from GP-09 [js/data.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/data.js), [js/security.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/security.js), [js/sim.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/sim.js), [js/vertical.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/vertical.js), [js/companygoals.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/companygoals.js), [js/scenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/scenarios.js) and [js/finance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/finance.js). These are static/default or specifically scoped values. **Do not treat base catalogue prices as final effective quotes**: quote calculations, dimensions, construction modifiers, condition, costs, inflation and scope can alter them. No values changed by DOC-01.
+Values below were read from released `e29da8c` source, principally [js/data.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/data.js), [js/security.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/security.js), [js/sim.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/sim.js), [js/vertical.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/vertical.js), [js/companygoals.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/companygoals.js), [js/scenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenarios.js) and [js/finance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/finance.js). These are static/default or specifically scoped values. **Do not treat base catalogue prices as final effective quotes**: quote calculations, dimensions, construction modifiers, condition, costs, inflation and scope can alter them. No values changed by DOC-02.
 
 ### Time and spatial model
 | Value | Specification |
@@ -81,7 +81,7 @@ Base 18; per unit .25; light .35; camera .35; keypad .4; automatic door 1.2; ele
 ### Base work durations (game minutes)
 Make-ready 150; cleaning 60; cart work 20; repair light 70; keypad 110; door 110; camera 80; elevator 260; HVAC 260; gate 140; preventive maintenance 60; restroom cleaning 40; fountain repair 60. These are static coefficients, not promises about dispatch or completion time.
 
-### Effective formulas (source-read at cef8ccb, DOC-01 r2)
+### Effective formulas (source-read at `e29da8c`, DOC-02)
 These close revision 1's "effective quote" gap for the main construction and finance paths. Read from source; not executed as gameplay.
 | Formula | Value | Source |
 |---|---|---|
@@ -109,3 +109,18 @@ Available in Career, every scenario and Sandbox; closed only during the guided t
 
 ### Remaining numerical limits
 Rent elasticity and conversion weights, task throughput under load, depreciation, retail pricing and every conditional scenario override were not re-derived; their modules are named in [MODULE-INVENTORY](MODULE-INVENTORY.md). Do not substitute historic GDD or generic storage-business assumptions.
+
+### GP-11, GP-12 and Activity Hub values
+| Value | Specification |
+|---|---|
+| Management decisions shown | At most 3 optional decisions |
+| Decision rest period | 30 game days, sooner on material change; acting is recognized and rests the decision |
+| Upper-floor pricing choice | Ground-floor asking rent by default, or market discount for new leases; existing leases unchanged. Market multipliers are in the market table above |
+| Live Activity Hub activities | 2 of 25 registered IDs: MG-01 and MG-10 |
+| MG-01 cleanliness reward | +0.03 cleanliness experience per eligible personal genuine tenant move-out turnaround |
+| MG-01 reward cap | At most +0.06 in any rolling 30 game days |
+| MG-01 cleanliness ceiling | 0.95 |
+| MG-01 minimum tenancy | One month from the lease's own start day; account age never used |
+| MG-01 cash reward | None |
+
+Built-50 ($1,000) and built-100 ($2,000) construction credits are in the reward table in [ECONOMY-AND-PROGRESSION](ECONOMY-AND-PROGRESSION.md), with the PX-02D5 superseding totals annotation.

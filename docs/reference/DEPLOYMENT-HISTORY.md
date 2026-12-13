@@ -1,18 +1,23 @@
 # Deployment and workflow history
 
-**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | generated reference, read-only extraction.**
+**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
-All 127 GitHub Actions workflow runs the repository API returned on December 10, 2026 (`actions/runs`, 3 pages of 100). Conclusions are GitHub's. "In history" = the run's head commit is reachable from `cef8ccb`. Times UTC. Run logs may expire under GitHub retention; run metadata was read, logs were not re-downloaded.
+All 132 GitHub Actions workflow runs reported by the repository API at DOC-02 preparation on December 12, 2026. DOC-01 extracted the first 127 runs on December 10; DOC-02 incrementally added the five later successful master runs from retained release evidence and API total-count verification. Conclusions are GitHub's. "In history" = the run's head commit is reachable from `e29da8c`. Times UTC. Run logs may expire under GitHub retention; logs were not re-downloaded for DOC-02.
 
 | Workflow | Conclusion | Runs |
 |---|---|---:|
 | Deploy to GitHub Pages | cancelled | 1 |
 | Deploy to GitHub Pages | failure | 2 |
-| Deploy to GitHub Pages | success | 89 |
+| Deploy to GitHub Pages | success | 94 |
 | pages build and deployment | success | 35 |
 
 | Run | Workflow | Event | Branch | Head | Conclusion | Created (UTC) | In history | Head subject |
 |---|---|---|---|---|---|---|:-:|---|
+| [49055901791](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/49055901791) | Deploy to GitHub Pages | push | master | `e29da8c` | success | 2026-12-13 02:21 | Y | MG-HUB-2T lease-start tenancy |
+| [49017601701](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/49017601701) | Deploy to GitHub Pages | push | master | `df40703` | success | 2026-12-12 | Y | MG-HUB-1R1 free-walk Stop |
+| [48873174642](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48873174642) | Deploy to GitHub Pages | push | master | `23d0b84` | success | 2026-12-11 | Y | GP-12: elevator fairness, decision lifecycle, scenario and presentation polish |
+| [48853390256](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48853390256) | Deploy to GitHub Pages | push | master | `5cf36bb` | success | 2026-12-11 | Y | GP-11: meaningful management decisions, player guidance and pacing |
+| DOC-01 integration run not separately cited in DOC-02 evidence | Deploy to GitHub Pages | push | master | `708aa0d` | success | 2026-12-10 | Y | DOC-01 r2 Final: integrate reconciled project documentation (docs only) |
 | [48463152869](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48463152869) | Deploy to GitHub Pages | push | master | `cef8ccb` | success | 2026-12-10 03:17 | Y | GP-10: facility identity, environmental cohesion, living office and build completion flour |
 | [48355163164](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48355163164) | Deploy to GitHub Pages | push | master | `4aee584` | success | 2026-12-09 16:55 | Y | GP-09: strategic career acquisitions, distinctive listings, scenario variety and accessibi |
 | [48324736334](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48324736334) | Deploy to GitHub Pages | push | master | `749dea1` | success | 2026-12-09 14:30 | Y | GP-08: sold-out priority only when priced well under market |

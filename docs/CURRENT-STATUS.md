@@ -1,31 +1,35 @@
 # Current project status
-**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (GP-10 released; tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | Final candidate for ChatGPT oversight and owner acceptance; not adopted.**
+**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
-## Source and release (observed December 10, 2026, 1:28 AM PT)
+## Source and release
 - Sole repository: [EezzyE88/self-storage-tycoon-js](https://github.com/EezzyE88/self-storage-tycoon-js) (public; default branch `master`).
-- **Master = live = `cef8ccb528fa7be601326750f6fbb499e0bdd482`**, tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`, sole parent `4aee58468db4e61682b4dfd9c35457416b965a20` (GP-09). Observed three ways in DOC-01 r2: fresh `git clone` (HEAD, tree, parent), `git ls-remote origin master`, and the GitHub commits API. The live Pages build stamp (`js/build-stamp.js` served from the Pages site) reads `cef8ccb528fa7be601326750f6fbb499e0bdd482`.
-- History: 525 commits reachable from master (356 on the first-parent line, 58 merges). See [commit lineage](reference/COMMIT-LINEAGE.md).
-- Release of GP-10 (recorded, not rerun): Eddie accepted and authorized at 7:16 PM PT on December 9; fast-forward push 7:17:01 PM PT; [Pages run 48463152869](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/48463152869) gate 247/247, build and deploy success (deploy completed 7:23:38 PM PT); 128/128 served files identical to a clean build; live smoke 18/18 at 375×667 and 390×844 (Chromium touch emulation). Physical iPhone Safari waived for that release only. The run's success conclusion was re-read from the Actions API in DOC-01 r2.
-- Rollback checkpoint: `4aee584` (`git revert cef8ccb` gives tree `4490b9c5…`, rehearsed in the GP-10 release record).
-- Review branch: `review/gp10-cef8ccb` (= cef8ccb).
+- **Master and live Pages were `e29da8cceb7f4d9ab7af3e31590b46da569cb589`**, tree `19c71efe7be6461d2492efeece498852e96d4da1`, parent `7b07b288b4e1827deadcafb911b2f25c7d89eee9`, when DOC-02 was prepared on December 12, 2026. Remote master, the exact checkout and the live build stamp agreed.
+- History at that checkpoint: 539 commits reachable from master, 370 on the first-parent line and 58 merges. See [commit lineage](reference/COMMIT-LINEAGE.md).
+- MG-HUB-2 was accepted, released and closed at exact `e29da8c`. [Pages workflow 49055901791](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/49055901791) recorded gate 255/255, build and deploy success; retained evidence records 134/134 served files identical to a clean build and focused production smoke at 375x667 and 390x844. Emulation is not physical-device proof.
+- Physical-device evidence for MG-HUB-2 is limited to Eddie's general observations that it had a few rough edges and that his remaining concerns were mainly graphical quality and sound. No per-step iPhone results or PASS marks are recorded, and none should be invented.
+- Review branch: `review/mghub2t-e29da8c` (= `e29da8c`). Prior production and rollback checkpoint: `df4070322eb09a5e4eaeb2f836d188fb70a2a216` (MG-HUB-1). Rollback itself requires Eddie's authorization.
 
 ## Closed work
-GP-01 through GP-10 are released and closed. All earlier released units (foundations, PX-02 series, CT-01, MI R2, VT-01, REL-02, OPS-01, TR-01 and others) are closed; see [integration history](INTEGRATION-SUMMARY.md) and [deployment history](reference/DEPLOYMENT-HISTORY.md). Closing a unit does not establish whole-game completion or beta/release readiness.
+GP-01 through GP-12, DOC-01, MG-HUB-1, MG-HUB-2 and PX-REVIEW are closed. Earlier released units remain closed as recorded in [integration history](INTEGRATION-SUMMARY.md). Closing a unit, including PX-REVIEW, does not establish whole-game completion, beta readiness or broader full-game acceptance.
+
+PX-REVIEW is recorded as completed and closed against exact `df40703`, including executable gameplay evaluation and long-career simulations demonstrating both 750-unit ambitions. Its raw report and simulation outputs were not included in the evidence available to DOC-02, so DOC-02 does not reproduce or independently certify them. Human enjoyment is not proved by that disposition alone.
 
 ## Active objective
-None. GP-11 (New Player Experience & Gameplay Pacing) is next on Eddie's provisional roadmap but **not authorized and not started**. DOC-01 is documentation-only and changes no source, branch, deployment or acceptance.
+DOC-02, a bounded documentation-only successor reconciling living references against released `e29da8c`. No gameplay objective is authorized by DOC-02. MG-HUB-3, MG-HUB-4, the M1 player-experience evaluation, the comprehensive Visual & Audio Overhaul and Final Production Readiness each require separate authorization.
 
 ## Governance
-SST RT v4, adopted November 23, 2026, governs unchanged (7 pages, SHA-256 `c4e82e909a9f481771807ed30cdab10946ad5053ea981cf66b7ec0f3aa8fec4d`, re-verified in DOC-01 r2). Budget $0. No push, merge, deploy, publication, spending, external message or acceptance change without Eddie's explicit authorization. Physical-device waivers are release-specific.
+SST RT v4, adopted November 23, 2026, governs unchanged (SHA-256 `c4e82e909a9f481771807ed30cdab10946ad5053ea981cf66b7ec0f3aa8fec4d`). Budget $0. No push, merge, deploy, publication, spending, external message or acceptance change without Eddie's explicit authorization. Physical-device waivers and observations are release-specific.
 
-**Discrepancy recorded:** the repository's own orientation files (README and six docs) all predate RT v4: the README and four docs were last changed on November 14, 2026 (commit `0a42618`) and name "SST Project Runtime v3 revision 6"; INTEGRATION-SUMMARY (November 9, `8c639a4`) and TEST-MAINTENANCE (October 24, `6d7b51e`) are older still. RT v4 supersedes them. This package does not edit the repository; APPLY.md describes archiving those files verbatim (copies with matching Git blob ids are in [`history/repo-orientation-cef8ccb-20261210/`](history/repo-orientation-cef8ccb-20261210/README.md)) and replacing them at an authorized checkpoint.
+DOC-01 was integrated at `708aa0d` on December 10, 2026 and is now the historical `cef8ccb` reconciliation. DOC-02 supersedes its current-state statements only; historical records and archives remain unchanged.
 
 ## Known residual gameplay observations (recorded, not new assignments)
 - Acquired properties slowly lose tenants; staff wages can make payback multi-year (GP-09 record).
 - Go Vertical and Climate Boom have no mid-run events; most recorded Climate runs finish around Day 37 (GP-09 record).
 - Sandbox can go idle once full (GP-09 record).
-- Natural human experience of seasons, daily operations, acquisitions and late-career pacing is not established by scripted evidence.
-- GP-10 performance (SwiftShader CPU raster, emulated): median frame time +2.6% overall, Ironworks +14%, Campus +8-12%; triangles −37%; draw calls 478 → 475. Accepted by Eddie as a limitation of the GP-10 release. No physical-device frame timing exists.
+- PX-REVIEW later closed against `df40703` with reported executable evaluation and both 750-unit ambitions attained; its raw evidence was unavailable to DOC-02, and natural human enjoyment remains an owner judgment rather than a scripted result.
+- GP-10 performance (SwiftShader CPU raster, emulated): median frame time +2.6% overall, Ironworks +14%, Campus +8-12%; triangles −37%; draw calls 478 → 475. Accepted by Eddie as a limitation of the GP-10 release. No instrumented physical-device frame-rate measurement exists for MG-HUB-2.
 - A short hidden-celebration hold (about 3.6 s plus 0.45 s) at 375×667 recorded in GP-09; not a release blocker.
 
 See [decisions and HOLDs](DECISIONS-AND-HOLDS.md) for dispositions. On December 10, 2026 (2:23 AM PT) Eddie closed two HOLDs as superseded: the November 24 scenario-replacement HOLD and the November 27-28 Office Retail / OCS-07 release HOLD. Their original records are preserved; every other HOLD is unchanged.
+
+- MG-HUB-2 known cosmetic carry-overs recorded at release: the RENT-READY banner can overlap the title, and renovation jobs can still show leftovers in the scene. Graphical quality and sound are retained for the future comprehensive Visual & Audio Overhaul, not an isolated cosmetic cycle.

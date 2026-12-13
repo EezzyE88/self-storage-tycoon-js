@@ -1,5 +1,8 @@
 # GP-07 · Living seasons, regional weather, seasonal customers and facility atmosphere
 
+> Historical-status note added by DOC-02: GP-07/GP-07R1 were later released and closed. The candidate record below is preserved unchanged in substance.
+
+
 Isolated successor of released GP-06R1 `258d789140d2657b3c0a4ea7da44ed5033dc25ac` on branch `gp07-seasons`. Unpushed. No acceptance, merge or deployment change. SST RT v4 unchanged.
 
 ## What changed

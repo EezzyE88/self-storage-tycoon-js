@@ -1,9 +1,9 @@
 # Save and state schema
 
-**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | generated reference, read-only extraction.**
+**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
 ## Save envelope (source-read)
-- Save generation: `sst-redevelopment-1` ([js/savegeneration.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/savegeneration.js)); every property state carries `saveGeneration`, and `saveJSON` in [js/main.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/cef8ccb528fa7be601326750f6fbb499e0bdd482/js/main.js) refuses to save a property from a different generation. Loading rejects any other generation (`main.js`, generation check before restore).
+- Save generation: `sst-redevelopment-1` ([js/savegeneration.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/savegeneration.js)); every property state carries `saveGeneration`, and `saveJSON` in [js/main.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/main.js) refuses to save a property from a different generation. Loading rejects any other generation (`main.js`, generation check before restore).
 - Company save (any company with at least one property in `C.props`): `{ company: 1, saveGeneration, active, ownerSite, feed, propertySales?, props: [{ name, s }] }`. Otherwise a bare property state is saved.
 - `uiView` and `uiCam` (selected floor view and player camera) are added beside the active property state at save time and removed on load; tour/follow/photo cameras are not saved.
 - Storage layers in `main.js`: local checkpoint writer and exit journal (`js/localsave.js`), durable IndexedDB checkpoint and recovery (`js/durablesave.js`), archive (`js/savearchive.js`), optional server copy (`server/save_server.py`, `js/cloud.js`; not used by the Pages build). Restore selects among durable, journal, browser, server and backup records (`main.js` select()).
@@ -11,7 +11,7 @@
 
 ## Top-level property state keys (the `s` object saved per property)
 
-Observed by constructing three starts through the production catalogue (`tools/schema.mjs`): Maple career start (seed 4401), Grand Opening scenario (seed 12345) and the sandbox Starter facility. "—" means the key is absent at that start (keys can be added later during play, for example by company goals, retail or scenario systems; this table is the start-of-game shape, not every key a long save can hold). JSON size of each start state: maple 35,184 bytes, scenario_grandopening 35,929 bytes, sandbox_starter 17,261 bytes.
+The start-state table below was observed in DOC-01 by constructing three starts through the production catalogue at `cef8ccb`: Maple career start (seed 4401), Grand Opening scenario (seed 12345) and the sandbox Starter facility. DOC-02 did not regenerate start sizes; it source-verified the later-play additions after the table and retained the DOC-01 start shape as historical observation. "—" means the key is absent at that start (keys can be added later during play, for example by company goals, retail or scenario systems; this table is the start-of-game shape, not every key a long save can hold). JSON size of each start state: maple 35,184 bytes, scenario_grandopening 35,929 bytes, sandbox_starter 17,261 bytes.
 
 | Key | Maple career | Grand Opening | Sandbox Starter |
 |---|---|---|---|
@@ -78,6 +78,16 @@ Observed by constructing three starts through the production catalogue (`tools/s
 | `visits` | array(1) | array(0) | array(0) |
 | `weather` | string | string | string |
 | `workReport` | object(3 keys) | object(3 keys) | object(3 keys) |
+
+## Later-play additions verified at `e29da8c`
+- `s.decisions`: GP-12 decision lifecycle entries keyed by decision, including deferred or acted-on state, timestamps, expiry and material-change signature fields.
+- `s.mkt.rollSnap`: GP-11 monthly rent-roll comparison snapshot.
+- `s.mkt.decSeen`: decision keys seen at the last monthly review, used to count only new decisions.
+- `s.policies.moveoutRule` and `s.policies.sizeRule`: optional GP-11 standing answers; absent or `ask` leaves routine requests with the Owner when no Clerk or Manager handles them.
+- `s.hub`: `{ v: 1, sessions, done }`, created only when needed.
+- `s.mg01`: `{ v: 1, eligible, featuredAt, sessions, done, rw? }`; `rw` is the pruned rolling reward history list of `{ d, a }` day/amount entries, sanitized on load with every in-window entry retained and merged by day.
+- Task fields `hubClaim` and `mg01Claim` are transient claims and are released on load; claims never survive reload.
+- A move-out `lease_closed` customer-history event may carry `start`, the lease's own start day. Customer account age is not a substitute.
 
 ## Not covered
 Nested object schemas (objects, leases, tenants, orders, finance, retail, admin ledgers), every key that appears only after play, and validation order on load were not exhaustively enumerated. Source modules remain the authority. No save format or generation was changed.

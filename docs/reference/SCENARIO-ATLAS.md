@@ -1,8 +1,8 @@
 # Scenario atlas (built through the production catalogue path)
 
-**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | generated reference, read-only extraction.**
+**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
-Each public scenario was constructed with `catalogueScenario(id, 12345, false)` from `js/fo1catalogue.js` in Node (no rendering, no time advanced, nothing saved) by `tools/atlas.mjs`. Definitions are `PLAYABLE_SCENARIOS` from `js/scenarios.js` (the unified/playable set, including the Turnaround rent override and the Vertical/Climate buildout definitions). Seed 12345 is one deterministic sample: variable-start scenarios (Campus, Ironworks, Harborview, Vertical, Climate) and kit scenarios (Grand Opening, Chain, Storm) can start differently on other seeds. Grid W×H includes the 4-column/6-row context margin; the parcel box is the buildable area.
+DOC-01 constructed each public scenario with `catalogueScenario(id, 12345, false)` from `js/fo1catalogue.js` in Node at `cef8ccb`. DOC-02 source-checked the post-DOC-01 scenario diff: GP-12 changed catalogue/results wording and elevator-wait measurement, while scenario starting values, goals, deadlines and failure rules in this atlas were not changed. DOC-02 therefore updates the source pin without claiming a new catalogue execution. Definitions are `PLAYABLE_SCENARIOS` from `js/scenarios.js` (the unified/playable set, including the Turnaround rent override and the Vertical/Climate buildout definitions). Seed 12345 is one deterministic sample: variable-start scenarios (Campus, Ironworks, Harborview, Vertical, Climate) and kit scenarios (Grand Opening, Chain, Storm) can start differently on other seeds. Grid W×H includes the 4-column/6-row context margin; the parcel box is the buildable area.
 
 ## Starting state at seed 12345
 

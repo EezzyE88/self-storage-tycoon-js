@@ -1,5 +1,8 @@
 # SST Scenario Development Kit
 
+> DOC-02 note: source pin reconciled to released `e29da8c`; instructions below are otherwise preserved.
+
+
 Serve the repository over local HTTP, then open `tools/layout-studio.html`. The tools run locally without an account or any service. Use `index.html` for the game.
 
 ## Layout Studio

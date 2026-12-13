@@ -1,8 +1,24 @@
 # Documentation audit and coverage register
 
-**DOC-01 revision 2 | December 10, 2026 | source `cef8ccb528fa7be601326750f6fbb499e0bdd482` (GP-10 released; tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`) | Final candidate for ChatGPT oversight and owner acceptance; not adopted.**
+**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
 ## What changed since revision 1
+## DOC-02 coverage addendum
+DOC-02 reconciled living documentation against released `e29da8cceb7f4d9ab7af3e31590b46da569cb589` using exact Git ancestry, remote branch identities, the live build stamp, source inspection and the verified continuation starter cited as E-06 through E-13. The DOC-01 audit below is preserved as the historical `cef8ccb` record; its counts and package statements are not current where this addendum or another living document supersedes them.
+
+Current DOC-02 coverage:
+- Status, handoff, overview, roadmap, integration history, recovery index and decisions/HOLD annotations updated for GP-11, GP-12, MG-HUB-1, MG-HUB-2, PX-REVIEW and DOC-02.
+- Game design, systems register, mechanics, economy/progression, numerical specification, scenarios/facilities, technical design, test maintenance and GDD crosswalk updated for released behavior and evidence limits.
+- Module inventory regenerated: 127 modules, 31,902 lines, 418 internal import edges.
+- Test manifest regenerated: 255 current, 12 historical, 1 stress and 1 observations entry. Hosted gate evidence is recorded, not rerun.
+- Commit lineage regenerated: 539 reachable commits, 370 first-parent commits, 58 merges.
+- Deployment history incrementally reconciled to 132 API-reported runs, adding DOC-01 integration, GP-11, GP-12, MG-HUB-1 and MG-HUB-2.
+- Save/state schema and scenario atlas source pins and later-play additions reconciled; their DOC-01 start-state observations are labelled historical where not regenerated.
+- GP-01 built-50/100 annotation added without rewriting PX-02D5. Original GP-01 authorization wording was unavailable.
+- PX-REVIEW disposition recorded without raw report/outputs. MG-HUB-2 physical-device evidence recorded without invented per-step results.
+- Historical archives, dated candidate/specification records and release history preserved. DOC-02 changes documentation only.
+
+## DOC-01 audit preserved
 Revision 1 (December 9, GP-09 baseline `4aee584`) worked through a read-only GitHub connector: no clone (DNS failure), no live recheck, no bundle verification, GP-10 unknown. Revision 2 had a working clone and API access, so it re-based every current document on released GP-10 `cef8ccb` and closed the gaps that needed source access. Revision 1 is retained unchanged in `previous-draft/`.
 
 ## Evidence used in revision 2 (all observed December 10, 2026, 1:24-1:31 AM PT unless marked recorded)
