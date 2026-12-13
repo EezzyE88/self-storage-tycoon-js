@@ -12,10 +12,11 @@
 import { toMin, fmtHours } from './worktime.js';
 import { ROLES } from './data.js';
 import { moveOutCheck } from './moveout.js';
+import { lostKeyValid, lostKeyPlan } from './lostkey.js';
 
 // id, catalogue number, title, status. 'live' entries are playable in this build.
 export const HUB_CATALOGUE = [
-  ['MG-01', 1, 'Move-out turnaround', 'live'], ['MG-02', 2, 'Lost key service and lock drilling', 'planned'],
+  ['MG-01', 1, 'Move-out turnaround', 'live'], ['MG-02', 2, 'Lost key service and lock drilling', 'live'],
   ['MG-03', 3, 'Unit size consultation', 'planned'], ['MG-04', 4, 'Unit tour and sales conversation', 'planned'],
   ['MG-05', 5, 'Blocked drive aisle', 'planned'], ['MG-06', 6, 'Cart loading assistance', 'planned'],
   ['MG-07', 7, 'Jammed roll-up door', 'planned'], ['MG-08', 8, 'Gate and keypad fault', 'planned'],
@@ -33,6 +34,7 @@ export const HUB_CATALOGUE = [
 // Which genuine SST job each live activity plays, and how its availability is checked.
 export const HUB_ACTIVITIES = Object.freeze({
   'MG-01': Object.freeze({ id: 'MG-01', task: 'makeready', check: (sim, t) => moveOutCheck(sim, t), start: 'mg01Start', leave: 'mg01Leave', finish: 'mg01Finish' }),
+  'MG-02': Object.freeze({ id: 'MG-02', task: 'lockout', check: (sim, t) => lockJobCheck(sim, t), start: 'hubLockStart', leave: 'hubLockLeave', finish: 'hubLockFinish' }),
   'MG-10': Object.freeze({ id: 'MG-10', task: 'carts', check: (sim, t) => cartJobCheck(sim, t), start: 'hubCartStart', leave: 'hubCartLeave', finish: 'hubCartFinish' }),
 });
 export function hubActivityFor(t) { return t && Object.values(HUB_ACTIVITIES).find((a) => a.task === t.type) || null; }
@@ -58,6 +60,7 @@ export function recoverHub(sim) {
   for (const t of Array.isArray(s.tasks) ? s.tasks : []) if (t && t.hubClaim !== undefined) releaseClaim(sim, t);
 }
 export function hubClaimed(t) { return !!(t && t.hubClaim); }
+export function hubClaimMsg(t) { return t && t.hubClaim && t.hubClaim.id === 'MG-02' ? 'The Owner is doing this lock service now' : 'The Owner is returning this cart now'; }
 
 // The cart a recovery job is about, when it can be pushed by hand: lying loose (stranded or damaged), not in a corral
 // and not already on someone's hands.
@@ -118,14 +121,14 @@ export function startCartJob(sim, a) {
 }
 
 export function leaveCartJob(sim, a) {
-  const t = sim.s.tasks.find((x) => x.hubClaim && x.hubClaim.token === a.token);
+  const t = sim.s.tasks.find((x) => x.hubClaim && x.hubClaim.id === 'MG-10' && x.hubClaim.token === a.token);
   if (!t) return { ok: false, msg: 'Nothing to leave' };
   releaseClaim(sim, t);
   return { ok: true, msg: 'Cart job returned to the work queue. No Owner hours used.' };
 }
 
 export function finishCartJob(sim, a) {
-  const s = sim.s, t = s.tasks.find((x) => x.hubClaim && x.hubClaim.token === a.token);
+  const s = sim.s, t = s.tasks.find((x) => x.hubClaim && x.hubClaim.id === 'MG-10' && x.hubClaim.token === a.token);
   if (!t) return { ok: false, msg: 'This cart job was already finished or returned.' };
   const owner = ownerOf(s), c = sim.cartById(t.cart), home = c && cartHome(sim, c);
   const booked = owner && t.workBooked === owner.id && t.workBookedDay === sim.day;
@@ -139,4 +142,62 @@ export function finishCartJob(sim, a) {
   state(s).done++;
   sim.emit('hub_done', { id: 'MG-10', corral: home.id });
   return { ok: true, corral: home.id, msg: `Cart returned to ${sim.objName(home) || 'the corral'}.` };
+}
+
+// ---------------------------------------------------------------- MG-02 Lost-Key Service (MG-HUB-3)
+// A genuine lockout job (js/lostkey.js): the request still matches its unit, lease and tenant, and the account is in good
+// standing. The Owner walks to the actual unit, checks ID against the lease, removes the old lock and lets the tenant fit a
+// new one; it then settles exactly as Send Owner or a Tech would (finishTask). Same claim contract as MG-10.
+export function lockJobCheck(sim, t) {
+  const s = sim.s;
+  if (!t || !s.tasks.includes(t) || t.type !== 'lockout') return { ok: false, why: 'job' };
+  if (!lostKeyValid(sim, t)) return { ok: false, why: 'request' };
+  const owner = ownerOf(s), ag = owner && s.agents.find((g) => g.sid === owner.id), mine = ownerPending(s, t, owner, ag);
+  if (!mine && (t.assigned || t.queued || t.vendor || t.prog || t.hubClaim || t.mg01Claim)) return { ok: false, why: 'claimed', by: t.vendor ? 'vendor' : t.assigned };
+  if (!mine && s.agents.some((a) => a.task === t.id || (a.queue || []).includes(t.id))) return { ok: false, why: 'claimed' };
+  if (guided(s)) return { ok: false, why: 'guided' };
+  if (!owner || !ag || !sim.roleCan('owner', t)) return { ok: false, why: 'owner' };
+  if (t.unreachable != null || !sim.taskCell(t)) return { ok: false, why: 'route' };
+  const need = sim.taskHours(t), left = sim.workRemaining(owner) + (mine && bookedToday(sim, owner, t) ? need : 0);
+  if (toMin(left) < toMin(need)) return { ok: false, why: 'hours', need, left };
+  return { ok: true, need, left, unit: t.obj, takeover: mine };
+}
+export function lockJobs(sim) { return sim.s.tasks.filter((t) => t.type === 'lockout' && lockJobCheck(sim, t).ok); }
+export function lockJobPlan(sim, t) { return lostKeyPlan(sim, t); }
+
+export function startLockJob(sim, a) {
+  const s = sim.s, t = s.tasks.find((x) => x.id === a.task);
+  const c = lockJobCheck(sim, t);
+  if (!c.ok) return { ok: false, msg: c.why === 'hours' ? 'Owner has ' + fmtHours(c.left) + ' available today; this needs ' + c.need + 'h.' : c.why === 'request' ? 'This lockout is no longer open.' : 'This lock service is not available to do yourself right now.' };
+  const owner = ownerOf(s);
+  if (c.takeover) {
+    const ag = s.agents.find((g) => g.sid === owner.id);
+    if (ag.task === t.id) sim.releaseTask(ag);
+    else { ag.queue = (ag.queue || []).filter((x) => x !== t.id); sim.refundTaskWork(owner, t); t.assigned = null; t.queued = false; }
+  }
+  if (!sim.reserveTaskWork(owner, t)) return { ok: false, msg: 'Owner has no work hours left for this today.' };
+  const h = state(s), token = ++h.sessions;
+  t.assigned = owner.id; t.queued = false; t.hubClaim = { id: 'MG-02', token, day: sim.day };
+  return { ok: true, token, task: t.id, unit: t.obj, plan: lostKeyPlan(sim, t), msg: 'Owner is on the lock service (' + c.need + 'h)' };
+}
+export function leaveLockJob(sim, a) {
+  const t = sim.s.tasks.find((x) => x.hubClaim && x.hubClaim.id === 'MG-02' && x.hubClaim.token === a.token);
+  if (!t) return { ok: false, msg: 'Nothing to leave' };
+  releaseClaim(sim, t);
+  return { ok: true, msg: 'Lock service returned to the work queue. No Owner hours used.' };
+}
+export function finishLockJob(sim, a) {
+  const s = sim.s, t = s.tasks.find((x) => x.hubClaim && x.hubClaim.id === 'MG-02' && x.hubClaim.token === a.token);
+  if (!t) return { ok: false, msg: 'This lock service was already finished or returned.' };
+  const owner = ownerOf(s), plan = lostKeyPlan(sim, t);
+  const booked = owner && t.workBooked === owner.id && t.workBookedDay === sim.day;
+  if (!plan || !owner || (!booked && !sim.reserveTaskWork(owner, t))) {
+    releaseClaim(sim, t); return { ok: false, msg: 'The request changed; the job was returned to the work queue.' };
+  }
+  delete t.hubClaim;
+  sim.recordLocalOwnerWork(toMin(t.workHours));
+  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id });
+  state(s).done++;
+  sim.emit('hub_done', { id: 'MG-02', unit: plan.unit });
+  return { ok: true, unit: plan.unit, msg: plan.tenant.split(' ')[0] + ' is back into ' + plan.name + ' with a new lock.' };
 }

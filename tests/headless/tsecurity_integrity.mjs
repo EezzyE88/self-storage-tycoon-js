@@ -1,3 +1,4 @@
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 import { behaviorJSON } from './fo1-behavior.mjs';
 // SI-1 Door-based security (owner rule, Nov 24 2026: a unit's vulnerability is its door, not its walls).

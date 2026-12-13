@@ -1,3 +1,4 @@
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';

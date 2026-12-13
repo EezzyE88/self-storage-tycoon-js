@@ -1523,6 +1523,7 @@ export class Renderer {
       const dx = m.position.x - px, dz = m.position.z - pz;
       if (Math.abs(dx) + Math.abs(dz) > 0.002) this.face(m, dx, dz, dt); else if (m.userData.fresh) m.rotation.y = Math.atan2(-(v.hy || 0), v.hx || 1);
       m.visible = this.view !== 1 || true;
+      if (this.fpHide && this.fpHide.has('veh' + v.id)) m.visible = false; // MG-HUB-3: a car parked where the first-person player works
     }, dt);
     const inside = this.shopView ? this.shopView.figures() : null; // A3: people at the shop counter, in office waypoints
     const inspection = s.walk?.state === 'active' ? inspectionFigure(sim) : null;

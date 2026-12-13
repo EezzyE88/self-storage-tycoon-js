@@ -1,6 +1,7 @@
 // SK-01 scenario kit: Grand Opening, Storm Season and The Chain Next Door.
 // Checks seeded starts, held goals, decisions, projects, checkpoints, endings, the result record,
 // production save/reload mid-run, and that the older scenarios never get kit state.
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';

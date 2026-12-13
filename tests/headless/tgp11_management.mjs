@@ -2,6 +2,7 @@
 // D floor-sensitive pricing; C guidance (unreachable units, local demand); B the month in money and rent;
 // A optional management decisions; E the Owner's standing answers to routine requests. Read-only parts are
 // Pause-safe (no state change); default policies leave requests exactly as before.
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import assert from 'node:assert/strict';
 import { Sim } from '../../js/sim.js';
 import { makeMaple } from '../../js/maple.js';

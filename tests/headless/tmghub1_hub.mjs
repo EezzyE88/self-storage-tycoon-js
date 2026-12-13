@@ -37,10 +37,10 @@ function strand(sim, n = 2, damaged = 0) {
   return out.map((c) => s.tasks.find((t) => t.type === 'carts' && t.cart === c.id));
 }
 
-test('registry: all 25 catalogue IDs, unique and in order, matching the D-03 catalogue names; MG-01 and MG-10 live', () => {
+test('registry: all 25 catalogue IDs, unique and in order, matching the D-03 catalogue names; MG-01, MG-02 and MG-10 live', () => {
   assert.equal(HUB_CATALOGUE.length, 25);
   assert.deepEqual(HUB_CATALOGUE.map((x) => x.id), Array.from({ length: 25 }, (_, i) => `MG-${String(i + 1).padStart(2, '0')}`));
-  assert.deepEqual(HUB_CATALOGUE.filter((x) => x.status === 'live').map((x) => x.id), ['MG-01', 'MG-10']);
+  assert.deepEqual(HUB_CATALOGUE.filter((x) => x.status === 'live').map((x) => x.id), ['MG-01', 'MG-02', 'MG-10']); // MG-HUB-3 made MG-02 (Lost-Key Service) live; the other 22 stay planned
   assert.ok(Object.isFrozen(HUB_CATALOGUE[0]));
   const csv = new URL('../fixtures/mghub1/catalogue_names.txt', import.meta.url);
   const names = readFileSync(csv, 'utf8').trim().split('\n');

@@ -13,11 +13,12 @@ export function hubSettings() {
     sens: Number.isFinite(s.sens) ? Math.max(0.4, Math.min(2, s.sens)) : d.sens, reduce: typeof s.reduce === 'boolean' ? s.reduce : d.reduce, offers: s.offers !== false, haptics: s.haptics !== false };
 }
 export function saveHubSettings(patch) { const n = { ...hubSettings(), ...patch }; put(SETTINGS_KEY, n); return n; }
-export function hubRecords() { const r = store(RECORDS_KEY) || {}; return { carts: r.carts | 0, best: Number.isFinite(r.best) ? r.best : null, smooth: r.smooth | 0, practice: r.practice | 0, practiceBest: Number.isFinite(r.practiceBest) ? r.practiceBest : null, units: r.units | 0, unitBest: Number.isFinite(r.unitBest) ? r.unitBest : null }; }
+export function hubRecords() { const r = store(RECORDS_KEY) || {}; return { carts: r.carts | 0, best: Number.isFinite(r.best) ? r.best : null, smooth: r.smooth | 0, practice: r.practice | 0, practiceBest: Number.isFinite(r.practiceBest) ? r.practiceBest : null, locks: r.locks | 0, lockBest: Number.isFinite(r.lockBest) ? r.lockBest : null, units: r.units | 0, unitBest: Number.isFinite(r.unitBest) ? r.unitBest : null }; }
 export function noteRecord(kind, secs, bumps) {
   const r = hubRecords();
   if (kind === 'practice') { r.practice++; if (r.practiceBest == null || secs < r.practiceBest) r.practiceBest = secs; }
   else if (kind === 'moveout') { r.units++; if (r.unitBest == null || secs < r.unitBest) r.unitBest = secs; } // MG-HUB-2
+  else if (kind === 'lock') { r.locks++; if (r.lockBest == null || secs < r.lockBest) r.lockBest = secs; } // MG-HUB-3
   else { r.carts++; if (r.best == null || secs < r.best) r.best = secs; if (!bumps) r.smooth++; }
   put(RECORDS_KEY, r); return r;
 }

@@ -1,3 +1,4 @@
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 // Office Step 2: one moving-supplies basket at the lease counter (Plan Rev 1, Nov 19 2026).
 // Price = 40% of the market's 5x5 street rent, cost = 50% of the price (x the sandbox operating-cost option).

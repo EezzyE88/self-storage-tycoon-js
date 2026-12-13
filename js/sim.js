@@ -49,7 +49,8 @@ import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, recordReta
 import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut, handoffMoveOut } from './moveout.js';
-import { recoverHub, hubClaimed, startCartJob, leaveCartJob, finishCartJob } from './hub.js';
+import { recoverHub, hubClaimed, hubClaimMsg, startCartJob, leaveCartJob, finishCartJob, startLockJob, leaveLockJob, finishLockJob } from './hub.js';
+import { lostKeyAt, lockedOut, lostKeyTick, lostKeyDay, finishLockout, bookLostKey, declineLostKey, lostKeyRoleCan } from './lostkey.js'; // MG-HUB-3 Lost-Key Service
 import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay, pendingAdmin, closePendingAdmin } from './adminwork.js';
 import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
 import { managerRound, noteServiceIssue, serviceRequestTick, answerServiceRequest, bookService, leavingReason, noteLeaving, LEAVING_TEXT } from './dailyops.js'; // GP-08
@@ -1911,7 +1912,7 @@ export class Sim {
     if (!ag) { this.emit('refuse'); return { ok: false, msg: 'The Owner needs an operating office first - call a vendor instead' }; }
     if (t.vendor) return { ok: false, msg: 'A vendor is already booked for this' };
     if (moveOutClaimed(t)) return { ok: false, msg: 'The Owner is cleaning this unit now' };
-    if (hubClaimed(t)) return { ok: false, msg: 'The Owner is returning this cart now' };
+    if (hubClaimed(t)) return { ok: false, msg: hubClaimMsg(t) };
     if (t.assigned && t.assigned !== owner.id) return { ok: false, msg: 'Already assigned to someone else' };
     // Asking again for work the Owner already holds succeeds without touching progress, queue, capacity or cost.
     if (ag.task === t.id) return { ok: true, already: true, msg: 'Owner is already on it' };
@@ -1946,7 +1947,7 @@ export class Sim {
     return WORK[kind];
   }
   taskDelegation(t) {
-    const role = ['repair_simple', 'repair_complex'].includes(t.need) ? 'tech' : ['makeready', 'clean', 'carts', 'retail'].includes(t.need) ? 'porter' : null;
+    const role = ['repair_simple', 'repair_complex', 'lockout'].includes(t.need) ? 'tech' : ['makeready', 'clean', 'carts', 'retail'].includes(t.need) ? 'porter' : null;
     if (!role) return null;
     const staff = this.s.staff.filter(st => st.role === role), name = ROLES[role].name;
     if (t.assigned) return { role, status: 'assigned', message: 'Already assigned; active work stays assigned. Unstarted Owner queues may transfer to suitable staff.' };
@@ -1969,7 +1970,7 @@ export class Sim {
     const t = this.s.tasks.find(t => t.id === a.task);
     if (!t) return { ok: false, msg: 'Task gone' };
     if (moveOutClaimed(t)) return { ok: false, msg: 'The Owner is cleaning this unit now' };
-    if (hubClaimed(t)) return { ok: false, msg: 'The Owner is returning this cart now' };
+    if (hubClaimed(t)) return { ok: false, msg: hubClaimMsg(t) };
     const d = this.taskDelegation(t);
     if (!d || d.status !== 'available') return { ok: false, msg: d?.message || 'No staff role can handle this job' };
     const ag = this.s.agents.find(ag => ag.kind === 'staff' && ag.sid === d.staff);
@@ -1997,12 +1998,19 @@ export class Sim {
   act_hubCartStart(a) { return startCartJob(this, a); }
   act_hubCartLeave(a) { return leaveCartJob(this, a); }
   act_hubCartFinish(a) { return finishCartJob(this, a); }
+  // MG-HUB-3 Lost-Key Service (MG-02): the request's answers, and one lockout job claimed, left and finished by hand.
+  act_lostKeyBook(a) { return bookLostKey(this, a); }
+  act_lostKeyDecline(a) { return declineLostKey(this, a); }
+  act_hubLockStart(a) { return startLockJob(this, a); }
+  act_hubLockLeave(a) { return leaveLockJob(this, a); }
+  act_hubLockFinish(a) { return finishLockJob(this, a); }
   act_taskPri(a) { const t = this.s.tasks.find((x) => x.id === a.task); if (t) t.pri = a.pri; return { ok: true }; }
   act_callVendor(a) {
     const s = this.s, t = s.tasks.find((x) => x.id === a.task); if (!t) return { ok: false };
     if (t.vendor) return { ok: false, msg: 'A vendor is already booked' };
     if (moveOutClaimed(t)) return { ok: false, msg: 'The Owner is cleaning this unit now' };
-    if (hubClaimed(t)) return { ok: false, msg: 'The Owner is returning this cart now' };
+    if (hubClaimed(t)) return { ok: false, msg: hubClaimMsg(t) };
+    if (t.type === 'lockout') return { ok: false, msg: 'Lock service is done by the Owner or a Tech after an ID check; no vendor is booked for it.' }; // MG-HUB-3
     const cost = t.need === 'repair_complex' ? 650 : 250;
     if (!this.unlimited() && s.cash < cost) return { ok: false, msg: 'Not enough cash' };
     for (const ag of s.agents) { if (ag.task === t.id) { if (ag.cart) this.dropCart(ag); ag.task = null; ag.st = 'idle'; } if (ag.queue) ag.queue = ag.queue.filter((x) => x !== t.id); }
@@ -2174,7 +2182,7 @@ export class Sim {
     if (mod === 0) this.newDay();
     if (mod === FINANCIAL_MINUTE) this.financialBatch();
     this.auctionTick();
-    if (mod % 5 === 0) { this.cr01RestoreCard(); this.convoTick(); }
+    if (mod % 5 === 0) { this.cr01RestoreCard(); this.convoTick(); lostKeyTick(this); }
     if (mod % 30 === 0 && mod) this.weatherTick(); // GP-07 intraday weather character (presentation events only)
     // construction
     for (const ord of s.orders) if (ord.st === 'construction') {
@@ -2256,6 +2264,7 @@ export class Sim {
         if (L.rentNotice) L.rentNotice.asked = true; else L.asked = true;
         if (this.rnd() < 0.4) this.pricingConvo(L);
       } }
+    lostKeyDay(this, day); // MG-HUB-3: a lockout left open costs a little patience
     // tenant move-out pressure (accumulated satisfaction, not single trips)
     for (const tn of Object.values(s.tenants)) {
       const L = s.leases[tn.lease]; if (!L || L.status !== 'current' || tn.leaving) continue;
@@ -2277,6 +2286,7 @@ export class Sim {
     for (const tn of Object.values(s.tenants)) {
       const L = s.leases[tn.lease]; if (!L || tn.leaving || !s.objects[L.unit] || s.objects[L.unit].commercial !== 'occupied') continue;
       if (s.objects[L.unit].overlock) continue; // overlocked for non-payment: no access visits until the account is current
+      if (s.lk && lockedOut(s, L.unit)) continue; // MG-HUB-3: locked out (lost key) until the lock service is done
       if (this.rnd() < ROUTINE_VISIT_CHANCE * visitShape && !pendingAccess?.has(L.unit)) {
         const kind = this.rnd() < 0.15 ? 'bigaccess' : 'access';
         const arrival = this.randomAccessTime(day);
@@ -3940,6 +3950,7 @@ export class Sim {
     if (ag.vt === 'movein' || ag.vt === 'bigaccess' || ag.vt === 'moveout') ag.carry = true;
   }
   arriveUnit(ag, u) {
+    if (lostKeyAt(this, ag, u)) return; // MG-HUB-3: a tenant who lost their key goes home locked out and asks the office
     const base = { access: 35, bigaccess: 90, movein: 150, moveout: 140 }[ag.vt] || 40;
     const noCartPenalty = u.access === 'interior' && ag.needCart && !ag.cart ? 1.7 : 1;
     ag.wait = Math.round(base * noCartPenalty); ag.st = 'atunit'; u.doorT = this.s.t; u.doorOpen = true;
@@ -4334,7 +4345,7 @@ export class Sim {
     this.syncStaffWork(owner);
     for (const t of s.tasks) {
       if (t.assigned === owner.id && t.mg01Claim) this.act_mg01Leave({ token: t.mg01Claim.token });
-      if (t.assigned === owner.id && t.hubClaim) this.act_hubCartLeave({ token: t.hubClaim.token });
+      if (t.assigned === owner.id && t.hubClaim) (t.hubClaim.id === 'MG-02' ? this.act_hubLockLeave({ token: t.hubClaim.token }) : this.act_hubCartLeave({ token: t.hubClaim.token })); // MG-HUB-3: each claim leaves through its own activity
       if (t.workBooked === owner.id) {
         if (t.workBookedDay === this.day) {
           const worked = Math.max(0, Math.round(((t.prog || 0) - (t.workBookedProg || 0)) * t.total));
@@ -4478,7 +4489,7 @@ export class Sim {
       for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (this.inb(x + dx, y + dy) && D.walk[f][this.idx(x + dx, y + dy)]) return { f, x: x + dx, y: y + dy };
       return null;
     };
-    if (t.type === 'makeready') { const u = s.objects[t.obj]; if (!u) return null; const fr = this.unitFront(u).find((c) => D.walk[u.f || 0][this.idx(c.x, c.y)]); return fr ? { f: u.f || 0, ...fr } : null; }
+    if (t.type === 'makeready' || t.type === 'lockout') { const u = s.objects[t.obj]; if (!u) return null; const fr = this.unitFront(u).find((c) => D.walk[u.f || 0][this.idx(c.x, c.y)]); return fr ? { f: u.f || 0, ...fr } : null; }
     if (t.type === 'clean') return walkNear(t.f, t.x, t.y);
     if (RETAIL_TASKS.includes(t.type)) return retailTaskCell(this, t);
     if (t.type === 'carts') {
@@ -4597,7 +4608,7 @@ export class Sim {
     }
   }
   // Who may do a job: the role lists in data.js, plus the retail eligibility in retail.js (A4, CAP-3).
-  roleCan(role, t) { return !!(t && ((ROLES[role]?.can || []).includes(t.need) || retailRoleCan(role, t))); }
+  roleCan(role, t) { return !!(t && ((ROLES[role]?.can || []).includes(t.need) || retailRoleCan(role, t) || lostKeyRoleCan(role, t))); }
   // A4 CAP-3: counter first. A Clerk at the desk takes retail jobs only while nobody waits at the counter.
   counterWaiting() { return this.s.officeQ.some((id) => { const a = this.s.agents.find((x) => x.id === id); return a && !(a.serveT > 0); }); }
   clerkMayRetail() {
@@ -4713,6 +4724,8 @@ export class Sim {
       s.convos = s.convos.filter((c) => c.obj !== o.id);
     } else if (RETAIL_TASKS.includes(t.type)) {
       completed = finishRetailTask(this, t, ag);
+    } else if (t.type === 'lockout') {
+      completed = finishLockout(this, t, ag); // MG-HUB-3: same settlement for the Owner, a Tech or the hands-on activity
     } else if (t.type === 'cleanroom' && o) {
       completed = true; o.dirt = 0; this.emit('cleaned', { x: o.x, y: o.y, f: o.f || 0 });
     } else if (t.type === 'clean') {

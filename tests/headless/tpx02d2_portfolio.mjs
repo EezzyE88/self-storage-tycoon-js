@@ -2,6 +2,7 @@
 // browser/audio/storage stubbed; time advances only through production stepTicks; purchases, transfers,
 // loans and sales go through the real game methods and UI handlers. Fixtures that set cash or state
 // directly test boundaries and presentation only; they are not evidence of earned progression.
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';

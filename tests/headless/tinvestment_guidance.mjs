@@ -1,5 +1,6 @@
 // Focused production-method checks. Synthetic fixtures are not natural play/device evidence.
 // Optional exact baseline root enables numeric, operational and full-state parity checks.
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';

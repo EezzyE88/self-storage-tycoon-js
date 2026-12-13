@@ -1,3 +1,4 @@
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import { behaviorJSON } from './fo1-behavior.mjs';
 // SL-1 I6 / Q2 legacy equivalence: with the security line unset or at L = y1, every routing graph
 // (vehNbr for all gates, each gate and publicDrive; pedNbr for customers and staff) and a 30-day daily

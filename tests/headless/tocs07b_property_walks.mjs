@@ -1,3 +1,4 @@
+import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
 import { behaviorJSON } from './fo1-behavior.mjs';
 // OCS-07 Stage 07B (Design Rev 1 section 5.3, OQ-07B-1..4, PB-11; inspection rounds as chosen for 07B):
 // degraded equipment (condition 0.2 to 0.45) and dirt are found by a property walk that a real, available worker
