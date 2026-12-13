@@ -15,9 +15,10 @@ function setup(seed = 17, clean = 0.85) {
   return sim;
 }
 const leased = (sim) => Object.values(sim.s.leases).filter((L) => sim.s.objects[L.unit]);
-function moveOut(sim, why = 'moveout', openedDaysAgo = null) {
+// MG-HUB-2S: tenancy comes only from the unit's own lease_opened record, so every move-out here records one (45 days by default; false = none on record)
+function moveOut(sim, why = 'moveout', openedDaysAgo = 45) {
   const L = leased(sim).find((L) => !sim.s.tasks.some((t) => t.obj === L.unit)); assert.ok(L, 'a leased unit to vacate');
-  if (openedDaysAgo != null) { const a = sim.s.customerAccounts[sim.s.tenants[L.tenant].accountId]; a.events.push({ day: sim.day - openedDaysAgo, kind: 'lease_opened', note: 'test', leaseId: L.id }); }
+  if (openedDaysAgo !== false) { const a = sim.s.customerAccounts[sim.s.tenants[L.tenant].accountId]; a.events.push({ day: sim.day - openedDaysAgo, kind: 'lease_opened', note: 'test', leaseId: L.id }); }
   sim.endLease(L, why); return sim.s.tasks.find((t) => t.type === 'makeready' && t.obj === L.unit);
 }
 const play = (sim, t) => { const st = sim.dispatch({ type: 'mg01Start', task: t.id }); assert.equal(st.ok, true, st.msg); return st.token; };
@@ -62,7 +63,7 @@ test('tenancy: under one month gives nothing; exactly one month (30 days) qualif
   let sim = setup(), r = finish(sim, moveOut(sim, 'moveout', 29));
   assert.equal(r.reward.applied, 0); assert.equal(r.reward.why, 'shortTenancy'); assert.match(r.msg, /less than a month/); assert.equal(sim.s.exp.cleanliness, 0.85);
   sim = setup(); r = finish(sim, moveOut(sim, 'moveout', 30)); near(r.reward.applied, MG01_REWARD);
-  sim = setup(); const t = moveOut(sim), a = Object.values(sim.s.customerAccounts).find((x) => x.events.some((e) => e.kind === 'lease_closed')); delete a.since;
+  sim = setup(); const t = moveOut(sim, 'moveout', false), a = Object.values(sim.s.customerAccounts).find((x) => x.events.some((e) => e.kind === 'lease_closed')); assert.ok(a.since < sim.s.t - 100 * 1440, 'an old customer account does not establish tenancy');
   r = finish(sim, t); assert.equal(r.reward.why, 'tenancyUnknown'); assert.equal(r.reward.applied, 0);
 });
 test('exactly once: repeat Finish, Leave and hand-off after settlement are refused and add nothing', () => {

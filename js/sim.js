@@ -2104,7 +2104,7 @@ export class Sim {
     for (const ag of s.agents) { if (dropped.has(ag.task)) { ag.task = null; ag.st = 'idle'; } if (ag.queue) ag.queue = ag.queue.filter((id) => !dropped.has(id)); }
     for (const t of s.tasks.filter((t) => dropped.has(t.id))) if (t.workBooked) this.refundTaskWork(s.staff.find((st) => st.id === t.workBooked), t);
     s.tasks = s.tasks.filter((t) => !dropped.has(t.id));
-    const ready = (o) => { o.commercial = 'unready'; o.vacatedAt = s.t; this.addTask({ type: 'makeready', need: 'makeready', obj: o.id, label: `Prepare ${o.name}`, work: WORK.makeready }); };
+    const ready = (o) => { o.commercial = 'unready'; o.vacatedAt = s.t; this.addTask({ type: 'makeready', need: 'makeready', obj: o.id, label: `Prepare ${o.name}`, work: WORK.makeready, reno: true }); }; // reno: MG-HUB-2S, a renovation-generated job never earns the move-out reward
     if (a.kind === 'climate') { u.env = 'climate'; ready(u); recordUnitRenovation(s, u, a.kind, [u.id], op.cost); recordDevelopment(this, { k: 'climate', u: [u.id], c: op.cost, from }); }
     else {
       const dx = u.dir && u.dir[0] !== 0; const parts = dx ? [{ x: u.x, y: u.y, w: 2, h: 1 }, { x: u.x, y: u.y + 1, w: 2, h: 1 }] : [{ x: u.x, y: u.y, w: 1, h: 2 }, { x: u.x + 1, y: u.y, w: 1, h: 2 }];

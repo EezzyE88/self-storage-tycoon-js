@@ -34,8 +34,12 @@ export function recoverMoveOut(sim) {
       for (const k of ['eligible', 'sessions', 'done']) if (!nat(m[k])) m[k] = 0;
       if (m.featuredAt !== null && !(nat(m.featuredAt) && m.featuredAt >= 1 && m.featuredAt <= m.eligible)) m.featuredAt = null;
       if (m.rw !== undefined) { // MG-HUB-2R rolling-cap history: keep only well-formed entries; anything else is dropped
-        const rw = Array.isArray(m.rw) ? m.rw.filter((e) => e && nat(e.d) && Number.isFinite(e.a) && e.a > 0 && e.a <= MG01_REWARD + 1e-9).map((e) => ({ d: e.d, a: e.a })) : [];
-        if (rw.length) m.rw = rw.slice(-16); else delete m.rw;
+        // MG-HUB-2S: well-formed entries are never lost to a length limit. Entries of one day merge into one (the sum is what the cap
+        // counts); at most one entry per day of the 30-day window remains, so every in-window reward still counts after a load.
+        const day = sim.day, byDay = new Map();
+        for (const e of Array.isArray(m.rw) ? m.rw : []) if (e && nat(e.d) && e.d <= day && Number.isFinite(e.a) && e.a > 0 && e.a <= MG01_REWARD_CAP + 1e-9) byDay.set(e.d, (byDay.get(e.d) || 0) + e.a);
+        const rw = [...byDay].sort((x, y) => x[0] - y[0]).map(([d, a]) => ({ d, a: Math.min(MG01_REWARD_CAP, Math.round(a * 1e6) / 1e6) }));
+        if (rw.length) m.rw = rw.slice(-MG01_REWARD_WINDOW); else delete m.rw;
       }
     }
   }
@@ -149,11 +153,9 @@ export function moveOutVacated(sim, t, detail = false) {
     const o = c.leaseId != null ? ev.find((e) => e && e.kind === 'lease_opened' && e.leaseId === c.leaseId) : null;
     const known = !!(o && Number.isFinite(o.day)), months = known ? Math.max(0, Math.floor((day - o.day) / 30)) : 0;
     if (!detail) return { day, months };
-    // MG-HUB-2R tenancy for the reward: the lease's opening record, else (opening record not kept, e.g. tenants already
-    // renting when the property was acquired) the customer account's 'since' time, which is never later than this lease.
-    if (known) return { day, months, known, from: 'lease' };
-    const since = Number.isFinite(a.since) ? a.since : null;
-    return since == null ? { day, months: 0, known: false } : { day, months: Math.max(0, Math.floor((u.vacatedAt - since) / 1440 / 30)), known: true, from: 'account' };
+    // MG-HUB-2S: tenancy for the reward comes only from this unit's own lease opening record. The customer account's 'since' time is
+    // never used: it can predate this lease (a customer renting a second unit), so it could wrongly establish eligibility.
+    return { day, months: known ? months : 0, known, from: known ? 'lease' : null };
   }
   return null;
 }
@@ -164,6 +166,7 @@ const r6 = (x) => Math.round(x * 1e6) / 1e6;
 // unit (the same disposal authority as the leftovers), standard make-ready only, tenancy of at least one whole month.
 export function moveOutRewardBasis(sim, t) {
   if (!t || t.type !== 'makeready' || t.total !== WORK.makeready) return { ok: false, why: 'job' };
+  if (t.reno) return { ok: false, why: 'renovation' }; // MG-HUB-2S: act_renovate replaced the move-out job (same day, same vacatedAt); renovation work is not a tenant move-out
   const u = sim.s.objects[t.obj], v = moveOutVacated(sim, t, true);
   if (!v || !u || u.lease || u.commercial !== 'unready') return { ok: false, why: 'notMoveOut' };
   if (!v.known) return { ok: false, why: 'tenancyUnknown' };
@@ -181,7 +184,8 @@ const pts = (x) => { const v = Math.round(x * 1000) / 10; return Number.isIntege
 function applyMoveOutReward(sim, basis) {
   const s = sim.s, none = (why, msg) => ({ applied: 0, reputation: 0, why, msg });
   if (!basis.ok) return none(basis.why, basis.why === 'shortTenancy' ? 'No reputation bonus: the tenant rented for less than a month.'
-    : basis.why === 'tenancyUnknown' ? 'No reputation bonus: the length of this tenancy is not on record.' : 'No reputation bonus: this was not a tenant move-out.');
+    : basis.why === 'tenancyUnknown' ? 'No reputation bonus: the length of this tenancy is not on record.'
+    : basis.why === 'renovation' ? 'No reputation bonus: this preparation follows a renovation, not a plain tenant move-out.' : 'No reputation bonus: this was not a tenant move-out.');
   const e = s.exp, c0 = Number.isFinite(e.cleanliness) ? e.cleanliness : 0;
   const R = moveOutRewardRoom(sim), ceil = r6(Math.max(0, MG01_REWARD_CEILING - c0));
   const amt = Math.max(0, Math.floor(Math.min(MG01_REWARD, R.room, ceil) * 1e6 + 1e-6) / 1e6);
@@ -190,7 +194,8 @@ function applyMoveOutReward(sim, basis) {
   const rep0 = sim.reputation();
   e.cleanliness = r6(c0 + amt);
   const m = state(s), day = sim.day;
-  m.rw = [...(Array.isArray(m.rw) ? m.rw : []).filter((x) => x.d <= day && day - x.d < MG01_REWARD_WINDOW), { d: day, a: amt }];
+  const kept = (Array.isArray(m.rw) ? m.rw : []).filter((x) => x.d <= day && day - x.d < MG01_REWARD_WINDOW), same = kept.find((x) => x.d === day); // MG-HUB-2S: one entry per day, as a load keeps
+  m.rw = same ? [...kept.filter((x) => x !== same), { d: day, a: r6(same.a + amt) }] : [...kept, { d: day, a: amt }];
   const rep = sim.reputation() - rep0, why = amt >= MG01_REWARD ? 'full' : amt >= R.room ? 'capPartial' : 'ceilingPartial';
   const tail = why === 'full' ? '' : why === 'capPartial' ? ', the most allowed in 30 days' : ', held at the 95% limit', p = pts(amt);
   return { applied: amt, reputation: rep, why, msg: `Reputation +${rep >= 0.0005 ? pts(rep) : 'under 0.1'} (cleanliness +${p} point${p === '1' ? '' : 's'}${tail}).` };
