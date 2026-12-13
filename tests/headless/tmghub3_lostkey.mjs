@@ -32,7 +32,7 @@ const sat = (sim, L) => sim.s.tenants[L.tenant].sat;
 test('registry: 25 catalogue IDs unchanged and in order; MG-01, MG-02 and MG-10 live; MG-02 registered on the lockout job', () => {
   assert.equal(HUB_CATALOGUE.length, 25);
   assert.deepEqual(HUB_CATALOGUE.map((x) => x.id), Array.from({ length: 25 }, (_, i) => 'MG-' + String(i + 1).padStart(2, '0')));
-  assert.deepEqual(HUB_CATALOGUE.filter((x) => x.status === 'live').map((x) => x.id), ['MG-01', 'MG-02', 'MG-10']);
+  assert.deepEqual(HUB_CATALOGUE.filter((x) => x.status === 'live').map((x) => x.id), ['MG-01', 'MG-02', 'MG-07', 'MG-08', 'MG-09', 'MG-10']); // MG-HUB-4 made MG-07/08/09 live
   assert.equal(HUB_CATALOGUE[1].title, 'Lost key service and lock drilling');
   assert.equal(HUB_ACTIVITIES['MG-02'].task, 'lockout'); assert.equal(LOSTKEY_WORK, 30);
 });

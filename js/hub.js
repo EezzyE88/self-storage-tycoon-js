@@ -13,14 +13,15 @@ import { toMin, fmtHours } from './worktime.js';
 import { ROLES } from './data.js';
 import { moveOutCheck } from './moveout.js';
 import { lostKeyValid, lostKeyPlan } from './lostkey.js';
+import { maintKind, maintJobCheck } from './maint.js'; // MG-HUB-4 Maintenance Service
 
 // id, catalogue number, title, status. 'live' entries are playable in this build.
 export const HUB_CATALOGUE = [
   ['MG-01', 1, 'Move-out turnaround', 'live'], ['MG-02', 2, 'Lost key service and lock drilling', 'live'],
   ['MG-03', 3, 'Unit size consultation', 'planned'], ['MG-04', 4, 'Unit tour and sales conversation', 'planned'],
   ['MG-05', 5, 'Blocked drive aisle', 'planned'], ['MG-06', 6, 'Cart loading assistance', 'planned'],
-  ['MG-07', 7, 'Jammed roll-up door', 'planned'], ['MG-08', 8, 'Gate and keypad fault', 'planned'],
-  ['MG-09', 9, 'Dark hallway and elevator quick fixes', 'planned'], ['MG-10', 10, 'Cart roundup', 'live'],
+  ['MG-07', 7, 'Jammed roll-up door', 'live'], ['MG-08', 8, 'Gate and keypad fault', 'live'],
+  ['MG-09', 9, 'Dark hallway and elevator quick fixes', 'live'], ['MG-10', 10, 'Cart roundup', 'live'],
   ['MG-11', 11, 'Lien auction auctioneer', 'planned'], ['MG-12', 12, 'Auction preview', 'planned'],
   ['MG-13', 13, 'Rent negotiation', 'planned'], ['MG-14', 14, 'Retention call', 'planned'],
   ['MG-15', 15, 'New rental preparation', 'planned'], ['MG-16', 16, 'Supply delivery and restocking', 'planned'],
@@ -36,8 +37,15 @@ export const HUB_ACTIVITIES = Object.freeze({
   'MG-01': Object.freeze({ id: 'MG-01', task: 'makeready', check: (sim, t) => moveOutCheck(sim, t), start: 'mg01Start', leave: 'mg01Leave', finish: 'mg01Finish' }),
   'MG-02': Object.freeze({ id: 'MG-02', task: 'lockout', check: (sim, t) => lockJobCheck(sim, t), start: 'hubLockStart', leave: 'hubLockLeave', finish: 'hubLockFinish' }),
   'MG-10': Object.freeze({ id: 'MG-10', task: 'carts', check: (sim, t) => cartJobCheck(sim, t), start: 'hubCartStart', leave: 'hubCartLeave', finish: 'hubCartFinish' }),
+  // MG-HUB-4: one shared Maintenance Service registered under three catalogue IDs. All three play 'repair' jobs, so each is matched
+  // by the exact faulty object (and, for MG-07, the unit's roll-up door fault), never by the task type alone. MG-09's elevator
+  // variant is diagnosis and professional coordination (no Owner repair), so its check reports 'pro' for elevator jobs.
+  'MG-07': Object.freeze({ id: 'MG-07', task: 'repair', match: (sim, t) => maintKind(sim, t) === 'door', check: (sim, t) => maintJobCheck(sim, t), start: 'hubMaintStart', leave: 'hubMaintLeave', finish: 'hubMaintFinish' }),
+  'MG-08': Object.freeze({ id: 'MG-08', task: 'repair', match: (sim, t) => maintKind(sim, t) === 'gate', check: (sim, t) => maintJobCheck(sim, t), start: 'hubMaintStart', leave: 'hubMaintLeave', finish: 'hubMaintFinish' }),
+  'MG-09': Object.freeze({ id: 'MG-09', task: 'repair', match: (sim, t) => ['light', 'elevator'].includes(maintKind(sim, t)), check: (sim, t) => maintJobCheck(sim, t), start: 'hubMaintStart', leave: 'hubMaintLeave', finish: 'hubMaintFinish' }),
 });
-export function hubActivityFor(t) { return t && Object.values(HUB_ACTIVITIES).find((a) => a.task === t.type) || null; }
+// A job's activity: by task type, and for the shared 'repair' activities by the exact object (which needs the sim).
+export function hubActivityFor(t, sim = null) { return t && Object.values(HUB_ACTIVITIES).find((a) => a.task === t.type && (!a.match || (sim && a.match(sim, t)))) || null; }
 
 const nat = (n) => Number.isInteger(n) && n >= 0;
 function state(s) { return (s.hub ||= { v: 1, sessions: 0, done: 0 }); }
@@ -60,7 +68,7 @@ export function recoverHub(sim) {
   for (const t of Array.isArray(s.tasks) ? s.tasks : []) if (t && t.hubClaim !== undefined) releaseClaim(sim, t);
 }
 export function hubClaimed(t) { return !!(t && t.hubClaim); }
-export function hubClaimMsg(t) { return t && t.hubClaim && t.hubClaim.id === 'MG-02' ? 'The Owner is doing this lock service now' : 'The Owner is returning this cart now'; }
+export function hubClaimMsg(t) { const id = t && t.hubClaim && t.hubClaim.id; return id === 'MG-02' ? 'The Owner is doing this lock service now' : id === 'MG-07' ? 'The Owner is fixing this roll-up door now' : id === 'MG-08' ? 'The Owner is repairing this gate keypad now' : id === 'MG-09' ? 'The Owner is repairing this light now' : 'The Owner is returning this cart now'; }
 
 // The cart a recovery job is about, when it can be pushed by hand: lying loose (stranded or damaged), not in a corral
 // and not already on someone's hands.

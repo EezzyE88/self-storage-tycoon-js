@@ -69,6 +69,7 @@ import { assetTypeName, idleCorralCarts } from './removal.js';
 import { playMoveOut } from './moveoutplay.js';
 import { cartJobCheck, cartJobs, lockJobCheck, lockJobs, lockJobPlan } from './hub.js'; // MG-HUB-1 Activity Hub (MG-HUB-3: MG-02 Lost-Key Service)
 import { lockedOut } from './lostkey.js';
+import { maintJobCheck, maintJobs, maintPlan, maintKind, maintWhyText, elevatorJobs, elevatorCheck, elevatorOptions, doorJam, doorState } from './maint.js'; // MG-HUB-4 Maintenance Service
 import { hubSettings, saveHubSettings, hubRecords } from './hubprefs.js'; // the first-person layer (three.js) loads on demand
 // MG-HUB-1R1: the map's Walk button (same 44 px+ target and card look as the view controls; a gold dot counts cart jobs).
 const HUBWALK_CSS = `.hubwalk{position:relative;width:44px;height:44px;border-radius:12px;background:rgba(246,243,236,.95);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink2);border:0;padding:0}.hubwalk[hidden]{display:none}.hubwalk svg{width:22px;height:22px}.hubwalk:focus-visible{outline:3px solid var(--yellow,#f2c94c);outline-offset:2px}.hubwalk .hubdot{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 4px;border-radius:10px;background:#f2c94c;color:#1b1f22;font:700 11px/19px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 3px #0005}.hubwalk .hubdot[hidden]{display:none}@media (max-width:700px){.hubwalk{width:46px;height:46px}}`;
@@ -559,6 +560,7 @@ export class UI {
       case 'hubWalk': this.openHub('explore'); break;
       case 'hubCart': this.openHub('cart', +v); break;
       case 'hubLock': this.openLock(+v); break;
+      case 'hubMaint': this.openMaint(+v); break; // MG-HUB-4
       case 'hubPractice': this.openHub('practice'); break;
       case 'hubSheet': this.showHub(); break;
       case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderSheet(true); this.sfx('click'); break; }
@@ -1526,6 +1528,7 @@ export class UI {
     const lkSelf=response?.action?.type==='lostKeyBook'&&response.action.self; // MG-HUB-3: "Help them in myself now"
     this.do({type:'convo',id,i},true);this.renderFeed(true);
     if(lkSelf){const t=this.sim.s.tasks.find(t=>t.type==='lockout'&&t.obj===response.action.unit);if(t&&this.openLock(t.id))this.pauseForPopup('hub');} // held until the scene opens, so no one else starts the job meanwhile
+    if(response?.action?.type==='maintSelf'){const t=this.sim.s.tasks.find(t=>t.id===response.action.task);if(t&&this.openMaint(t.id))this.pauseForPopup('hub');} // MG-HUB-4: Fix it myself now
     if(!this.sim.s.convos.length)this.resumePopup('convo');
   }
   showCreditReview(amount, bank=null) {
@@ -2215,6 +2218,7 @@ export class UI {
       if (!t.assigned && delegateSt && this.sim.taskDelegation(t)?.status !== 'available') h += `<button class="btn pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id })}'>Queue ${ROLES[delegateSt.role].name} · ${hrs}h</button>`;
       if (!t.assigned && ownerCan) h += `<button class="btn" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id, forceOwner: true })}' ${hrs > ownerLeft ? 'disabled' : ''}>${t.type === 'repair' && this.sim.pressureOn() ? `Owner: quick fix · ${hrs}h` : `Send Owner · ${hrs}h`}</button>`;
       if (!t.assigned || (t.assigned !== 'vendor' && !ownerCan)) h += `<button class="btn" data-a="cmd" data-cmd='${JSON.stringify({ type: 'callVendor', task: t.id })}'>Call vendor (${money(t.need === 'repair_complex' ? 650 : 250)}) · arrives in ~${(this.sim.s.coTier || 1) >= 2 ? 5 : 10}h</button>`;
+      if (t.type === 'repair') h += this.maintButton(t, ''); // MG-HUB-4: the hands-on Maintenance Service
       h += `</div>`;
       if (!t.assigned && ownerCan) h += this.officeCoverageHtml();
       if (t.type === 'repair' && this.sim.pressureOn()) h += `<p class="note">Owner quick fix restores at least 72% condition. A Tech or vendor restores 100%.</p>`;
@@ -2277,9 +2281,10 @@ export class UI {
       case 'unit': {
         const L = o.lease && s.leases[o.lease], tn = L && s.tenants[L.tenant];
         const state = o.cstate === 'built' ? '<span class="pill a">Built · not ready</span>' : o.cstate === 'ready' ? '<span class="pill b">Opening automatically</span>' :
-          o.commercial === 'occupied' ? (L && L.status !== 'current' ? this.stagePill(L) + (o.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : '') : '<span class="pill g">Occupied</span>') + (lockedOut(s, o.id) ? '<span class="pill a">Tenant locked out · lost key</span>' : '') : o.commercial === 'ready' ? (o.blocked ? `<span class="pill a">${o.accessHold != null ? 'Vacant · temporarily closed' : 'Vacant · no customer access'}</span>` : '<span class="pill g">Rent-ready</span>') : o.commercial === 'reserved' ? '<span class="pill b">Reserved · move-in pending</span>' : o.commercial === 'unready' ? '<span class="pill a">Needs preparation</span>' : '<span class="pill">—</span>';
+          o.commercial === 'occupied' ? (L && L.status !== 'current' ? this.stagePill(L) + (o.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : '') : '<span class="pill g">Occupied</span>') + (lockedOut(s, o.id) ? '<span class="pill a">Tenant locked out · lost key</span>' : '') + (doorJam(o) ? '<span class="pill r">Roll-up door jammed</span>' : '') : o.commercial === 'ready' ? (o.blocked ? `<span class="pill a">${o.accessHold != null ? 'Vacant · temporarily closed' : 'Vacant · no customer access'}</span>` : '<span class="pill g">Rent-ready</span>') : o.commercial === 'reserved' ? '<span class="pill b">Reserved · move-in pending</span>' : o.commercial === 'unready' ? '<span class="pill a">Needs preparation</span>' : '<span class="pill">—</span>';
         const key = productKey(o.size, o.env), ask = s.market.ask[key];
         let h = `<div class="row wrap">${state}<span class="pill">${o.access === 'drive' ? 'Drive-up' : 'Interior'}</span>${o.env === 'climate' ? '<span class="pill b">Climate</span>' : ''}${o.access === 'drive' ? '' : `<span class="pill">${floorName(o.f)}</span>`}</div>`;
+        if (doorState(o)) h += `<p class="note">Roll-up door: ${doorJam(o) ? 'jammed since Day ' + doorJam(o).day + ' (the tenant can’t get in)' : pct(doorState(o).c) + ' condition' + (doorState(o).quickFix ? ' · temporary Owner fix' : '')}. Doors wear with every opening; worn doors jam more often.</p>${doorJam(o) ? this.taskActions(o) : ''}`; // MG-HUB-4
         h += `<div class="kv"><span>Size</span><span>${o.size} (${SIZES[o.size].sqft} sq ft)</span><span>New-tenant rent</span><span>${money(ask)}/mo</span><span>Market rent</span><span>${money(Math.round(sim.marketRent(o)))}/mo</span>`;
         if (o.access === 'interior' && o.cstate === 'operating') h += `<span>Convenience</span><span>${pct(o.conv ?? 1)}</span>`;
         h += `<span>Security</span><span>${pct(sim.unitSecurity(o))}</span>`;
@@ -2578,6 +2583,7 @@ export class UI {
         ${t.type === 'makeready' ? this.moveOutButton(t) : ''}
         ${t.type === 'carts' ? this.cartButton(t) : ''}
         ${t.type === 'lockout' ? this.lockButton(t) : ''}
+        ${t.type === 'repair' ? this.maintButton(t) : ''}
         ${!t.assigned && (t.need === 'repair_complex' || t.need === 'repair_simple') ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'callVendor', task: t.id })}'>Vendor</button>` : ''}
         <button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'taskPri', task: t.id, pri: t.pri >= 2 ? 0 : 2 })}'>${t.pri >= 2 ? 'Normal' : 'Urgent'}</button></div></div>`;
     }
@@ -3299,6 +3305,9 @@ export class UI {
       case 'pastdue': { const u = s.objects[e.unit]; if (s.speed <= 2) this.toast(`${u ? u.name : 'A unit'} missed its rent payment`); break; }
       case 'overlock': { const u = s.objects[e.unit]; this.toast(`${u ? u.name : 'A unit'} locked for unpaid rent`, 'bad'); break; }
       case 'lostkey': { const u = s.objects[e.unit]; this.toast(`${e.who || 'A tenant'} lost the key to ${u ? u.name : 'their unit'} and is locked out`); this.sfx('attention'); break; } // MG-HUB-3
+      case 'doorjam': { const u = s.objects[e.unit]; this.toast(`${(e.who || 'A tenant').split(' ')[0]} can’t get into ${u ? u.name : 'their unit'}: the roll-up door is jammed`); this.sfx('attention'); break; } // MG-HUB-4
+      case 'door_fixed': { const u = s.objects[e.unit]; if (!this.hub) this.toast(`${u ? u.name : 'A unit'}’s roll-up door works again${e.quick ? ' (quick fix)' : ''}`, 'good'); break; }
+      case 'task_new': { const t = s.tasks.find((x) => x.id === e.task); if (t && t.type === 'repair' && !this.hub && hubSettings().offers && ['gate', 'light'].includes(maintKind(this.sim, t)) && maintJobCheck(this.sim, t).ok) this.toast(`${t.label}: you can fix it yourself (Jobs or the Activity Hub)`); break; } // MG-HUB-4: scope-local notice of the Owner opportunity
       case 'lock_service': { const u = s.objects[e.unit]; if (e.by !== 'owner' || !this.hub) this.toast(`${(e.who || 'The tenant').split(' ')[0]} is back into ${u ? u.name : 'their unit'} with a new lock`, 'good'); break; }
       case 'lien_notice': { const u = s.objects[e.unit]; this.toast(`Lien notice sent - ${u ? u.name : 'unit'}`); break; }
       case 'auction_scheduled': { const u = s.objects[e.unit]; this.toast(`${u ? u.name : 'A unit'} goes to auction on Day ${e.day} at 10 AM`, 'bad'); this.sfx('attention'); break; }
@@ -4959,6 +4968,22 @@ export class UI {
     if (!t || !lockJobCheck(sim, t).ok) { this.toast('This lock service is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; }
     return this.openHub('lock', id);
   }
+  // MG-HUB-4: the shared Maintenance Service (js/maintfp.js) for one genuine roll-up door, gate keypad or light repair job; elevator
+  // jobs open as diagnosis and professional coordination (no Owner repair).
+  maintButton(t, sm = 'sm') {
+    const k = maintKind(this.sim, t); if (!k) return '';
+    if (k === 'elevator') { const c = elevatorCheck(this.sim, t); return c.ok ? `<button class="btn ${sm}" data-a="hubMaint" data-v="${t.id}">${c.booked ? 'Check the elevator' : 'Diagnose it yourself'}</button>` : ''; }
+    const c = maintJobCheck(this.sim, t);
+    if (c.ok || c.why === 'hours') return `<button class="btn ${sm}" data-a="hubMaint" data-v="${t.id}" ${c.ok ? '' : 'disabled'}>Fix it yourself · ${this.sim.taskHours(t)}h</button>`;
+    if (c.why === 'power') return `<button class="btn ${sm}" disabled title="${esc(maintWhyText(c))}">No power · a repair can’t help</button>`;
+    return '';
+  }
+  openMaint(id) {
+    const sim = this.sim, t = sim.s.tasks.find((x) => x.id === id), k = t && maintKind(sim, t);
+    const c = !k ? { ok: false } : k === 'elevator' ? elevatorCheck(sim, t) : maintJobCheck(sim, t);
+    if (!c.ok) { this.toast(maintWhyText(c) || 'This repair is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; }
+    return this.openHub('maint', id);
+  }
   // The Hub is offered whenever the Owner is on site and no tutorial or lesson is guiding the player.
   hubEligible() {
     const s = this.sim.s, guided = !!(s.tut && s.tut.on && !s.tut.done) || !!s.lesson;
@@ -4971,22 +4996,22 @@ export class UI {
   syncHubWalk() {
     const b = this.$('hubWalkBtn'); if (!b) return;
     if (!document.getElementById('hubwalk-style')) { const st = document.createElement('style'); st.id = 'hubwalk-style'; st.textContent = HUBWALK_CSS; document.head.appendChild(st); }
-    const on = !this.title && !this.hub && !this.mg01 && this.hubEligible(), carts = on ? cartJobs(this.sim).length : 0, units = on ? this.sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(this.sim, t).ok).length : 0, locks = on ? lockJobs(this.sim).length : 0, n = carts + units + locks, key = on + '|' + carts + '|' + units + '|' + locks;
+    const on = !this.title && !this.hub && !this.mg01 && this.hubEligible(), carts = on ? cartJobs(this.sim).length : 0, units = on ? this.sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(this.sim, t).ok).length : 0, locks = on ? lockJobs(this.sim).length : 0, fixes = on ? maintJobs(this.sim).length : 0, n = carts + units + locks + fixes, key = on + '|' + carts + '|' + units + '|' + locks + '|' + fixes;
     if (this.hWalkKey === key) return; this.hWalkKey = key;
     b.hidden = !on; const dot = b.querySelector('.hubdot'); if (dot) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : String(n); }
-    b.setAttribute('aria-label', n ? `Walk the facility in first person. ${[carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', units ? `${units} unit${units === 1 ? '' : 's'} to turn over` : '', locks ? `${locks} tenant${locks === 1 ? '' : 's'} locked out` : ''].filter(Boolean).join(', ')}.` : 'Walk the facility in first person');
+    b.setAttribute('aria-label', n ? `Walk the facility in first person. ${[carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', units ? `${units} unit${units === 1 ? '' : 's'} to turn over` : '', locks ? `${locks} tenant${locks === 1 ? '' : 's'} locked out` : '', fixes ? `${fixes} repair${fixes === 1 ? '' : 's'} you can do` : ''].filter(Boolean).join(', ')}.` : 'Walk the facility in first person');
     if (on && carts && !this.hubTipShown && hubSettings().offers && hubRecords().carts === 0) { this.hubTipShown = true; this.toast('A cart is loose. Tap the walking figure by the floor buttons to push it back yourself.'); }
   }
   hubCardHtml() {
     const sim = this.sim, s = sim.s;
     if (!this.hubEligible()) return '';
-    const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim);
-    const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : ''].filter(Boolean).join(' · ');
+    const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim), fixes = maintJobs(sim);
+    const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : '', fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} to fix` : ''].filter(Boolean).join(' · ');
     return `<h3>Activity Hub</h3><section class="hub-card"><p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
-      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
+      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}${fixes.length ? `<button class="btn" data-a="hubMaint" data-v="${fixes[0].id}">Fix it yourself: ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
   }
   showHub() {
-    const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok), locks = lockJobs(sim);
+    const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok), locks = lockJobs(sim), fixes = maintJobs(sim), lifts = elevatorJobs(sim);
     const tog = (k, on, label) => `<button class="btn sm ${on ? 'pri' : ''}" data-a="hubSet" data-k="${k}" aria-pressed="${on}">${label}: ${on ? 'On' : 'Off'}</button>`;
     const pick = (k, val, cur, label) => `<button class="btn sm ${cur === val ? 'pri' : ''}" data-a="hubSet" data-k="${k}" data-v="${val}" aria-pressed="${cur === val}">${label}</button>`;
     const secs = (x) => x == null ? 'none yet' : x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${x.toFixed(1)} s`;
@@ -4996,22 +5021,23 @@ export class UI {
         <div class="item"><div class="grow"><b>Cart Roundup</b><small>${carts.length ? `${carts.length} stray cart${carts.length === 1 ? '' : 's'} waiting. Uses the job's Owner hours, like Send Owner.` : 'No stray carts right now.'}</small></div>${carts.length ? `<button class="btn sm" data-a="hubCart" data-v="${carts[0].id}">Start</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Move-Out Turnaround</b><small>${clean.length ? `${clean.length} unit${clean.length === 1 ? '' : 's'} to turn over. First person: inspect, haul leftovers, sweep, mop, patch. Classic is the original sweep-and-mop screen.` : 'Appears when a tenant moves out and the unit needs preparing. Uses the job\'s Owner hours, like Send Owner.'}</small></div>${clean.length ? `<div class="row"><button class="btn sm pri" data-a="mg01" data-v="${clean[0].id}">Play</button><button class="btn sm" data-a="mg01c" data-v="${clean[0].id}">Classic</button></div>` : ''}</div>
         <div class="item"><div class="grow"><b>Lost-Key Service</b><small>${locks.length ? `${locks.length} tenant${locks.length === 1 ? ' is' : 's are'} locked out. First person: check ID against the lease, remove the old lock, hand over. Uses the job's Owner hours, like Send Owner.` : 'Appears when a tenant loses their key and you book a lock service. The Owner or a Tech can also do it.'}</small></div>${locks.length ? `<button class="btn sm" data-a="hubLock" data-v="${locks[0].id}">Start</button>` : ''}</div>
+        <div class="item"><div class="grow"><b>Maintenance Service</b><small>${fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} you can do: ${esc(fixes.slice(0, 3).map((t) => t.label.replace(/^Repair /, '')).join(', '))}. First person: diagnose, fix, test. Uses the job's Owner hours, like Send Owner; your quick fix lasts less than a Tech or vendor's full repair.` : 'Jammed roll-up doors, worn or failed gate keypads and hallway lights appear here when they really break. Power problems are not repairs.'}${lifts.length ? ` Elevator: ${lifts.length} job${lifts.length === 1 ? '' : 's'} to diagnose and send to a Tech or vendor.` : ''}</small></div>${fixes.length ? `<button class="btn sm" data-a="hubMaint" data-v="${fixes[0].id}">Start</button>` : lifts.length ? `<button class="btn sm" data-a="hubMaint" data-v="${lifts[0].id}">Diagnose</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
       </div>
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
       <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? tog('haptics', st.haptics, 'Vibration on bumps') : ''}</div>${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? '' : '<p class="note">This device can’t vibrate (iPhone Safari doesn’t allow it), so bumps shake the view and thud instead.</p>'}
       <div class="row wrap">${[0.6, 1, 1.5].map((x) => pick('sens', String(x), String(st.sens), x === 1 ? 'Look speed: normal' : x < 1 ? 'Look speed: slow' : 'Look speed: fast')).join('')}</div>
       <div class="row wrap">${tog('offers', st.offers, 'Return-it-yourself buttons on cart jobs')}</div>
-      <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)}) · units turned over: ${r.units} (best ${secs(r.unitBest)}) · lockouts helped: ${r.locks} (best ${secs(r.lockBest)})</p>
+      <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)}) · units turned over: ${r.units} (best ${secs(r.unitBest)}) · lockouts helped: ${r.locks} (best ${secs(r.lockBest)}) · repairs by hand: ${r.fixes} (best ${secs(r.fixBest)})</p>
     </div></div>`;
   }
   openHub(mode, taskId = null) {
     if (this.hub || this.mg01 || this.title) return false;
     this.hub = { loading: true };
-    Promise.all([import('./hubplay.js'), import('./moveoutfp.js'), import('./lockfp.js')]).then(([m, mo, lk]) => { this.hub = null; this.startHub(m.enterFirstPerson, mode, taskId, mo.moveOutActivity, lk.lockActivity); }, () => { this.hub = null; if (mode === 'moveout') this.openMoveOutClassic(taskId); else this.toast('The facility walk could not load.', 'bad'); });
+    Promise.all([import('./hubplay.js'), import('./moveoutfp.js'), import('./lockfp.js'), import('./maintfp.js')]).then(([m, mo, lk, mt]) => { this.hub = null; this.startHub(m.enterFirstPerson, mode, taskId, mo.moveOutActivity, lk.lockActivity, mt.maintActivity); }, () => { this.hub = null; if (mode === 'moveout') this.openMoveOutClassic(taskId); else this.toast('The facility walk could not load.', 'bad'); });
     return true;
   }
-  startHub(enterFirstPerson, mode, taskId, moveOutActivity = null, lockActivity = null) {
+  startHub(enterFirstPerson, mode, taskId, moveOutActivity = null, lockActivity = null, maintActivity = null) {
     if (this.hub || this.mg01 || this.title) return false;
     const sim = this.sim, s = sim.s;
     let r = null;
@@ -5037,8 +5063,31 @@ export class UI {
         onFinish: () => { const res = sim.dispatch({ type: 'hubLockFinish', token }); if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg, 'good'); } return res; },
         onLeave: () => { sim.dispatch({ type: 'hubLockLeave', token }); this.g.autosavePaused?.(); this.toast('Lock service returned to the work queue. No Owner hours used.'); } }) };
     };
+    // MG-HUB-4: claim a genuine repair job (hubMaintStart) and build its first-person Maintenance Service; an elevator job opens as
+    // diagnosis and professional coordination with no claim and no Owner hours (the clock is held while you look).
+    const makeMT = (id) => {
+      const t = s.tasks.find((x) => x.id === id), k = t && maintKind(sim, t);
+      if (!t || !k || !maintActivity) return { ok: false, msg: 'This repair is not available to do yourself right now.' };
+      if (k === 'elevator') {
+        const c = elevatorCheck(sim, t); if (!c.ok) return { ok: false, msg: maintWhyText(c) };
+        return { ok: true, activity: maintActivity({ sim, task: id, token: null, plan: maintPlan(sim, t), hours: 0,
+          options: () => { const x = s.tasks.find((y) => y.id === id); return x ? elevatorOptions(sim, x) : null; },
+          onDispatch: (via) => { const x = s.tasks.find((y) => y.id === id); if (!x) return { ok: false, msg: 'This elevator job is gone.' };
+            const d = sim.taskDelegation(x);
+            const res = via === 'vendor' ? sim.dispatch({ type: 'callVendor', task: id }) : d && d.status === 'available' ? sim.dispatch({ type: 'delegateTask', task: id }) : sim.dispatch({ type: 'ownerTask', task: id });
+            if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg || (via === 'vendor' ? 'Elevator vendor booked.' : 'Tech assigned to the elevator.'), 'good'); } return res; },
+          onLeave: () => {} }) };
+      }
+      const c = maintJobCheck(sim, t); if (!c.ok) return { ok: false, msg: maintWhyText(c) };
+      const hours = sim.taskHours(t), st = sim.dispatch({ type: 'hubMaintStart', task: id }); if (!st.ok) return st;
+      const token = st.token;
+      return { ok: true, activity: maintActivity({ sim, task: id, token, plan: st.plan, hours,
+        onFinish: () => { const res = sim.dispatch({ type: 'hubMaintFinish', token }); if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg, 'good'); } return res; },
+        onLeave: () => { sim.dispatch({ type: 'hubMaintLeave', token }); this.g.autosavePaused?.(); this.toast('Repair returned to the work queue. No Owner hours used.'); } }) };
+    };
     const unitJobFor = (P) => {
       for (const t of s.tasks) {
+        if (t.type === 'repair' && maintActivity && maintKind(sim, t) && maintKind(sim, t) !== 'elevator' && maintJobCheck(sim, t).ok) { const c = sim.taskCell(t); if (c && c.f === P.f && Math.hypot(c.x + 0.5 - P.x, c.y + 0.5 - P.z) < 0.8) return { task: t.id, label: `Fix: ${t.label.replace(/^Repair /, '')} · ${sim.taskHours(t)}h` }; continue; }
         if (t.type === 'lockout' && lockActivity && lockJobCheck(sim, t).ok) { const u = s.objects[t.obj], pl = lockJobPlan(sim, t); if (u && pl && (u.f || 0) === P.f && sim.unitFront(u).some((c) => Math.hypot(c.x + 0.5 - P.x, c.y + 0.5 - P.z) < 0.8)) return { task: t.id, label: `Help ${pl.tenant.split(' ')[0]} in · ${sim.taskHours(t)}h` }; continue; }
         if (t.type !== 'makeready' || !moveOutCheck(sim, t).ok) continue;
         const u = s.objects[t.obj]; if (!u || (u.f || 0) !== P.f) continue;
@@ -5046,6 +5095,7 @@ export class UI {
       }
       return null;
     };
+    if (mode === 'maint') { const t = s.tasks.find((x) => x.id === taskId), k = t && maintKind(sim, t), c = !k ? { ok: false } : k === 'elevator' ? elevatorCheck(sim, t) : maintJobCheck(sim, t); if (!c.ok) { this.toast(maintWhyText(c) || 'This repair is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; } }
     if (mode === 'lock') { const t = s.tasks.find((x) => x.id === taskId); if (!t || !lockJobCheck(sim, t).ok) { this.toast('This lock service is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; } }
     if (mode === 'moveout') { const t = s.tasks.find((x) => x.id === taskId); if (!t || !moveOutCheck(sim, t).ok) { this.toast('This unit-preparation job is not available to do yourself right now.', 'bad'); this.sfx('refuse'); return false; } }
     if (mode === 'cart') {
@@ -5058,6 +5108,7 @@ export class UI {
     let activity = null;
     if (mode === 'moveout') { const m = makeMO(taskId); if (!m.ok) { this.resumePopup('hub'); this.toast(m.msg, 'bad'); this.sfx('refuse'); return false; } activity = m.activity; }
     if (mode === 'lock') { const m = makeLK(taskId); if (!m.ok) { this.resumePopup('hub'); this.toast(m.msg, 'bad'); this.sfx('refuse'); return false; } activity = m.activity; }
+    if (mode === 'maint') { const m = makeMT(taskId); if (!m.ok) { this.resumePopup('hub'); this.toast(m.msg, 'bad'); this.sfx('refuse'); return false; } activity = m.activity; }
     const session = this.hub = { sim, mode };
     const jobFor = (cartId) => { const t = s.tasks.find((x) => x.type === 'carts' && x.cart === cartId); return t && cartJobCheck(sim, t).ok ? t : null; };
     // R1 stall fix: say why a stray cart you walked up to has no "Return this cart" button (it was silent before)
@@ -5072,7 +5123,7 @@ export class UI {
     };
     session.play = enterFirstPerson({
       game: this.g, sim, mode, task: taskId, token: r && r.token, cart: r && r.cart, corral: r && r.corral, jobFor, whyNot, activity,
-      unitJobFor: moveOutActivity || lockActivity ? unitJobFor : null, startMoveOut: (id) => { const t = s.tasks.find((x) => x.id === id); return t && t.type === 'lockout' ? makeLK(id) : makeMO(id); },
+      unitJobFor: moveOutActivity || lockActivity || maintActivity ? unitJobFor : null, startMoveOut: (id) => { const t = s.tasks.find((x) => x.id === id); return t && t.type === 'lockout' ? makeLK(id) : t && t.type === 'repair' ? makeMT(id) : makeMO(id); },
       startJob: (id) => sim.dispatch({ type: 'hubCartStart', task: id }),
       onFinish: (token) => { const res = sim.dispatch({ type: 'hubCartFinish', token }); if (res.ok) { this.g.autosavePaused?.(); this.toast(res.msg, 'good'); } return res; },
       onLeave: (token) => { sim.dispatch({ type: 'hubCartLeave', token }); this.g.autosavePaused?.(); this.toast('Cart job returned to the work queue. No Owner hours used.'); },

@@ -1,4 +1,5 @@
 import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
+import './mg0789_maint_shim.mjs'; // MG-HUB-4: this comparison predates MG-07/08/09 maintenance; only those changes are switched off (proof: tmghub4_shim; feature: tmghub4_maint)
 import { behaviorJSON } from './fo1-behavior.mjs';
 // Harborview redevelopment (HV-1 site, HV-2 harbor business, HV-3 scenery) against released master ccc5cf2.
 // argv[2]: an exported copy of master ccc5cf2 (its js/ folder), used for old-save loading and for proving the

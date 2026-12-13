@@ -1,4 +1,5 @@
 import './mg02_lostkey_shim.mjs'; // MG-HUB-3: this comparison predates MG-02 lost-key events; only their generation is switched off (proof: tmghub3_shim; feature: tmghub3_lostkey)
+import './mg0789_maint_shim.mjs'; // MG-HUB-4: this comparison predates MG-07/08/09 maintenance; only those changes are switched off (proof: tmghub4_shim; feature: tmghub4_maint)
 import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 import { behaviorJSON } from './fo1-behavior.mjs';
 // CAP-1 minute-accurate office time (OCS Rev 1, approved by the owner Nov 27 2026 with decisions C1-C3).

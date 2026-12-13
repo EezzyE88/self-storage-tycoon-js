@@ -7,6 +7,7 @@ import { catalogueStarter } from '../../js/fo1catalogue.js';
 import { sbDefaults } from '../../js/scenarios.js';
 import { LOSTKEY } from '../../js/lostkey.js';
 import { withoutLostKeys } from './mg02_lostkey_shim.mjs';
+import './mg0789_maint_shim.mjs'; // MG-HUB-4: this comparison predates MG-07/08/09 maintenance; only those changes are switched off (proof: tmghub4_shim; feature: tmghub4_maint)
 const PARENT = process.argv[2]; assert.ok(PARENT, 'usage: node tests/headless/tmghub3_shim.mjs <export of master 07a62bb>');
 const P = { maple: await import(PARENT + '/js/maple.js'), cat: await import(PARENT + '/js/fo1catalogue.js'), sc: await import(PARENT + '/js/scenarios.js') };
 assert.equal(LOSTKEY.on, false, 'importing the shim switches generation off'); LOSTKEY.on = true;

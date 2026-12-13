@@ -51,6 +51,7 @@ import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenar
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut, handoffMoveOut } from './moveout.js';
 import { recoverHub, hubClaimed, hubClaimMsg, startCartJob, leaveCartJob, finishCartJob, startLockJob, leaveLockJob, finishLockJob } from './hub.js';
 import { lostKeyAt, lockedOut, lostKeyTick, lostKeyDay, finishLockout, bookLostKey, declineLostKey, lostKeyRoleCan } from './lostkey.js'; // MG-HUB-3 Lost-Key Service
+import { MAINT, doorAt, jammedUnit, doorTick, doorDay, finishDoor, powerOnly, powerText, startMaintJob, leaveMaintJob, finishMaintJob } from './maint.js'; // MG-HUB-4 Maintenance Service (MG-07/08/09)
 import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay, pendingAdmin, closePendingAdmin } from './adminwork.js';
 import { walkTick, WALK_FREQ, WALKERS } from './walks.js';
 import { managerRound, noteServiceIssue, serviceRequestTick, answerServiceRequest, bookService, leavingReason, noteLeaving, LEAVING_TEXT } from './dailyops.js'; // GP-08
@@ -2004,6 +2005,12 @@ export class Sim {
   act_hubLockStart(a) { return startLockJob(this, a); }
   act_hubLockLeave(a) { return leaveLockJob(this, a); }
   act_hubLockFinish(a) { return finishLockJob(this, a); }
+  // MG-HUB-4 Maintenance Service (MG-07/08/09): one repair job claimed, left and finished by hand; the door-jam request's answers.
+  act_hubMaintStart(a) { return startMaintJob(this, a); }
+  act_hubMaintLeave(a) { return leaveMaintJob(this, a); }
+  act_hubMaintFinish(a) { return finishMaintJob(this, a); }
+  act_maintSelf(a) { const t = this.s.tasks.find((x) => x.id === a.task); return t ? { ok: true, task: t.id, msg: 'Opening the repair.' } : { ok: false, resolved: true, msg: 'That repair is no longer open.' }; }
+  act_maintAck(a) { const t = this.s.tasks.find((x) => x.id === a.task); return { ok: true, msg: t ? 'Left with the work queue: the Owner, a Tech or a vendor can take it.' : 'That repair is no longer open.' }; }
   act_taskPri(a) { const t = this.s.tasks.find((x) => x.id === a.task); if (t) t.pri = a.pri; return { ok: true }; }
   act_callVendor(a) {
     const s = this.s, t = s.tasks.find((x) => x.id === a.task); if (!t) return { ok: false };
@@ -2182,7 +2189,7 @@ export class Sim {
     if (mod === 0) this.newDay();
     if (mod === FINANCIAL_MINUTE) this.financialBatch();
     this.auctionTick();
-    if (mod % 5 === 0) { this.cr01RestoreCard(); this.convoTick(); lostKeyTick(this); }
+    if (mod % 5 === 0) { this.cr01RestoreCard(); this.convoTick(); lostKeyTick(this); doorTick(this); }
     if (mod % 30 === 0 && mod) this.weatherTick(); // GP-07 intraday weather character (presentation events only)
     // construction
     for (const ord of s.orders) if (ord.st === 'construction') {
@@ -2265,6 +2272,7 @@ export class Sim {
         if (this.rnd() < 0.4) this.pricingConvo(L);
       } }
     lostKeyDay(this, day); // MG-HUB-3: a lockout left open costs a little patience
+    doorDay(this, day); // MG-HUB-4: so does a jammed roll-up door
     // tenant move-out pressure (accumulated satisfaction, not single trips)
     for (const tn of Object.values(s.tenants)) {
       const L = s.leases[tn.lease]; if (!L || L.status !== 'current' || tn.leaving) continue;
@@ -2287,6 +2295,7 @@ export class Sim {
       const L = s.leases[tn.lease]; if (!L || tn.leaving || !s.objects[L.unit] || s.objects[L.unit].commercial !== 'occupied') continue;
       if (s.objects[L.unit].overlock) continue; // overlocked for non-payment: no access visits until the account is current
       if (s.lk && lockedOut(s, L.unit)) continue; // MG-HUB-3: locked out (lost key) until the lock service is done
+      if (s.mt && jammedUnit(s, L.unit)) continue; // MG-HUB-4: a jammed roll-up door blocks routine access until it is repaired
       if (this.rnd() < ROUTINE_VISIT_CHANCE * visitShape && !pendingAccess?.has(L.unit)) {
         const kind = this.rnd() < 0.15 ? 'bigaccess' : 'access';
         const arrival = this.randomAccessTime(day);
@@ -3676,9 +3685,10 @@ export class Sim {
             if (!ag.gateCalled) {
               ag.gateCalled = true; ag.gateT = 35;
               this.thought(ag, "My gate code isn't working.", 'bad');
-              this.ensureRepairTask(gate);
+              if (powerOnly(gate)) this.convo({ key: 'gate' + gate.id, who: this.custName(ag), text: "My gate code isn't working. (The keypad has no power: " + powerText(this) + ' A repair cannot fix this; add electrical service or reduce loads.)', sev: 'attention', obj: gate.id, actions: [{ label: 'Dismiss' }] }); // MG-HUB-4: power, not wear
+              else { this.ensureRepairTask(gate);
               this.convo({ key: 'gate' + gate.id, who: this.custName(ag), text: "My gate code isn't working.", sev: 'attention', obj: gate.id,
-                actions: [{ label: 'Assign keypad repair', action: { type: 'ownerTaskFor', obj: gate.id } }, { label: 'Dismiss' }] });
+                actions: [{ label: 'Assign keypad repair', action: { type: 'ownerTaskFor', obj: gate.id } }, { label: 'Dismiss' }] }); }
               break;
             }
             if (this.officeServers() > 0) { ag.buzzed = true; this.thought(ag, 'The office buzzed me in.', 'neutral'); }
@@ -3951,9 +3961,10 @@ export class Sim {
   }
   arriveUnit(ag, u) {
     if (lostKeyAt(this, ag, u)) return; // MG-HUB-3: a tenant who lost their key goes home locked out and asks the office
+    const door = doorAt(this, ag, u); if (door === 'blocked') return; // MG-HUB-4: this door cycle wears the roll-up door; a jammed door blocks routine access
     const base = { access: 35, bigaccess: 90, movein: 150, moveout: 140 }[ag.vt] || 40;
     const noCartPenalty = u.access === 'interior' && ag.needCart && !ag.cart ? 1.7 : 1;
-    ag.wait = Math.round(base * noCartPenalty); ag.st = 'atunit'; u.doorT = this.s.t; u.doorOpen = true;
+    ag.wait = Math.round(base * noCartPenalty) * (door === 'slow' ? 2 : 1); ag.st = 'atunit'; u.doorT = this.s.t; u.doorOpen = true;
     this.emit('rollup', { x: u.x, y: u.y, f: u.f || 0, open: true });
     if (u.access === 'interior' && this.D.lit[u.f || 0][this.idx(Math.floor(ag.x), Math.floor(ag.y))] < 0.4) { ag.exp.dark = true; this.thought(ag, 'The hallway is dark.', 'bad'); }
   }
@@ -3974,7 +3985,8 @@ export class Sim {
     if (ag.vt === 'moveout') { const L = s.leases[u.lease]; if (L) this.endLease(L, 'moveout'); }
     if ((ag.vt === 'access' || ag.vt === 'bigaccess') && this.rnd() < 0.5) { // GDD §26 maintenance complaint
       const lt = this.objs('light').find((l) => (l.f || 0) === (u.f || 0) && l.cstate === 'operating' && !this.works(l) && Math.abs(l.x - u.x) + Math.abs(l.y - u.y) <= 7);
-      if (lt) { this.ensureRepairTask(lt); this.convo({ key: 'light' + lt.id, who: this.custName(ag), sev: 'attention', obj: lt.id, ttl: 10 * 60,
+      if (lt && powerOnly(lt)) this.convo({ key: 'light' + lt.id, who: this.custName(ag), sev: 'attention', obj: lt.id, ttl: 10 * 60, text: 'The light near my unit is out. (It has no power: ' + powerText(this) + ' A repair cannot fix this.)', actions: [{ label: 'Dismiss' }] }); // MG-HUB-4: power, not a failed light
+      else if (lt) { this.ensureRepairTask(lt); this.convo({ key: 'light' + lt.id, who: this.custName(ag), sev: 'attention', obj: lt.id, ttl: 10 * 60,
         text: `The light near my unit is out.`, actions: [{ label: 'Assign repair', action: { type: 'ownerTaskFor', obj: lt.id } }, { label: 'Call an electrician ($250)', action: { type: 'cv', op: 'vendorFor', obj: lt.id } }, { label: 'Log it for later' }] }); }
     }
     if (u.access === 'drive') { this.depart(ag); return; }
@@ -4240,10 +4252,12 @@ export class Sim {
       for (const q of el.q) for (const id of q) { const a = agent(id); if (a && a.kind === 'cust' && s.t - a.elevT0 === 5) { this.thought(a, el.unpowered ? 'The elevator has no power.' : 'The elevator is out of service.', 'bad'); } }
       const occupied = el.riders.length > 0;
       if ((occupied || el.q.some(q => q.length)) && !el.convoed) {
-        el.convoed = true; this.ensureRepairTask(el);
+        el.convoed = true;
+        if (powerOnly(el)) this.convo({ key: 'elev' + el.id, who: 'Tenant', text: (occupied ? 'Emergency elevator service is clearing the occupied cab. ' : "I've been waiting forever for the elevator. ") + 'The elevator has no power: ' + powerText(this) + ' A vendor cannot fix this; add electrical service or reduce loads.', sev: 'critical', obj: el.id, actions: [{ label: 'Dismiss' }] }); // MG-HUB-4: power, not a breakdown
+        else { this.ensureRepairTask(el);
         const t = s.tasks.find((x) => x.obj === el.id);
         this.convo({ key: 'elev' + el.id, who: 'Tenant', text: occupied ? 'Emergency elevator service is clearing the occupied cab. Arrange repairs to restore service.' : "I've been waiting forever for the elevator.", sev: 'critical', obj: el.id,
-          actions: [{ label: 'Call elevator vendor ($650)', action: { type: 'callVendor', task: t && t.id } }, { label: 'Dismiss' }] });
+          actions: [{ label: 'Call elevator vendor ($650)', action: { type: 'callVendor', task: t && t.id } }, { label: 'Dismiss' }] }); }
       }
       this.rescueElevatorRiders(el, agent);
       return;
@@ -4345,7 +4359,7 @@ export class Sim {
     this.syncStaffWork(owner);
     for (const t of s.tasks) {
       if (t.assigned === owner.id && t.mg01Claim) this.act_mg01Leave({ token: t.mg01Claim.token });
-      if (t.assigned === owner.id && t.hubClaim) (t.hubClaim.id === 'MG-02' ? this.act_hubLockLeave({ token: t.hubClaim.token }) : this.act_hubCartLeave({ token: t.hubClaim.token })); // MG-HUB-3: each claim leaves through its own activity
+      if (t.assigned === owner.id && t.hubClaim) (t.hubClaim.id === 'MG-02' ? this.act_hubLockLeave({ token: t.hubClaim.token }) : ['MG-07', 'MG-08', 'MG-09'].includes(t.hubClaim.id) ? this.act_hubMaintLeave({ token: t.hubClaim.token }) : this.act_hubCartLeave({ token: t.hubClaim.token })); // MG-HUB-4: maintenance claims leave through their own activity // MG-HUB-3: each claim leaves through its own activity
       if (t.workBooked === owner.id) {
         if (t.workBookedDay === this.day) {
           const worked = Math.max(0, Math.round(((t.prog || 0) - (t.workBookedProg || 0)) * t.total));
@@ -4489,7 +4503,7 @@ export class Sim {
       for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (this.inb(x + dx, y + dy) && D.walk[f][this.idx(x + dx, y + dy)]) return { f, x: x + dx, y: y + dy };
       return null;
     };
-    if (t.type === 'makeready' || t.type === 'lockout') { const u = s.objects[t.obj]; if (!u) return null; const fr = this.unitFront(u).find((c) => D.walk[u.f || 0][this.idx(c.x, c.y)]); return fr ? { f: u.f || 0, ...fr } : null; }
+    if (t.type === 'makeready' || t.type === 'lockout' || (t.type === 'repair' && t.rollup)) { const u = s.objects[t.obj]; if (!u) return null; const fr = this.unitFront(u).find((c) => D.walk[u.f || 0][this.idx(c.x, c.y)]); return fr ? { f: u.f || 0, ...fr } : null; }
     if (t.type === 'clean') return walkNear(t.f, t.x, t.y);
     if (RETAIL_TASKS.includes(t.type)) return retailTaskCell(this, t);
     if (t.type === 'carts') {
@@ -4709,7 +4723,9 @@ export class Sim {
     else if ((t.type === 'repair' || t.type === 'pm') && o) {
       completed = true;
       // choice, not chore: the Owner's quick fix is free but wears out sooner; a Tech or vendor restores it fully
-      const quick = t.type === 'repair' && ag && ag.role === 'owner' && this.pressureOn();
+      // MG-HUB-4: an Owner's hands-on preventive service is a quick service too (it used to restore 100%, bypassing the choice)
+      const quick = (t.type === 'repair' || (t.type === 'pm' && MAINT.on)) && ag && ag.role === 'owner' && this.pressureOn();
+      if (o.type === 'unit') { if (t.rollup) finishDoor(this, t, o, quick); this.milestone('first_repair'); this.emit('repaired', { obj: o.id, x: o.x, y: o.y, f: o.f || 0 }); } else { // MG-HUB-4: a unit's roll-up door
       // remember which units had no customer access, so the next access check can report how many this repair actually restored
       const track = s.companyGoalTracking && pending && t.type === 'repair';
       if (track) {
@@ -4722,6 +4738,7 @@ export class Sim {
       o.cond = quick ? Math.max(o.cond, 0.72) : 1; o.quickFix = quick; if (o.type === 'door' && o.keypad) o.kcond = quick ? 0.72 : 1; this.markDirty();
       this.milestone('first_repair'); this.emit('repaired', { obj: o.id, x: o.x, y: o.y, f: o.f || 0 });
       s.convos = s.convos.filter((c) => c.obj !== o.id);
+      }
     } else if (RETAIL_TASKS.includes(t.type)) {
       completed = finishRetailTask(this, t, ag);
     } else if (t.type === 'lockout') {

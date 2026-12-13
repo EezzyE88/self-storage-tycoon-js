@@ -1583,7 +1583,7 @@ export class Renderer {
         case 'comeback': { A.mesh.material = this.comebackFinish(o,A.target); break; }
         case 'rescueRoof': { A.mesh.material=this.comebackFinish(o,A.target)===this.mat.comebackWorn?this.mat.rescueRoofTurn:this.mat.roof;break; }
         case 'unitStatus': { A.mesh.material=this.statusMaterials[unitStatus(o)]; break; }
-        case 'rollup': { A.mesh.material = this.doorFinish(o); const tgt = o.doorOpen || (this.fpOpen && this.fpCam && this.fpOpen.has(o.id)) ? 0.12 : 1; /* MG-HUB-2: a door the Owner rolled up while walking (presentation only) */ const cur = A.mesh.scale.y / (A.H * 0.74); const n = cur + (tgt - cur) * Math.min(1, dt * 5); A.mesh.scale.y = A.H * 0.74 * n; A.mesh.position.y = (o.f || 0) * FLOOR_H + A.H * 0.74 - A.H * 0.74 * n / 2; break; }
+        case 'rollup': { A.mesh.material = this.doorFinish(o); const tgt = o.doorOpen || (this.fpOpen && this.fpCam && this.fpOpen.has(o.id)) ? 0.12 : o.rd && o.rd.jam ? 0.8 : 1; /* MG-HUB-4: a jammed roll-up door hangs stuck a little open */ /* MG-HUB-2: a door the Owner rolled up while walking (presentation only) */ const cur = A.mesh.scale.y / (A.H * 0.74); const n = cur + (tgt - cur) * Math.min(1, dt * 5); A.mesh.scale.y = A.H * 0.74 * n; A.mesh.position.y = (o.f || 0) * FLOOR_H + A.H * 0.74 - A.H * 0.74 * n / 2; break; }
         case 'secureGate': { A.mesh.position[A.position] = A.origin + o.open[A.panel] * A.travel; break; }
         case 'gate': { A.mesh.position.x = A.x0 - (o.open || 0) * A.travel; break; }
         case 'officeOpen': { const h=sim.hour,on=s.open!==false&&h>=OFFICE_HOURS[0]&&h<OFFICE_HOURS[1];const map=this.tx.openSign[on?1:0];if(A.mesh.material.map!==map){A.mesh.material.map=map;A.mesh.material.needsUpdate=true;}
