@@ -19,7 +19,8 @@ const leased = (sim) => Object.values(sim.s.leases).filter((L) => sim.s.objects[
 const mkEvent = (sim, L, daysAgo) => { const a = sim.s.customerAccounts[sim.s.tenants[L.tenant].accountId]; customerHistory(a, sim.day - daysAgo, 'lease_opened', 'test', L.id); return a; };
 function vacate(sim, { opened = 45, pick = (L) => true } = {}) {
   const L = leased(sim).find((L) => !sim.s.tasks.some((t) => t.obj === L.unit) && pick(L, sim.s.objects[L.unit])); assert.ok(L, 'a leased unit to vacate');
-  if (opened !== false) mkEvent(sim, L, opened);
+  // MG-HUB-2T: a lease holds its own start day (as in play, equal to its lease_opened day); opened:false models a lease whose start cannot be established
+  if (opened !== false) { mkEvent(sim, L, opened); L.start = sim.day - opened; } else L.start = undefined;
   sim.endLease(L, 'moveout'); return { L, u: sim.s.objects[L.unit], t: sim.s.tasks.find((t) => t.type === 'makeready' && t.obj === L.unit) };
 }
 const play = (sim, t) => { const st = sim.dispatch({ type: 'mg01Start', task: t.id }); assert.equal(st.ok, true, st.msg); return st.token; };
@@ -62,8 +63,8 @@ test('2 tenancy: only the unit\'s own lease record counts; account "customer sin
   sim = setup(); const pick = vacate(sim, { opened: 10 }); // opening record for this lease exists...
   const acc = Object.values(sim.s.customerAccounts).find((x) => x.events.some((e) => e.kind === 'lease_closed' && e.leaseId === pick.L.id));
   acc.since = sim.s.t - 400 * 1440; assert.equal(moveOutRewardBasis(sim, pick.t).why, 'shortTenancy', 'the unit\'s own record wins over an old account');
-  sim = setup(); const p2 = (() => { const L = leased(sim)[0]; const a2 = mkEvent(sim, L, 10); a2.since = sim.s.t - 400 * 1440; for (let i = 0; i < 25; i++) customerHistory(a2, sim.day, 'request', 'Asked about an additional 10x10 standard unit'); sim.endLease(L, 'moveout'); return sim.s.tasks.find((x) => x.type === 'makeready' && x.obj === L.unit); })();
-  assert.equal(moveOutRewardBasis(sim, p2).ok, false, 'a 10-day-old second lease must not inherit the account age'); assert.equal(moveOutRewardBasis(sim, p2).why, 'tenancyUnknown');
+  sim = setup(); const p2 = (() => { const L = leased(sim)[0]; const a2 = mkEvent(sim, L, 10); L.start = sim.day - 10; a2.since = sim.s.t - 400 * 1440; for (let i = 0; i < 25; i++) customerHistory(a2, sim.day, 'request', 'Asked about an additional 10x10 standard unit'); sim.endLease(L, 'moveout'); return sim.s.tasks.find((x) => x.type === 'makeready' && x.obj === L.unit); })();
+  assert.equal(moveOutRewardBasis(sim, p2).ok, false, 'a 10-day-old second lease must not inherit the account age'); assert.equal(moveOutRewardBasis(sim, p2).why, 'shortTenancy', 'the close record keeps the lease own start even when its opening record aged out');
   assert.equal(finish(sim, p2).reward.applied, 0); assert.equal(sim.s.exp.cleanliness, 0.85);
   // another lease's record of an older date does not count for this unit
   sim = setup(); const q = vacate(sim, { opened: false }), other = leased(sim)[0]; mkEvent(sim, other, 400);

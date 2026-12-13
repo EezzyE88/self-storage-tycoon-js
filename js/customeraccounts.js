@@ -2,10 +2,10 @@
 // for billing, visits, retention and collections. Accounts group independent leases only.
 export const HISTORY_LIMIT = 24; // provisional design parameter
 
-export function customerHistory(account, day, kind, note, leaseId = null) {
+export function customerHistory(account, day, kind, note, leaseId = null, extra = null) {
   if (!account) return;
   const events = account.events ||= [];
-  events.push({ day, kind, note, ...(leaseId == null ? {} : { leaseId }) });
+  events.push({ day, kind, note, ...(leaseId == null ? {} : { leaseId }), ...(extra || {}) });
   if (events.length > HISTORY_LIMIT) events.splice(0, events.length - HISTORY_LIMIT);
 }
 

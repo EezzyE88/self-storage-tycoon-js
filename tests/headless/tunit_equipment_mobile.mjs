@@ -8,6 +8,7 @@ import { legacyOfficeAccounting } from './cap1_legacy_shim.mjs';
 import { withoutAdminRecords } from './ocs07a_legacy_shim.mjs';
 import { instantDetection } from './ocs07b_legacy_shim.mjs'; // OCS-07B: these oracles predate walk detection
 import { Sim as CAP1Sim } from '../../js/sim.js';
+import { withoutLeaseStart } from './mg01_lease_start_shim.mjs'; withoutLeaseStart(CAP1Sim); // MG-HUB-2T: parent comparisons predate the lease start day recorded on move-out closes (tested in tmghub2t_lease)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeScenario, makeSandbox, SCENARIOS } from '../../js/scenarios.js';

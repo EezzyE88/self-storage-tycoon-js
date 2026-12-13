@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { Sim, fmtTime } from '../../js/sim.js';
+import { withoutLeaseStart } from './mg01_lease_start_shim.mjs'; withoutLeaseStart(Sim); // MG-HUB-2T: parent comparisons predate the lease start day recorded on move-out closes (tested in tmghub2t_lease)
 import { MARKETS, ROLES, MIN_PER_DAY, FLOOR_H } from '../../js/data.js';
 import { makeScenario, makeSandbox, SCENARIOS, modeLabel, sandboxName } from '../../js/scenarios.js';
 import { makeMaple, makeEmptyLot } from '../../js/maple.js';

@@ -17,6 +17,7 @@ import {companyGoals, companyGoalLevelOffer} from '../../js/companygoals.js';
 import {portfolioCareer} from '../../js/career.js';
 import {FINANCIAL_MINUTE, cents} from '../../js/finance.js';
 import {Sim, fmtTime} from '../../js/sim.js';
+import { withoutLeaseStart } from './mg01_lease_start_shim.mjs'; withoutLeaseStart(Sim); // MG-HUB-2T: parent comparisons predate the lease start day recorded on move-out closes (tested in tmghub2t_lease)
 import {TICKS_PER_SEC_1X, TIERS, MARKETS, MIN_PER_DAY, ROLES, WORK} from '../../js/data.js';
 import {makeEmptyLot} from '../../js/maple.js';
 import {makeSandbox, makeScenario, SCENARIOS, modeLabel, sandboxName} from '../../js/scenarios.js';

@@ -140,8 +140,9 @@ export const MOVEOUT_DEBRIS = Object.freeze({
 const SMALL = ['boxes', 'bag', 'paint', 'lamp', 'chair', 'bag', 'boxes', 'rug'], LARGE = ['mattress', 'tv', 'chair', 'rug'];
 // MG-HUB-2 disposal authority (read-only): { day, months } when this make-ready job follows a genuine tenant move-out
 // of its unit, else null. Uses only existing saved records: the job's creation time equals the unit's vacatedAt (both
-// set by endLease) and a customer account holds that day's 'lease_closed' event for this unit "(moveout)". Months of
-// tenancy come from the same lease's 'lease_opened' event when the account history still holds it.
+// set by endLease) and a customer account holds that day's 'lease_closed' event for this unit "(moveout)". The leftovers
+// plan's months come from the same lease's 'lease_opened' event when the account history still holds it. MG-HUB-2T: the
+// lease_closed event also carries the lease's own start day ('start'), which the reward uses (detail:true) to establish tenancy.
 export function moveOutVacated(sim, t, detail = false) {
   const s = sim.s, u = t && s.objects[t.obj];
   if (!t || t.type !== 'makeready' || !u || u.type !== 'unit' || !Number.isFinite(u.vacatedAt) || t.created !== u.vacatedAt) return null;
@@ -151,11 +152,14 @@ export function moveOutVacated(sim, t, detail = false) {
     const c = ev.find((e) => e && e.kind === 'lease_closed' && e.day === day && names.some((n) => e.note === `Unit ${n} closed (moveout)` || e.note === `Unit ${n} closed (move-out)`));
     if (!c) continue;
     const o = c.leaseId != null ? ev.find((e) => e && e.kind === 'lease_opened' && e.leaseId === c.leaseId) : null;
-    const known = !!(o && Number.isFinite(o.day)), months = known ? Math.max(0, Math.floor((day - o.day) / 30)) : 0;
-    if (!detail) return { day, months };
-    // MG-HUB-2S: tenancy for the reward comes only from this unit's own lease opening record. The customer account's 'since' time is
-    // never used: it can predate this lease (a customer renting a second unit), so it could wrongly establish eligibility.
-    return { day, months: known ? months : 0, known, from: known ? 'lease' : null };
+    const opened = !!(o && Number.isFinite(o.day)), months = opened ? Math.max(0, Math.floor((day - o.day) / 30)) : 0;
+    if (!detail) return { day, months }; // the leftovers and scuffs plan keeps its MG-HUB-2 inputs exactly (lease opening record only)
+    // MG-HUB-2T: tenancy for the reward comes only from this unit's own lease: the start day the lease itself held when it closed (recorded on the
+    // 'lease_closed' event, present for tenants already renting at game start too), else this lease's own 'lease_opened' event. The customer
+    // account's 'since' time is never used: it can predate this lease (a customer renting a second unit), so it could wrongly establish eligibility.
+    const closedStart = Number.isInteger(c.start) && c.start <= day ? c.start : null, from = closedStart != null ? 'closeRecord' : opened ? 'lease' : null;
+    const startDay = closedStart != null ? closedStart : opened ? o.day : null;
+    return { day, months: startDay != null ? Math.max(0, Math.floor((day - startDay) / 30)) : 0, known: startDay != null, from };
   }
   return null;
 }

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Sim } from '../../js/sim.js';
+import { withoutLeaseStart } from './mg01_lease_start_shim.mjs'; withoutLeaseStart(Sim); // MG-HUB-2T: parent comparisons predate the lease start day recorded on move-out closes (tested in tmghub2t_lease)
 import { makeSandbox, makeScenario } from '../../js/scenarios.js';
 import { publicDrive } from '../../js/mapleaccess.js';
 import { graphDigests, trace, fixtures } from '../fixtures/sl1/equiv_lib.mjs';

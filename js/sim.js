@@ -3113,7 +3113,7 @@ export class Sim {
     const s = this.s, u = s.objects[L.unit];
     const tn = s.tenants[L.tenant], account = tn && s.customerAccounts?.[tn.accountId];
     if (account) {
-      customerHistory(account, this.day, 'lease_closed', `Unit ${u?.num ?? u?.name ?? L.unit} closed (${why || 'move-out'})`, L.id);
+      customerHistory(account, this.day, 'lease_closed', `Unit ${u?.num ?? u?.name ?? L.unit} closed (${why || 'move-out'})`, L.id, why !== 'auction' && Number.isInteger(L.start) ? { start: L.start } : null); // MG-HUB-2T: the lease's own start day, kept on move-out closes only (where the MG-01 job and reward exist) so the reward can establish tenancy, also for tenants already renting at game start
       account.leaseIds = account.leaseIds.filter(id => id !== L.id);
     }
     asActor(this, 'auto', () => adminRecord(this, `close:${L.id}`, 'close', 0, { subject: L.id })); // OCS-07A R-5: move-outs are not counter-served

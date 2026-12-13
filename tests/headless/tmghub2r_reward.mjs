@@ -18,7 +18,7 @@ const leased = (sim) => Object.values(sim.s.leases).filter((L) => sim.s.objects[
 // MG-HUB-2S: tenancy comes only from the unit's own lease_opened record, so every move-out here records one (45 days by default; false = none on record)
 function moveOut(sim, why = 'moveout', openedDaysAgo = 45) {
   const L = leased(sim).find((L) => !sim.s.tasks.some((t) => t.obj === L.unit)); assert.ok(L, 'a leased unit to vacate');
-  if (openedDaysAgo !== false) { const a = sim.s.customerAccounts[sim.s.tenants[L.tenant].accountId]; a.events.push({ day: sim.day - openedDaysAgo, kind: 'lease_opened', note: 'test', leaseId: L.id }); }
+  if (openedDaysAgo !== false) { const a = sim.s.customerAccounts[sim.s.tenants[L.tenant].accountId]; a.events.push({ day: sim.day - openedDaysAgo, kind: 'lease_opened', note: 'test', leaseId: L.id }); L.start = sim.day - openedDaysAgo; } else L.start = undefined; // MG-HUB-2T: the lease holds its own start day, as in play
   sim.endLease(L, why); return sim.s.tasks.find((t) => t.type === 'makeready' && t.obj === L.unit);
 }
 const play = (sim, t) => { const st = sim.dispatch({ type: 'mg01Start', task: t.id }); assert.equal(st.ok, true, st.msg); return st.token; };
