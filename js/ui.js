@@ -3134,6 +3134,8 @@ export class UI {
     if (ownerCount) this.pauseForPopup('convo'); else this.resumePopup('convo');
     if (false && order.length > cap) { const m = document.createElement('button'); m.className = 'convo more'; m.dataset.a = 'convoAll'; m.textContent = this.convoAll ? 'Show fewer' : `+${order.length - cap} more request${order.length - cap > 1 ? 's' : ''} waiting`; frag.appendChild(m); }
     else if (this.convoAll && order.length <= 1) this.convoAll = false;
+    const nextCall = this.careQuiet !== this.sim.day && order.some(c => /^(mo|rate)\d+$/.test(c.key)) && this.careEnabled()
+      ? tenantCalls(this.sim)[0] : null;
     for (const c of order) {
       const el = document.createElement('div'); el.className = 'convo ' + (c.sev || 'attention');
       // no countdowns (concept §9): say calmly what happens if the player leaves it; only collections keep a real-world date
@@ -3141,20 +3143,14 @@ export class UI {
       const calm = c.staffHandling ? 'Pause or choose manual review whenever you want to intervene.' : c.key && String(c.key).startsWith('lien') && due ? `Lien decision due Day ${dayOf(due)}. Time stays paused while you review.` : 'No rush. Time stays paused until you choose.';
       const advice=diagnoseRequest(this.sim,c);
       const handling = c.staffHandling ? `${c.staffHandling} ${c.staffWaiting ? (!officeOpen ? "will handle this when the office opens" : "will handle this when staff are available") : "handling this"} · ${c.actions[c.auto].label}` : c.ownerReview === 'coverage' ? 'Staff coverage ended. Waiting for your decision.' : c.ownerReview === 'failed' ? 'Staff could not complete this. Waiting for your decision.' : 'Waiting for your decision · no rush';
-      el.innerHTML = `<p class="note request-status">${esc(handling)}</p>${c.staffHandling ? `<button class="btn sm" data-a="requestReview" data-id="${c.id}">I’ll handle this</button>` : ''}<div class="who"><span class="sev">${c.sev === 'critical' ? 'Critical' : 'Attention'}</span>${esc(c.who || 'Tenant')}</div><div class="tx">"${esc(c.text)}"</div>${this.sim.requestOfferStatus(c) ? `<p class="note">${esc(this.sim.requestOfferStatus(c))}</p>` : ''}${/^(mo|size)/.test(String(c.key || '')) ? this.moveoutHelpHtml(c) : ''}<div class="acts">${(c.actions || []).map((a, i) => `<button class="btn sm ${i === 0 ? 'pri' : ''}" data-a="convo" data-id="${c.id}" data-i="${i}" ${this.sim.requestActionDisabled(a) ? 'disabled aria-disabled="true"' : ''}>${esc(this.sim.requestActionDisabled(a) ? 'Retention unavailable' : a.action?.type==='loan' ? 'Review '+a.label : a.label)}</button>`).join('')}${c.obj && this.sim.s.objects[c.obj] ? `<button class="btn sm" data-a="focus" data-x="${this.sim.s.objects[c.obj].x}" data-y="${this.sim.s.objects[c.obj].y}" data-f="${this.sim.s.objects[c.obj].f||0}">View</button>` : ''}${c.overlay ? `<button class="btn sm" data-a="overlay" data-v="${c.overlay}">Show ${c.overlay} map</button>` : ''}</div>${advice ? `<button class="btn sm" data-a="requestHelp" data-id="${c.id}">Cause &amp; remedy</button>` : ''}${calm ? `<small class="calm">${esc(calm)}</small>` : ''}`;
-      if (/^mo\d+$/.test(c.key) && c.text?.startsWith("I'm moving away,")) el.querySelector?.('[data-a="convo"][data-i="0"]')?.remove();
-      if (/^(mo|rate)\d+$/.test(c.key) && this.careEnabled() && this.careQuiet !== this.sim.day && tenantCalls(this.sim)[0]?.id === c.id) {
-        el.insertAdjacentHTML('afterbegin',this.careButton());
-      }
+      const shortcut = nextCall?.id === c.id ? this.careButton() : '';
+      const movingAway = /^mo\d+$/.test(c.key) && c.text?.startsWith("I'm moving away,");
+      el.innerHTML = `${shortcut}<p class="note request-status">${esc(handling)}</p>${c.staffHandling ? `<button class="btn sm" data-a="requestReview" data-id="${c.id}">I’ll handle this</button>` : ''}<div class="who"><span class="sev">${c.sev === 'critical' ? 'Critical' : 'Attention'}</span>${esc(c.who || 'Tenant')}</div><div class="tx">"${esc(c.text)}"</div>${this.sim.requestOfferStatus(c) ? `<p class="note">${esc(this.sim.requestOfferStatus(c))}</p>` : ''}${/^(mo|size)/.test(String(c.key || '')) ? this.moveoutHelpHtml(c) : ''}<div class="acts">${(c.actions || []).map((a, i) => movingAway && a.action?.op === 'retain' ? '' : `<button class="btn sm ${i === 0 ? 'pri' : ''}" data-a="convo" data-id="${c.id}" data-i="${i}" ${this.sim.requestActionDisabled(a) ? 'disabled aria-disabled="true"' : ''}>${esc(this.sim.requestActionDisabled(a) ? 'Retention unavailable' : a.action?.type==='loan' ? 'Review '+a.label : a.label)}</button>`).join('')}${c.obj && this.sim.s.objects[c.obj] ? `<button class="btn sm" data-a="focus" data-x="${this.sim.s.objects[c.obj].x}" data-y="${this.sim.s.objects[c.obj].y}" data-f="${this.sim.s.objects[c.obj].f||0}">View</button>` : ''}${c.overlay ? `<button class="btn sm" data-a="overlay" data-v="${c.overlay}">Show ${c.overlay} map</button>` : ''}</div>${advice ? `<button class="btn sm" data-a="requestHelp" data-id="${c.id}">Cause &amp; remedy</button>` : ''}${calm ? `<small class="calm">${esc(calm)}</small>` : ''}`;
       this.requestCards.push(el.outerHTML);
       if (!c.staffHandling) this.ownerRequestCards.push(el.outerHTML);
     }
     if(ownerCount) { const b=document.createElement('button'); b.className='convo inbox-chip decision-prompt';b.dataset.a='requests';b.textContent=`${ownerCount} owner request${ownerCount===1?'':'s'} · paused · Review`;frag.appendChild(b); }
-    else if(staffCount) { const b=document.createElement('div'); b.className='request-handling inbox-chip';const handlers=[...new Set(order.map(c=>c.staffHandling))].join(' / ');b.textContent=`${handlers} ${order.every(c=>c.staffWaiting) ? (!officeOpen ? 'awaiting office hours for' : 'awaiting staff availability for') : 'handling'} ${staffCount} request${staffCount===1?'':'s'}`;frag.appendChild(b); }
-    if (!ownerCount && staffCount && this.careEnabled() && this.careQuiet !== this.sim.day && tenantCalls(this.sim).length) {
-      const chip = frag.lastChild;
-      if (chip) chip.insertAdjacentHTML('beforeend',this.careButton());
-    }
+    else if(staffCount) { const b=document.createElement('div'); b.className='request-handling inbox-chip';const handlers=[...new Set(order.map(c=>c.staffHandling))].join(' / ');b.textContent=`${handlers} ${order.every(c=>c.staffWaiting) ? (!officeOpen ? 'awaiting office hours for' : 'awaiting staff availability for') : 'handling'} ${staffCount} request${staffCount===1?'':'s'}`;if(nextCall)b.innerHTML=esc(b.textContent)+this.careButton();frag.appendChild(b); }
     feed.prepend(frag);
     if(this.requestPanel && this.modalOpen()) this.renderRequestPanel();
   }
@@ -5214,7 +5210,7 @@ export class UI {
         listen ? `${facts}<p>${esc(q.insight)}</p><small>A month vacant costs about ${money(q.ask)} in missed asking rent. A replacement may take longer.</small>
         ${Object.entries(q.choices).map(([k,[label]])=>button('careChoice',label,k)).join('')}` :
         `<blockquote>“${esc(q.text)}”</blockquote>${record}
-        <p class="note">Clock held · ${Math.ceil(q.minutes)} game minutes left to take this call, unless staff answer first.</p>
+        <p class="note">Clock held · One response. Answering uses 5 minutes of Owner time when play resumes.</p>
         ${button('careListen','Listen & compare','',true)}
         ${button('careLater',q.staff?'Leave with '+q.staff+' · quiet today':'Not now · quiet calls today')}
         <small>Closing returns the original request. Owner decisions still wait in Requests.</small>`}
