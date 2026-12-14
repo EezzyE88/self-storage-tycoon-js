@@ -78,6 +78,8 @@ import { layoutCaptions, edgePoint, CAPTION_PRIORITY as CP } from './captions.js
 import { dailyBrief, teamLoad, propertyPulse, roundOn, ROUND_HOURS, leavingSummary } from './dailyops.js'; // GP-08
 import { managementDecisions, decisionLifecycle, REVIEW_DAYS, demandNote, MOVEOUT_RULES, moveoutRule, moveoutContext, SIZE_RULES, sizeRule } from './gp11mgmt.js'; // GP-11
 import { UPPER_MODES, upperPricingSummary } from './upperfloor.js'; // GP-11 D
+import { leaseConsults, leaseOptions } from './leasingconsult.js'; // MG-HUB-5R3 The Art of Leasing (MG-03, MG-04)
+const LEASE_CSS = `.lease-modal .btn{min-height:44px}.lease-modal .lease-opt .btn{min-width:72px}.lease-modal .lease-fit{font-weight:700}.lease-modal .lease-fit.good{color:#1d7a3a}.lease-modal .lease-fit.warn{color:#9a5200}.lease-modal .kv b{overflow-wrap:anywhere}.modal-bg.lease-tour-bg{background:transparent;place-items:end center;padding:8px}.lease-tour-bg .modal{max-height:48vh;max-height:48dvh}.lease-modal .lease-note{background:#fff4d6;border-radius:10px;padding:8px 10px;margin:8px 0}`;
 // Results of savearchive.keep(): older callers and test doubles may still return a plain boolean.
 const stored = (r) => r === true || !!(r && r.ok);
 // Put the optional pointer caption outside every interface surface. The ring is
@@ -567,6 +569,15 @@ export class UI {
       case 'hubMaint': this.openMaint(+v); break; // MG-HUB-4
       case 'hubPractice': this.openHub('practice'); break;
       case 'hubSheet': this.showHub(); break;
+      case 'leaseOpen': this.leaseOpen(+v); break; // MG-HUB-5R3 leasing consultation and tour
+      case 'leaseTour': this.leaseStep('leaseTour', +v); break;
+      case 'leaseQuote': this.leaseStep('leaseQuote', +v); break;
+      case 'leaseAsk': this.leaseStep('leaseFinish'); break;
+      case 'leaseBack': if (this.lease) { this.lease.step = 'consult'; this.lease.note = ''; this.leaseRender(); } break;
+      case 'leaseLeave': this.closeModal(); break;
+      case 'leaseOfferHelp': this.closeModal(); this.leaseOpen(+v); break;
+      case 'leaseOfferQuiet': this.leaseQuietDay = this.sim.day; this.closeModal(); break;
+      case 'leaseOfferOff': saveHubSettings({ counter: false }); this.closeModal(); this.toast('Counter offers are off. Turn them back on in the Activity Hub.'); break;
       case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderSheet(true); this.sfx('click'); break; }
       case 'convo': this.answerConversation(+el.dataset.id, +el.dataset.i); break;
       case 'accountList': this.accountListAll = !this.accountListAll; this.renderSheet(true); break;
@@ -3254,18 +3265,7 @@ export class UI {
       }
       case 'commissioned': if(e.automatic)this.toast(`${e.n} new unit${e.n===1?' is':'s are'} now rent-ready.${e.propertyOpen?' Available to rent.':' Property remains closed.'}`, 'good'); this.sfx('confirm'); break;
       case 'lease': { const u = s.objects[e.unit]; this.toast(`Lease signed: ${u ? u.name : 'unit'} at ${money(e.rent,true)}/mo · reserved for move-in`, 'good'); if(u&&s.yardLoop?.targets.some(t=>t.id===u.id))this.rend.highlightProject?.({x:u.x,y:u.y,w:u.w,h:u.h});this.sfx('lease'); break; }
-      case 'tour': {
-        const u = s.objects[e.unit];
-        if (u) {
-          this.select(u.id);
-          this.toast(`Tour: unit ${e.num || u.num || u.id} (${u.size} ${u.env})`, 'good');
-          if (this.rend) {
-            if (this.rend.setFocus) this.rend.setFocus({ x: u.x + 0.5, y: u.y + 0.5, f: u.f || 0 });
-            else if (this.rend.setSelection) this.rend.setSelection(u);
-          }
-        }
-        break;
-      }
+      case 'tour': break; // MG-HUB-5R3: the leasing sheet frames the toured unit itself (leaseTour)
       case 'moveout': { const u = s.objects[e.unit], mr = u && s.tasks.find((t) => t.type === 'makeready' && t.obj === u.id); this.toast(`${u ? u.name : 'A unit'} moved out - needs preparation${mr && mr.mg01Featured && moveOutCheck(this.sim, mr).ok ? '. Featured: clean it yourself from Operate → Jobs' : ''}`); break; }
       case 'fault': { const o = s.objects[e.obj]; if (!o && s.carts.some((c) => c.id === e.obj)) { this.toast('A cart was damaged - it needs repair'); break; } this.toast(`${o ? this.sim.objName(o) : 'Equipment'} has failed`, 'bad'); this.sfx('fault'); break; }
       case 'repaired': this.sfx('repair'); break;
@@ -4407,6 +4407,7 @@ export class UI {
   }
   update(dt) {
     const s = this.sim.s; const now = performance.now();
+    { const oq = s.officeQ.join(','); if (oq !== this.leaseOQ) { this.leaseOQ = oq; this.leaseOffer(); } } // MG-HUB-5R3: catch a counter customer the moment they arrive
     if (!this.title && this.modalOpen()) this.pauseForPopup('modal');
     else this.resumePopup('modal');
     const cash = Math.round(s.cash);
@@ -5087,6 +5088,8 @@ export class UI {
   // dot when hands-on cart jobs are waiting; the first stray cart of a session (before any cart is returned by hand)
   // gets one short tip pointing at it. Presentation only.
   syncHubWalk() {
+    if (this.lease && !this.$('modal').querySelector('.lease-modal')) this.leaseRelease(); // MG-HUB-5R3: never leave a customer held
+    if (!this.leaseTipShown && !this.lease && !this.title && !this.hub && !this.mg01 && this.hubEligible() && hubSettings().offers && leaseConsults(this.sim).length) { this.leaseTipShown = true; this.toast('A customer is at the counter. Help them choose a unit yourself from Operate → Activity Hub.'); }
     const b = this.$('hubWalkBtn'); if (!b) return;
     if (!document.getElementById('hubwalk-style')) { const st = document.createElement('style'); st.id = 'hubwalk-style'; st.textContent = HUBWALK_CSS; document.head.appendChild(st); }
     const on = !this.title && !this.hub && !this.mg01 && this.hubEligible(), carts = on ? cartJobs(this.sim).length : 0, units = on ? this.sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(this.sim, t).ok).length : 0, locks = on ? lockJobs(this.sim).length : 0, fixes = on ? maintJobs(this.sim).length : 0, n = carts + units + locks + fixes, key = on + '|' + carts + '|' + units + '|' + locks + '|' + fixes;
@@ -5095,16 +5098,80 @@ export class UI {
     b.setAttribute('aria-label', n ? `Walk the facility in first person. ${[carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', units ? `${units} unit${units === 1 ? '' : 's'} to turn over` : '', locks ? `${locks} tenant${locks === 1 ? '' : 's'} locked out` : '', fixes ? `${fixes} repair${fixes === 1 ? '' : 's'} you can do` : ''].filter(Boolean).join(', ')}.` : 'Walk the facility in first person');
     if (on && carts && !this.hubTipShown && hubSettings().offers && hubRecords().carts === 0) { this.hubTipShown = true; this.toast('A cart is loose. Tap the walking figure by the floor buttons to push it back yourself.'); }
   }
+  // MG-HUB-5R3 The Art of Leasing: the Owner takes over one customer's counter service (MG-03 consultation, MG-04 tour and
+  // sales conversation). The sheet holds the clock like any modal; the sim holds that customer's service while it is open.
+  // MG-HUB-5R3 takeover timing: the counter service lasts only 25 game minutes (seconds of real time), so the moment a
+  // customer the Owner could help reaches the counter, offer it, holding the clock like any request. Presentation only:
+  // nothing is saved and the sim is untouched unless the player says Help. "Not now" quiets offers for the rest of the
+  // game day; the Hub's "Offer to help counter customers" switch turns them off.
+  leaseOffer() {
+    if (this.lease || this.title || this.hub || this.mg01 || this.tool || this.modalOpen() || !hubSettings().counter || !this.hubEligible()) return;
+    const sim = this.sim; if (this.leaseQuietDay === sim.day) return;
+    const seen = (this.leaseOffered ||= new Set()), ag = leaseConsults(sim).find((a) => !seen.has(a.id)); if (!ag) return;
+    seen.add(ag.id); if (seen.size > 200) this.leaseOffered = new Set([ag.id]);
+    if (!document.getElementById('lease-style')) { const st = document.createElement('style'); st.id = 'lease-style'; st.textContent = LEASE_CSS; document.head.appendChild(st); }
+    this.pauseForPopup('modal');
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal lease-modal lease-offer" role="dialog" aria-label="Customer at the counter"><div class="row"><h2 style="flex:1">Customer at the counter</h2><button class="x" data-a="modalClose" aria-label="Not now">${I.x}</button></div>
+      <p>A customer is asking about a ${esc(ag.size)}${ag.climate ? ' climate-controlled unit' : ''}. Help them choose a unit yourself, or let the counter serve them as usual.</p><p class="note">Uses the Owner's ${OFFICE_SERVE_MIN} counter minutes, as serving the counter does. The clock is held while you decide.</p>
+      <div class="row wrap"><button class="btn pri" data-a="leaseOfferHelp" data-v="${ag.id}">Help them</button><button class="btn" data-a="leaseOfferQuiet">Not now</button><button class="btn" data-a="leaseOfferOff">Don't offer again</button></div></div></div>`;
+  }
+  leaseOpen(agId) {
+    if (this.hub || this.mg01 || this.title) return false;
+    const r = this.do({ type: 'leaseStart', ag: agId });
+    if (!r.ok) { this.toast(r.msg || 'This customer cannot be helped right now.', 'bad'); this.sfx('refuse'); return false; }
+    if (!document.getElementById('lease-style')) { const st = document.createElement('style'); st.id = 'lease-style'; st.textContent = LEASE_CSS; document.head.appendChild(st); }
+    this.lease = { ag: agId, token: r.token, needs: r.needs, step: 'consult', unit: null, rent: null, note: '', view: this.rend.view };
+    this.pauseForPopup('modal'); this.leaseRender(); return true;
+  }
+  leaseStep(type, unit = null) {
+    const L = this.lease; if (!L) return;
+    const r = this.do({ type, ag: L.ag, token: L.token, ...(unit != null ? { unit } : {}) });
+    if (type === 'leaseFinish' && r.ok) { this.lease = null; this.rend.setSelection(null); this.rend.setFocus(null); this.leaseResult(r); this.sfx(r.signed ? 'lease' : 'refuse'); return; }
+    if (!r.ok) {
+      if (r.msg === 'This consultation has ended') { this.lease = null; this.closeModal(); this.toast(r.msg, 'bad'); return; }
+      L.note = r.msg || 'That did not work.'; if (r.reason === 'priceChanged') { L.step = 'tour'; if (L.unit && r.rent != null) L.unit = { ...L.unit, rent: r.rent }; } else if (type !== 'leaseQuote' || r.reason) L.step = 'consult';
+      this.sfx('refuse'); this.leaseRender(); return;
+    }
+    L.note = '';
+    if (type === 'leaseTour') { L.step = 'tour'; L.unit = r.unit; L.fit = r.fit; const u = this.sim.s.objects[unit]; if (u) { this.setTab(null); this.setView(u.access === 'drive' ? 'ext' : u.f || 0); this.rend.lookAt(u.x + u.w / 2, u.y + u.h / 2); this.rend.setSelection(u.id); this.rend.setFocus({ obj: u.id }); } }
+    if (type === 'leaseQuote') { L.step = 'quote'; L.rent = r.rent; L.unit = r.unit; L.fit = r.fit; }
+    this.leaseRender();
+  }
+  leaseRelease() { const L = this.lease; this.lease = null; if (!L) return; const r = this.sim.dispatch({ type: 'leaseLeave', ag: L.ag, token: L.token }); this.rend.setSelection(null); this.rend.setFocus(null); if (r && r.ok) this.toast(r.msg); }
+  leaseFitHtml(f) { return `<span class="lease-fit ${f && f.exact ? 'good' : 'warn'}">${esc(f ? f.label : '')}</span>`; }
+  leaseNeedText(N) { return `They are storing <b>${esc(N.items)}</b> and asked for a <b>${N.requested}</b>${N.climate ? ' climate-controlled unit' : ''}.${N.size !== N.requested ? ` That really needs a <b>${N.size}</b>.` : ''}`; }
+  leaseRender() {
+    const L = this.lease; if (!L) return;
+    const N = L.needs, note = L.note ? `<p class="lease-note" role="status">${esc(L.note)}</p>` : '';
+    const head = (t) => `<div class="row"><h2 style="flex:1">${t}</h2><button class="x" data-a="leaseLeave" aria-label="Hand back to the counter">${I.x}</button></div>`;
+    if (L.step === 'consult') {
+      const opts = leaseOptions(this.sim, { ag: L.ag, token: L.token });
+      this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal lease-modal" role="dialog" aria-label="Leasing consultation">${head('Leasing consultation')}
+        <p class="note">${this.leaseNeedText(N)} Show them a unit, quote it, then ask them to sign. The clock is held while you help.</p>${note}
+        <h3>Units to show</h3><div class="list">${opts.length ? opts.map((o) => `<div class="item lease-opt"><div class="grow"><b>Unit ${esc(String(o.num))} · ${o.size} ${o.env === 'climate' ? 'climate' : 'standard'}</b><small>${o.floor ? 'Floor ' + (o.floor + 1) : 'Ground floor'} · ${money(o.rent)}/mo · ${this.leaseFitHtml(o.fit)}</small></div><button class="btn sm pri" data-a="leaseTour" data-v="${o.id}">Show</button></div>`).join('') : '<p class="note">No suitable unit is ready to show any more.</p>'}</div>
+        <div class="row wrap"><button class="btn" data-a="leaseLeave">Hand back to the counter</button></div></div></div>`;
+      return;
+    }
+    const U = L.unit, f = L.fit, quoted = L.step === 'quote';
+    this.$('modal').innerHTML = `<div class="modal-bg lease-tour-bg"><div class="modal lease-modal lease-tour" role="dialog" aria-label="Unit tour">${head(`Tour: unit ${esc(String(U.num))}`)}
+      ${note}<div class="kv"><span>Size</span><b>${U.size} (they need ${N.size})</b><span>Climate</span><b>${U.env === 'climate' ? 'Climate-controlled' : 'Standard'}${N.climate && U.env !== 'climate' ? ' (they wanted climate)' : ''}</b><span>Where</span><b>${U.floor ? 'Floor ' + (U.floor + 1) : 'Ground floor'} · ${U.access === 'drive' ? 'drive-up' : 'walk-in'}</b><span>Asking rent</span><b>${money(quoted ? L.rent : U.rent)}/mo</b><span>Fit</span><b>${this.leaseFitHtml(f)}</b></div>
+      ${quoted ? `<p class="note">You quoted unit ${esc(String(U.num))} at ${money(L.rent)}/mo. Ask them to sign; if they say no, they keep shopping.</p>` : ''}
+      <div class="row wrap">${quoted ? `<button class="btn pri" data-a="leaseAsk">Ask them to sign</button>` : `<button class="btn pri" data-a="leaseQuote" data-v="${U.id}">Quote ${money(U.rent)}/mo</button>`}<button class="btn" data-a="leaseBack">Other units</button></div></div></div>`;
+  }
+  leaseResult(r) {
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal lease-modal" role="dialog" aria-label="Leasing result"><div class="row"><h2 style="flex:1">${r.signed ? 'Lease signed' : 'No lease today'}</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
+      <p>${esc(r.msg)}</p><div class="row wrap"><button class="btn pri" data-a="modalClose">Done</button></div></div></div>`;
+  }
   hubCardHtml() {
     const sim = this.sim, s = sim.s;
     if (!this.hubEligible()) return '';
-    const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim), fixes = maintJobs(sim);
-    const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : '', fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} to fix` : ''].filter(Boolean).join(' · ');
+    const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim), fixes = maintJobs(sim), leasing = leaseConsults(sim);
+    const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : '', fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} to fix` : '', leasing.length ? `${leasing.length} customer${leasing.length === 1 ? '' : 's'} at the counter` : ''].filter(Boolean).join(' · ');
     return `<h3>Activity Hub</h3><section class="hub-card"><p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
-      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}${fixes.length ? `<button class="btn" data-a="hubMaint" data-v="${fixes[0].id}">Fix it yourself: ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
+      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}${fixes.length ? `<button class="btn" data-a="hubMaint" data-v="${fixes[0].id}">Fix it yourself: ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : ''}${leasing.length ? `<button class="btn" data-a="leaseOpen" data-v="${leasing[0].id}">Help a customer choose a unit</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
   }
   showHub() {
-    const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok), locks = lockJobs(sim), fixes = maintJobs(sim), lifts = elevatorJobs(sim);
+    const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok), locks = lockJobs(sim), fixes = maintJobs(sim), lifts = elevatorJobs(sim), leasing = leaseConsults(sim);
     const tog = (k, on, label) => `<button class="btn sm ${on ? 'pri' : ''}" data-a="hubSet" data-k="${k}" aria-pressed="${on}">${label}: ${on ? 'On' : 'Off'}</button>`;
     const pick = (k, val, cur, label) => `<button class="btn sm ${cur === val ? 'pri' : ''}" data-a="hubSet" data-k="${k}" data-v="${val}" aria-pressed="${cur === val}">${label}</button>`;
     const secs = (x) => x == null ? 'none yet' : x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${x.toFixed(1)} s`;
@@ -5115,12 +5182,13 @@ export class UI {
         <div class="item"><div class="grow"><b>Move-Out Turnaround</b><small>${clean.length ? `${clean.length} unit${clean.length === 1 ? '' : 's'} to turn over. First person: inspect, haul leftovers, sweep, mop, patch. Classic is the original sweep-and-mop screen.` : 'Appears when a tenant moves out and the unit needs preparing. Uses the job\'s Owner hours, like Send Owner.'}</small></div>${clean.length ? `<div class="row"><button class="btn sm pri" data-a="mg01" data-v="${clean[0].id}">Play</button><button class="btn sm" data-a="mg01c" data-v="${clean[0].id}">Classic</button></div>` : ''}</div>
         <div class="item"><div class="grow"><b>Lost-Key Service</b><small>${locks.length ? `${locks.length} tenant${locks.length === 1 ? ' is' : 's are'} locked out. First person: check ID against the lease, remove the old lock, hand over. Uses the job's Owner hours, like Send Owner.` : 'Appears when a tenant loses their key and you book a lock service. The Owner or a Tech can also do it.'}</small></div>${locks.length ? `<button class="btn sm" data-a="hubLock" data-v="${locks[0].id}">Start</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Maintenance Service</b><small>${fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} you can do: ${esc(fixes.slice(0, 3).map((t) => t.label.replace(/^Repair /, '')).join(', '))}. First person: diagnose, fix, test. Uses the job's Owner hours, like Send Owner; your quick fix lasts less than a Tech or vendor's full repair.` : 'Jammed roll-up doors, worn or failed gate keypads and hallway lights appear here when they really break. Power problems are not repairs.'}${lifts.length ? ` Elevator: ${lifts.length} job${lifts.length === 1 ? '' : 's'} to diagnose and send to a Tech or vendor.` : ''}</small></div>${fixes.length ? `<button class="btn sm" data-a="hubMaint" data-v="${fixes[0].id}">Start</button>` : lifts.length ? `<button class="btn sm" data-a="hubMaint" data-v="${lifts[0].id}">Diagnose</button>` : ''}</div>
+        <div class="item"><div class="grow"><b>Leasing Consultation &amp; Tour</b><small>${leasing.length ? `${leasing.length} customer${leasing.length === 1 ? ' is' : 's are'} at the counter. Learn what they store, show a suitable unit, quote it and ask them to sign. Uses the Owner's counter time, like serving the counter.` : 'Appears when a customer is waiting at the office counter and a suitable unit is ready.'}</small></div>${leasing.length ? `<button class="btn sm" data-a="leaseOpen" data-v="${leasing[0].id}">Start</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
       </div>
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
       <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? tog('haptics', st.haptics, 'Vibration on bumps') : ''}</div>${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? '' : '<p class="note">This device can’t vibrate (iPhone Safari doesn’t allow it), so bumps shake the view and thud instead.</p>'}
       <div class="row wrap">${[0.6, 1, 1.5].map((x) => pick('sens', String(x), String(st.sens), x === 1 ? 'Look speed: normal' : x < 1 ? 'Look speed: slow' : 'Look speed: fast')).join('')}</div>
-      <div class="row wrap">${tog('offers', st.offers, 'Return-it-yourself buttons on cart jobs')}</div>
+      <div class="row wrap">${tog('offers', st.offers, 'Return-it-yourself buttons on cart jobs')}${tog('counter', st.counter, 'Offer to help counter customers')}</div>
       <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)}) · units turned over: ${r.units} (best ${secs(r.unitBest)}) · lockouts helped: ${r.locks} (best ${secs(r.lockBest)}) · repairs by hand: ${r.fixes} (best ${secs(r.fixBest)})</p>
     </div></div>`;
   }
@@ -5226,7 +5294,7 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     if (this.g.designer?.active) { this.g.designer.panel(); return; }
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null; this.developmentFundingReview = null;

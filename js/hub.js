@@ -1,6 +1,7 @@
 // SST Activity Hub (MG-HUB-1), simulation side. No DOM.
 // - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Live: MG-01, MG-02, MG-03, MG-04, MG-07–MG-10.
-//   MG-03 and MG-04 are integrated into the office walk-in leasing consultation and tour (MG-HUB-5R1); not separate first-person activities.
+//   MG-03 and MG-04 are the Owner's leasing consultation and unit tour at the office counter (js/leasingconsult.js, MG-HUB-5R3),
+//   a sheet rather than a first-person walk; an unattended game is unchanged until the Owner takes over a customer.
 //   The rest stay registered as planned so no ID is ever reused or dropped.
 // - Shared contract, as MG-01 established it: only a genuine, available SST job qualifies; the Owner claims it
 //   exclusively; its standard hours are booked against today's Owner capacity exactly as Send Owner; leaving returns

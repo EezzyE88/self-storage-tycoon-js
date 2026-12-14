@@ -1,4 +1,4 @@
-import { deriveNeeds, candidateUnits, fitLabel, consultationBenefit, revalidateUnit } from "./leasingconsult.js";
+import { recoverLeasing, startLeaseConsult, tourLeaseUnit, quoteLeaseUnit, finishLeaseConsult, leaveLeaseConsult } from './leasingconsult.js'; // MG-HUB-5R3 The Art of Leasing
 import { marketReach, shopperReach } from './careerscale.js';
 import { expandOffice } from './officeexpansion.js';
 import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, releaseStalledLaneLocks, recovering, startRecovery, settleRecovery, opposingGateRoute, laneNear, accessNotices } from './security.js';
@@ -188,6 +188,7 @@ export class Sim {
     this.rebuild();
     recoverMoveOut(this);
     recoverHub(this);
+    recoverLeasing(this); // MG-HUB-5R3: a consultation never survives a reload
   }
   // deterministic rng (mulberry32) stored in state
   rnd() {
@@ -1998,6 +1999,12 @@ export class Sim {
   act_mg01Handoff(a) { return handoffMoveOut(this, a); } // MG-HUB-2: hand the claimed job to staff
   // MG-10 Cart Roundup (Activity Hub): claim, leave and finish one stray-cart job personally (js/hub.js).
   act_hubCartStart(a) { return startCartJob(this, a); }
+  // MG-HUB-5R3 The Art of Leasing (MG-03 consultation, MG-04 tour and sales conversation): Owner takeover of one counter service
+  act_leaseStart(a) { return startLeaseConsult(this, a); }
+  act_leaseTour(a) { return tourLeaseUnit(this, a); }
+  act_leaseQuote(a) { return quoteLeaseUnit(this, a); }
+  act_leaseFinish(a) { return finishLeaseConsult(this, a); }
+  act_leaseLeave(a) { return leaveLeaseConsult(this, a); }
   act_hubCartLeave(a) { return leaveCartJob(this, a); }
   act_hubCartFinish(a) { return finishCartJob(this, a); }
   // MG-HUB-3 Lost-Key Service (MG-02): the request's answers, and one lockout job claimed, left and finished by hand.
@@ -2970,22 +2977,6 @@ export class Sim {
         if (a.op === 'sizeUp') { ag.size = a.size; return { ok: true, msg: `Recommended a ${a.size}. They'll take a look.` }; }
         ag.cramped = true; return { ok: true, msg: 'Told them a 10x10 will do.' };
       }
-      case 'recommendLease': {
-        const ag = s.agents.find((x) => x.id === a.ag); if (!ag || ag.st !== 'office') return { ok: false, msg: 'The prospect has already left the counter' };
-        const check = revalidateUnit(this, a.unit, ag.needs);
-        if (!check.ok) return { ok: false, msg: 'That unit is no longer available. Choose another or let staff handle it.' };
-        const fit = fitLabel(ag.needs || deriveNeeds(ag), check.snapshot);
-        ag.recommended = a.unit;
-        ag.consultBenefit = consultationBenefit(fit);
-        // Preserve original requested size/climate; recommended unit is stored separately
-        this.emit('tour', { unit: a.unit, x: check.unit.x, y: check.unit.y, f: check.unit.f || 0, num: check.snapshot.num });
-        return { ok: true, msg: `Recommended unit ${check.snapshot.num} (${fit}). Showing the unit.` };
-      }
-      case 'delegateLease': {
-        const ag = s.agents.find((x) => x.id === a.ag); if (!ag) return { ok: false };
-        ag.consult = false; ag.recommended = null; ag.consultBenefit = 0;
-        return { ok: true, msg: 'Staff will handle the leasing under normal conditions.' };
-      }
       case 'srFix': case 'srList': case 'srIgnore': return answerServiceRequest(this, a); // GP-08
       case 'vendorFor': { const o = s.objects[a.obj]; if (!o) return { ok: false }; const t = this.ensureRepairTask(o); return this.act_callVendor({ task: t.id }); }
     }
@@ -3167,50 +3158,79 @@ export class Sim {
   decideLease(v, ag) {
     const s = this.s, M = MARKETS[s.market.id];
     s.today.prospects++; // every genuine prospect counted exactly once
-    // Shared authoritative conversion scoring (includes competition)
-    const scoreUnit = (u, benefit = 0) => {
-      const rep = this.reputation();
-      const ratio = this.askFor(u) / this.marketRent(u) / clamp(0.72 + 0.34 * rep, 0.85, 1.02);
-      let pPrice = ratio <= 0.9 ? 0.95 : 0.95 * Math.exp(-4.2 * (ratio - 0.9));
-      if (v.keen) pPrice = ratio > 1.25 ? pPrice : 0.97;
-      const conv = v.keen ? 1 : u.conv * (u.f > 0 ? this.elevatorFactor(u) : 1);
-      let p = pPrice * clamp(conv, 0.4, 1) * (v.keen ? 1 : 0.72 + 0.35 * rep) * clamp(0.42 + 1.0 * s.exp.access, 0.42, 1);
-      const cp = this.compPrice();
-      if (cp != null && !v.keen && ratio > cp + 0.04) p *= clamp(1 - (ratio - cp) * 2.2, 0.35, 1);
-      return Math.min(0.97, p + benefit);
-    };
-    if (v.recommended) {
-      const check = revalidateUnit(this, v.recommended, v);
-      if (check.ok) {
-        const u = check.unit;
-        const p = scoreUnit(u, v.consultBenefit || 0);
-        if (this.rnd() < p) return this.signLease(u, v);
-        // Failed recommendation: no second conversion attempt
-        return (function lose(reason) { s.lost[reason] = (s.lost[reason] || 0) + 1; s.today.lost++; s.mkt.lostLog.push({ d: this.day, r: reason, sz: v.size, climate: !!v.climate }); s.mkt.lostLog = s.mkt.lostLog.filter((x) => x.d > this.day - 30); this.emit('lost', { reason, size: v.size }); if (ag) this.thought(ag, 'I\'ll keep shopping.', 'bad'); return null; }).call(this, 'shopping');
-      }
-    }
+    if (v.consult) return this.decideConsultLease(v, ag); // MG-HUB-5R3: the unit the Owner toured and quoted
     const all = this.objs('unit').filter((u) => u.cstate === 'operating' && !u.blocked && u.size === v.size);
     const ready = all.filter((u) => u.commercial === 'ready');
     let cands = ready.filter((u) => (v.climate ? u.env === 'climate' : u.env === 'std'));
     let settling = false;
     if (!cands.length && v.climate) { cands = ready.filter((u) => u.env === 'std'); settling = true; }
     if (!cands.length && !v.climate) { cands = ready.filter((u) => u.env === 'climate'); }
-    const lose = (reason) => { s.lost[reason] = (s.lost[reason] || 0) + 1; s.today.lost++; s.mkt.lostLog.push({ d: this.day, r: reason, sz: v.size, climate: !!v.climate }); s.mkt.lostLog = s.mkt.lostLog.filter((x) => x.d > this.day - 30); this.emit('lost', { reason, size: v.size }); if (ag) this.thought(ag, { noSize: `No ${v.size} available.`, noClimate: 'I need climate control.', price: 'Too expensive for me.', convenience: 'Not convenient enough.', shopping: 'I\'ll keep shopping.', competitor: 'The place down the road is cheaper.', reputation: 'The reviews put me off.', noReady: this.availabilityReport(v.size).text }[reason] || 'I\'ll keep shopping.', 'bad', {requestedSize:v.size,requestedClimate:!!v.climate,...(reason === 'noReady' ? {complaint:'noReady',availability:this.availabilityReport(v.size).availability} : v.climate && ['noClimate','noSize'].includes(reason) ? (()=>{const climateAvailability=climateInventory(this,v.size);return {climateAvailability,availability:climateCauseKey(climateAvailability)};})() : {})}); return null; };
+    const lose = (reason) => this.leaseLost(v, ag, reason);
     if (!cands.length) return lose(all.length ? (v.climate ? 'noClimate' : 'noReady') : v.climate && this.objs('unit').some((u) => u.size === v.size) ? 'noClimate' : 'noSize');
     const rep = this.reputation(); const cp = this.compPrice();
     let best = null, bestP = -1;
     for (const u of cands) {
-      const ratio = this.askFor(u) / this.marketRent(u) / clamp(0.72 + 0.34 * rep, 0.85, 1.02); // a poorly kept facility has to charge less to sign
-      let pPrice = ratio <= 0.9 ? 0.95 : 0.95 * Math.exp(-4.2 * (ratio - 0.9));
-      if (v.keen) pPrice = ratio > 1.25 ? pPrice : 0.97;
-      const conv = v.keen ? 1 : u.conv * (u.f > 0 ? this.elevatorFactor(u) : 1);
-      let p = pPrice * clamp(conv, 0.4, 1) * (v.keen ? 1 : 0.72 + 0.35 * rep) * (settling ? 0.35 : 1) * clamp(0.42 + 1.0 * s.exp.access, 0.42, 1); // shoppers who see a broken gate walk away
-      if (cp != null && !v.keen && ratio > cp + 0.04) p *= clamp(1 - (ratio - cp) * 2.2, 0.35, 1);
+      const p = this.leaseChance(u, v, settling, rep, cp);
       if (p > bestP) { bestP = p; best = u; }
     }
     if (this.rnd() < bestP) return this.signLease(best, v);
+    return lose(this.leaseLossReason(best, rep, cp));
+  }
+  // The one authoritative conversion score (MG-HUB-5R3): the counter decision and the Owner's consultation both use it.
+  leaseChance(u, v, settling = false, rep = this.reputation(), cp = this.compPrice()) {
+    const s = this.s;
+    const ratio = this.askFor(u) / this.marketRent(u) / clamp(0.72 + 0.34 * rep, 0.85, 1.02); // a poorly kept facility has to charge less to sign
+    let pPrice = ratio <= 0.9 ? 0.95 : 0.95 * Math.exp(-4.2 * (ratio - 0.9));
+    if (v.keen) pPrice = ratio > 1.25 ? pPrice : 0.97;
+    const conv = v.keen ? 1 : u.conv * (u.f > 0 ? this.elevatorFactor(u) : 1);
+    let p = pPrice * clamp(conv, 0.4, 1) * (v.keen ? 1 : 0.72 + 0.35 * rep) * (settling ? 0.35 : 1) * clamp(0.42 + 1.0 * s.exp.access, 0.42, 1); // shoppers who see a broken gate walk away
+    if (cp != null && !v.keen && ratio > cp + 0.04) p *= clamp(1 - (ratio - cp) * 2.2, 0.35, 1);
+    return p;
+  }
+  leaseLossReason(best, rep = this.reputation(), cp = this.compPrice()) {
     const ratio = this.askFor(best) / this.marketRent(best);
-    return lose(cp != null && ratio > cp + 0.04 && this.rnd() < 0.6 ? 'competitor' : ratio > 1.08 ? 'price' : best.conv < 0.82 ? 'convenience' : rep < 0.68 ? 'reputation' : 'shopping');
+    return cp != null && ratio > cp + 0.04 && this.rnd() < 0.6 ? 'competitor' : ratio > 1.08 ? 'price' : best.conv < 0.82 ? 'convenience' : rep < 0.68 ? 'reputation' : 'shopping';
+  }
+  leaseLost(v, ag, reason) {
+    const s = this.s;
+    s.lost[reason] = (s.lost[reason] || 0) + 1; s.today.lost++; s.mkt.lostLog.push({ d: this.day, r: reason, sz: v.size, climate: !!v.climate }); s.mkt.lostLog = s.mkt.lostLog.filter((x) => x.d > this.day - 30); this.emit('lost', { reason, size: v.size }); if (ag) this.thought(ag, { noSize: `No ${v.size} available.`, noClimate: 'I need climate control.', price: 'Too expensive for me.', convenience: 'Not convenient enough.', shopping: 'I\'ll keep shopping.', competitor: 'The place down the road is cheaper.', reputation: 'The reviews put me off.', noReady: this.availabilityReport(v.size).text }[reason] || 'I\'ll keep shopping.', 'bad', {requestedSize:v.size,requestedClimate:!!v.climate,...(reason === 'noReady' ? {complaint:'noReady',availability:this.availabilityReport(v.size).availability} : v.climate && ['noClimate','noSize'].includes(reason) ? (()=>{const climateAvailability=climateInventory(this,v.size);return {climateAvailability,availability:climateCauseKey(climateAvailability)};})() : {})}); return null;
+  }
+  // MG-HUB-5R3: one decision on the toured, quoted unit (rechecked by the consultation just before), with the shared score
+  // and the bounded consultation benefit. A no is final for this visit: there is no second conversion attempt.
+  decideConsultLease(v, ag) {
+    const C = v.consult, u = this.s.objects[C.unit];
+    const rep = this.reputation(), cp = this.compPrice();
+    const p = Math.min(0.97, this.leaseChance(u, v, !!C.settling, rep, cp) + (C.benefit || 0));
+    if (this.rnd() < p) return this.signLease(u, v);
+    return this.leaseLost(v, ag, this.leaseLossReason(u, rep, cp));
+  }
+  // The one counter-service settlement for a prospect: the normal 25-minute service and the Owner's MG-HUB-5R3
+  // consultation (which settles early: its remaining Owner minutes are recorded as the per-minute service would).
+  settleCounterLease(ag, consult = null) {
+    const s = this.s;
+    if (consult && ag.serveT > 0) {
+      const rest = ag.serveT;
+      if (s.today.ownerLocal && s.staff.some(st => st.id === ag.serveBy && st.role === 'owner')) { this.recordLocalOwnerWork(rest, rest); recordWorkCategory(this, 'owner', 'counter', rest); }
+      ag.serveT = 0;
+    }
+    const qi = s.officeQ.indexOf(ag.id), by = ag.serveBy;
+    s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.serveBy = null;
+    ag.hidden = false;
+    s.convos = s.convos.filter((c) => c.key !== 'size' + ag.id);
+    const L = this.decideLease({ size: ag.size, climate: ag.climate, keen: ag.keen, ad: ag.ad || null, ...(consult ? { consult } : {}) }, ag);
+    if (L && !s.shop) sellAtCounter(this, L); // D4: the shop replaces the basket once set up
+    if (L) { this.thought(ag, `Signed for a ${s.objects[L.unit]?.size || ag.size}. Moving in soon.`, 'good'); if (ag.cramped || ag.sizeQ) { const tn = s.tenants[L.tenant]; if (tn) { tn.sat = 0.64; tn.cramped = true; } } }
+    // A2: a signer's supplies checkout is added once to the rental service, after the lease is signed.
+    const plan = L && s.shop ? planSigner(this, L, ag) : null, st = plan && s.staff.find((x) => x.id === by);
+    if (plan && (!st || this.consumeOfficeWork(st, plan.minutes, true))) {
+      ag.rco = plan; ag.serveT = plan.minutes; ag.serveBy = by; ag.hidden = true;
+      if (this.companyOwner) ag.serveWorkDay = this.day;
+      s.officeQ.splice(Math.max(0, qi), 0, ag.id);
+    } else {
+      if (plan) this.thought(ag, 'No time left to ring up my supplies.', 'bad');
+      this.goToVehicle(ag);
+    }
+    return L;
   }
   elevatorFactor(u) {
     const shell = this.D.shellAt[this.idx(u.x, u.y)];
@@ -3768,27 +3788,17 @@ export class Sim {
         const r = this.moveAgent(ag, WS);
         if (r === 'done') {
           ag.hidden = true; ag.st = 'office'; s.officeQ.push(ag.id);
-          if (ag.vt === 'prospect' && !ag.consultDone) {
-            const needs = deriveNeeds(ag);
-            const cands = candidateUnits(this, needs);
-            const options = [...cands.exact, ...cands.larger, ...cands.smaller].slice(0, 4);
-            if (options.length) {
-              ag.consult = true; ag.needs = needs; ag.consultDone = true;
-              const actions = options.map(r => ({
-                label: `Unit ${r.num} ${r.size} ${r.env} (${this.fmtMoney(r.rent)}/mo) — ${fitLabel(needs, r)}`,
-                action: { type: 'cv', op: 'recommendLease', ag: ag.id, unit: r.id }
-              }));
-              actions.push({ label: 'Staff will handle normally', action: { type: 'cv', op: 'delegateLease', ag: ag.id } });
-              const c = { key: 'lease' + ag.id, who: 'A prospect', sev: 'attention', ttl: 40, auto: actions.length - 1,
-                text: `I'm looking for ${needs.items}. I asked for a ${needs.size}${needs.climate ? ' climate-controlled' : ''}. What fits?`,
-                actions };
-              if (!this.standingRequest(c)) this.convo(c);
-            }
+          if (ag.vt === 'prospect' && ag.size === '10x10' && !ag.climate && this.rnd() < 0.3) { // GDD §26 prospect sizing
+            const big = this.objs('unit').some((x) => x.cstate === 'operating' && x.commercial === 'ready' && x.size === '10x20' && !x.blocked);
+            if (big) { ag.sizeQ = true; const c = ({ key: 'size' + ag.id, who: 'A prospect', sev: 'attention', ttl: 40, auto: 0,
+              text: "I'm storing a two-bedroom apartment. Is a 10x10 enough?",
+              actions: [{ label: `Recommend a 10x20 (${this.fmtMoney(s.market.ask[productKey('10x20', 'std')])}/mo)`, action: { type: 'cv', op: 'sizeUp', ag: ag.id, size: '10x20' } }, { label: 'A 10x10 will do', action: { type: 'cv', op: 'sizeKeep', ag: ag.id } }] }); if (!this.standingRequest(c)) this.convo(c); }
           }
         }
         break;
       }
       case 'office': {
+        if (ag.leaseClaim) break; // MG-HUB-5R3: the Owner's open consultation holds this counter service
         if (ag.serveT > 0) {
           if (s.today.ownerLocal && s.staff.some(st => st.id === ag.serveBy && st.role === 'owner')) {
             this.recordLocalOwnerWork(1, 1);
@@ -3800,23 +3810,7 @@ export class Sim {
             s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.serveBy = null; ag.hidden = false;
             this.goToVehicle(ag);
           } else if (ag.serveT === 0) {
-            const qi = s.officeQ.indexOf(ag.id), by = ag.serveBy;
-            s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.serveBy = null;
-            ag.hidden = false;
-            s.convos = s.convos.filter((c) => c.key !== 'size' + ag.id && c.key !== 'lease' + ag.id);
-            const L = this.decideLease({ size: ag.size, climate: ag.climate, keen: ag.keen, ad: ag.ad || null, recommended: ag.recommended, consultBenefit: ag.consultBenefit || 0 }, ag);
-            if (L && !s.shop) sellAtCounter(this, L); // D4: the shop replaces the basket once set up
-            if (L) { this.thought(ag, `Signed for a ${ag.size}. Moving in soon.`, 'good'); if (ag.cramped || ag.sizeQ) { const tn = s.tenants[L.tenant]; if (tn) { tn.sat = 0.64; tn.cramped = true; } } }
-            // A2: a signer's supplies checkout is added once to the rental service, after the lease is signed.
-            const plan = L && s.shop ? planSigner(this, L, ag) : null, st = plan && s.staff.find((x) => x.id === by);
-            if (plan && (!st || this.consumeOfficeWork(st, plan.minutes, true))) {
-              ag.rco = plan; ag.serveT = plan.minutes; ag.serveBy = by; ag.hidden = true;
-              if (this.companyOwner) ag.serveWorkDay = this.day;
-              s.officeQ.splice(Math.max(0, qi), 0, ag.id);
-            } else {
-              if (plan) this.thought(ag, 'No time left to ring up my supplies.', 'bad');
-              this.goToVehicle(ag);
-            }
+            this.settleCounterLease(ag);
           }
         } else if (ag.retail || ag.rco) { // A2: shop-only customers and interrupted supplies checkouts use retail patience
           ag.exp.office++;
