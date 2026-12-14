@@ -33,6 +33,7 @@ import { strategyCardHtml, ppAction } from './pricingpolicyui.js'; // PX-02D3
 import { policyScope, policyLine, REVIEW_POLICIES } from './pricingpolicy.js';
 import { careerGoalPresentation } from './careerhud.js';
 import { ProgressNotices, MILESTONE_REQUIREMENTS, scenarioMilestoneLabel, claimableGoals, careerExplanation } from './progression.js';
+import { careerRecord, careerMoment, careerJourney, pendingCareerMoment, markCareerMomentSeen } from './careerrecord.js';
 import { businessProgressHtml, investmentCheckinHtml } from './investmentprogress.js';
 import { yardInfill } from './yardinfill.js';
 import { isComeback, comebackProgress, targetUnits, targetInService, targetLeased, unitInService, cedarDemand } from './comeback.js';
@@ -409,7 +410,10 @@ export class UI {
           this.g.autosavePaused?.(); this.closeModal();
         }
         break;
-      case 'chapterSummit': this.showChapter(5); break;
+      case 'chapterSummit': if (!this.showCareerMoment(5)) this.showChapter(5); break;
+      case 'careerMoment': this.showCareerMoment(Number(v)); break;
+      case 'careerStory': this.showCareerStory(); break;
+      case 'careerFocus': this.showChapter(Number(v)); break;
       case 'chapterWork':
         this.closeModal(); this.select(null); this.setTab('operate',true); this.jumpSection('Work queue'); break;
       case 'chapterPrices':
@@ -3053,6 +3057,7 @@ export class UI {
         h += `<div class="goal"><span>Next: <b>${nx.name}</b></span><div class="bar"><i style="width:${Math.round(pr * 100)}%"></i></div><small>Career lease rent ${money(ti.roll)} of ${money(nx.roll)}/mo${nx.props > 1 ? ` · Career properties ${ti.n} of ${nx.props}` : ''}</small>${nx.props > 1 ? `<div class="bar"><i style="width:${Math.round(pp * 100)}%"></i></div>` : ''}<small class="perks">Unlocks: ${nx.perks.map(esc).join(' · ')}</small>${nx.props > ti.n && this.g.company ? '<button class="btn sm" data-a="seeAcquisitions">See Acquisitions</button>' : ''}</div>`; }
       if (ti.excluded?.length) h += `<details class="explanation"><summary>Career participation</summary><p>Only eligible properties count toward promotion.</p>${ti.excluded.map(p => `<p>${esc(p.name || 'Property')}: ${esc(careerEligibility(p.sim.s).reason)}</p>`).join('')}</details>`;
       h += `<small class="perks">Unlocked perks: ${TIERS.filter((T) => T.n <= ti.cur.n).flatMap((T) => T.perks).map(esc).join(' · ')}</small></div>`;
+      if (this.g.company) h += `<button class="btn sm career-story-btn" data-a="careerStory">${ti.cur.n >= TIERS.length ? 'Career story · Magnate Summit' : 'Career story'}</button>`;
     } else h += `<h3>Career participation</h3><p class="note career-eligibility">${esc(careerExplanation(s).text)}</p>`;
     // PX-02C1: company goals in Progress, with the same claim count as the HUD button. Claims stay in the existing modal.
     const goalView = !this.title && this.g.refreshCompanyGoals?.();
@@ -4206,6 +4211,82 @@ export class UI {
     this.pauseForPopup('modal');
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal company-goals-modal" role="dialog" aria-modal="true" aria-label="${esc(T.name)}"><div class="row"><h2 class="grow">${esc(T.name)}</h2>${button('modalClose','Close')}</div>${content}${button('modalClose',swapping ? 'Cancel' : 'Continue playing')}</div></div>`;
   }
+  // GP-MILESTONE-01: career recognition. Acknowledgement only: reads the immutable career record and existing data.
+  // The existing promotion banner plays first; the card opens when it has finished (never on top of it).
+  careerMomentWaits() { return !!(this.g.company && pendingCareerMoment(this.g.company) && this.g.showcase?.bannerBusy?.()); }
+  showPendingCareerMoment() {
+    const company = this.g.company, e = company && pendingCareerMoment(company);
+    if (!e) return false;
+    markCareerMomentSeen(company, e.tier); // exactly once: saved with the next autosave
+    this.showCareerMoment(e.tier, true);
+    return true;
+  }
+  showCareerMoment(tier, fresh = false) {
+    const company = this.g.company, m = company && careerMoment(company, tier);
+    if (!m) return false;
+    const T = TIERS[tier - 1], founder = company.props[0]?.name || 'Your company';
+    const goals = this.g.refreshCompanyGoals?.() || null;
+    const button = (a, label, v = '', cls = '') => '<button class="btn' + (cls ? ' ' + cls : '') + '" data-a="' + a + '"' + (v !== '' ? ' data-v="' + esc(String(v)) + '"' : '') + '>' + esc(label) + '</button>';
+    const day = (t) => 'Day ' + dayOf(t);
+    const multi = company.props.length > 1;
+    let h = '<p class="cm-eyebrow">' + (m.magnate ? 'Magnate Summit' : 'Career milestone') + ' · ' + (m.day != null ? 'Day ' + m.day : 'earned before this save kept a career record') + '</p>';
+    h += '<div class="row"><h2 class="grow" id="career-moment-title">' + esc(T.name) + '</h2><button class="x" data-a="modalClose" aria-label="Close">' + I.x + '</button></div>';
+    const others = (m.props?.length || company.props.length) - 1;
+    h += '<p class="cm-who">' + esc(founder) + (others > 0 ? ' and ' + others + ' more propert' + (others > 1 ? 'ies' : 'y') : '') + '</p>';
+    if (m.magnate) h += '<p class="cm-lead">You reached the top of the operator career: Storage magnate, the highest of the ' + TIERS.length + ' tiers.</p>';
+    else h += '<p class="cm-lead">Promoted to ' + esc(T.name) + ', level ' + tier + ' of ' + TIERS.length + ' in the operator career.</p>';
+    if (m.joint?.length || m.hostTier !== tier) {
+      const also = m.hostTier !== tier ? [m.hostTier] : m.joint;
+      h += '<p class="note">' + (m.hostTier !== tier ? 'Reached together with ' : 'Also passed at the same moment: ') + also.map((n) => esc(TIERS[n - 1].name)).join(', ') + '.</p>';
+    }
+    if (m.origin === 'crossing') {
+      h += '<div class="cm-tiles">' +
+        '<div><small>Lease rent</small><b>' + money(m.roll) + '/mo</b></div>' +
+        '<div><small>Career properties</small><b>' + m.n + '</b></div>' +
+        '<div><small>Leased units</small><b>' + m.leases + ' of ' + m.units + '</b></div>' +
+        '<div><small>Cash on hand</small><b>' + money(m.cash) + '</b></div></div>';
+      h += '<p class="note">Figures recorded at the moment of promotion.</p>';
+      const S = m.since || {}, rows = [];
+      for (const x of S.acquired || []) rows.push('Acquired ' + esc(x.name) + ' · Day ' + x.day);
+      for (const x of S.milestones || []) rows.push(esc(MILESTONES[x.k] || x.k) + ' · ' + day(x.t) + (multi ? ' · ' + esc(x.prop) : ''));
+      for (const x of S.goals || []) { const row = goals?.rows.find((r) => r.id === x.id); rows.push('Company goal: ' + esc(row ? row.label + ' ' + (row.money ? money(row.target) : row.target) + (row.id.includes(':') ? ' · ' + row.scope : '') : x.id) + ' · Day ' + x.day); }
+      if (S.grade) rows.push('Best monthly report grade · ' + esc(S.grade));
+      h += '<h3>What got you here</h3>' + (rows.length ? '<ul class="cm-list">' + rows.map((r) => '<li>' + r + '</li>').join('') + '</ul>' : '<p class="note">Steady operation: career lease rent reached ' + money(m.roll) + '/mo.</p>');
+      if (m.magnate && m.props?.length) h += '<h3>Your portfolio at the summit</h3><ul class="cm-list">' + m.props.map((p) => '<li>' + esc(p.name) + ' · ' + p.leased + ' of ' + p.units + ' units leased</li>').join('') + '</ul>';
+    } else {
+      if (m.roll != null) h += '<div class="cm-tiles"><div><small>Lease rent</small><b>' + money(m.roll) + '/mo</b></div>' + (m.n != null ? '<div><small>Properties</small><b>' + m.n + '</b></div>' : '') + (m.cash != null ? '<div><small>Cash on hand</small><b>' + money(m.cash) + '</b></div>' : '') + '</div>';
+      h += '<p class="note">' + (m.origin === 'granted' ? 'This tier was unlocked by the sandbox setup, not earned.' : 'This tier was earned before this save kept a career record' + (m.roll != null ? '; figures come from the career chapter recorded then.' : ', so no figures were recorded.')) + '</p>';
+    }
+    if (m.magnate) {
+      h += '<h3>Your journey</h3><ol class="cm-journey">' + careerJourney(company).map((j) => '<li><b>' + esc(j.name) + '</b> · ' + (j.origin === 'start' ? 'start' : j.day != null ? 'Day ' + j.day : j.origin === 'granted' ? 'sandbox setup' : 'before records') + '</li>').join('') + '</ol>';
+      h += '<p class="cm-keep">Nothing resets. Every property, tenant and job keeps running. Keep growing the business.</p>';
+    } else h += '<p class="note">Career perks now in effect: ' + T.perks.map(esc).join(' · ') + '</p>';
+    const chapter = goals && (tier === 5 ? goals.state.summit : goals.state.chapters?.[tier]);
+    h += '<div class="cm-actions">' + button('modalClose', 'Keep playing', '', 'pri') + (chapter ? button('careerFocus', tier === 5 ? 'Summit details and next focus' : 'Choose an optional focus', tier) : '') + button('careerStory', 'Career story') + '</div>';
+    this.pauseForPopup('modal');
+    this.$('modal').innerHTML = '<div class="modal-bg"><div class="modal career-moment' + (m.magnate ? ' summit' : '') + '" role="dialog" aria-modal="true" aria-labelledby="career-moment-title">' + h + '</div></div>';
+    if (fresh) this.sfx('milestone');
+    return true;
+  }
+  showCareerStory() {
+    const company = this.g.company;
+    if (!company) return;
+    const ti = this.g.tierInfo?.();
+    if (ti?.cur && ti.cur.n > 1) this.g.backfillCareerRecord?.(company, ti.cur.n);
+    const rec = careerRecord(company), journey = careerJourney(company);
+    let h = '<div class="row"><h2 class="grow" id="career-story-title">Career story</h2><button class="x" data-a="modalClose" aria-label="Close">' + I.x + '</button></div>';
+    h += '<p class="note">' + esc(company.props[0]?.name || 'Your company') + ' · operator career tiers you have reached, with the day each was earned.</p><div class="list">';
+    for (const j of journey) {
+      const view = j.tier > 1 && rec?.entries.some((e) => e.tier === j.tier);
+      h += '<div class="item"><div class="grow"><b>' + esc(j.name) + (j.tier === TIERS.length ? ' · Magnate Summit' : '') + '</b><small>' + (j.origin === 'start' ? 'Where every company starts' : j.day != null ? 'Day ' + j.day : j.origin === 'granted' ? 'Unlocked by sandbox setup' : 'Earned before this save kept a career record') + '</small></div>' + (view ? '<button class="btn sm" data-a="careerMoment" data-v="' + j.tier + '">View</button>' : '') + '</div>';
+    }
+    h += '</div>';
+    if (ti?.next) h += '<p class="note">Next: ' + esc(ti.next.name) + ' · career lease rent ' + money(ti.roll) + ' of ' + money(ti.next.roll) + '/mo' + (ti.next.props > 1 ? ' · ' + ti.n + ' of ' + ti.next.props + ' career properties' : '') + '.</p>';
+    else if (ti?.cur) h += '<p class="note">Storage magnate is the top tier. The game continues: keep growing.</p>';
+    h += '<button class="btn" data-a="modalClose">Close</button>';
+    this.pauseForPopup('modal');
+    this.$('modal').innerHTML = '<div class="modal-bg"><div class="modal career-moment career-story" role="dialog" aria-modal="true" aria-labelledby="career-story-title">' + h + '</div></div>';
+  }
   showCompanyGoals() {
     const view = this.g.refreshCompanyGoals?.();
     if (!view) return;
@@ -4321,12 +4402,12 @@ export class UI {
     if (now - (this.goalT || 0) > 1000) { // next career goal, always visible as a thin bar under the cash
       this.goalT = now; this.syncHubWalk(); const goals = this.renderCareerGoal(); this.pollProgress(goals || null);
       const pending = goals?.state.pendingChapter;
-      if (pending && !this.title && !this.modalOpen() && !this.requestPanel && !this.tool) {
+      if (pending && !this.title && !this.modalOpen() && !this.requestPanel && !this.tool && !this.careerMomentWaits()) {
         delete goals.state.pendingChapter;
         if (pending.tier < 5) (goals.state.chapters ??= {})[pending.tier] = {...pending, outcome:'none'};
-        this.showChapter(pending.tier);
+        if (!this.showPendingCareerMoment()) this.showChapter(pending.tier);
         this.g.autosavePaused?.();
-      }
+      } else if (!this.title && !this.modalOpen() && !this.requestPanel && !this.tool && !this.hub && !this.mg01 && !this.careerMomentWaits() && this.showPendingCareerMoment()) this.g.autosavePaused?.();
     } else this.flushProgress();
     const tm = fmtTime(s.t); if (tm !== this.hTime || s.t !== this.hT) { this.hTime = tm; this.hT = s.t; this.$('clock').textContent = tm; const d = dayOf(s.t); this.renderDate(d); } // GP-07: a load or property switch on the same minute of another day still refreshes the date
     // PX-02A: a temporary hold is shown as held (resume speed outlined), never as the player's own Pause.

@@ -1721,3 +1721,24 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 #ui .daily-brief .brief-clear { margin:4px 0; }
 #ui .team-load small { white-space:normal; }
 #ui .portfolio-pulse.urgent { color:var(--red); }
+/* GP-MILESTONE-01 career recognition (Premium Miniature palette: paper, navy, warm yellow). */
+.modal.career-moment { border-top: 6px solid var(--yellow, #f3c66b); }
+.modal.career-moment.summit { border-top-width: 10px; background: linear-gradient(180deg, #fff6dc 0, var(--paper) 140px); }
+.modal.career-moment .cm-eyebrow { margin: 0 0 2px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--navy, #274b58); }
+.modal.career-moment > .row > .grow { flex: 1; min-width: 0; margin: 0; }
+.modal.career-moment h2 { font-size: 24px; }
+.modal.career-moment.summit h2 { font-size: 26px; }
+.modal.career-moment .cm-who { margin: 0 0 8px; font-weight: 700; color: var(--ink2, #344c56); overflow-wrap: anywhere; }
+.modal.career-moment .cm-lead { margin: 0 0 10px; }
+.modal.career-moment .cm-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 6px 0 4px; }
+.modal.career-moment .cm-tiles div { background: var(--paper2); border-radius: 10px; padding: 6px 8px; min-width: 0; }
+.modal.career-moment .cm-tiles small { display: block; color: var(--muted); font-size: 11px; }
+.modal.career-moment .cm-tiles b { font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.modal.career-moment h3 { margin: 12px 0 4px; font-size: 15px; }
+.modal.career-moment .cm-list, .modal.career-moment .cm-journey { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.45; }
+.modal.career-moment .cm-journey li:last-child { font-weight: 700; }
+.modal.career-moment .cm-keep { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: #e6f2ec; color: #1d5b46; font-weight: 700; }
+.modal.career-moment .cm-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.modal.career-moment button { min-height: 44px; }
+.modal.career-moment .x { min-width: 44px; }
+.career-story-btn { margin-top: 8px; min-height: 44px; }

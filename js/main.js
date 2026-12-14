@@ -4,6 +4,7 @@ import { catalogueMaple, cataloguePurchase, catalogueScenario, catalogueStarter 
 import { validSecurity } from './security.js';
 import { settlePropertySale } from './propertysales.js';
 import { recordCareerCrossing, companyGoals, companyGoalLevelOffer } from './companygoals.js';
+import { recordCareerMoment, backfillCareerRecord } from './careerrecord.js';
 import { portfolioCareer } from './career.js';
 // Boot, fixed-step simulation loop, input, save/load, test hooks.
 import { FINANCIAL_MINUTE } from './finance.js';
@@ -119,6 +120,8 @@ const game = {
     if (!ti.target) return;
     for (const p of ti.eligible) if ((p.sim.s.coTier || 1) < ti.target.n) p.sim.dispatch({ type: 'coTier', tier: ti.target.n });
     if (ti.target.n > ti.cur.n) this.recordCareerCrossing?.(this.company, ti.cur.n, ti.target.n, ti.roll);
+    // GP-MILESTONE-01: recognition record (acknowledgement only). A save already past tiers is back-filled silently.
+    if (this.company) { if (ti.target.n > ti.cur.n) this.recordCareerMoment?.(this.company, ti.cur.n, ti.target.n, ti); else if (ti.cur.n > 1) this.backfillCareerRecord?.(this.company, ti.cur.n); }
   },
   offers() { // acquisition offers (GDD §46)
     const day = this.sim.day, n = this.company ? this.company.props.length : 1;
@@ -546,6 +549,8 @@ game.rend = createStartupRenderer(() => new Renderer(canvas, game.sim));
 // Failed graphics startup stops before UI, autosave, animation, or input setup.
 if (game.rend) {
 game.recordCareerCrossing = recordCareerCrossing;
+game.recordCareerMoment = recordCareerMoment;
+game.backfillCareerRecord = backfillCareerRecord;
 game.refreshCompanyGoals = () => companyGoals(game.company);
 game.goalOffer = () => companyGoalLevelOffer(game.company);
 game.ui = new UI(game);
