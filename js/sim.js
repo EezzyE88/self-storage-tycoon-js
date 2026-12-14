@@ -1,3 +1,4 @@
+import { deriveNeeds, candidateUnits, fitLabel, consultationBenefit, revalidateUnit } from "./leasingconsult.js";
 import { marketReach, shopperReach } from './careerscale.js';
 import { expandOffice } from './officeexpansion.js';
 import { gateGeom, buildSecurity, driveStep, boundaryLane, planArea, planGate, updatePanels, vehicleStepAllowed, releaseClearedLaneLocks, releaseStalledLaneLocks, recovering, startRecovery, settleRecovery, opposingGateRoute, laneNear, accessNotices } from './security.js';
@@ -2969,6 +2970,23 @@ export class Sim {
         if (a.op === 'sizeUp') { ag.size = a.size; return { ok: true, msg: `Recommended a ${a.size}. They'll take a look.` }; }
         ag.cramped = true; return { ok: true, msg: 'Told them a 10x10 will do.' };
       }
+      case 'recommendLease': {
+        const ag = s.agents.find((x) => x.id === a.ag); if (!ag || ag.st !== 'office') return { ok: false, msg: 'The prospect has already left the counter' };
+        const check = revalidateUnit(this, a.unit, ag.needs);
+        if (!check.ok) return { ok: false, msg: 'That unit is no longer available. Choose another or let staff handle it.' };
+        const fit = fitLabel(ag.needs, check.snapshot);
+        ag.recommended = a.unit;
+        ag.consultBenefit = consultationBenefit(fit);
+        ag.size = check.unit.size; // allow size change for comparison
+        ag.climate = check.unit.env === 'climate';
+        this.emit('tour', { unit: a.unit, x: check.unit.x, y: check.unit.y, f: check.unit.f || 0, num: check.snapshot.num });
+        return { ok: true, msg: `Recommended unit ${check.snapshot.num} (${fit}). Showing the unit.` };
+      }
+      case 'delegateLease': {
+        const ag = s.agents.find((x) => x.id === a.ag); if (!ag) return { ok: false };
+        ag.consult = false; ag.recommended = null; ag.consultBenefit = 0;
+        return { ok: true, msg: 'Staff will handle the leasing under normal conditions.' };
+      }
       case 'srFix': case 'srList': case 'srIgnore': return answerServiceRequest(this, a); // GP-08
       case 'vendorFor': { const o = s.objects[a.obj]; if (!o) return { ok: false }; const t = this.ensureRepairTask(o); return this.act_callVendor({ task: t.id }); }
     }
@@ -3149,7 +3167,22 @@ export class Sim {
   // ============================================================ LEASING
   decideLease(v, ag) {
     const s = this.s, M = MARKETS[s.market.id];
-    s.today.prospects++;
+    if (!v.consulted) s.today.prospects++; // avoid double-counting when owner already engaged via consultation
+    if (v.recommended) {
+      const check = revalidateUnit(this, v.recommended, { size: v.size, climate: v.climate });
+      if (check.ok) {
+        const u = check.unit;
+        // Use the existing economic scoring for this unit, plus only the small bound consultation benefit.
+        const ratio = this.askFor(u) / this.marketRent(u) / clamp(0.72 + 0.34 * this.reputation(), 0.85, 1.02);
+        let pPrice = ratio <= 0.9 ? 0.95 : 0.95 * Math.exp(-4.2 * (ratio - 0.9));
+        if (v.keen) pPrice = ratio > 1.25 ? pPrice : 0.97;
+        const conv = v.keen ? 1 : u.conv * (u.f > 0 ? this.elevatorFactor(u) : 1);
+        let p = pPrice * clamp(conv, 0.4, 1) * (v.keen ? 1 : 0.72 + 0.35 * this.reputation()) * clamp(0.42 + 1.0 * s.exp.access, 0.42, 1);
+        p = Math.min(0.97, p + (v.consultBenefit || 0)); // modest, capped benefit
+        if (this.rnd() < p) return this.signLease(u, v);
+        // fall through to normal loss recording if it fails
+      }
+    }
     const all = this.objs('unit').filter((u) => u.cstate === 'operating' && !u.blocked && u.size === v.size);
     const ready = all.filter((u) => u.commercial === 'ready');
     let cands = ready.filter((u) => (v.climate ? u.env === 'climate' : u.env === 'std'));
@@ -3729,11 +3762,22 @@ export class Sim {
         const r = this.moveAgent(ag, WS);
         if (r === 'done') {
           ag.hidden = true; ag.st = 'office'; s.officeQ.push(ag.id);
-          if (ag.vt === 'prospect' && ag.size === '10x10' && !ag.climate && this.rnd() < 0.3) { // GDD §26 prospect sizing
-            const big = this.objs('unit').some((x) => x.cstate === 'operating' && x.commercial === 'ready' && x.size === '10x20' && !x.blocked);
-            if (big) { ag.sizeQ = true; const c = ({ key: 'size' + ag.id, who: 'A prospect', sev: 'attention', ttl: 40, auto: 0,
-              text: "I'm storing a two-bedroom apartment. Is a 10x10 enough?",
-              actions: [{ label: `Recommend a 10x20 (${this.fmtMoney(s.market.ask[productKey('10x20', 'std')])}/mo)`, action: { type: 'cv', op: 'sizeUp', ag: ag.id, size: '10x20' } }, { label: 'A 10x10 will do', action: { type: 'cv', op: 'sizeKeep', ag: ag.id } }] }); if (!this.standingRequest(c)) this.convo(c); }
+          if (ag.vt === 'prospect' && !ag.consultDone) {
+            const needs = deriveNeeds(ag);
+            const cands = candidateUnits(this, needs);
+            const options = [...cands.exact, ...cands.larger, ...cands.smaller].slice(0, 4);
+            if (options.length) {
+              ag.consult = true; ag.needs = needs; ag.consultDone = true;
+              const actions = options.map(r => ({
+                label: `Unit ${r.num} ${r.size} ${r.env} (${this.fmtMoney(r.rent)}/mo) — ${fitLabel(needs, r)}`,
+                action: { type: 'cv', op: 'recommendLease', ag: ag.id, unit: r.id }
+              }));
+              actions.push({ label: 'Staff will handle normally', action: { type: 'cv', op: 'delegateLease', ag: ag.id } });
+              const c = { key: 'lease' + ag.id, who: 'A prospect', sev: 'attention', ttl: 40, auto: actions.length - 1,
+                text: `I'm looking for ${needs.items}. I asked for a ${needs.size}${needs.climate ? ' climate-controlled' : ''}. What fits?`,
+                actions };
+              if (!this.standingRequest(c)) this.convo(c);
+            }
           }
         }
         break;
@@ -3754,7 +3798,7 @@ export class Sim {
             s.officeQ = s.officeQ.filter((x) => x !== ag.id); ag.serveBy = null;
             ag.hidden = false;
             s.convos = s.convos.filter((c) => c.key !== 'size' + ag.id);
-            const L = this.decideLease({ size: ag.size, climate: ag.climate, keen: ag.keen, ad: ag.ad || null }, ag);
+            const L = this.decideLease({ size: ag.size, climate: ag.climate, keen: ag.keen, ad: ag.ad || null, recommended: ag.recommended, consultBenefit: ag.consultBenefit || 0, consulted: !!ag.consult }, ag);
             if (L && !s.shop) sellAtCounter(this, L); // D4: the shop replaces the basket once set up
             if (L) { this.thought(ag, `Signed for a ${ag.size}. Moving in soon.`, 'good'); if (ag.cramped || ag.sizeQ) { const tn = s.tenants[L.tenant]; if (tn) { tn.sat = 0.64; tn.cramped = true; } } }
             // A2: a signer's supplies checkout is added once to the rental service, after the lease is signed.

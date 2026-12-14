@@ -3254,6 +3254,18 @@ export class UI {
       }
       case 'commissioned': if(e.automatic)this.toast(`${e.n} new unit${e.n===1?' is':'s are'} now rent-ready.${e.propertyOpen?' Available to rent.':' Property remains closed.'}`, 'good'); this.sfx('confirm'); break;
       case 'lease': { const u = s.objects[e.unit]; this.toast(`Lease signed: ${u ? u.name : 'unit'} at ${money(e.rent,true)}/mo · reserved for move-in`, 'good'); if(u&&s.yardLoop?.targets.some(t=>t.id===u.id))this.rend.highlightProject?.({x:u.x,y:u.y,w:u.w,h:u.h});this.sfx('lease'); break; }
+      case 'tour': {
+        const u = s.objects[e.unit];
+        if (u) {
+          this.select(u.id);
+          this.toast(`Tour: unit ${e.num || u.num || u.id} (${u.size} ${u.env})`, 'good');
+          if (this.rend) {
+            if (this.rend.setFocus) this.rend.setFocus({ x: u.x + 0.5, y: u.y + 0.5, f: u.f || 0 });
+            else if (this.rend.setSelection) this.rend.setSelection(u);
+          }
+        }
+        break;
+      }
       case 'moveout': { const u = s.objects[e.unit], mr = u && s.tasks.find((t) => t.type === 'makeready' && t.obj === u.id); this.toast(`${u ? u.name : 'A unit'} moved out - needs preparation${mr && mr.mg01Featured && moveOutCheck(this.sim, mr).ok ? '. Featured: clean it yourself from Operate → Jobs' : ''}`); break; }
       case 'fault': { const o = s.objects[e.obj]; if (!o && s.carts.some((c) => c.id === e.obj)) { this.toast('A cart was damaged - it needs repair'); break; } this.toast(`${o ? this.sim.objName(o) : 'Equipment'} has failed`, 'bad'); this.sfx('fault'); break; }
       case 'repaired': this.sfx('repair'); break;

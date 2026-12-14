@@ -1,6 +1,6 @@
 // SST Activity Hub (MG-HUB-1), simulation side. No DOM.
-// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Two are playable: MG-01 Move-Out
-//   Turnaround (hosted unchanged through js/moveout.js) and MG-10 Cart Roundup (first-person, this file).
+// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Live: MG-01, MG-02, MG-03, MG-04, MG-07–MG-10.
+//   MG-03 and MG-04 are integrated into the office walk-in leasing consultation and tour (MG-HUB-5R1); not separate first-person activities.
 //   The rest stay registered as planned so no ID is ever reused or dropped.
 // - Shared contract, as MG-01 established it: only a genuine, available SST job qualifies; the Owner claims it
 //   exclusively; its standard hours are booked against today's Owner capacity exactly as Send Owner; leaving returns
@@ -18,7 +18,7 @@ import { maintKind, maintJobCheck } from './maint.js'; // MG-HUB-4 Maintenance S
 // id, catalogue number, title, status. 'live' entries are playable in this build.
 export const HUB_CATALOGUE = [
   ['MG-01', 1, 'Move-out turnaround', 'live'], ['MG-02', 2, 'Lost key service and lock drilling', 'live'],
-  ['MG-03', 3, 'Unit size consultation', 'planned'], ['MG-04', 4, 'Unit tour and sales conversation', 'planned'],
+  ['MG-03', 3, 'Unit size consultation', 'live'], ['MG-04', 4, 'Unit tour and sales conversation', 'live'],
   ['MG-05', 5, 'Blocked drive aisle', 'planned'], ['MG-06', 6, 'Cart loading assistance', 'planned'],
   ['MG-07', 7, 'Jammed roll-up door', 'live'], ['MG-08', 8, 'Gate and keypad fault', 'live'],
   ['MG-09', 9, 'Dark hallway and elevator quick fixes', 'live'], ['MG-10', 10, 'Cart roundup', 'live'],
