@@ -1742,3 +1742,14 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .modal.career-moment button { min-height: 44px; }
 .modal.career-moment .x { min-width: 44px; }
 .career-story-btn { margin-top: 8px; min-height: 44px; }
+
+/* Tenant file. Keep the facility visible behind the same scrollable sheet as leasing. */
+.modal.care {width:min(94vw,420px);max-height:90dvh;overflow:auto;overflow-wrap:anywhere}
+.care .btn,.care .x,.btn.care-entry {min-height:46px;min-width:46px}
+.care .btn {width:100%;margin-top:8px;white-space:normal}
+.care small {display:block;font-size:14px;line-height:1.4;margin:6px 0}
+.care-site {background:#183e44;color:#fff;border-radius:12px;padding:12px 14px;border-left:5px solid #edbc61;line-height:1.55}
+.care blockquote {margin:12px 0;font-size:17px;line-height:1.4}
+.care-prices {display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+.care-prices span {background:#e5ede7;color:#234146;text-align:center;padding:9px 2px;border-radius:9px;font-size:14px}
+.care-prices b {display:block;font-size:17px}

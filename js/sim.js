@@ -1,3 +1,4 @@
+import { onCall, finishCall, blocksReply } from './tenantcare.js';
 import { recoverLeasing, startLeaseConsult, tourLeaseUnit, quoteLeaseUnit, finishLeaseConsult, leaveLeaseConsult } from './leasingconsult.js'; // MG-HUB-5R3 The Art of Leasing
 import { marketReach, shopperReach } from './careerscale.js';
 import { expandOffice } from './officeexpansion.js';
@@ -2067,7 +2068,29 @@ export class Sim {
     if (!op || !CONVO_WORK_OPS.has(op) || (result?.ok === false && !result.resolved)) return;
     adminRecord(this, `convo:${c.id}`, 'convo', ADMIN_MINUTES.convo, { subject: c.key || null, op });
   }
+  act_tenantCall(a) {
+    const seq = adminSeq(this);
+    const r = finishCall(this,a);
+    if (r.ok && seq === adminSeq(this)) adminRecord(this, 'convo:' + r.requestId, 'convo', ADMIN_MINUTES.convo, { subject:r.key, op:r.op });
+    return r;
+  }
+  tryRetention(tn,L,service=false) {
+    const s = this.s;
+    if (tn.retainTried) return { ok: false, msg: 'Already made them an offer' }; tn.retainTried = true;
+    if (this.rnd() < clamp(0.1 + tn.sat * 0.55, 0.15, 0.7)) {
+      if (L.rentNotice) { delete L.rentNotice; this.dropConvo('rate' + L.id); if (s.pp) ppNote(this, 'canceled', { l: L.id, why: 'retention' }); }
+      if (!service) L.rent = Math.round(L.rent * 0.9);
+      tn.leaving = false; tn.sat = clamp(tn.sat + 0.1, 0, 1);
+      s.visits = s.visits.filter((v) => !(v.kind === 'moveout' && v.tenant === tn.id));
+      this.milestone('first_retention'); this.emit('retained', { unit: L.unit });
+      if (s.pp) ppNote(this, 'retainOk', { l: L.id, v: L.rent });
+      return { ok: true, msg: `${tn.name} is staying at ${this.fmtMoney(L.rent)}/mo.` };
+    }
+    if (s.pp) ppNote(this, 'retainNo', { l: L.id });
+    return { ok: false, resolved: true, msg: `${tn.name} declined the offer and is still moving out. Move-out steps: empty the unit, sweep it, and return the lock.` };
+  }
   act_convo(a) {
+    if (onCall(this,a.id)) return {ok:false, msg:'Finish the current call first.'};
     const s = this.s, c = s.convos.find((x) => x.id === a.id); if (!c) return { ok: false };
     const act = c.actions[a.i];
     if (!act || this.requestActionDisabled(act)) return { ok: false, msg: 'That response is no longer available. Choose a remaining response.' };
@@ -2936,6 +2959,7 @@ export class Sim {
     return true;
   }
   act_cv(a) {
+    if (blocksReply(this,a)) return { ok:false, msg:'Finish the current call first.' };
     const s = this.s;
     switch (a.op) {
       case 'noted': { const D = (s.drama ||= { lastBreak: -99, wars: {} }); D.noted = (D.noted || 0) + 1; return { ok: true }; }
@@ -2958,17 +2982,7 @@ export class Sim {
       }
       case 'retain': {
         const tn = s.tenants[a.tenant], L = tn && s.leases[tn.lease]; if (!tn || !L || !tn.leaving) return { ok: false, msg: 'Too late: they have already moved out' };
-        if (tn.retainTried) return { ok: false, msg: 'Already made them an offer' }; tn.retainTried = true;
-        if (this.rnd() < clamp(0.1 + tn.sat * 0.55, 0.15, 0.7)) {
-          if (L.rentNotice) { delete L.rentNotice; this.dropConvo('rate' + L.id); if (s.pp) ppNote(this, 'canceled', { l: L.id, why: 'retention' }); }
-          L.rent = Math.round(L.rent * 0.9); tn.leaving = false; tn.sat = clamp(tn.sat + 0.1, 0, 1);
-          s.visits = s.visits.filter((v) => !(v.kind === 'moveout' && v.tenant === tn.id));
-          this.milestone('first_retention'); this.emit('retained', { unit: L.unit });
-          if (s.pp) ppNote(this, 'retainOk', { l: L.id, v: L.rent });
-          return { ok: true, msg: `${tn.name} is staying at ${this.fmtMoney(L.rent)}/mo.` };
-        }
-        if (s.pp) ppNote(this, 'retainNo', { l: L.id });
-        return { ok: false, resolved: true, msg: `${tn.name} declined the offer and is still moving out. Move-out steps: empty the unit, sweep it, and return the lock.` };
+        return this.tryRetention(tn,L);
       }
       case 'moveoutOk': return { ok: true, msg: 'Move-out explained: empty the unit, sweep it, and return the lock.' };
       case 'sizeUp': case 'sizeKeep': {
@@ -3101,6 +3115,7 @@ export class Sim {
     this.syncRequestHandling();
     this.syncReviewHold();
     for (const c of [...s.convos]) {
+      if (onCall(this,c.id)) continue;
       const age = this.convoAge(c), handler = c.staffHandling;
       if (handler && !c.staffWaiting && age >= 15) {
         const act = c.actions[c.auto];

@@ -24,7 +24,7 @@ export const HUB_CATALOGUE = [
   ['MG-07', 7, 'Jammed roll-up door', 'live'], ['MG-08', 8, 'Gate and keypad fault', 'live'],
   ['MG-09', 9, 'Dark hallway and elevator quick fixes', 'live'], ['MG-10', 10, 'Cart roundup', 'live'],
   ['MG-11', 11, 'Lien auction auctioneer', 'planned'], ['MG-12', 12, 'Auction preview', 'planned'],
-  ['MG-13', 13, 'Rent negotiation', 'planned'], ['MG-14', 14, 'Retention call', 'planned'],
+  ['MG-13', 13, 'Rent negotiation', 'live'], ['MG-14', 14, 'Retention call', 'live'],
   ['MG-15', 15, 'New rental preparation', 'planned'], ['MG-16', 16, 'Supply delivery and restocking', 'planned'],
   ['MG-17', 17, 'Tenant unit transfer', 'planned'], ['MG-18', 18, 'Leak hunt and rainy day containment', 'planned'],
   ['MG-19', 19, 'Drainage clearing', 'planned'], ['MG-20', 20, 'Flood preparation with sandbags', 'planned'],

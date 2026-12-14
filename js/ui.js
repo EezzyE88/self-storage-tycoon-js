@@ -1,3 +1,4 @@
+import { tenantCalls, openCall, releaseCall } from './tenantcare.js';
 import { developmentFundingSources, developmentFundingQuote, postDevelopmentFunding } from './developmentfunding.js';
 import { recurringPosition, sustainableGrowth } from './sustainablegrowth.js';
 import { capacityNeeded } from './careerscale.js';
@@ -569,6 +570,11 @@ export class UI {
       case 'hubMaint': this.openMaint(+v); break; // MG-HUB-4
       case 'hubPractice': this.openHub('practice'); break;
       case 'hubSheet': this.showHub(); break;
+      case 'careOpen': this.startCare(+v); break;
+      case 'careListen': this.careSheet(true); break;
+      case 'careChoice': this.careSheet(true,v); break;
+      case 'careConfirm': this.settleCare(); break;
+      case 'careLater': this.careQuiet = this.sim.day; this.closeModal(); this.renderFeed(true); break;
       case 'leaseOpen': this.leaseOpen(+v); break; // MG-HUB-5R3 leasing consultation and tour
       case 'leaseTour': this.leaseStep('leaseTour', +v); break;
       case 'leaseQuote': this.leaseStep('leaseQuote', +v); break;
@@ -578,7 +584,7 @@ export class UI {
       case 'leaseOfferHelp': this.closeModal(); this.leaseOpen(+v); break;
       case 'leaseOfferQuiet': this.leaseQuietDay = this.sim.day; this.closeModal(); break;
       case 'leaseOfferOff': saveHubSettings({ counter: false }); this.closeModal(); this.toast('Counter offers are off. Turn them back on in the Activity Hub.'); break;
-      case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderSheet(true); this.sfx('click'); break; }
+      case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderFeed(true); this.renderSheet(true); this.sfx('click'); break; }
       case 'convo': this.answerConversation(+el.dataset.id, +el.dataset.i); break;
       case 'accountList': this.accountListAll = !this.accountListAll; this.renderSheet(true); break;
       case 'tutNext': { const b = curBeat(this.sim); if (b) this.do({ type: 'tutFlag', flag: b.flag || b.id }); this.renderTut(true); this.sim.poll(); this.sfx('confirm'); break; }
@@ -806,6 +812,7 @@ export class UI {
   }
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
   resetSession(view) {
+    this.leaveCare();
     this.developmentFundingReview = null;
     this.inspectionPresentation?.reset(this.sim);
     const inspectionNotice = this.$('inspectionNotice');
@@ -3114,7 +3121,7 @@ export class UI {
   renderFeed(force = false) {
     const s = this.sim.s; this.sim.syncRequestHandling();
     const officeOpen = this.sim.hour >= OFFICE_HOURS[0] && this.sim.hour < OFFICE_HOURS[1];
-    const key = officeOpen + ':' + s.convos.map((c) => `${c.id}:${c.staffHandling}:${c.staffWaiting}:${c.ownerReview}:${this.sim.reviewHeld(c)}:${this.sim.requestOfferStatus(c)}`).join(',') + ':' + !!s.policies.manualRequests + ':' + (s.mgrLog[0]?.t ?? '') + ':' + (s.mgrLog[0]?.msg ?? '');
+    const key = this.sim.day + ':' + hubSettings().offers + ':' + officeOpen + ':' + s.convos.map((c) => `${c.id}:${c.staffHandling}:${c.staffWaiting}:${c.ownerReview}:${this.sim.reviewHeld(c)}:${this.sim.requestOfferStatus(c)}`).join(',') + ':' + !!s.policies.manualRequests + ':' + (s.mgrLog[0]?.t ?? '') + ':' + (s.mgrLog[0]?.msg ?? '');
     if (!force && key === this.convoKey) return; this.convoKey = key;
     const feed = this.$('feed');
     for (const el of feed.querySelectorAll('.convo, .request-handling')) el.remove();
@@ -3135,11 +3142,19 @@ export class UI {
       const advice=diagnoseRequest(this.sim,c);
       const handling = c.staffHandling ? `${c.staffHandling} ${c.staffWaiting ? (!officeOpen ? "will handle this when the office opens" : "will handle this when staff are available") : "handling this"} · ${c.actions[c.auto].label}` : c.ownerReview === 'coverage' ? 'Staff coverage ended. Waiting for your decision.' : c.ownerReview === 'failed' ? 'Staff could not complete this. Waiting for your decision.' : 'Waiting for your decision · no rush';
       el.innerHTML = `<p class="note request-status">${esc(handling)}</p>${c.staffHandling ? `<button class="btn sm" data-a="requestReview" data-id="${c.id}">I’ll handle this</button>` : ''}<div class="who"><span class="sev">${c.sev === 'critical' ? 'Critical' : 'Attention'}</span>${esc(c.who || 'Tenant')}</div><div class="tx">"${esc(c.text)}"</div>${this.sim.requestOfferStatus(c) ? `<p class="note">${esc(this.sim.requestOfferStatus(c))}</p>` : ''}${/^(mo|size)/.test(String(c.key || '')) ? this.moveoutHelpHtml(c) : ''}<div class="acts">${(c.actions || []).map((a, i) => `<button class="btn sm ${i === 0 ? 'pri' : ''}" data-a="convo" data-id="${c.id}" data-i="${i}" ${this.sim.requestActionDisabled(a) ? 'disabled aria-disabled="true"' : ''}>${esc(this.sim.requestActionDisabled(a) ? 'Retention unavailable' : a.action?.type==='loan' ? 'Review '+a.label : a.label)}</button>`).join('')}${c.obj && this.sim.s.objects[c.obj] ? `<button class="btn sm" data-a="focus" data-x="${this.sim.s.objects[c.obj].x}" data-y="${this.sim.s.objects[c.obj].y}" data-f="${this.sim.s.objects[c.obj].f||0}">View</button>` : ''}${c.overlay ? `<button class="btn sm" data-a="overlay" data-v="${c.overlay}">Show ${c.overlay} map</button>` : ''}</div>${advice ? `<button class="btn sm" data-a="requestHelp" data-id="${c.id}">Cause &amp; remedy</button>` : ''}${calm ? `<small class="calm">${esc(calm)}</small>` : ''}`;
+      if (/^mo\d+$/.test(c.key) && c.text?.startsWith("I'm moving away,")) el.querySelector?.('[data-a="convo"][data-i="0"]')?.remove();
+      if (/^(mo|rate)\d+$/.test(c.key) && this.careEnabled() && this.careQuiet !== this.sim.day && tenantCalls(this.sim)[0]?.id === c.id) {
+        el.insertAdjacentHTML('afterbegin',this.careButton());
+      }
       this.requestCards.push(el.outerHTML);
       if (!c.staffHandling) this.ownerRequestCards.push(el.outerHTML);
     }
     if(ownerCount) { const b=document.createElement('button'); b.className='convo inbox-chip decision-prompt';b.dataset.a='requests';b.textContent=`${ownerCount} owner request${ownerCount===1?'':'s'} · paused · Review`;frag.appendChild(b); }
     else if(staffCount) { const b=document.createElement('div'); b.className='request-handling inbox-chip';const handlers=[...new Set(order.map(c=>c.staffHandling))].join(' / ');b.textContent=`${handlers} ${order.every(c=>c.staffWaiting) ? (!officeOpen ? 'awaiting office hours for' : 'awaiting staff availability for') : 'handling'} ${staffCount} request${staffCount===1?'':'s'}`;frag.appendChild(b); }
+    if (!ownerCount && staffCount && this.careEnabled() && this.careQuiet !== this.sim.day && tenantCalls(this.sim).length) {
+      const chip = frag.lastChild;
+      if (chip) chip.insertAdjacentHTML('beforeend',this.careButton());
+    }
     feed.prepend(frag);
     if(this.requestPanel && this.modalOpen()) this.renderRequestPanel();
   }
@@ -5162,12 +5177,65 @@ export class UI {
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal lease-modal" role="dialog" aria-label="Leasing result"><div class="row"><h2 style="flex:1">${r.signed ? 'Lease signed' : 'No lease today'}</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
       <p>${esc(r.msg)}</p><div class="row wrap"><button class="btn pri" data-a="modalClose">Done</button></div></div></div>`;
   }
+  careEnabled() {
+    return hubSettings().offers && this.hubEligible();
+  }
+  careButton() {
+    if (!this.careEnabled()) return '';
+    const calls = tenantCalls(this.sim), q = calls[0];
+    return q ? `<button class="btn pri care-entry" data-a="careOpen" data-v="${q.id}">${q.kind} · Unit ${esc(String(q.unit))}${calls.length > 1 ? ' · +' + (calls.length-1) : ''}</button>` : '';
+  }
+  leaveCare() {
+    if (this.care) releaseCall(this.care.sim,this.care.token);
+    this.care = null;
+  }
+  startCare(id) {
+    if (this.care || !this.careEnabled()) return;
+    this.pauseForPopup('modal');
+    const claim = openCall(this.sim,id);
+    this.requestPanel = false;
+    if (!claim) { this.closeModal(); this.toast('That call is no longer available.'); return; }
+    this.care = { ...claim, sim:this.sim };
+    this.careSheet(false);
+  }
+  careSheet(listen, choice) {
+    if (!this.care) return;
+    const q = this.care.card, selected = choice && q.choices[choice];
+    this.care.choice = selected ? choice : null;
+    const button = (a,label,v='',primary=false) => `<button class="btn ${primary?'pri':''}" data-a="${a}" data-v="${v}">${esc(label)}</button>`;
+    const facts = `<div class="care-prices"><span>Current/mo<b>${money(q.rent)}</b></span><span>Market/mo<b>${money(q.market)}</b></span><span>New ask/mo<b>${money(q.ask)}</b></span></div>`;
+    const record = q.history.map(t=>`<small>${esc(t)}</small>`).join('');
+    const box = this.$('modal');
+    box.innerHTML = `<div class="modal-bg"><div class="modal care" role="dialog" aria-modal="true" aria-label="${q.kind}">
+      <div class="row"><h2 style="flex:1">${q.kind}</h2><button class="x" data-a="modalClose" aria-label="Return to normal handling">${I.x}</button></div>
+      <div class="care-site">${esc(this.g.metaName() || 'Property')} · Unit ${esc(String(q.unit))}<br><b>${esc(q.name)}</b> · ${q.days} days here</div>
+      ${selected ? `<h3>Confirm with tenant</h3><b>${esc(selected[0])}</b><p>${esc(selected[1])}</p>${facts}
+        ${button('careConfirm','Confirm response','',true)}${button('careListen','Compare options')}` :
+        listen ? `${facts}<p>${esc(q.insight)}</p><small>A month vacant costs about ${money(q.ask)} in missed asking rent. A replacement may take longer.</small>
+        ${Object.entries(q.choices).map(([k,[label]])=>button('careChoice',label,k)).join('')}` :
+        `<blockquote>“${esc(q.text)}”</blockquote>${record}
+        <p class="note">Clock held · ${Math.ceil(q.minutes)} game minutes left to take this call, unless staff answer first.</p>
+        ${button('careListen','Listen & compare','',true)}
+        ${button('careLater',q.staff?'Leave with '+q.staff+' · quiet today':'Not now · quiet calls today')}
+        <small>Closing returns the original request. Owner decisions still wait in Requests.</small>`}
+      </div></div>`;
+    box.querySelector('.care .x')?.focus({preventScroll:true});
+  }
+  settleCare() {
+    const call = this.care;
+    if (!call?.choice || call.sim !== this.sim) return;
+    const r = this.do({ type:'tenantCall', token:call.token, choice:call.choice });
+    this.leaveCare();
+    this.renderFeed(true);
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal care" role="dialog" aria-label="Call outcome"><h2>${r.ok ? 'Call complete' : 'Review needed'}</h2><p>${esc(r.msg)}</p><button class="btn pri" data-a="modalClose">Done</button></div></div>`;
+    this.sfx(r.ok ? 'click' : 'refuse');
+  }
   hubCardHtml() {
     const sim = this.sim, s = sim.s;
     if (!this.hubEligible()) return '';
     const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim), fixes = maintJobs(sim), leasing = leaseConsults(sim);
     const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : '', fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} to fix` : '', leasing.length ? `${leasing.length} customer${leasing.length === 1 ? '' : 's'} at the counter` : ''].filter(Boolean).join(' · ');
-    return `<h3>Activity Hub</h3><section class="hub-card"><p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
+    return `<h3>Activity Hub</h3><section class="hub-card">${this.careButton()}<p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
       <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}${fixes.length ? `<button class="btn" data-a="hubMaint" data-v="${fixes[0].id}">Fix it yourself: ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : ''}${leasing.length ? `<button class="btn" data-a="leaseOpen" data-v="${leasing[0].id}">Help a customer choose a unit</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
   }
   showHub() {
@@ -5177,6 +5245,7 @@ export class UI {
     const secs = (x) => x == null ? 'none yet' : x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${x.toFixed(1)} s`;
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal hub-modal"><div class="row"><h2 style="flex:1">Activity Hub</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
       <h3>Playable now</h3><div class="list">
+        <div class="item"><div class="grow"><b>Tenant calls</b><small>Take a move-out or rent question from Requests. The highest priority appears first. Staff keep their usual policies.</small>${this.careButton()}</div></div>
         <div class="item"><div class="grow"><b>Walk the facility</b><small>First person, any time. Walk up to a stray cart to take on its real job.</small></div><button class="btn sm pri" data-a="hubWalk">Walk</button></div>
         <div class="item"><div class="grow"><b>Cart Roundup</b><small>${carts.length ? `${carts.length} stray cart${carts.length === 1 ? '' : 's'} waiting. Uses the job's Owner hours, like Send Owner.` : 'No stray carts right now.'}</small></div>${carts.length ? `<button class="btn sm" data-a="hubCart" data-v="${carts[0].id}">Start</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Move-Out Turnaround</b><small>${clean.length ? `${clean.length} unit${clean.length === 1 ? '' : 's'} to turn over. First person: inspect, haul leftovers, sweep, mop, patch. Classic is the original sweep-and-mop screen.` : 'Appears when a tenant moves out and the unit needs preparing. Uses the job\'s Owner hours, like Send Owner.'}</small></div>${clean.length ? `<div class="row"><button class="btn sm pri" data-a="mg01" data-v="${clean[0].id}">Play</button><button class="btn sm" data-a="mg01c" data-v="${clean[0].id}">Classic</button></div>` : ''}</div>
@@ -5188,7 +5257,7 @@ export class UI {
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
       <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? tog('haptics', st.haptics, 'Vibration on bumps') : ''}</div>${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? '' : '<p class="note">This device can’t vibrate (iPhone Safari doesn’t allow it), so bumps shake the view and thud instead.</p>'}
       <div class="row wrap">${[0.6, 1, 1.5].map((x) => pick('sens', String(x), String(st.sens), x === 1 ? 'Look speed: normal' : x < 1 ? 'Look speed: slow' : 'Look speed: fast')).join('')}</div>
-      <div class="row wrap">${tog('offers', st.offers, 'Return-it-yourself buttons on cart jobs')}${tog('counter', st.counter, 'Offer to help counter customers')}</div>
+      <div class="row wrap">${tog('offers', st.offers, 'Cart and tenant call shortcuts')}${tog('counter', st.counter, 'Offer to help counter customers')}</div>
       <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)}) · units turned over: ${r.units} (best ${secs(r.unitBest)}) · lockouts helped: ${r.locks} (best ${secs(r.lockBest)}) · repairs by hand: ${r.fixes} (best ${secs(r.fixBest)})</p>
     </div></div>`;
   }
@@ -5294,7 +5363,7 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { this.leaveCare(); if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     if (this.g.designer?.active) { this.g.designer.panel(); return; }
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null; this.developmentFundingReview = null;
