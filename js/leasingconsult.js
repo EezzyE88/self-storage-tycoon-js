@@ -70,5 +70,8 @@ export function revalidateUnit(sim, unitId, needs) {
   if (!u) return { ok: false, reason: 'gone' };
   if (u.cstate !== 'operating' || u.commercial !== 'ready' || u.blocked) return { ok: false, reason: 'unavailable' };
   if (u.lease) return { ok: false, reason: 'leased' };
-  return { ok: true, unit: u, snapshot: unitSnapshot(sim, u) };
+  const snap = unitSnapshot(sim, u);
+  // Pricing revalidation: asking rent must still be the current authoritative ask
+  if (Math.abs(snap.rent - sim.askFor(u)) > 0.5) return { ok: false, reason: 'priceChanged' };
+  return { ok: true, unit: u, snapshot: snap };
 }
