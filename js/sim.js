@@ -1,3 +1,4 @@
+import { finishWelcome } from './welcome.js';
 import { settleMove } from './moving.js';
 import { onCall, finishCall, blocksReply } from './tenantcare.js';
 import { recoverLeasing, startLeaseConsult, tourLeaseUnit, quoteLeaseUnit, finishLeaseConsult, leaveLeaseConsult } from './leasingconsult.js'; // MG-HUB-5R3 The Art of Leasing
@@ -2069,6 +2070,7 @@ export class Sim {
     if (!op || !CONVO_WORK_OPS.has(op) || (result?.ok === false && !result.resolved)) return;
     adminRecord(this, `convo:${c.id}`, 'convo', ADMIN_MINUTES.convo, { subject: c.key || null, op });
   }
+  act_welcome(a) { return finishWelcome(this,a); }
   act_moving(a) { return settleMove(this,a); }
   act_tenantCall(a) {
     const seq = adminSeq(this);

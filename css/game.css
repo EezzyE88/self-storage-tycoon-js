@@ -1778,3 +1778,11 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .move-grid .c2 { background:#f5cb68; border-radius:12px }
 .move-grid .c3 { background:linear-gradient(90deg,#ceb391 40%,#fff1ce 40% 60%,#ceb391 60%) }
 @media (prefers-reduced-motion:reduce) { .modal-bg:has(.move-panel) { animation:none } }
+
+/* MG-15 shares the moving sheet's reachable actions and scrolling detail. */
+.welcome svg { display:block; width:100%; max-height:112px; margin:8px auto }
+.welcome .move-body > b { display:block; color:#28554f }
+.welcome .move-body > p:first-of-type { font-weight:700 }
+.welcome .move-row button { padding:6px }
+.welcome .move-totals { min-height:36px }
+@media(max-height:700px) { .welcome svg { max-height:80px; margin:4px auto } }

@@ -1,3 +1,4 @@
+import { unitFace } from './unitface.js';
 // SST Activity Hub (MG-HUB-2): Immersive Move-Out Turnaround, MG-01 in first person. Presentation only.
 // The Owner turns over one genuine vacant unit inside the real facility: roll up the door, step in and inspect, toss
 // what the tenant left behind onto a cart, push it to the dumpster (MG-HUB-1 cart handling), sweep and mop the floor,
@@ -25,10 +26,7 @@ const cellNoise = (x, y, k) => { let z = Math.imul(x + 1699 + k * 31, 374761393)
 // o: { sim, task, token, plan, hours, onFinish() -> {ok,msg}, onLeave(), onHandoff() -> {ok,msg,delegated}, handoffStatus() -> {status,role,message}|null }
 export function moveOutActivity(o) {
   const sim = o.sim, s = sim.s, plan = o.plan, u = s.objects[plan.unit], f = u.f || 0;
-  const dx = u.dir[0], dz = u.dir[1];
-  const L = dx ? u.h : u.w, D = dx ? u.w : u.h; // along the door face, and depth into the unit
-  const inward = { x: -dx, z: -dz }, side = { x: -dz, z: dx };
-  const face = { x: u.x + u.w / 2 + dx * u.w / 2, z: u.y + u.h / 2 + dz * u.h / 2 };
+  const { dx, dz, L, D, inward, side, face } = unitFace(u);
   const WALL_H = u.access === 'drive' ? 1.25 : 1.05;
   const local = (a, d) => ({ x: face.x + side.x * (a - 0.5) * L + inward.x * d * D, z: face.z + side.z * (a - 0.5) * L + inward.z * d * D });
   const toLocal = (x, z) => { const rx = x - face.x, rz = z - face.z; return { a: (rx * side.x + rz * side.z) / L + 0.5, d: (rx * inward.x + rz * inward.z) / D }; };

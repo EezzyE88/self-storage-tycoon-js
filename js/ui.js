@@ -1,3 +1,5 @@
+import { nextWelcome } from './welcome.js';
+import { welcomeEntry, welcomeAction, cancelWelcome } from './welcomeview.js';
 import { movingOffers } from './moving.js';
 import { movingEntry, moveAction, cancelMoving } from './movingview.js';
 import { tenantCalls, openCall, releaseCall } from './tenantcare.js';
@@ -572,6 +574,7 @@ export class UI {
       case 'hubMaint': this.openMaint(+v); break; // MG-HUB-4
       case 'hubPractice': this.openHub('practice'); break;
       case 'hubSheet': this.showHub(); break;
+      case 'welcome': welcomeAction(this,v); break;
       case 'moving': moveAction(this,v); break;
       case 'careOpen': this.startCare(+v); break;
       case 'careListen': this.careSheet(true); break;
@@ -816,6 +819,7 @@ export class UI {
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
+    cancelWelcome(this); this.welcomeQuiet=null;
     this.moveQuiet=null;
     this.leaveCare();
     this.developmentFundingReview = null;
@@ -3127,7 +3131,13 @@ export class UI {
     const s = this.sim.s; this.sim.syncRequestHandling();
     const officeOpen = this.sim.hour >= OFFICE_HOURS[0] && this.sim.hour < OFFICE_HOURS[1];
     const moves = this.moveQuiet!==this.sim.day && this.careEnabled() ? movingOffers(this.sim) : [];
-    const key = moves.map(q=>q.key).join(',') + ':' + this.sim.day + ':' + hubSettings().offers + ':' + officeOpen + ':' + s.convos.map((c) => `${c.id}:${c.staffHandling}:${c.staffWaiting}:${c.ownerReview}:${this.sim.reviewHeld(c)}:${this.sim.requestOfferStatus(c)}`).join(',') + ':' + !!s.policies.manualRequests + ':' + (s.mgrLog[0]?.t ?? '') + ':' + (s.mgrLog[0]?.msg ?? '');
+    const pending = !moves.length && this.welcomeQuiet!==this.sim.day && this.careEnabled() ? nextWelcome(this.sim) : null;
+    // One featured reservation per property/day. The Hub keeps later arrivals available.
+    this.welcomeSpotlights ||= new WeakMap();
+    const feature = this.welcomeSpotlights.get(this.sim);
+    if (pending && feature?.day !== this.sim.day) this.welcomeSpotlights.set(this.sim,{day:this.sim.day,id:pending.id});
+    const arrival = pending && this.welcomeSpotlights.get(this.sim)?.id===pending.id ? pending : null;
+    const key = (arrival?.id || 0) + ':' + moves.map(q=>q.key).join(',') + ':' + this.sim.day + ':' + hubSettings().offers + ':' + officeOpen + ':' + s.convos.map((c) => `${c.id}:${c.staffHandling}:${c.staffWaiting}:${c.ownerReview}:${this.sim.reviewHeld(c)}:${this.sim.requestOfferStatus(c)}`).join(',') + ':' + !!s.policies.manualRequests + ':' + (s.mgrLog[0]?.t ?? '') + ':' + (s.mgrLog[0]?.msg ?? '');
     if (!force && key === this.convoKey) return; this.convoKey = key;
     const feed = this.$('feed');
     for (const el of feed.querySelectorAll('.convo, .request-handling')) el.remove();
@@ -3157,8 +3167,8 @@ export class UI {
     }
     if(ownerCount) { const b=document.createElement('button'); b.className='convo inbox-chip decision-prompt';b.dataset.a='requests';b.textContent=`${ownerCount} owner request${ownerCount===1?'':'s'} · paused · Review`;frag.appendChild(b); }
     else if(staffCount) { const b=document.createElement('div'); b.className='request-handling inbox-chip';const handlers=[...new Set(order.map(c=>c.staffHandling))].join(' / ');b.textContent=`${handlers} ${order.every(c=>c.staffWaiting) ? (!officeOpen ? 'awaiting office hours for' : 'awaiting staff availability for') : 'handling'} ${staffCount} request${staffCount===1?'':'s'}`;if(nextCall)b.innerHTML=esc(b.textContent)+this.careButton();frag.appendChild(b); }
-    if(moves.length) {
-      const entry=movingEntry(moves);
+    if(moves.length || arrival) {
+      const entry=arrival ? welcomeEntry(this.sim,arrival) : movingEntry(moves);
       this.requestCards.push(entry);
       if(ownerCount) this.ownerRequestCards.push(entry);
       else {
@@ -5248,7 +5258,7 @@ export class UI {
     if (!this.hubEligible()) return '';
     const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim), fixes = maintJobs(sim), leasing = leaseConsults(sim);
     const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : '', fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} to fix` : '', leasing.length ? `${leasing.length} customer${leasing.length === 1 ? '' : 's'} at the counter` : ''].filter(Boolean).join(' · ');
-    return `<h3>Activity Hub</h3><section class="hub-card">${movingEntry(movingOffers(this.sim))}${this.careButton()}<p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
+    return `<h3>Activity Hub</h3><section class="hub-card">${welcomeEntry(this.sim)}${movingEntry(movingOffers(this.sim))}${this.careButton()}<p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
       <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}${fixes.length ? `<button class="btn" data-a="hubMaint" data-v="${fixes[0].id}">Fix it yourself: ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : ''}${leasing.length ? `<button class="btn" data-a="leaseOpen" data-v="${leasing[0].id}">Help a customer choose a unit</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
   }
   showHub() {
@@ -5258,6 +5268,7 @@ export class UI {
     const secs = (x) => x == null ? 'none yet' : x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${x.toFixed(1)} s`;
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal hub-modal"><div class="row"><h2 style="flex:1">Activity Hub</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
       <h3>Playable now</h3><div class="list">
+        <div class="item"><div class="grow"><b>New rental preparation</b><small>Welcome the next signed tenant before arrival. Standard move-ins need no extra work.</small>${welcomeEntry(this.sim)}</div></div>
         <div class="item"><div class="grow"><b>Moving help</b><small>Watch for cart and bulky visits. Load, transfer to a ready drive-up or organize with permission.</small>${movingEntry(movingOffers(this.sim))}</div></div>
         <div class="item"><div class="grow"><b>Tenant calls</b><small>Take a move-out or rent question from Requests. The highest priority appears first. Staff keep their usual policies.</small>${this.careButton()}</div></div>
         <div class="item"><div class="grow"><b>Walk the facility</b><small>First person, any time. Walk up to a stray cart to take on its real job.</small></div><button class="btn sm pri" data-a="hubWalk">Walk</button></div>
@@ -5377,7 +5388,7 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { cancelMoving(this); this.leaveCare(); if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { cancelWelcome(this); cancelMoving(this); this.leaveCare(); if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     if (this.g.designer?.active) { this.g.designer.panel(); return; }
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null; this.developmentFundingReview = null;
