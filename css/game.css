@@ -1786,3 +1786,21 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .welcome .move-row button { padding:6px }
 .welcome .move-totals { min-height:36px }
 @media(max-height:700px) { .welcome svg { max-height:80px; margin:4px auto } }
+
+/* Property review uses the existing paper, brass and navy palette. */
+.own-open, .ownership .btn { min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+.own-open { width:100%; margin:8px 0; }
+.ownership { font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
+.ownership section { background:var(--navy); color:white; padding:12px; border-radius:12px; border-top:4px solid var(--yellow); }
+.ownership p { margin:6px 0 10px; }
+.ownership details { border-bottom:1px solid var(--line); }
+.ownership section details { border:0; }
+.ownership summary { cursor:pointer; font-weight:800; min-height:44px; padding:12px 0; }
+.ownership small { display:block; font-size:13px; font-weight:500; }
+.ownership .own-stock { background:var(--paper2); border-left:4px solid var(--yellow-d); border-radius:6px; padding:8px; margin-bottom:6px; }
+.ownership details .btn, .ownership > .btn { width:100%; margin:8px 0; }
+.ownership .row .grow { flex:1; min-width:0; }
+.own-yard { display:flex; align-items:center; justify-content:space-evenly; background:var(--paper2); border-radius:10px; padding:16px 0 12px; font-size:22px; }
+.own-yard span { display:flex; width:34%; gap:4px; background:#fffaec; border-top:5px solid var(--navy); box-shadow:0 -4px #58778d, 4px 4px #c5bda9; padding:4px 5px 0; }
+.own-door { flex:1; height:33px; border:2px solid #723c20; background:repeating-linear-gradient(#ef9b4a 0 4px,#b95724 4px 6px); }
+.own-door.cold { border-color:#1c545f; background:repeating-linear-gradient(#88d7dc 0 4px,#428597 4px 6px); }

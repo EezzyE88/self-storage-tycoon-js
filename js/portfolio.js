@@ -9,7 +9,7 @@ import { growthReview } from './growthreview.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { investmentEvidence } from './economics.js';
 import { lossesInPeriod, rollingShopperPeriod } from './reporting.js';
-import { developmentOptions } from './reinvestment.js';
+import { developmentOptions, renovationQuote, confounders } from './reinvestment.js';
 
 const DRIVE_SIZES = ['5x5', '5x10', '10x10', '10x20'];
 const OP_DAYS = 30;
@@ -312,4 +312,30 @@ export function saleWindow(company, k) {
 export function money(v, cents2 = false) {
   const n = Number(v) || 0, a = Math.abs(n);
   return (n < 0 ? '-$' : '$') + (cents2 ? a.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(a).toLocaleString('en-US'));
+}
+
+// On-demand comparison for the viewed site. Nothing in this snapshot can authorize a transaction.
+export function ownershipReview(company) {
+  const k = company?.active, sim = company?.props[k]?.sim;
+  if (!sim) return null;
+  const d = developmentOptions(sim, company, k);
+  if (!d.scope.ok) return null;
+  const site = propertyFacts(company, k), sale = investmentSummary(company, k);
+  const mix = d.products.slice().sort((a,b) => b.losses - a.losses || b.unavailableStock - a.unavailableStock);
+  const other = confounders(sim, d.period);
+  const options = d.options.filter(o => o.kind !== 'hold').map(o => {
+    if (o.kind !== 'convert' || !o.unit) return o;
+    const q = renovationQuote(sim, o.unit, o.cta.v.split(':')[2]);
+    // Compare the two uses of the same footprint at full lease. Neither is contracted income.
+    if (!q.ok) return o;
+    const delta = Number.isFinite(q.asks.to) && Number.isFinite(q.asks.from)
+      ? cents(q.to.count * q.asks.to - q.asks.from) : null;
+    return { ...o, delta, oldAsk: q.asks.from, newAsk: q.asks.to, count: q.to.count };
+  });
+  const hold = site.available < 0 ? 'Rebuild the cushion before funding improvements.'
+    : d.gates[0]?.text || (mix.some(r => r.losses && r.readyVacancies) ? 'Try leasing ready space before adding more.'
+    : options.some(o => o.cost != null && o.status === 'now') ? 'Waiting protects cash but more requests may go unfilled.'
+    : 'Wait for stronger demand or a workable site before committing cash.');
+  return { site, options, mix, other, period: d.period, window: d.window, hold,
+    sale, timing: saleWindow(company,k) };
 }

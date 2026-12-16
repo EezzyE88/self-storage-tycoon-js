@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import {catalogueStarter} from '../../js/fo1catalogue.js';
+import {sbDefaults} from '../../js/scenarios.js';
+import {ownershipReview, saleWindow} from '../../js/portfolio.js';
+import {investmentEvidence, investment} from '../../js/economics.js';
+import {driveExpansion} from '../../js/reinvestment.js';
+import {quotePropertySale} from '../../js/propertysales.js';
+import {cents} from '../../js/finance.js';
+
+const starter = () => catalogueStarter({...sbDefaults('business'),start:'starter'});
+const sim = starter(), s = sim.s, C = {active:0,props:[{sim,name:'Starter'}]};
+const review = () => ownershipReview(C);
+const option = kind => review().options.find(o=>o.kind===kind);
+const loss = r => ({d:sim.day,r,sz:'5x10',climate:false});
+const pass = name => console.log('PASS',name);
+assert.equal(review().window,0);
+assert.ok(review().mix.every(r=>!r.losses));
+assert.equal(option('convert'),undefined);
+s.lesson = true; assert.equal(review(),null); delete s.lesson;
+pass('early history and scope guard');
+
+// Controlled move-outs and matching requests, never a natural frequency observation.
+for(let i=0;i<18*1440;i++){
+  if(i===15*1440) for(const u of sim.objs('unit').filter(u=>u.size==='10x10'&&u.lease).slice(0,2))
+    sim.endLease(s.leases[u.lease],'moveout');
+  sim.step();
+  if(s.t%1440===0) for(const c of [...s.convos]) sim.dispatch({type:'convo',id:c.id,i:c.key.startsWith('mo')?1:0});
+}
+s.mkt.lostLog = [loss('noSize'),loss('price'),loss('competitor')];
+assert.equal(review().other.price,1);
+assert.equal(review().other.competitor,1);
+assert.equal(option('convert'),undefined);
+assert.equal(review().mix[0].losses,1);
+pass('thin evidence and price counterexample');
+s.mkt.lostLog.push(...Array.from({length:8},()=>loss('noSize')));
+const snapshot = JSON.stringify(s), split = option('convert'), build = option('expand');
+assert.equal(review().mix[0].losses,investmentEvidence(sim).matchingLosses);
+assert.equal(split.status,'now');
+assert.equal(split.cost,450);
+assert.equal(split.delta,cents(2*split.newAsk-split.oldAsk));
+assert.equal(build.status,'now');
+const plan = driveExpansion(sim,C).plan;
+assert.equal(build.cost,plan.cost);
+assert.ok(investment(sim,plan).range);
+assert.ok(!investment(sim,plan,{repairAllowance:1e6}).range);
+assert.equal(JSON.stringify(s),snapshot);
+pass('competing conversion and expansion, gross displacement, nonpositive return and pure repeated reads');
+const cash=s.cash; s.cash=0;
+assert.equal(option('convert').status,'conditional');
+assert.match(review().hold,/cushion/);
+s.cash=cash;
+const donor=s.objects[split.unit];
+donor.commercial='reserved';
+assert.notEqual(option('convert')?.unit,donor.id);
+donor.commercial='ready';
+pass('cash and reserved donor');
+const other=starter();
+other.recordPropertyAcquisition(1,'partner',150000,5000,1200);
+C.props.push({sim:other,name:'Second'}); C.active=1;
+other.s.finance.accrued.opex=10;
+assert.equal(review().site.name,'Second');
+assert.equal(review().window,0);
+assert.equal(review().timing,saleWindow(C,1));
+assert.match(review().timing,/7:00 AM/);
+other.s.loan.bal=100;
+assert.match(review().sale.reason,/debt/); assert.equal(review().timing,null);
+other.s.loan.bal=0; other.s.finance.accrued.opex=0;
+assert.equal(review().sale.reason,null);
+const q=quotePropertySale(C,1,0);
+assert.ok(q.ok,q.msg);
+assert.deepEqual(review().sale.valuation,q.valuation);
+const v=q.valuation;
+assert.equal(v.received,cents(v.gross-v.fee+v.cash));
+C.active=0;
+assert.equal(review().site.name,'Starter');
+assert.equal(review().sale.valuation,null);
+pass('property isolation, bill window, debt and net settlement');
+console.log('ALL PASS: Ownership');

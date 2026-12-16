@@ -32,8 +32,8 @@ import { PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, s
 import { operations } from './economics.js';
 import { developmentStages } from './developmentstages.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
-import { developmentOptions, developmentResults, renovationQuote, driveExpansion } from './reinvestment.js';
-import { capitalOptions, propertyFacts, reserveSupport, transferableSurplus, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
+import { developmentScope, developmentOptions, developmentResults, renovationQuote, driveExpansion } from './reinvestment.js';
+import { ownershipReview, capitalOptions, propertyFacts, reserveSupport, transferableSurplus, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
 import { strategyCardHtml, ppAction } from './pricingpolicyui.js'; // PX-02D3
 import { policyScope, policyLine, REVIEW_POLICIES } from './pricingpolicy.js';
 import { careerGoalPresentation } from './careerhud.js';
@@ -649,6 +649,15 @@ export class UI {
         }
         this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
       case 'switchProp': this.g.switchProperty(+v); this.sfx('tab'); break;
+      case 'ownership': if (+v === this.g.company.active) this.showOwnership(); break;
+      case 'ownershipRoute': {
+        if (+el.dataset.ptk !== this.g.company.active) { this.closeModal(); break; }
+        this.closeModal();
+        if (el.dataset.route === 'sale') this.showPropertyInvestment(this.g.company.active);
+        else if (el.dataset.route === 'finance') { this.select(null); this.setTab('business', true); this.jumpSection('Financing'); }
+        else this.devReview(v);
+        break;
+      }
       case 'devReview': this.devReview(v, el.dataset.ptk != null ? +el.dataset.ptk : null); break; // PX-02D4
       case 'renovateReview': this.showRenovation(+v, el.dataset.kind); break;
       case 'renovateConfirm': this.confirmRenovation(); break;
@@ -4136,6 +4145,58 @@ export class UI {
     return h + '</section>';
   }
   // D2-03 + D2-05: one recommended move, the monthly report rechecked, and the other supported options.
+  showOwnership() {
+    const C = this.g.company, review = ownershipReview(C);
+    if (!review) return;
+    const { site:f, options, mix, other, period, window, hold, sale, timing } = review;
+    const pt = this.ptAttr(f.k), cash = x => money(x, true);
+    const route = (action, value, label) =>
+      `<button class="btn" data-a="ownershipRoute" data-v="${esc(value)}" data-route="${action}"${pt}>${esc(label)}</button>`;
+    const reasons = { lease:'Ready space', restore:'Restore first', pending:'Work underway', absent:'No stock to compare',
+      supported:'Demand supported', lowOccupancy:'Low occupancy', thin:'Limited sample', none:'No matching loss' };
+    const rows = mix.map(r => `<div class="own-stock"><b>${esc(r.label)}</b> · ${r.losses} turned away
+      <br>${r.contractedStock}/${r.operatingStock} leased · ${r.readyVacancies} ready · ${r.unavailableStock} unavailable
+      <br>${reasons[r.state]}${r.observedRent == null ? '' : ' · ' + cash(r.observedRent) + '/mo average lease'}</div>`).join('');
+    // The door count depicts the quoted conversion only. Text carries the complete comparison.
+    const doors = (n, cold) => Array.from({length:n}, () =>
+      `<i class="own-door${cold ? ' cold' : ''}"></i>`).join('');
+    const cards = options.map(o => {
+      const action = o.status === 'now' && o.cta?.a === 'devReview'
+        ? route('work',o.cta.v,o.cta.label) : '';
+      const rent = o.delta == null ? '' : `<div class="own-yard" aria-hidden="true"><span>${doors(1,false)}</span>→<span>${doors(o.count,o.count===1)}</span></div>
+        <p>At full lease,  ${o.count} × ${cash(o.newAsk)} replaces ${cash(o.oldAsk)}.
+        <b>${o.delta > 0 ? '+' : ''}${cash(o.delta)}/mo</b> change in gross asking rent before vacancy and costs.</p>`;
+      return `<details><summary>${esc(o.title)}${o.cost == null ? '' : ' · '+cash(o.cost)}
+        <small>${o.status === 'info' ? 'Evidence only' : o.blocker ? 'Wait · '+esc(o.blocker) : 'Review now'}
+        ${o.availableAfter == null ? '' : ' · '+cash(o.availableAfter)+' after work, bills &amp; cushion'}</small></summary>
+        <p>${esc(o.why)}</p>${rent}${o.figures ? '<p>'+esc(o.figures)+'</p>' : ''}
+        <p>${esc(o.tradeoff)}</p>${action}</details>`;
+    }).join('');
+    const v = sale.valuation;
+    const exit = `<details><summary>Sale outlook<small>${esc(sale.reason || 'Eligible for review')}
+      ${timing ? esc(' '+timing)+' Other obligations must still clear.' : ''}</small></summary>
+      ${v ? `<p>Indicative value ${cash(v.gross)} less ${cash(v.fee)} selling fee = ${cash(v.net)} net.
+        With ${cash(v.cash)} property cash, the receiving site gets ${cash(v.received)} at these terms.</p>
+        <p>Sale gain ${cash(v.saleGain)}. You give up ${cash(f.roll)}/mo in scheduled rent and this site’s capacity.</p>
+        ${route('sale','sale','Investment & sale')}` : 'No verified sale valuation.'}</details>`;
+    this.pauseForPopup('modal');
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal ownership" role="dialog" aria-modal="true" aria-labelledby="own-title">
+      <div class="row"><div class="grow"><small>Capital choices · Day ${this.sim.day}</small><h2 id="own-title">${esc(f.name)}</h2></div>
+      <button class="btn" data-a="modalClose">Back</button></div>
+      <section><b>Hold cash · ${cash(f.available)} after bills &amp; cushion</b>
+      <p>${esc(hold)} Recheck at the next monthly report.</p>
+      <details><summary>Property finances</summary>
+      <p>${cash(f.cash)} cash − ${cash(f.committed)} bills − ${cash(f.reserve)} cushion.</p>
+      <p>Credit ${cash(f.credit)} · term debt ${cash(f.term)} · ${cash(f.roll)}/mo lease rent.</p>
+      ${route('finance','finance','Review financing')}</details></section>
+      <details><summary>Unit mix · ${period.start === period.end ? 'Day '+period.end : 'Days '+period.start+'–'+period.end}
+      <small>${window ? 'Includes today so far' : 'No prior day observed yet'} · ${mix.reduce((n,r)=>n+r.losses,0)} space turnaways</small></summary>
+      <p>Requests through today can repeat. A missing size, no ready unit or missing climate service counts here. Zero losses cannot establish zero demand.</p>
+      ${rows}<p>Other losses across the site · price ${other.price}, competitor ${other.competitor}, convenience ${other.convenience}, service ${other.service}, reputation ${other.reputation}.</p>
+      ${route('work','market','Review market')}</details>
+      ${cards || '<p>No supported changes yet. Check the unit mix as requests arrive.</p>'}
+      ${exit}<button class="btn pri" data-a="modalClose">Keep operating</button></div></div>`;
+  }
   portfolioDecisionHtml(D) {
     const r = D.recommended; if (!r) return '';
     const fig = o => [o.cost != null ? `Cost ${money(o.cost, o.kind === 'repay')}` : '', o.cashAfter != null ? `cash after ${money(o.cashAfter, true)}` : '', o.availableAfter != null ? `<span class="${o.availableAfter < 0 ? 'neg' : ''}">available after bills &amp; cushion ${money(o.availableAfter, true)}</span>` : ''].filter(Boolean).join(' · ');
@@ -4146,6 +4207,8 @@ export class UI {
     const F0 = D.position.facts[r.site] || D.funding, away = F0 !== D.funding;
     const paying = `<p class="note funding-site" data-funding-site="${F0.k}"><b>Spending from ${esc(F0.name)}${away ? '</b> (not the property you are viewing)<b>' : ''}:</b> ${money(F0.cash)} cash · ${money(F0.available)} after bills and cushion. ${away ? "Each property pays for its own work; purchases use the viewed property's cash." : "Purchases and builds use the viewed property's cash."}</p>`;
     let h = `<h3>Capital decision</h3><section class="yard-loop capital-decision" data-capital-decision="${r.kind}"><small class="decision-kicker">Recommended now · ${esc(site(r))}</small><b>${esc(r.title)}</b><p class="note">${esc(r.why)}</p>${fig(r) ? `<p class="note">${fig(r)}</p>` : ''}${r.figures ? `<p class="note">${esc(r.figures)}</p>` : ''}${r.blocker ? `<p class="note"><b>${status(r)}:</b> ${esc(r.blocker)}</p>` : ''}<p class="note"><b>Trade-off:</b> ${esc(r.tradeoff)}</p>${cta(r, true)}${paying}</section>`;
+    if (developmentScope(this.sim, this.g.company).ok)
+      h = `<button class="btn own-open" data-a="ownership" data-v="${D.funding.k}"${this.ptAttr(D.funding.k)}>Compare investments · ${esc(D.funding.name)}</button>` + h;
     const F = D.focus;
     if (F) {
       const live = F.items.find(i => i.current), done = F.items.filter(i => i.current === false);
