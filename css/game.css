@@ -1753,3 +1753,28 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .care-prices {display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
 .care-prices span {background:#e5ede7;color:#234146;text-align:center;padding:9px 2px;border-radius:9px;font-size:14px}
 .care-prices b {display:block;font-size:17px}
+
+/* Moving desk. Keep the forecast and exits outside the scrolling plan. */
+.modal.move-panel { display:flex; flex-direction:column; gap:6px; padding:12px; max-height:94dvh; overflow:hidden; color:#223747; background:#fbf7ed; font-size:14px; line-height:1.3 }
+.move-body { overflow:auto; min-height:0; overscroll-behavior:contain }
+.move-body p { margin:5px 0 }
+.move-panel button,.move-entry { min-height:44px; min-width:44px; white-space:normal }
+.move-panel button { border-radius:9px; border:1px solid #9aaba9; color:#18333c; background:#fffdf7; padding:3px; font:bold 13px/1.2 system-ui; cursor:pointer }
+.move-panel small { font-size:12px; display:block }
+.move-panel button[aria-pressed=true],.move-panel button[data-v=owner] { background:#155454; color:white }
+.move-panel button:disabled { color:#586564; background:#e3e6e2; cursor:default }
+.move-panel button:focus-visible { outline:3px solid #a4490e; outline-offset:-3px }
+.move-row,.move-panel footer { display:flex; gap:4px; align-items:center; margin:5px 0; flex-wrap:wrap }
+.move-row button,.move-panel footer button { flex:1 }
+.move-list { display:grid; gap:6px }
+.move-totals { order:-1; flex:0 0 100%; text-align:center; font-weight:700; font-size:13px }
+.move-panel footer { border-top:1px solid #abbbb9; padding-top:5px; margin:0 }
+.move-grid { display:grid; gap:3px; margin:6px auto; padding:6px; background:#b2a895; border:4px solid #6c777b; border-bottom:0; box-shadow:inset 0 5px #857761; border-radius:7px 7px 0 0 }
+.move-grid.trolley { border:5px solid #466475; border-radius:12px; box-shadow:0 4px #273a44 }
+.move-grid .cargo { border-radius:5px; background:#ede5d7; color:#342919; padding:0 }
+.move-grid .c0,.move-grid .c1,.move-grid .c2,.move-grid .c3 { box-shadow:inset 0 4px #ffffff80,inset 0 -6px #0002,0 2px 2px #48382088; border:1px solid #62452a }
+.move-grid .c0 { background:linear-gradient(#d79a63 65%,#996541 66% 70%,#d79a63 71%) }
+.move-grid .c1 { background:#a8dce2; border:3px double #356781 }
+.move-grid .c2 { background:#f5cb68; border-radius:12px }
+.move-grid .c3 { background:linear-gradient(90deg,#ceb391 40%,#fff1ce 40% 60%,#ceb391 60%) }
+@media (prefers-reduced-motion:reduce) { .modal-bg:has(.move-panel) { animation:none } }

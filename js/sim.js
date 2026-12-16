@@ -1,3 +1,4 @@
+import { settleMove } from './moving.js';
 import { onCall, finishCall, blocksReply } from './tenantcare.js';
 import { recoverLeasing, startLeaseConsult, tourLeaseUnit, quoteLeaseUnit, finishLeaseConsult, leaveLeaseConsult } from './leasingconsult.js'; // MG-HUB-5R3 The Art of Leasing
 import { marketReach, shopperReach } from './careerscale.js';
@@ -2068,6 +2069,7 @@ export class Sim {
     if (!op || !CONVO_WORK_OPS.has(op) || (result?.ok === false && !result.resolved)) return;
     adminRecord(this, `convo:${c.id}`, 'convo', ADMIN_MINUTES.convo, { subject: c.key || null, op });
   }
+  act_moving(a) { return settleMove(this,a); }
   act_tenantCall(a) {
     const seq = adminSeq(this);
     const r = finishCall(this,a);
@@ -3874,6 +3876,10 @@ export class Sim {
       case 'elev': break; // elevator moves us
       case 'atunit': {
         ag.wait--;
+        if (ag.movingDone === 17) {
+          if (ag.wait <= 0) { ag.carry=false; this.milestone('first_cart_trip'); this.returnVisitCart(ag); }
+          break;
+        }
         if (u && ag.wait % 20 === 0) u.doorT = s.t;
         if (ag.wait <= 0) this.finishAtUnit(ag, u);
         break;
@@ -4049,13 +4055,17 @@ export class Sim {
         text: `The light near my unit is out.`, actions: [{ label: 'Assign repair', action: { type: 'ownerTaskFor', obj: lt.id } }, { label: 'Call an electrician ($250)', action: { type: 'cv', op: 'vendorFor', obj: lt.id } }, { label: 'Log it for later' }] }); }
     }
     if (u.access === 'drive') { this.depart(ag); return; }
+    this.returnVisitCart(ag);
+  }
+  returnVisitCart(ag) {
+    const s=this.s;
     if (ag.cart) {
       const corrals = this.objs('corral').filter((c) => c.cstate === 'operating');
       const home = s.objects[ag.cartHome];
       const target = home && home.cstate === 'operating' ? home : corrals[0];
       let p = target && this.goTo(ag, target.f || 0, target.x, target.y) ? ag.path : null;
       const pReturn = p ? (p.length < 28 ? 0.93 : 0.78) : 0;
-      if (p && this.rnd() < pReturn) { ag.corral = target.id; ag.st = 'retCart'; return; }
+      if (p && (ag.escortCart || this.rnd() < pReturn)) { ag.corral = target.id; ag.st = 'retCart'; return; }
       this.dropCart(ag);
     }
     this.goToVehicle(ag);

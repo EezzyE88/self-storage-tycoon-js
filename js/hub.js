@@ -1,5 +1,5 @@
 // SST Activity Hub (MG-HUB-1), simulation side. No DOM.
-// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Live: MG-01, MG-02, MG-03, MG-04, MG-07–MG-10.
+// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Live: MG-01, MG-02, MG-03, MG-04, MG-06–MG-10, MG-13, MG-14, MG-17, MG-22.
 //   MG-03 and MG-04 are the Owner's leasing consultation and unit tour at the office counter (js/leasingconsult.js, MG-HUB-5R3),
 //   a sheet rather than a first-person walk; an unattended game is unchanged until the Owner takes over a customer.
 //   The rest stay registered as planned so no ID is ever reused or dropped.
@@ -20,15 +20,15 @@ import { maintKind, maintJobCheck } from './maint.js'; // MG-HUB-4 Maintenance S
 export const HUB_CATALOGUE = [
   ['MG-01', 1, 'Move-out turnaround', 'live'], ['MG-02', 2, 'Lost key service and lock drilling', 'live'],
   ['MG-03', 3, 'Unit size consultation', 'live'], ['MG-04', 4, 'Unit tour and sales conversation', 'live'],
-  ['MG-05', 5, 'Blocked drive aisle', 'planned'], ['MG-06', 6, 'Cart loading assistance', 'planned'],
+  ['MG-05', 5, 'Blocked drive aisle', 'planned'], ['MG-06', 6, 'Cart loading assistance', 'live'],
   ['MG-07', 7, 'Jammed roll-up door', 'live'], ['MG-08', 8, 'Gate and keypad fault', 'live'],
   ['MG-09', 9, 'Dark hallway and elevator quick fixes', 'live'], ['MG-10', 10, 'Cart roundup', 'live'],
   ['MG-11', 11, 'Lien auction auctioneer', 'planned'], ['MG-12', 12, 'Auction preview', 'planned'],
   ['MG-13', 13, 'Rent negotiation', 'live'], ['MG-14', 14, 'Retention call', 'live'],
   ['MG-15', 15, 'New rental preparation', 'planned'], ['MG-16', 16, 'Supply delivery and restocking', 'planned'],
-  ['MG-17', 17, 'Tenant unit transfer', 'planned'], ['MG-18', 18, 'Leak hunt and rainy day containment', 'planned'],
+  ['MG-17', 17, 'Tenant unit transfer', 'live'], ['MG-18', 18, 'Leak hunt and rainy day containment', 'planned'],
   ['MG-19', 19, 'Drainage clearing', 'planned'], ['MG-20', 20, 'Flood preparation with sandbags', 'planned'],
-  ['MG-21', 21, 'Sign and light refurbishment', 'planned'], ['MG-22', 22, 'Unit organization service', 'planned'],
+  ['MG-21', 21, 'Sign and light refurbishment', 'planned'], ['MG-22', 22, 'Unit organization service', 'live'],
   ['MG-23', 23, 'Community event setup', 'planned'], ['MG-24', 24, 'Pest hunt', 'planned'],
   ['MG-25', 25, 'Curb appeal and open house preparation', 'planned'],
 ].map(([id, n, title, status]) => Object.freeze({ id, n, title, status }));
