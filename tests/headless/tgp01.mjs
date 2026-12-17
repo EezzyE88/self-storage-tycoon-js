@@ -95,6 +95,17 @@ for (const [amount, count, qualified] of [[4000, 1, 2], [8000, 2, 3], [14000, 3,
   props[0].sim.s.coTier = qualified;
   assert.equal(portfolioCareer(props).target.n, qualified);
 }
+// A retained 750 record survives downsizing even when the 5×5 goal is still open.
+{
+  const c = {props:[{name:'Summit',sim:graduated()}],active:0};
+  const v = companyGoals(c);
+  for (const r of v.rows) if (/^(built|leased)-[0-9]+$/.test(r.id)) v.state.earned[r.id] = 1;
+  const board = companyGoals(c);
+  assert.equal(board.resolvePin('built').id,'built-750');
+  assert.equal(board.resolvePin('leased').id,'leased-750');
+  assert.ok(!focusOptions(c,5).some(r => r.id === 'built-small'));
+  assert.ok(focusOptions(c,5,true).some(r => r.id === 'built-small'));
+}
 const maple = graduated();
 const company = {props: [{name: 'Maple', sim: maple}], active: 0};
 assert.ok(focusOptions(company, 4).some(row => row.id === 'built-50'));

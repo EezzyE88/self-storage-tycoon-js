@@ -152,7 +152,8 @@ export function companyGoals(company) {
   for (const row of rows) row.rewards = REWARDS[row.id.split(':')[0]] || [];
   const lookup = key => {
     if (key === 'built' || key === 'leased') {
-      const series = rows.filter(row => row.id.startsWith(key + '-'));
+      // The separate 5×5 goal (built-small) is never a construction rung.
+      const series = rows.filter(row => row.id.startsWith(key + '-') && /-\d+$/.test(row.id));
       return series.find(row => row.earned == null) || series.at(-1);
     }
     return rows.find(row => row.id === key);
@@ -224,7 +225,10 @@ export function focusOptions(company, tier, all = false) {
   const v = companyGoals(company);
   if (!v) return [];
   const slot = goalSlot(company.props[company.active].sim, company.active);
-  const next = prefix => v.rows.find(r => r.id.startsWith(prefix + '-') && r.earned == null)?.id;
+  const next = prefix => {
+    const row = v.resolvePin(prefix);
+    return row.earned == null ? row.id : undefined;
+  };
   const keys = {2: ['profit:'+slot, 'restore:'+slot, next('built'), next('leased')], 3: ['properties','two-profits','cash',next('built')],
     4: [next('built'),next('leased'),'two-profits'], 5: [next('built'),next('leased'),'cash']}[tier] ?? [];
   return v.rows.filter(r => r.earned == null && !v.pins.some(p => p.id === r.id) && (all || keys.includes(r.id)));

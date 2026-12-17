@@ -1811,4 +1811,4 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 #ui .hub-modal .btn, #ui .request-handling .btn {
   height:auto; min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere;
 }
-#ui .request-handling .btn { margin-top:4px; }
+#ui .hub-modal .grow > .btn, #ui .request-handling > .btn { display:flex; margin-top:6px; }

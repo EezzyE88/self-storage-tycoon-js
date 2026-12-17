@@ -837,7 +837,7 @@ export class UI {
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
-    this.moveQuiet=null; this.hWalkKey=null; this.leaseOQ=null;
+    this.moveQuiet = null; this.hWalkKey = null; this.leaseOQ = null;
     this.leaveCare();
     this.developmentFundingReview = null;
     this.inspectionPresentation?.reset(this.sim);
@@ -4325,7 +4325,7 @@ export class UI {
         <p>${Object.entries(info.kinds).map(([k,n]) => esc(k)+' × '+n).join(' · ') || 'No reward claims'}${info.juniper ? ' · Juniper acquired' : ''}</p>
         <p>${choices.map(c => 'Tier '+c.tier+' · '+esc(c.outcome)+' '+esc(c.id)).join(' · ') || 'No chapter focus chosen'}</p>
         <p>Current board · ${view.rows.filter(r => r.earned != null).length}/${view.rows.length} earned</p>`;
-      const nextAmbitions = ['built', 'leased'].map(prefix => view.rows.find(r => r.id.startsWith(prefix + '-') && r.earned == null)).filter(Boolean);
+      const nextAmbitions = ['built', 'leased'].map(view.resolvePin).filter(r => r.earned == null);
       if (nextAmbitions.length) content += `<p>Fill and stabilize existing stock, then compare a build with the other properties’ reserves. The 750-unit and 750-lease goals are optional.</p><p>${nextAmbitions.map(r => `${esc(r.label)} · ${r.current}/${r.target}`).join(' · ')}</p>`;
       else content += '<p><b>Both 750 ambitions earned.</b> Your record stands even if you sell a property or leases end.</p>';
       content += this.stewardshipHtml(company) + button('chapterDevelopment','Review development stages','data-v="Develop this property"') +
@@ -4342,8 +4342,8 @@ export class UI {
     if (swapping) {
       content += '<h3>Choose a pin to replace</h3>'+view.state.pins.map(key => button('chapterSwap','Replace '+(view.resolvePin(key) ? label(view.resolvePin(key)) : key+' (unavailable)'),`data-tier="${tier}" data-goal="${esc(swapping)}" data-v="${esc(key)}"`)).join('');
     } else {
-      content += '<h3>Optional focus</h3>'+options.map(r => button('chapterSelect',label(r),`data-tier="${tier}" data-v="${esc(r.id)}"`)).join('');
-      if (!all && tier < 5) content += button('chapterAll','Choose a different goal',`data-v="${tier}"`);
+      if (options.length) content += '<h3>Optional focus</h3>'+options.map(r => button('chapterSelect',label(r),`data-tier="${tier}" data-v="${esc(r.id)}"`)).join('');
+      if (!all && (tier < 5 || focusOptions(company, tier, true).length > options.length)) content += button('chapterAll','Choose a different goal',`data-v="${tier}"`);
     }
     this.pauseForPopup('modal');
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal company-goals-modal" role="dialog" aria-modal="true" aria-label="${esc(T.name)}"><div class="row"><h2 class="grow">${esc(T.name)}</h2>${button('modalClose','Close')}</div>${content}${button('modalClose',swapping ? 'Cancel' : 'Continue playing')}</div></div>`;
@@ -5410,7 +5410,7 @@ export class UI {
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
       <div class="row wrap">${pick('hand', 'right', st.hand, 'Stick on left')}${pick('hand', 'left', st.hand, 'Stick on right')}${tog('reduce', st.reduce, 'Reduced motion')}${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? tog('haptics', st.haptics, 'Vibration on bumps') : ''}</div>${typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? '' : '<p class="note">This device can’t vibrate (iPhone Safari doesn’t allow it), so bumps shake the view and thud instead.</p>'}
       <div class="row wrap">${[0.6, 1, 1.5].map((x) => pick('sens', String(x), String(st.sens), x === 1 ? 'Look speed: normal' : x < 1 ? 'Look speed: slow' : 'Look speed: fast')).join('')}</div>
-      <div class="row wrap">${tog('offers', st.offers, 'Cart and tenant call shortcuts')}${tog('counter', st.counter, 'Offer to help counter customers')}</div>
+      <div class="row wrap">${tog('offers', st.offers, 'Activity shortcuts')}${tog('counter', st.counter, 'Offer to help counter customers')}</div>
       <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)}) · units turned over: ${r.units} (best ${secs(r.unitBest)}) · lockouts helped: ${r.locks} (best ${secs(r.lockBest)}) · repairs by hand: ${r.fixes} (best ${secs(r.fixBest)})</p>
     </div></div>`;
     // Keep real customer decisions ahead of practice and unavailable activities.
