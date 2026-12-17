@@ -874,9 +874,11 @@ for (const ev of ['pointerdown', 'keydown', 'pointercancel']) window.addEventLis
 window.addEventListener('blur', (e) => { if (e.target === window) game.releaseGuard.clear(); }, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => game.releaseGuard.clear());
 window.addEventListener('click', (e) => { if (game.releaseGuard.click(e)) { e.preventDefault(); e.stopPropagation(); } }, { capture: true, passive: false });
-// iPhone Safari ignores user-scalable=no: block page pinch/double-tap zoom so gestures drive the camera only
-for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
-document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+// Leave native page magnification available over management controls.
+// Only the world canvas owns camera pinches and double taps.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) {
+  canvas.addEventListener(ev, e => e.preventDefault(), { passive: false });
+}
 // iOS only unlocks WebAudio from touchend/click, and suspends ("interrupted") it when the app is backgrounded
 for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, () => game.audio.unlock(), { capture: true, passive: true });
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* Safari 17+ only */ }

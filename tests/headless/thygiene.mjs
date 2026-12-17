@@ -1,0 +1,23 @@
+// Complement rendered enforcement and real two-pointer tests. These are source contracts only.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+const html=readFileSync('index.html','utf8'), css=readFileSync('css/game.css','utf8');
+const scripts=[...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+assert.equal(scripts.length,2);
+assert.doesNotMatch(html,/data-pplx-inline-edit|INLINE_EDIT_/);
+assert.match(scripts[0][1],/type="importmap"/);
+assert.equal(JSON.parse(scripts[0][2]).imports.three,'./vendor/three.module.min.js');
+assert.match(scripts[1][1],/type="module" src="js\/main.js"/);
+const hash=createHash('sha256').update(scripts[0][2]).digest('base64');
+assert.ok(html.includes("script-src 'self' 'sha256-"+hash+"'; script-src-attr 'none'; worker-src 'self';"));
+assert.match(html,/connect-src 'self';/);
+console.log('PASS boot scripts and CSP digest');
+assert.match(html,/media="print" href="https:\/\/api.fontshare.com/);
+assert.match(css,/--font: [^;]+system-ui[^;]+sans-serif;/);
+assert.doesNotMatch(html,/maximum-scale|user-scalable/);
+assert.match(css,/body \{ touch-action: manipulation;/);
+assert.match(css,/#view \{[^}]*touch-action: none;/);
+assert.match(css,/\.modal \{[^}]*touch-action: manipulation;/);
+console.log('PASS nonblocking font link, system fallback and gesture boundaries');
+console.log('ALL PASS: Hygiene');

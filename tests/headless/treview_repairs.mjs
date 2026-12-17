@@ -85,7 +85,7 @@ await test('#3 ring labels avoid blueprint captions, and no blueprint caption is
 await test('#4 the docked instruction strip keeps the how-to line visible',()=>{
   const {ui,sim}=fixture(0),box={innerHTML:''};ui.$=()=>box;ui.rend.setFocus=()=>{};ui.currentBlueprintPlan=()=>null;delete ui.renderTut;sim.s.tut.beat=BEATS.findIndex(b=>b.id==='makeready');ui.tutMin=true;UI.prototype.renderTut.call(ui,true);
   assert.match(box.innerHTML,/<span class="how-line">In the unit panel that opened|<span class="how-line">It.s on the drive-up row/);
-  const css=readFileSync('css/game.css','utf8');assert.match(css,/#ui\.has-sheet \.tut:not\(\.offer\):not\(\.scen\) \.how-line, #ui:has\(\.actionbar\) \.tut:not\(\.offer\):not\(\.scen\) \.how-line \{ display:block; max-height:min\(24dvh, 180px\); overflow-y:auto/);assert.match(css,/#ui \.tut \.how-line \{ display:none; \}/);assert.match(css,/touch-action:pan-y; white-space:normal; overflow-wrap:anywhere/);});
+  const css=readFileSync('css/game.css','utf8');assert.match(css,/#ui\.has-sheet \.tut:not\(\.offer\):not\(\.scen\) \.how-line, #ui:has\(\.actionbar\) \.tut:not\(\.offer\):not\(\.scen\) \.how-line \{ display:block; max-height:min\(24dvh, 180px\); overflow-y:auto/);assert.match(css,/#ui \.tut \.how-line \{ display:none; \}/);assert.match(css,/touch-action:pan-y pinch-zoom; white-space:normal; overflow-wrap:anywhere/);});
 
 // ---------- #5 hallway: missing / ordered / built, with a working route to time and no auto-resume
 function upLesson(){const s=makeMaple(20260929);s.s.tut={on:false,done:true,flags:{}};s.s.lesson={id:'up',idMark:s.s.nextId,built:[],flags:{},entered:true};s.s.cash=1e6;s.s.open=false;return s;}
