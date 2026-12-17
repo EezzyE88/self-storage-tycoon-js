@@ -145,7 +145,7 @@ export class SkyDome {
     const on = !!cam; this.mesh.visible = on; if (!on) return;
     this.mesh.position.copy(cam.position);
     const top = this.u.top.value, hz = this.u.horizon.value, tw = 4 * night * (1 - night); // tw: dawn/dusk twilight
-    top.copy(sky).multiplyScalar(0.8 - overcast * 0.12).lerp(this._navy ||= new THREE.Color(0x142038), night * 0.55);
+    top.copy(sky).multiplyScalar(0.8 - overcast * 0.12).lerp(this._blue ||= new THREE.Color(0x6f9cc4), (1 - night) * (1 - overcast) * 0.5).lerp(this._navy ||= new THREE.Color(0x142038), night * 0.55);
     hz.copy(sky).lerp(haze, 0.3).lerp(this._warm ||= new THREE.Color(0xe8b48a), Math.min(0.6, golden * 0.45 + tw * 0.45) * (1 - overcast * 0.8));
     hz.multiplyScalar(1.1 - night * 0.3);
     this.u.ground.value.copy(haze).multiplyScalar(0.6);

@@ -1813,8 +1813,8 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 }
 #ui .hub-modal .grow > .btn, #ui .request-handling > .btn { display:flex; margin-top:6px; }
 
-/* VA-01 sound captions (optional, Settings > Audio): above the bottom controls, never intercepting touches */
-#sndcap { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 900; pointer-events: none;
+/* VA-01 sound captions (optional, Settings > Audio): over the scene, clear of the top HUD and bottom controls, never intercepting touches */
+#sndcap { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 900; pointer-events: none;
   background: rgba(23, 39, 52, 0.9); color: #f4f1e8; font: 600 14px/1.3 system-ui, -apple-system, sans-serif; padding: 6px 12px; border-radius: 10px; opacity: 0; transition: opacity .2s; max-width: 80vw; text-align: center; }
 #sndcap.show { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #sndcap { transition: none; } }

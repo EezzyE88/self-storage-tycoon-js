@@ -1042,8 +1042,8 @@ export class Renderer {
     }
   }
   syncMiniView() {
-    if (this.miniView === this.view) return; this.miniView = this.view; const v = this.view;
-    for (const mesh of this.miniG.children) { const f = mesh.userData.f; mesh.visible = f > 0 ? v === 'ext' || f === v : !(Number.isInteger(v) && v > 0); } // same rule as applyView
+    if (this.miniView === this.view) return; this.miniView = this.view; const v = this.view, fp = !!this.fpCam && Number.isInteger(v);
+    for (const mesh of this.miniG.children) { const f = mesh.userData.f; mesh.visible = fp ? f <= v : f > 0 ? v === 'ext' || f === v : !(Number.isInteger(v) && v > 0); } // same rules as applyView / applyFpView
   }
   scaffold(o, x, z, w, d, h, f) {
     const ord = this.sim.s.orders.find((q) => q.id === o.order);
@@ -2037,6 +2037,13 @@ export class Renderer {
       const b = m.userData.baseScale ||= m.scale.clone();
       if (on) m.scale.set(b.x * FP_PLAQUE, b.y * FP_PLAQUE, b.z); else m.scale.copy(b);
     }
+    // VA-01: at eye level the unit status band sits down on the parapet as a painted strip instead of floating above
+    // the roofline; same color and state, restored exactly when the walk ends.
+    for (const a of this.anim) {
+      if (a.k !== 'unitStatus') continue; const m = a.mesh, b = m.userData.basePos ||= m.position.clone();
+      if (on) m.position.set(b.x, b.y - 0.15, b.z); else m.position.copy(b);
+    }
+    this.miniView = undefined;
     if (this.fpSigns !== on) { this.fpSigns = on; this.updateStatusMarks(true); }
   }
 }
