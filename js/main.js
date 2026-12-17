@@ -559,6 +559,16 @@ installShowcase(game);
 game.designer = new Designer(game);
 window.__game = game;
 
+// A slow font stylesheet must never hold up the first playable frame.
+// Use system fonts immediately, then remeasure controls if web fonts arrive.
+const fontSheet = document.getElementById('game-fonts');
+if (fontSheet) {
+  const remeasure = () => requestAnimationFrame(() => game.ui.syncControlLayout());
+  fontSheet.addEventListener('load', remeasure, { once: true });
+  document.fonts?.addEventListener?.('loadingdone', remeasure);
+  fontSheet.media = 'all';
+}
+
 
 // ---------------------------------------------------------------- simulation stepping
 const BG_EVENTS = { fault: (e, sm) => e.sev === 'critical' ? `${sm.objName(sm.s.objects[e.obj]) || 'Equipment'} failed` : null, cash_warn: (e) => e.msg, access_lost: (e) => `${e.n > 1 ? e.n + ' units' : e.name} lost customer access`, access_restored: (e) => `${e.n > 1 ? e.n + ' units' : e.name} regained customer access`, power_shed: (e) => `Power exceeded - ${e.name} shut off`, moveout: () => 'A tenant moved out', lease: () => 'New lease signed', scenario_end: (e) => e.won ? 'Scenario complete' : 'Scenario failed' };
