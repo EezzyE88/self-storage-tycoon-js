@@ -1,6 +1,10 @@
 // Procedural WebAudio: property sounds + calm generative music. Unlocked by the first user gesture.
+import { readPrefs, writePrefs } from './presentprefs.js';
+// VA-01 sound captions: meaningful non-speech sounds, always also shown in the game itself. Optional, off by default.
+export const SOUND_CAPTIONS = Object.freeze({ rollup: 'Roll-up door', latch: 'Latch clicks', gate: 'Gate motor', keypad: 'Keypad beeps', fault: 'Fault alert',
+  dumpster: 'Dumpster clang', cart: 'Cart rolls', thunder: 'Thunder', repair: 'Repair complete', complete: 'Job complete', attention: 'Needs attention' });
 export class Audio {
-  constructor() { this.ctx = null; this.vol = { master: 0.75, sfx: 0.6, music: 0.4, amb: 0.35 }; this.last = {}; this.musicOn = true; this.background = false; this.sources = new Set(); this.reverbs = []; }
+  constructor() { const P = readPrefs(); this.ctx = null; this.vol = { master: P.master, sfx: P.sfx, music: P.music, amb: P.amb }; this.last = {}; this.musicOn = P.musicOn; this.muted = P.muted; this.captions = P.captions; this.onCaption = null; this.out = null; this.background = false; this.sources = new Set(); this.reverbs = []; }
   unlock() {
     if (this.background || document.hidden) return;
     if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().then(() => { if (!this.background && !document.hidden) { this.nextNote = this.ctx.currentTime + 0.1; this.applyVol(); } else this.ctx.suspend().catch(() => {}); }).catch(() => {}); else this.applyVol(); return; }
@@ -35,7 +39,7 @@ export class Audio {
   applyVol() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.ramp(this.master.gain, this.background ? 0 : this.vol.master, t, 0.035);
+    this.ramp(this.master.gain, this.background || this.muted ? 0 : this.vol.master, t, 0.035);
     this.ramp(this.sfx.gain, this.vol.sfx, t, 0.035);
     this.ramp(this.mus.gain, this.musicOn ? this.vol.music * 0.5 : 0, t, 0.08);
     this.ramp(this.amb.gain, this.vol.amb * 0.4, t, 0.08);
@@ -65,7 +69,22 @@ export class Audio {
     this.stopAmbience();
     if (c.state === 'running') c.suspend().catch(() => {});
   }
-  setVol(k, v) { if (!(k in this.vol) || !Number.isFinite(v)) return; this.vol[k] = Math.max(0, Math.min(1, v)); this.applyVol(); }
+  setVol(k, v) { if (!(k in this.vol) || !Number.isFinite(v)) return; this.vol[k] = Math.max(0, Math.min(1, v)); this.applyVol(); this.save(); }
+  // VA-01: one-action mute (keeps the slider levels) and device-local persistence of every audio choice.
+  setMuted(m) { this.muted = !!m; this.applyVol(); this.save(); }
+  setMusic(on) { this.musicOn = !!on; this.applyVol(); this.save(); }
+  setCaptions(on) { this.captions = !!on; this.save(); }
+  save() { writePrefs({ ...this.vol, musicOn: this.musicOn, muted: this.muted, captions: this.captions }); }
+  // VA-01: a cue placed in the scene. pan -1..1 (left..right of the listener), dist in world units. Bounded distance
+  // gain, never louder than the plain cue; mono-compatible (stereo panning only, no headphone-only spatialization).
+  playAt(k, pan = 0, dist = 0) {
+    const c = this.ctx; if (!c || this.background || document.hidden || c.state !== 'running') return;
+    const g = c.createGain(); g.gain.value = Math.max(0.25, Math.min(1, 1.6 / (1 + Math.max(0, dist) * 0.45)));
+    let node = g; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan || 0)); p.connect(g); node = p; }
+    g.connect(this.sfx); const prev = this.out; this.out = node;
+    try { this.play(k); } finally { this.out = prev; }
+    setTimeout(() => { try { node.disconnect(); g.disconnect(); } catch (_) {} }, 3500);
+  }
   envelope(gain, dur, attack) {
     // A rounded onset and an exact silent endpoint avoid clicks at source start/stop.
     const curve = new Float32Array(96), a = Math.min(Math.max(attack, 0.015), dur * 0.45);
@@ -75,7 +94,7 @@ export class Audio {
     }
     curve[0] = curve[curve.length - 1] = 0; return curve;
   }
-  tone(freq, dur, { type = 'sine', gain = 0.08, attack = 0.025, dest = this.sfx, slide = 0, delay = 0, rev = 0 } = {}) {
+  tone(freq, dur, { type = 'sine', gain = 0.08, attack = 0.025, dest = this.out || this.sfx, slide = 0, delay = 0, rev = 0 } = {}) {
     const c = this.ctx; if (!c || this.background || document.hidden || c.state !== 'running' || !(dur > 0)) return; const t = c.currentTime + Math.max(0, delay);
     const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
@@ -87,7 +106,7 @@ export class Audio {
     o.onended = () => { this.sources.delete(o); o.disconnect(); g.disconnect(); send?.disconnect(); };
     o.start(t); o.stop(t + dur + 0.015);
   }
-  noise(dur, { gain = 0.035, freq = 700, q = 0.5, type = 'bandpass', delay = 0, dest = this.sfx, sweep = 0 } = {}) {
+  noise(dur, { gain = 0.035, freq = 700, q = 0.5, type = 'bandpass', delay = 0, dest = this.out || this.sfx, sweep = 0 } = {}) {
     const c = this.ctx; if (!c || this.background || document.hidden || c.state !== 'running' || !(dur > 0)) return; const t = c.currentTime + Math.max(0, delay);
     const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
     const f = c.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
@@ -104,10 +123,12 @@ export class Audio {
     // Real-time limits, independent of 1x/2x/4x. Routine property activity remains a background layer.
     const cooldown = {click:90, tab:140, confirm:400, refuse:650, place:100, complete:1200, rent:1800,
       lease:1100, gate:1800, keypad:1600, rollup:1500, cart:1600, chime:1400, fault:2800,
-      repair:900, work:1800, kaching:700, attention:2200, milestone:2200, flourish:2200, shutter:600};
+      repair:900, work:1800, kaching:700, attention:2200, milestone:2200, flourish:2200, shutter:600,
+      latch:250, dumpster:600, step:0, clink:120};
     if (!(k in cooldown) || !this.throttle(k, cooldown[k])) return;
     if (['gate','keypad','rollup','cart','chime','work'].includes(k) && !this.throttle('property', 350)) return;
     if (['rent','lease','complete','repair','milestone','flourish'].includes(k) && !this.throttle('success', 300)) return;
+    if (this.captions && this.onCaption && SOUND_CAPTIONS[k]) { try { this.onCaption(SOUND_CAPTIONS[k]); } catch (_) {} }
     switch (k) {
       case 'click': this.tone(420, 0.10, { gain: 0.045 }); break;
       case 'kaching': this.tone(1319, 0.09, { gain: 0.03 }); this.tone(1760, 0.22, { gain: 0.026, delay: 0.07, rev: 0.25 }); this.noise(0.08, { gain: 0.012, freq: 3200, q: 0.6 }); break; // A3 shop till
@@ -120,7 +141,14 @@ export class Audio {
       case 'lease': [392,494,659].forEach((f,i)=>this.tone(f,0.36,{gain:0.045,delay:i*0.11,rev:0.22})); break;
       case 'gate': this.noise(0.85, { gain: 0.025, freq: 220, q: 0.5, sweep: 80 }); this.tone(85, 0.8, { gain: 0.016, attack: 0.1 }); break;
       case 'keypad': [587,659].forEach((f,i)=>this.tone(f,0.13,{gain:0.017,delay:i*0.14})); break;
-      case 'rollup': this.noise(0.65, { gain: 0.025, freq: 650, q: 0.45, sweep: -250 }); this.noise(0.3,{gain:0.009,freq:1100,q:0.5,delay:0.18}); break;
+      // VA-01 tactile steel roll-up within the accepted soft palette (sine tones, filters <= 1.1 kHz, Q <= 0.5): a coiling
+      // rumble, the slats ticking into the drum and a soft stop at the head.
+      case 'rollup': this.noise(0.75, { gain: 0.022, freq: 560, q: 0.45, sweep: -220 }); for (let i = 0; i < 6; i++) this.noise(0.04, { gain: 0.007, freq: 1100 - i * 60, q: 0.5, delay: 0.06 + i * 0.1 }); this.tone(92, 0.22, { gain: 0.018, delay: 0.72 }); break;
+      case 'latch': this.noise(0.035, { gain: 0.016, freq: 1100, q: 0.5 }); this.tone(780, 0.05, { gain: 0.008, delay: 0.06 }); break;
+      case 'dumpster': this.tone(118, 0.55, { gain: 0.03 }); this.tone(187, 0.4, { gain: 0.014 }); this.noise(0.18, { gain: 0.03, freq: 420, q: 0.5 }); break;
+      case 'clink': this.tone(740, 0.07, { gain: 0.007 }); break;
+      // rubber-soled step: short and dull; this.stepTone is set by the caller (interior slab vs exterior asphalt)
+      case 'step': this.noise(0.07, { gain: 0.007, freq: this.stepTone || 300, q: 0.5, type: 'lowpass' }); break;
       case 'cart': this.noise(0.45, { gain: 0.018, freq: 380, q: 0.5 }); break;
       case 'chime': this.tone(659, 0.55, { gain: 0.025, rev: 0.2 }); this.tone(523, 0.65, { gain: 0.02, delay: 0.25, rev: 0.2 }); break;
       case 'fault': this.tone(440, 0.26, { gain: 0.045 }); this.tone(349, 0.32, { gain: 0.04, delay: 0.18 }); break;
@@ -144,11 +172,11 @@ export class Audio {
     const c = this.ctx;
     if (!c || this.background || document.hidden || c.state !== 'running' || this.ambientNodes?.length) return;
     const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
-    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; this.ambF = f;
     this.ambG = c.createGain(); this.ambG.gain.value = 0; src.connect(f); f.connect(this.ambG); this.ambG.connect(this.amb); src.start();
     const hum = c.createOscillator(); hum.type = 'sine'; hum.frequency.value = 58; const hf = c.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 160;
     this.humG = c.createGain(); this.humG.gain.value = 0; hum.connect(hf); hf.connect(this.humG); this.humG.connect(this.amb); hum.start();
-    const rs = c.createBufferSource(); rs.buffer = this.noiseBuf; rs.loop = true; const rf = c.createBiquadFilter(); rf.type = 'bandpass'; rf.frequency.value = 1100; rf.Q.value = 0.4;
+    const rs = c.createBufferSource(); rs.buffer = this.noiseBuf; rs.loop = true; const rf = c.createBiquadFilter(); rf.type = 'bandpass'; rf.frequency.value = 1100; rf.Q.value = 0.4; this.rainF = rf;
     this.rainG = c.createGain(); this.rainG.gain.value = 0; rs.connect(rf); rf.connect(this.rainG); this.rainG.connect(this.amb); rs.start();
     this.ambientSources = [src, hum, rs];
     this.ambientNodes = [src, f, this.ambG, hum, hf, this.humG, rs, rf, this.rainG];
@@ -160,13 +188,16 @@ export class Audio {
     this.ambG = this.humG = this.rainG = null;
   }
   // called each frame with coarse world state
-  update({ night = 0, rain = false, wind = 0, hvac = 0, speed = 1, mode = 'day' }) {
+  update({ night = 0, rain = false, wind = 0, hvac = 0, speed = 1, mode = 'day', inside = false }) {
     const c = this.ctx; if (!c || this.background || document.hidden || c.state !== 'running') return; const t = c.currentTime;
     this.startAmbience();
     // automation events pile up if re-issued every frame: only touch a param when its target moves
     this.ramp(this.ambG.gain, 0.08 + (1 - night) * 0.06 + (+wind || 0) * 0.05, t, 0.5);
-    this.ramp(this.humG.gain, Math.min(0.05, hvac * 0.02), t, 0.5);
-    this.ramp(this.rainG.gain, rain === true ? 0.025 : 0.025 * (+rain || 0), t, 0.45);
+    this.ramp(this.humG.gain, inside ? Math.max(0.012, Math.min(0.05, hvac * 0.02)) : Math.min(0.05, hvac * 0.02), t, 0.5);
+    // VA-01: indoors the outside air and rain are muffled; a quiet room tone keeps the corridor from sounding empty.
+    this.ramp(this.rainG.gain, (rain === true ? 0.025 : 0.025 * (+rain || 0)) * (inside ? 0.4 : 1), t, 0.45);
+    if (this.ambF) this.ramp(this.ambF.frequency, inside ? 240 : 420, t, 0.4);
+    if (this.rainF) this.ramp(this.rainF.frequency, inside ? 620 : 1100, t, 0.4);
     if (!this.musicOn || this.vol.music <= 0) return;
     this.music(t, night, mode);
   }

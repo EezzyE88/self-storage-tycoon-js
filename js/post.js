@@ -85,16 +85,19 @@ export class PostFX {
   render(scene, camera) {
     const r = this.rend.r, dt = 1 / 60;
     const strong = this.mode === 'strong';
+    // VA-01 eye-level profile: no tilt-shift blur and almost no grain in first person (a lens effect for a diorama
+    // seen from above, not for standing inside it); the night glow and a light vignette remain.
+    const fp = !!this.rend.fpCam && camera === this.rend.fpCam && !strong;
     const H = this.u.res.value.y, scale = H / 900; // blur radius tracks resolution
-    const tgtBlur = (strong ? 9 * this.strength : 3.2) * scale;
+    const tgtBlur = fp ? 0 : (strong ? 9 * this.strength : 3.2) * scale;
     const tall = H > this.u.res.value.x * 1.2 ? 1.35 : 1; // portrait phones: keep more of the diorama sharp
     const tgtBand = (strong ? 0.1 + (1 - this.strength) * 0.18 : 0.3) * tall;
-    const tgtVign = strong ? 0.3 : 0.16;
-    const a = this.snapNext ? 1 : 0.12; this.snapNext = false; this.cur.blur += (tgtBlur - this.cur.blur) * a; this.cur.band += (tgtBand - this.cur.band) * a; this.cur.vign += (tgtVign - this.cur.vign) * a;
+    const tgtVign = strong ? 0.3 : fp ? 0.12 : 0.16;
+    const a = this.snapNext || (fp && this.cur.blur > 0 && this.cur.blur < 0.05) ? 1 : fp ? 0.35 : 0.12; this.snapNext = false; this.cur.blur += (tgtBlur - this.cur.blur) * a; this.cur.band += (tgtBand - this.cur.band) * a; this.cur.vign += (tgtVign - this.cur.vign) * a;
     this.u.blurPx.value = this.cur.blur; this.u.band.value = this.cur.band; this.u.vign.value = this.cur.vign;
     this.u.focusY.value = strong ? this.focus : 0.5;
     this.u.glow.value = Math.max(0, (this.rend.nightK || 0) - 0.15) * 1.3; // lamps only bloom after dusk
-    this.u.grainAmt.value = strong ? 0.018 : 0.01;
+    this.u.grainAmt.value = strong ? 0.018 : fp ? 0.003 : 0.01;
     this.u.look.value = LOOKS[this.look] ?? 0;
     this.u.time.value = (this.u.time.value + dt) % 100;
     try {

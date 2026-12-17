@@ -1,3 +1,4 @@
+import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
 import { nextWelcome } from './welcome.js';
 import { welcomeEntry, welcomeAction, cancelWelcome } from './welcomeview.js';
 import { movingOffers } from './moving.js';
@@ -749,7 +750,7 @@ export class UI {
       case 'saveCode': this.showSave(); break;
       case 'saveFile': this.g.saveFile(); break;
       case 'loadOpen': this.showLoad(); break;
-      case 'gfx': { const g = this.g; if (g.autoQ) { g.autoQ = false; g.rend.setQuality(2); } else if (g.rend.quality > 0) g.rend.setQuality(g.rend.quality - 1); else { g.autoQ = true; g.rend.setQuality(2); } this.showMenu(); break; }
+      case 'gfx': { const g = this.g; if (g.autoQ) { g.autoQ = false; g.rend.setQuality(2); } else if (g.rend.quality > 0) g.rend.setQuality(g.rend.quality - 1); else { g.autoQ = true; g.rend.setQuality(2); } writePrefs({ quality: g.autoQ ? 'auto' : g.rend.quality }); this.showMenu(); break; } // VA-01: remembered on this device
       case 'battery': this.g.battery = !this.g.battery; this.showMenu(); break;
       case 'photo': this.closeModal(); this.g.showcase.enterPhoto(); break;
       case 'tour': this.closeModal(); this.g.showcase.startTour(); break; // a manual Pause stays paused through the tour
@@ -774,7 +775,9 @@ export class UI {
         const fallback = () => { let ok = false; try { ok = !!(document.execCommand && document.execCommand('copy')); } catch (e2) { ok = false; } this.toast(ok ? 'Save code copied' : 'Could not copy - the code is selected, use your device copy', ok ? 'good' : 'bad'); };
         try { const pr = navigator.clipboard && navigator.clipboard.writeText(ta.value); if (pr && pr.then) pr.then(() => this.toast('Save code copied', 'good'), fallback); else fallback(); } catch (err) { fallback(); }
         break; }
-      case 'music': this.g.audio.musicOn = !this.g.audio.musicOn; this.g.audio.applyVol(); this.showMenu(); break;
+      case 'music': this.g.audio.setMusic(!this.g.audio.musicOn); this.showMenu(); break;
+      case 'mute': this.g.audio.setMuted(!this.g.audio.muted); this.showMenu(); break;
+      case 'captions': this.g.audio.setCaptions(!this.g.audio.captions); this.showMenu(); break;
       case 'fps': this.g.showFps = !this.g.showFps; this.showMenu(); break;
       case 'focus': if(el.dataset.f!=null) this.setView(+el.dataset.f); this.rend.lookAt(+el.dataset.x, +el.dataset.y); break;
       case 'rent': { const k = el.dataset.k; const cur = this.sim.s.market.ask[k]; this.do({ type: 'setRent', key: k, v: cur + (+v) }); this.renderSheet(true); this.sfx('click'); break; }
@@ -3128,6 +3131,15 @@ export class UI {
   }
 
   // ------------------------------------------------------------ FEED / TOASTS / BUBBLES
+  // VA-01 optional sound captions: a quiet visual line for meaningful non-speech sounds. Visual only (screen readers
+  // already receive the game's own status text), deduplicated, never blocking touches.
+  soundCaption(text) {
+    let el = document.getElementById('sndcap');
+    if (!el) { el = document.createElement('div'); el.id = 'sndcap'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el); }
+    const now = performance.now(); if (el.textContent === '[' + text + ']' && now - (this.capAt || 0) < 1200) return;
+    this.capAt = now; el.textContent = '[' + text + ']'; el.classList.add('show');
+    clearTimeout(this.capT); this.capT = setTimeout(() => el.classList.remove('show'), 1700);
+  }
   toast(text, kind = '', keep = false) {
     // one message at a time on phones; a repeat of a visible message refreshes it instead of stacking.
     // A kept toast (held notice) is not pushed out by later toasts during its normal life; they show beside it instead.
@@ -5529,8 +5541,8 @@ export class UI {
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal"><div class="row"><h2 style="flex:1">Menu</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
       <div class="menu-list"><button class="btn" data-a="requests" data-v="settings">Customer requests <small>Staff responses and saved handling settings</small></button><button class="btn" data-a="handbook">Builder\'s handbook <small>How, why and when to use every build item</small></button><button class="btn" data-a="saveCode">Save game (copy code)</button><button class="btn" data-a="saveFile">Save game (download file)</button><button class="btn" data-a="loadOpen">Load game</button>${this.keptLabel() ? `<button class="btn" data-a="restoreKept">Restore previous game <small>${this.keptLabel()}</small></button>` : ''}${this.archiveLabel()}</div>
       ${this.numberingInfo()}
-      <details class="settings"><summary>Audio &amp; performance</summary><h3>Audio</h3>${['master', 'sfx', 'music', 'amb'].map((k) => `<label class="slider"><span>${{ master: 'Master', sfx: 'Effects', music: 'Music', amb: 'Ambience' }[k]}</span><input type="range" min="0" max="1" step="0.05" value="${a.vol[k]}" data-vol="${k}"></label>`).join('')}
-      <div class="row wrap"><button class="btn sm" data-a="music">Music ${a.musicOn ? 'on' : 'off'}</button><button class="btn sm" data-a="fps">Performance stats ${this.g.showFps ? 'on' : 'off'}</button></div>
+      <details class="settings"><summary>Audio &amp; performance</summary><h3>Audio</h3><p class="note">Saved on this device. Every sound also has an on-screen cue.</p>${['master', 'sfx', 'music', 'amb'].map((k) => `<label class="slider"><span>${{ master: 'Master', sfx: 'Effects', music: 'Music', amb: 'Ambience' }[k]}</span><input type="range" min="0" max="1" step="0.05" value="${a.vol[k]}" data-vol="${k}"></label>`).join('')}
+      <div class="row wrap"><button class="btn sm" data-a="mute" aria-pressed="${a.muted ? 'true' : 'false'}">Sound ${a.muted ? 'muted' : 'on'}</button><button class="btn sm" data-a="music">Music ${a.musicOn ? 'on' : 'off'}</button><button class="btn sm" data-a="captions" aria-pressed="${a.captions ? 'true' : 'false'}">Sound captions ${a.captions ? 'on' : 'off'}</button><button class="btn sm" data-a="fps">Performance stats ${this.g.showFps ? 'on' : 'off'}</button></div>
       ${this.g.showFps ? `<details class="performance-panel"><summary>Performance samples</summary><pre id="fps">${esc(this.g.performanceText ? this.g.performanceText() : 'Collecting samples…')}</pre><p class="note">CPU submission is not GPU time. Resource counts are not memory bytes. Samples remain separate while this menu is open.</p></details>` : ''}
       </details><details class="settings"><summary>Graphics</summary><h3>Graphics</h3><div class="row wrap"><button class="btn sm" data-a="gfx">Quality: ${this.g.autoQ ? 'Auto (' : ''}${['Low', 'Medium', 'High'][this.g.rend.quality]}${this.g.autoQ ? ')' : ''}</button><button class="btn sm" data-a="battery">Battery saver ${this.g.battery ? 'on' : 'off'}</button><button class="btn sm" data-a="lens">Miniature lens ${this.g.showcase && this.g.showcase.lensPref ? 'on' : 'off'}</button></div>
       </details><details class="settings"><summary>Showcase</summary><h3>Showcase</h3><div class="menu-list"><button class="btn" data-a="photo">Photo mode <small>Light, looks, lens and a shutter (P)</small></button><button class="btn" data-a="tour">Cinematic tour <small>The camera wanders your property. Tap to stop.</small></button></div>

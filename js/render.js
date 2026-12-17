@@ -9,6 +9,7 @@ import { G, FLOOR_H, TOOLS, vehicleDimensions, OFFICE_HOURS } from './data.js';
 import { OpenHousePresentation } from './openhouse.js';
 import { WEATHER, daylight, grassColor, foliage, regionOf } from './seasons.js'; // GP-07 atmosphere
 import { ShopPresentation } from './shopview.js';
+import { detail, rollupMap, SkyDome, setDetailForQuality } from './miniature.js'; // VA-01 premium miniature kit
 
 const CELL = 32; // px per cell on ground textures
 const WALL_H = 1.25; // drive-up unit height
@@ -47,22 +48,6 @@ function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = 
 function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; }
 
 // ---------------------------------------------------------------- shared textures
-function rollupTexture(turnover = false) {
-  const c = mkCanvas(64, 64), g = c.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64);
-  for (let y = 0; y < 64; y += 5) { g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, y, 64, 1.4); g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, y + 1.5, 64, 1); }
-  // Recessed rails, latch and a worn threshold, all on the shared door map.
-  g.fillStyle = 'rgba(15,30,40,.28)'; g.fillRect(0, 0, 3, 64); g.fillRect(61, 0, 3, 64);
-  g.fillStyle = 'rgba(255,255,255,.42)'; g.fillRect(3, 0, 1, 60);
-  g.fillStyle = 'rgba(0,0,0,.30)'; g.fillRect(0, 60, 64, 4); g.fillRect(26, 50, 12, 4);
-  g.fillStyle = '#b7c0bf'; g.fillRect(28, 50, 8, 2);
-  // Turnover scuffs are a finish cue, not mechanical damage or simulation dirt.
-  if (turnover) for (let k = 0; k < 18; k++) {
-    g.fillStyle = k % 2 ? 'rgba(53,44,33,.22)' : 'rgba(255,249,223,.28)';
-    g.fillRect(5 + hash(k * 7) * 48, 29 + hash(k * 11) * 30, 3 + hash(k + 3) * 13, 1.5);
-  }
-  return tex(c);
-}
 // Shared architecture textures add legible detail without a mesh per seam or frame.
 function architectureTexture(kind) {
   const c = mkCanvas(128, 128), g = c.getContext('2d');
@@ -211,9 +196,12 @@ export class Renderer {
     this.zoom = 1; this.center = new THREE.Vector3(sim.s.W / 2, 0, sim.s.H / 2 + 1);
     this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, -200, 400);
     this.frustum = 30;
-    this.tx = { rollup: rollupTexture(), turnover: rollupTexture(true), office: architectureTexture('office'), glow: glowTexture(), glowCool: glowTexture('rgba(210,230,255,0.8)'), ring: ringTexture(), roof: architectureTexture('roof'), wall: architectureTexture('wall'), facade: architectureTexture('facade'), badges: {}, plaques: {} };
+    this.tx = { rollup: rollupMap(), turnover: rollupMap(true), office: architectureTexture('office'), glow: glowTexture(), glowCool: glowTexture('rgba(210,230,255,0.8)'), ring: ringTexture(), roof: architectureTexture('roof'), wall: architectureTexture('wall'), facade: architectureTexture('facade'), badges: {}, plaques: {} };
     for (const k of ['rent', 'turn', 'fault', 'commission', 'missing', 'unready', 'reserved', 'lien', 'task']) this.tx.badges[k] = badgeTexture(k);
     this.mat = this.makeMaterials();
+    // VA-01: eye-level surface character on shared wall and floor materials (fades out at overhead distance)
+    for (const k of ['unitWall', 'unitWall2', 'shellWall', 'ohWall', 'comebackWorn', 'comebackRestored']) detail(this.mat[k], 'wall', 0.22);
+    detail(this.mat.ohFloor, 'floor', 0.15);
     this.statusMaterials = Object.fromEntries(Object.entries(UNIT_STATUS).map(([k,v])=>[k,new THREE.MeshStandardMaterial({color:v.color,map:this.tx.rollup,roughness:.65})]));
     this.statusMarks = Object.fromEntries(Object.keys(UNIT_STATUS).map(k=>[k,new THREE.MeshBasicMaterial({map:statusTexture(k)})]));
     Object.assign(this.mat, this.statusMaterials);
@@ -225,9 +213,10 @@ export class Renderer {
     this.groundTex = tex(this.groundCanvas);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(sim.s.W, sim.s.H), new THREE.MeshStandardMaterial({ map: this.groundTex, roughness: 0.95 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(sim.s.W / 2, 0, sim.s.H / 2); ground.receiveShadow = true;
+    detail(ground.material, 'ground'); // VA-01
     this.scene.add(ground); this.ground = ground;
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x86b85a, roughness: 1 }));
-    outer.rotation.x = -Math.PI / 2; outer.position.set(sim.s.W / 2, -0.02, sim.s.H / 2); outer.receiveShadow = true; this.scene.add(outer); this.outer = outer; this.worldW = sim.s.W; this.worldH = sim.s.H;
+    detail(outer.material, 'ground'); outer.rotation.x = -Math.PI / 2; outer.position.set(sim.s.W / 2, -0.02, sim.s.H / 2); outer.receiveShadow = true; this.scene.add(outer); this.outer = outer; this.worldW = sim.s.W; this.worldH = sim.s.H;
     // Reused selected upper-floor plate
     this.f2Canvas = mkCanvas(sim.s.W * CELL, sim.s.H * CELL); this.f2Tex = tex(this.f2Canvas);
     this.f2Plate = new THREE.Mesh(new THREE.PlaneGeometry(sim.s.W, sim.s.H), new THREE.MeshStandardMaterial({ map: this.f2Tex, transparent: true, alphaTest: 0.5, roughness: 0.9 }));
@@ -253,6 +242,7 @@ export class Renderer {
     this.selMesh = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x59d5ef, depthTest: false }));
     this.selMesh.renderOrder = 21; this.selMesh.visible = false; this.scene.add(this.selMesh);
     this.rain = null; this.time = 0;
+    this.skyDome = new SkyDome(this.scene); // VA-01: eye-level sky (first person and photo views only)
     this.resize();
   }
   makeMaterials() {
@@ -622,7 +612,7 @@ export class Renderer {
   }
   // graphics level: 2 = full, 1 = lighter (lower resolution + smaller shadows), 0 = lowest (DPR 1, no shadows)
   setQuality(q) {
-    q = Math.max(0, Math.min(2, q)); if (q === this.quality) return; this.quality = q;
+    q = Math.max(0, Math.min(2, q)); if (q === this.quality) return; this.quality = q; setDetailForQuality(q);
     const dpr = window.devicePixelRatio || 1;
     this.r.setPixelRatio(q === 2 ? Math.min(dpr, 2) : q === 1 ? Math.min(dpr, 1.5) : 1);
     const ms = q === 2 ? (this.mobile ? 1024 : 2048) : 512;
@@ -982,6 +972,8 @@ export class Renderer {
       if(o.access==='drive')for(const k of [-1,1])add(f,'pier',x+side[0]*along*.46*k,H*.5,z+side[1]*along*.46*k,o.dir[0]?.18:.16,H,o.dir[0]?.16:.18);
       for(const k of [-1,1])add(f,'frame',x+side[0]*along*.405,H*.40,z+side[1]*along*.405,o.dir[0]?.055:.075,H*.80,o.dir[0]?.075:.055);
       add(f,'frame',x,H*.81,z,o.dir[0]?.06:along*.86,.065,o.dir[0]?along*.86:.06);
+      // VA-01: galvanized threshold where the door meets the slab (a real roll-up seals onto a steel sill)
+      add(f,'sill',x-o.dir[0]*.012,.014,z-o.dir[1]*.012,o.dir[0]?.07:along*.8,.028,o.dir[0]?along*.8:.07);
 
     }
     for (const o of this.sim.objs('office')) {
@@ -993,7 +985,7 @@ export class Renderer {
       for (const y of [.54,1.36]) add(0,'frame',x,y,z,d[0]?.055:len*.81,.06,d[0]?len*.81:.055);
     }
     for(const {f,kind,parts} of batches.values()) {
-      const material={frame:this.mat.darkMetal,eave:this.mat.roofTrim,foundation:this.mat.foundation,pier:this.mat.pier}[kind];
+      const material={frame:this.mat.darkMetal,eave:this.mat.roofTrim,foundation:this.mat.foundation,pier:this.mat.pier,sill:this.mat.metal}[kind];
       const mesh=new THREE.InstancedMesh(this.geo.box,material,parts.length);
       const m=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3();
       parts.forEach((p,i)=>{m.compose(v.set(p.x,p.y+f*FLOOR_H,p.z),q,sc.set(p.w,p.h,p.d));mesh.setMatrixAt(i,m);});
@@ -1709,6 +1701,7 @@ export class Renderer {
     const haze = this._haze ||= new THREE.Color(); haze.copy(this.outer.material.color).lerp(sky, Math.min(1, 0.5 + overcast * 0.35 + night * 0.3));
     this.scene.fog.color.copy(haze);
     const lit = Math.max(0, Math.min(1, (night - 0.2) / 0.5)); this.windowGlow = lit;
+    this.skyDome.update(this.fpCam, sky, haze, this.sun.position, this.center, night, golden, overcast); // VA-01
     this.mat.winGlow.emissiveIntensity = lit * 1.15; for (const m of this.nightMats || []) m.emissiveIntensity = lit * 1.05;
     // Atmospheric depth: fog and precipitation soften the background, never the facility at the view centre.
     const fogT = { fog: [66, 122], rain: [76, 150], storm: [72, 136], snow: [72, 132], heat: [78, 168] }[kind] || [80, 160];

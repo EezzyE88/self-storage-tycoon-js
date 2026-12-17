@@ -220,6 +220,8 @@ export function enterFirstPerson(opts) {
   const fadeMs = set.reduce ? 60 : 250; ui.fade.style.transitionDuration = fadeMs + 'ms';
   let hintT = 0; const hint = (msg, secs = 2.6) => { ui.hint.textContent = msg; ui.hint.classList.add('show'); hintT = secs; };
   const sfx = (k) => { try { g.audio && g.audio.play(k); } catch {} };
+  // VA-01: a cue at a place in the scene, panned and attenuated from where the player stands and looks
+  const sfxAt = (k, x, z) => { try { const a = g.audio; if (!a) return; const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz) || 1; a.playAt(k, (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / d, d); } catch {} };
   const thud = (hard) => { try { const a = g.audio; if (a && a.ctx && a.ctx.state === 'running' && !a.background) a.noise(hard ? 0.16 : 0.1, { gain: hard ? 0.07 : 0.035, freq: hard ? 120 : 190, q: 0.7 }); } catch {} };
 
   // ---------------------------------------------------------------- enter
@@ -542,6 +544,7 @@ export function enterFirstPerson(opts) {
     close();
   };
   const close = () => {
+    rend.fpInside = false; // VA-01
     if (closed) return; closed = true; paused = true; ui.fade.style.opacity = '1';
     setTimeout(() => {
       window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKey, true); document.removeEventListener('visibilitychange', onVis);
@@ -633,7 +636,9 @@ export function enterFirstPerson(opts) {
       stats.frames++; const pi = cellIdx(P.x, P.z);
       if (!standable(P.f, pi) && !sim.D.staffPassage?.has(pi)) stats.offGraph++;
       if (cart.held) { const q = cartPoint(P.x, P.z, P.yaw), qi = cellIdx(q.x, q.z); if (!standable(P.f, qi) && !sim.D.staffPassage?.has(qi)) stats.offGraph++; }
-      walkPhase += moved ? dt * (cart.held ? 7 : 8.5) * (1 + runLevel * 0.6) : 0;
+      { const before = Math.floor(walkPhase / Math.PI); walkPhase += moved ? dt * (cart.held ? 7 : 8.5) * (1 + runLevel * 0.6) : 0;
+        // VA-01: a soft rubber footstep on each stride; crisper on interior slab than on exterior asphalt
+        if (moved && Math.floor(walkPhase / Math.PI) !== before && g.audio) { g.audio.stepTone = rend.fpInside ? 380 : 250; sfx('step'); if (cart.held && Math.floor(walkPhase / Math.PI) % 3 === 0) sfx('clink'); } }
     }
     // ---- dive (tycoon height down to eye level) and camera
     dive.t = Math.min(DIVE, dive.t + dt); const k = dive.t / DIVE, ease = 1 - Math.pow(1 - k, 3);
@@ -651,6 +656,8 @@ export function enterFirstPerson(opts) {
     if (act && act.camera) act.camera(fpCam, ease);
     // shadows and the sun follow the player
     rend.center.set(P.x, 0, P.z);
+    // VA-01: indoors (a building's interior or an upper floor) for ambience filtering; presentation only
+    { const ix = Math.floor(P.x), iz = Math.floor(P.z); rend.fpInside = P.f > 0 || !!(inb(ix, iz) && sim.D.shellAt[sim.idx(ix, iz)]); }
     // ---- the pushed cart lags a touch behind the turn, which reads as weight
     if (cart.id != null) {
       if (cart.held) {
@@ -763,7 +770,7 @@ export function enterFirstPerson(opts) {
 
   // MG-HUB-2: what an activity may use (the same scene, cart, inputs and HUD this walk already owns).
   function makeCtx() {
-    return { THREE, sim, s, rend, g, G, fpCam, P, cart, cartMesh, kit, host, ui, set, hint, sfx, thud, FLOOR_H, EYE,
+    return { THREE, sim, s, rend, g, G, fpCam, P, cart, cartMesh, kit, host, ui, set, hint, sfx, sfxAt, thud, FLOOR_H, EYE,
       nearCart, faceTo: (yaw) => { turnTo = yaw; }, stopPath, standable, nbr, allowed, pause,
       cartFace: () => faceCart(), lookAt: (x, z) => { turnTo = Math.atan2(-(x - P.x), -(z - P.z)); },
       end: (res) => { if (closed) return; busy = true; result = res; close(); },

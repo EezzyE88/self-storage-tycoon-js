@@ -26,5 +26,10 @@ if(code.includes("'./openhouse.js'")) {
  const visual=readFileSync('js/openhouse.js','utf8').replace("'three'",JSON.stringify(pathToFileURL(process.cwd()+'/vendor/three.module.min.js').href)).replace("'./data.js'",JSON.stringify(pathToFileURL(process.cwd()+'/js/data.js').href));
  code=code.replace("'./openhouse.js'",JSON.stringify('data:text/javascript;base64,'+Buffer.from(visual).toString('base64')));
 }
+// VA-01 premium miniature kit: same treatment (its only import is three).
+if(code.includes("'./miniature.js'")) {
+ const kit=readFileSync('js/miniature.js','utf8').replace("'three'",JSON.stringify(pathToFileURL(process.cwd()+'/vendor/three.module.min.js').href));
+ code=code.replace("'./miniature.js'",JSON.stringify('data:text/javascript;base64,'+Buffer.from(kit).toString('base64')));
+}
 return (await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))).Renderer;
 }

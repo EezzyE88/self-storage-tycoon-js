@@ -226,8 +226,22 @@ export function moveOutActivity(o) {
   function showCue(t) { if (!cue) return; cue.textContent = t; cue.classList.add('show'); cueT = 1.3; }
   function stepInside(d = 0.2) { const p = local(0.5, d); const P = ctx.P; P.f = f; P.x = p.x; P.z = p.z; P.yaw = yawOf(inward); P.pitch = phase === 'sweep' || phase === 'mop' ? -0.62 : -0.22; insideFlag = true; ctx.stopPath(); target = null; }
   function stepOut(faceDoor) { const P = ctx.P; P.f = f; P.x = front.x + 0.5; P.z = front.y + 0.5; P.yaw = faceDoor ? yawOf(inward) : yawOf({ x: -inward.x, z: -inward.z }); P.pitch = -0.1; insideFlag = false; target = null; }
-  const nearDoor = () => ctx.P.f === f && Math.hypot(ctx.P.x - (front.x + 0.5), ctx.P.z - (front.y + 0.5)) < 0.85;
-  function open() { if (!ctx.rend.fpOpen) ctx.rend.fpOpen = new Set(); ctx.rend.fpOpen.add(u.id); ctx.sfx('rollup'); }
+  // VA-01 arrival viewpoint: the first standable spot a few steps along the row (either side), with clear cells between.
+  let viewPt;
+  const view = () => {
+    if (viewPt !== undefined) return viewPt;
+    viewPt = null; const c0 = { x: front.x + 0.5, z: front.y + 0.5 };
+    const clear = (x, z) => { for (let t = 0.25; t <= 1.001; t += 0.25) { const px = c0.x + (x - c0.x) * t, pz = c0.z + (z - c0.z) * t; if (!walkable(Math.floor(px), Math.floor(pz))) return false; } return true; };
+    for (const along of [1.7, 1.35, 1.0]) for (const sgn of [1, -1]) for (const back of [0.45, 0.2]) {
+      const x = c0.x + side.x * along * sgn - inward.x * back, z = c0.z + side.z * along * sgn - inward.z * back;
+      if (!clear(x, z)) continue;
+      const tx = face.x + inward.x * 0.05 - x, tz = face.z + inward.z * 0.05 - z; // look at the middle of the doorway
+      viewPt = { f, x, z, yaw: Math.atan2(-tx, -tz), pitch: -0.04 }; return viewPt;
+    }
+    return viewPt;
+  };
+  const nearDoor = () => ctx.P.f === f && (Math.hypot(ctx.P.x - (front.x + 0.5), ctx.P.z - (front.y + 0.5)) < 0.85 || (!!viewPt && Math.hypot(ctx.P.x - viewPt.x, ctx.P.z - viewPt.z) < 0.4));
+  function open() { if (!ctx.rend.fpOpen) ctx.rend.fpOpen = new Set(); ctx.rend.fpOpen.add(u.id); const at = (k) => ctx.sfxAt ? ctx.sfxAt(k, face.x, face.z) : ctx.sfx(k); at('latch'); setTimeout(() => { if (!settled) at('rollup'); }, 120); } // VA-01: latch, then the door coils up, heard from the doorway
   function shut() { if (ctx && ctx.rend.fpOpen) ctx.rend.fpOpen.delete(u.id); }
   function toss(it) {
     if (!it || it.gone) return; it.gone = true; hauled++;
@@ -286,7 +300,13 @@ export function moveOutActivity(o) {
   // ---------------------------------------------------------------- the activity contract (js/hubplay.js)
   const A = {
     task: o.task,
-    spawn: () => ({ f, x: front.x + 0.5, z: front.y + 0.5, yaw: yawOf(inward), pitch: -0.08 }),
+    // VA-01: arrive a few steps along the aisle, looking at the door in three-quarter view, so its frame, number
+    // plate, latch and the neighboring doors read as a real doorway rather than a texture filling a portrait screen.
+    // The door can be rolled up from that spot (nearDoor), so this adds no walking and no step to the activity.
+    spawn: () => {
+      const v = view(); if (v) return v;
+      return { f, x: front.x + 0.5, z: front.y + 0.5, yaw: yawOf(inward), pitch: -0.08 };
+    },
     init(c) {
       ctx = c; t0 = performance.now(); build(); ctx.rend.fpFullWalls = true;
       if (!document.getElementById('hubmo-style')) { const st = document.createElement('style'); st.id = 'hubmo-style'; st.textContent = CSS; document.head.appendChild(st); }
@@ -298,6 +318,7 @@ export function moveOutActivity(o) {
       renderPanel();
     },
     objective() {
+      if (phase === 'arrive' && nearDoor()) return null; // VA-01: at the door already; no beam or ring over the doorway
       if (phase === 'arrive' || phase === 'return') { const p = local(0.5, 0); return { kind: 'unit', f, x: p.x, z: p.z, cell: frontC }; }
       if (phase === 'haul') { const c = ctx.cart; if (!c.held) return { kind: 'cart', f, x: c.x, z: c.z }; return dump ? { kind: 'dumpster', f: dump.f, x: dump.x, z: dump.z, cell: dump.cell } : null; }
       return null;
@@ -380,7 +401,7 @@ export function moveOutActivity(o) {
         if (k >= 1) {
           tosses.splice(i, 1);
           if (q.kind === 'cart') { q.body.attach(q.mesh); q.mesh.position.copy(q.slot); q.mesh.rotation.set(0, Math.random() * 3, 0); q.mesh.scale.multiplyScalar(q.fit / Math.max(0.001, q.body.getWorldScale(new THREE.Vector3()).x)); try { ctx.thud(false); } catch {} }
-          else { q.mesh.parent && q.mesh.parent.remove(q.mesh); noise(0.16, { gain: 0.06, freq: 150, q: 0.7 }); if (!tosses.length && phase === 'dumping') { onCart.length = 0; showCue('DUMPED'); setPhase('return'); ctx.hint('Now head back to the unit and clean the floor.', 3.2); } }
+          else { q.mesh.parent && q.mesh.parent.remove(q.mesh); noise(0.16, { gain: 0.06, freq: 150, q: 0.7 }); if (ctx.sfxAt && dump) ctx.sfxAt('dumpster', dump.x, dump.z); /* VA-01 steel bin */ if (!tosses.length && phase === 'dumping') { onCart.length = 0; showCue('DUMPED'); setPhase('return'); ctx.hint('Now head back to the unit and clean the floor.', 3.2); } }
         }
       }
       for (const q of puffs) if (q.life > 0) { q.life -= dt; q.sp.position.y += dt * (q.wet ? 0.05 : 0.22); q.sp.material.opacity = Math.max(0, q.life / 0.6) * (q.wet ? 0.5 : 0.55); q.sp.scale.setScalar(0.1 + (0.6 - q.life) * 0.25); if (q.life <= 0) q.sp.visible = false; }

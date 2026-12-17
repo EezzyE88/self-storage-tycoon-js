@@ -18,6 +18,7 @@ export { modeLabel };
 import { MARKETS, MIN_PER_DAY, ROLES } from './data.js';
 import { installTutorial } from './tutorial.js';
 import { PerformanceStats } from './performance.js';
+import { readPrefs } from './presentprefs.js';
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
@@ -602,6 +603,9 @@ function stepTicks(n) {
 let last = performance.now(), weatherFxNext = performance.now() + 12000;
 game.rdt = 0; game.lastDraw = 0; game.lastInput = performance.now(); game.battery = false; game.autoQ = true;
 // adaptive graphics: if the device can't hold ~36 fps for a few seconds of active play, step quality down (never back up mid-session)
+// VA-01: a quality the player chose is remembered on this device; Auto keeps the adaptive step-down.
+{ const q = readPrefs().quality; if (q !== 'auto') { game.autoQ = false; game.rend.setQuality(q); } }
+game.audio.onCaption = (text) => game.ui.soundCaption?.(text);
 let pwT = 0, pwN = 0, pwCool = performance.now() + 4000;
 function perfWatch(dt, throttled) {
   if (throttled || document.hidden || !game.autoQ) { pwT = 0; pwN = 0; return; }
@@ -675,9 +679,11 @@ function tick(now) {
   const night = game.rend.ambient.intensity / 0.9;
   const sc = game.showcase, amode = game.ui.title ? 'title' : sc && sc.photo ? 'photo' : (s.speed === 0 || game.ui.modalOpen()) ? 'quiet' : game.ui.tool ? 'build' : night > 0.6 ? 'night' : 'day';
   // GP-07: rain sound for rain and storms; thunder and lightning only in storms; wind adds a little air.
-  const wx = game.rend.wxKind || (s.weather === 'rain' ? 'rain' : 'clear'), audible = s.speed > 0 && !game.ui.modalOpen();
+  // VA-01: while walking the facility the clock is held, but the weather outside is still audible (paused walks stay quiet).
+  const walk = game.ui.hub && game.ui.hub.play, walking = !!(walk && !walk.closed && !walk.paused), inside = walking && game.rend.fpInside === true;
+  const wx = game.rend.wxKind || (s.weather === 'rain' ? 'rain' : 'clear'), audible = (s.speed > 0 || walking) && !game.ui.modalOpen();
   const raining = wx === 'rain' || wx === 'storm', weatherPlaying = raining && audible, storming = wx === 'storm' && audible;
-  game.audio.update({ night, rain: weatherPlaying ? (wx === 'storm' ? 1.5 : 1) : 0, wind: audible && (wx === 'wind' || wx === 'storm') ? 1 : 0, hvac: game.sim.objs('hvac').filter((h) => game.sim.works(h)).length, speed: s.speed, mode: amode });
+  game.audio.update({ night, rain: weatherPlaying ? (wx === 'storm' ? 1.5 : 1) : 0, wind: audible && (wx === 'wind' || wx === 'storm') ? 1 : 0, hvac: game.sim.objs('hvac').filter((h) => game.sim.works(h)).length, speed: s.speed, mode: amode, inside });
   if (!game.ui.title && storming && now >= weatherFxNext) {
     game.rend.lightning();
     game.audio.thunder(0.45 + Math.random() * 1.25);

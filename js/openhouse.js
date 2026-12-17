@@ -163,7 +163,8 @@ export class OpenHousePresentation {
     for(const o of this.rooms.values()) {
       const target=targets.get(o.id);
       const mat=o.type==='office'?r.mat.office:target?r.comebackFinish(o,target):(o.num%2?r.mat.unitWall:r.mat.unitWall2);
-      const state={leased:!!o.lease,working:work.has(o.id),color:mat.color};
+      // VA-01: while the Owner has this unit open in first person, their own tools replace the decorative toolbox.
+      const state={leased:!!o.lease,working:work.has(o.id)&&!(r.fpCam&&r.fpOpen&&r.fpOpen.has(o.id)),color:mat.color};
       states.set(o.id,state);
       // Derive the finish from V62's authoritative eligibility, including
       // access, missing services and malformed/replaced target mappings.
