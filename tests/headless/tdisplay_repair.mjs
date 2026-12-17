@@ -4,7 +4,7 @@ import {makeMaple} from '../../js/maple.js';
 import {OFFICE_HOURS} from '../../js/data.js';
 let passed=0;function test(name,f){f();passed++;console.log('PASS '+name);}
 // Exercise the real feed/cache path without a browser renderer.
-function element(){return {children:[],classList:{add(){},remove(){}},appendChild(x){this.children.push(x)},prepend(x){this.children.unshift(...x.children)},querySelectorAll(){return this.children.map(x=>({remove:()=>{this.children=this.children.filter(y=>y!==x)}}))},setAttribute(){}};}
+function element(){return {dataset:{},children:[],classList:{add(){},remove(){}},appendChild(x){this.children.push(x)},prepend(x){this.children.unshift(...x.children)},querySelectorAll(){return this.children.map(x=>({remove:()=>{this.children=this.children.filter(y=>y!==x)}}))},setAttribute(){}};}
 globalThis.document={createDocumentFragment:element,createElement:element};
 function feedFixture(){const sim=makeMaple(4401);sim.s.speed=0;sim.s.tut.on=false;sim.s.tut.done=true;
  // Stable queued Clerk request while office time changes: no scheduler calls needed.
@@ -17,6 +17,9 @@ for(const [label,before,after,expected]of [
  ['opening',OFFICE_HOURS[0]*60-1,OFFICE_HOURS[0]*60,'awaiting staff availability'],
  ['next morning',(OFFICE_HOURS[1]+1)*60,1440+OFFICE_HOURS[0]*60,'awaiting staff availability']])test('waiting copy refreshes at '+label+' without forced feed render',()=>{
  const f=feedFixture();f.sim.s.t=before;f.ui.renderFeed();const old=f.chip(),oldKey=f.ui.convoKey,child=f.feed.children[0];assert.ok(old);
+ const review=child.children.find(button=>button.dataset.a==='requests');
+ assert.equal(review.dataset.v,'settings');
+ assert.equal(review.textContent,'Review staff decisions');
  f.ui.renderFeed();assert.equal(f.feed.children[0],child,'unchanged state keeps cached DOM');
  f.sim.s.t=after;const state=JSON.stringify(f.sim.s);f.ui.renderFeed();assert.notEqual(f.ui.convoKey,oldKey);assert.ok(f.chip().includes(expected),f.chip());assert.notEqual(f.chip(),old);assert.equal(JSON.stringify(f.sim.s),state);assert.equal(f.sim.s.speed,0);
 });
