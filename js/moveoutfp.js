@@ -11,9 +11,9 @@ import { unitFace } from './unitface.js';
 import { noteRecord } from './hubprefs.js';
 
 const RES = 14; // floor coverage cells per world cell
-const CSS = `#hubfp .hm-panel{position:absolute;left:8px;right:8px;top:calc(62px + env(safe-area-inset-top));background:#13202aeb;border:1px solid #4e606b;border-radius:12px;padding:8px 11px;font-size:13px;line-height:1.32;max-height:48vh;overflow:auto;pointer-events:auto;color:#eef2ee}
+const CSS = `#hubfp .hm-panel{position:absolute;left:8px;right:8px;top:calc(62px + env(safe-area-inset-top));background:#13202aeb;border:1px solid #4e606b;border-radius:12px;padding:8px 11px;font-size:14px;line-height:1.32;max-height:48vh;overflow:auto;pointer-events:auto;color:#eef2ee}
 #hubfp .hm-panel.hide{display:none}#hubfp .hm-panel h4{margin:0 0 3px;font-size:15px}#hubfp .hm-panel p{margin:3px 0}#hubfp .hm-panel ul{margin:4px 0;padding-left:18px}#hubfp .hm-panel li{margin:2px 0}
-#hubfp .hm-basis{font-size:12px;color:#c8d6cf;border-left:3px solid #7fb59a;padding-left:7px}#hubfp .hm-note{font-size:12px;color:#b9c6c9}
+#hubfp .hm-basis{font-size:13px;color:#c8d6cf;border-left:3px solid #7fb59a;padding-left:7px}#hubfp .hm-note{font-size:13px;color:#b9c6c9}
 #hubfp .hm-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}#hubfp .hm-row button{flex:1 1 auto}#hubfp .hm-panel button.pri{background:#f2c94c;color:#1b1f22;border-color:#ffe39a;font-weight:760}
 #hubfp .hm-panel.compact{padding:6px 10px;right:auto;width:min(240px,calc(100% - 16px))}#hubfp .hm-meter{height:8px;border-radius:6px;background:#3a4a55;overflow:hidden;margin-top:4px}#hubfp .hm-meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#9fd3b0,#d9f2c4);transition:width .1s linear}
 #hubfp .hm-check li{list-style:none;margin-left:-16px}#hubfp .hm-check li::before{content:'\\2713';color:#8fe0a5;font-weight:800;margin-right:7px}

@@ -1449,6 +1449,17 @@
         "evidence": "production methods and CPU scene graph; no browser or device claim"
       },
       {
+        "id": "tva01_presentation",
+        "command": [
+          "@node",
+          "tests/headless/tva01_presentation.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 3\\ VA\\-01\\ presentation\\ groups",
+        "minimum_pass_lines": 3,
+        "timeout": 180,
+        "evidence": "presentation preferences, stubbed WebAudio routing and CPU scene graph isolation; no browser, audio hardware or device claim"
+      },
+      {
         "id": "treserve_wait_fast",
         "command": [
           "@node",

@@ -159,8 +159,8 @@ export function maintActivity(o) {
   // shared test: the door runs its full travel; the keypad reads a code; the light comes on
   function tested() {
     if (phase !== 'test') return;
-    if (kind === 'door') { doorOpen(true); ctx.sfx('rollup'); showCue('RUNS SMOOTHLY'); }
-    else if (kind === 'gate') { showCue('ACCESS OK'); ctx.sfx('confirm'); }
+    if (kind === 'door') { doorOpen(true); if (ctx.sfxAt) ctx.sfxAt('rollup', face.x, face.z); else ctx.sfx('rollup'); showCue('RUNS SMOOTHLY'); } // VA-01
+    else if (kind === 'gate') { showCue('ACCESS OK'); ctx.sfx('confirm'); if (ctx.sfxAt) ctx.sfxAt('gate', face.x, face.z); } // VA-01: the gate motor runs on test
     else if (kind === 'light') { setLight(1); flick = 0; showCue('LIGHT RESTORED'); ctx.sfx('confirm'); }
     setPhase('done');
   }

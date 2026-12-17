@@ -108,7 +108,7 @@ export function lockActivity(o) {
     const below = Math.atan((2 * frac - 1) * Math.tan(fov * Math.PI / 360));
     ctx.P.pitch = clamp(Math.atan2(p.y - eye, d) + below, -0.75, 0.5);
   }
-  function open() { if (!ctx.rend.fpOpen) ctx.rend.fpOpen = new Set(); ctx.rend.fpOpen.add(u.id); ctx.sfx('rollup'); }
+  function open() { if (!ctx.rend.fpOpen) ctx.rend.fpOpen = new Set(); ctx.rend.fpOpen.add(u.id); if (ctx.sfxAt) ctx.sfxAt('rollup', face.x, face.z); else ctx.sfx('rollup'); } // VA-01: heard from the doorway
   function shut() { if (ctx && ctx.rend.fpOpen) ctx.rend.fpOpen.delete(u.id); }
   function verify() { if (phase !== 'arrive') return; setPhase('verify'); faceLock(0.7); ctx.hint('Check ' + first + '’s ID against the lease.', 3); }
   function approve() { if (phase !== 'verify') return; ctx.sfx('confirm'); setPhase('drill'); faceLock(0.64); ctx.hint('Hold the pad to run the tool. Slide to keep the needle in the green.', 4); }

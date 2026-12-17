@@ -232,6 +232,7 @@ export class Renderer {
     this.previewG = new THREE.Group(); this.scene.add(this.previewG);
     this.lineZoneG = new THREE.Group(); this.lineZoneG.visible = false; this.scene.add(this.lineZoneG); this.buildMode = false;
     this.envG = new THREE.Group(); this.scene.add(this.envG);
+    this.miniG = new THREE.Group(); this.scene.add(this.miniG); // VA-01 presentation layer, kept apart from accepted static geometry
     this.buildEnvironment();
     this.customerFree = [];
     this.pool = { veh: new Map(), ppl: new Map(), cart: new Map() };
@@ -270,6 +271,8 @@ export class Renderer {
       canopy: std('#e9e4d8', { transparent: true, opacity: 0.88, side: THREE.DoubleSide }), hvac: std('#c7ccd1', { metalness: 0.35, roughness: 0.5 }),
       scaffold: new THREE.LineBasicMaterial({ color: 0xe8b923 }), build: std('#cfc7b5', { transparent: true, opacity: 0.8 }),
       skin: [std('#f1c9a5'), std('#d9a57a'), std('#a8714a'), std('#6e4a2f')],
+      hair: [std('#2b2320', { roughness: 0.7 }), std('#4a3426', { roughness: 0.7 }), std('#7a5434', { roughness: 0.7 }), std('#b89466', { roughness: 0.7 }), std('#8d8a86', { roughness: 0.7 })], // VA-01
+      plate: std('#e9e6dc', { roughness: 0.6 }), grille: std('#23272c', { roughness: 0.5, metalness: 0.4 }), // VA-01
       stair: std('#a9a399'), rest: std('#dfe9ee'), restDoor: std('#4a7a96'), water: std('#3f86b8', { metalness: 0.3 }), xfmr: std('#6f8a6a', { metalness: 0.3, roughness: 0.6 }), offBadge: new THREE.MeshBasicMaterial({ color: 0xd2452f }),
       cart: std('#2f7fb8', { metalness: 0.3 }), cartDmg: std('#8a3a2a'), boxc: std('#b98d5a'),
       elevShaft: std('#9aa4ad', { transparent: true, opacity: 0.45 }), elevCab: std('#d9dee3', { metalness: 0.4 }),
@@ -777,6 +780,14 @@ export class Renderer {
         // Broad, quiet resurfacing variation rather than a conspicuous tile grid.
         g.fillStyle = `rgba(17,28,36,${hash(Math.floor(x/4)+Math.floor(y/4)*17)*.04})`; g.fillRect(px,py,C,C);
       }
+      // VA-01: lived-in paving. Sparse, deterministic oil spots and hairline cracks on asphalt; saw-cut joints on
+      // concrete and sidewalk. Set dressing only: no route, damage, maintenance need or simulation state is implied.
+      if (gv === G.ASPHALT || gv === G.PARKING || gv === G.LOADING) {
+        const r1 = hash(i * 41 + 9), r2 = hash(i * 59 + 2);
+        if (r1 < (gv === G.PARKING ? 0.16 : 0.07)) { g.fillStyle = 'rgba(14,16,22,.13)'; g.beginPath(); g.ellipse(px + C * (0.3 + 0.4 * r2), py + C * (0.35 + 0.3 * hash(i + 77)), C * 0.18, C * 0.11, r2 * 3, 0, Math.PI * 2); g.fill(); }
+        if (r2 < 0.06) { g.strokeStyle = 'rgba(12,16,22,.22)'; g.lineWidth = 0.8; g.beginPath(); let cx0 = px + C * hash(i + 5), cy0 = py + C * hash(i + 6); g.moveTo(cx0, cy0); for (let k = 0; k < 3; k++) { cx0 += (hash(i * 3 + k) - 0.5) * C * 0.6; cy0 += (hash(i * 7 + k) - 0.5) * C * 0.6; g.lineTo(cx0, cy0); } g.stroke(); }
+      }
+      if (gv === G.CONCRETE || gv === G.SIDEWALK) { g.fillStyle = 'rgba(70,62,48,.10)'; if (x % 2 === 0) g.fillRect(px, py, 1, C); if (y % 2 === 0) g.fillRect(px, py, C, 1); }
       // Pale edge paint makes paved boundaries legible; it is decoration, not a route or curb object.
       if ([G.ASPHALT,G.PARKING,G.LOADING].includes(gv)) {
         g.fillStyle='rgba(226,217,190,.32)';
@@ -905,6 +916,7 @@ export class Renderer {
     for(const ord of s.orders.filter(o=>o.st==='construction'&&o.vertical)){const v=ord.vertical,sh=s.objects[v.shell];if(sh&&v.phase<2){const edge=new THREE.LineSegments(this.geo.edges,this.mat.scaffold);edge.scale.set(sh.w,FLOOR_H,sh.h);edge.position.set(sh.x+sh.w/2,v.f*FLOOR_H+FLOOR_H/2,sh.y+sh.h/2);this.add(edge,v.f,{obj:sh.id,pendingFloor:true});}}
     this.buildStatusMarks();
     this.buildArchitectureDetail();
+    this.buildMiniDetail();
     this.shopView = new ShopPresentation(this); // A3: the visible shop
     this.openHouse = new OpenHousePresentation(this);
     this.shopView.syncFitout();
@@ -972,8 +984,6 @@ export class Renderer {
       if(o.access==='drive')for(const k of [-1,1])add(f,'pier',x+side[0]*along*.46*k,H*.5,z+side[1]*along*.46*k,o.dir[0]?.18:.16,H,o.dir[0]?.16:.18);
       for(const k of [-1,1])add(f,'frame',x+side[0]*along*.405,H*.40,z+side[1]*along*.405,o.dir[0]?.055:.075,H*.80,o.dir[0]?.075:.055);
       add(f,'frame',x,H*.81,z,o.dir[0]?.06:along*.86,.065,o.dir[0]?along*.86:.06);
-      // VA-01: galvanized threshold where the door meets the slab (a real roll-up seals onto a steel sill)
-      add(f,'sill',x-o.dir[0]*.012,.014,z-o.dir[1]*.012,o.dir[0]?.07:along*.8,.028,o.dir[0]?along*.8:.07);
 
     }
     for (const o of this.sim.objs('office')) {
@@ -985,7 +995,7 @@ export class Renderer {
       for (const y of [.54,1.36]) add(0,'frame',x,y,z,d[0]?.055:len*.81,.06,d[0]?len*.81:.055);
     }
     for(const {f,kind,parts} of batches.values()) {
-      const material={frame:this.mat.darkMetal,eave:this.mat.roofTrim,foundation:this.mat.foundation,pier:this.mat.pier,sill:this.mat.metal}[kind];
+      const material={frame:this.mat.darkMetal,eave:this.mat.roofTrim,foundation:this.mat.foundation,pier:this.mat.pier}[kind];
       const mesh=new THREE.InstancedMesh(this.geo.box,material,parts.length);
       const m=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3();
       parts.forEach((p,i)=>{m.compose(v.set(p.x,p.y+f*FLOOR_H,p.z),q,sc.set(p.w,p.h,p.d));mesh.setMatrixAt(i,m);});
@@ -999,6 +1009,41 @@ export class Renderer {
         for(const [dx,dz,size]of [[.27,.32,.38],[.66,.66,.47],[.69,.23,.28]])shrubs.push({x:x+dx,z:y+dz,size});
     }
     if(shrubs.length){const mesh=new THREE.InstancedMesh(this.geo.sph,this.mat.leaf2,shrubs.length),m=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3();shrubs.forEach((p,i)=>{m.compose(v.set(p.x,p.size*.24,p.z),q,sc.set(p.size,p.size*.65,p.size));mesh.setMatrixAt(i,m);});mesh.castShadow=false;this.add(mesh,0,{decoration:'shrubs'});}
+  }
+  // VA-01: galvanized steel sills where each roll-up seals onto the slab. One instanced draw per floor in its own
+  // group (the accepted static and context geometry is unchanged); visibility follows the floor view in frame().
+  buildMiniDetail() {
+    this.clearGroup(this.miniG); const by = new Map();
+    for (const o of this.sim.objs('unit')) {
+      if (o.cstate === 'construction') continue;
+      const f = o.f || 0, cx = o.x + o.w / 2, cz = o.y + o.h / 2, along = o.dir[0] ? o.h : o.w;
+      const x = cx + o.dir[0] * (o.w / 2 + .013), z = cz + o.dir[1] * (o.h / 2 + .013);
+      if (!by.has(f)) by.set(f, []); by.get(f).push([x, .014, z, o.dir[0] ? .07 : along * .8, .028, o.dir[0] ? along * .8 : .07]);
+    }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    for (const [f, parts] of by) {
+      const mesh = new THREE.InstancedMesh(this.geo.box, this.mat.metal, parts.length);
+      parts.forEach((p, i) => { m.compose(v.set(p[0], p[1] + f * FLOOR_H, p[2]), q, sc.set(p[3], p[4], p[5])); mesh.setMatrixAt(i, m); });
+      mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData = { f, decoration: 'sill' }; this.miniG.add(mesh);
+    }
+    this.miniView = undefined;
+  }
+  // VA-01: while the Owner has a unit open in first person, their own broom and mop replace that unit's decorative
+  // work toolbox (it would otherwise sit under the camera). Presentation only; restored as soon as the unit closes.
+  fpToolbox() {
+    const want = this.fpCam && this.fpOpen && this.fpOpen.size ? [...this.fpOpen].join(',') : '';
+    if (!this.openHouse || (want === (this.fpToolKey || '') && !want)) return;
+    if (!want) { this.fpToolKey = ''; this.openHouse.key = null; this.openHouse.update(); return; }
+    this.fpToolKey = want; const zero = this._zero ||= new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const b of this.openHouse.batches.values()) {
+      if (b.kind !== 'ohTool') continue; let hit = false;
+      b.parts.forEach((p, i) => { if (p.work && this.fpOpen.has(p.o.id)) { b.mesh.setMatrixAt(i, zero); hit = true; } });
+      if (hit) b.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  syncMiniView() {
+    if (this.miniView === this.view) return; this.miniView = this.view; const v = this.view;
+    for (const mesh of this.miniG.children) { const f = mesh.userData.f; mesh.visible = f > 0 ? v === 'ext' || f === v : !(Number.isInteger(v) && v > 0); } // same rule as applyView
   }
   scaffold(o, x, z, w, d, h, f) {
     const ord = this.sim.s.orders.find((q) => q.id === o.order);
@@ -1397,9 +1442,12 @@ export class Renderer {
     }
     // Opaque side pillars break up the existing glass cabin without extra glass layers.
     const pillar=new THREE.Mesh(this.geo.box,paint);pillar.scale.set(.055,Hh*.42,W*.91);pillar.position.set(-L*.05,.12+Hh*.76,0);g.add(pillar);
+    // VA-01: grille and number plates give each vehicle a readable front and back at street level (no new state)
+    const grille = new THREE.Mesh(this.geo.box, this.mat.grille); grille.scale.set(0.02, 0.09, W * 0.46); grille.position.set(L / 2 + 0.012, 0.36, 0); g.add(grille);
+    for (const e of [1, -1]) { const pl = new THREE.Mesh(this.geo.box, this.mat.plate); pl.scale.set(0.012, 0.05, 0.16); pl.position.set(e * (L / 2 + 0.03), 0.22, 0); pl.castShadow = false; g.add(pl); }
     const hl = new THREE.Mesh(this.geo.box, this.mat.head); hl.scale.set(0.03, 0.08, W * 0.8); hl.position.set(L / 2 + 0.01, 0.3, 0); g.add(hl);
     const tl = new THREE.Mesh(this.geo.box, this.mat.tail); tl.scale.set(0.03, 0.08, W * 0.8); tl.position.set(-L / 2 - 0.01, 0.3, 0); g.add(tl);
-    g.traverse((c) => { c.castShadow = true; });for(const w of wheels)w.traverse(c=>{c.castShadow=false;});bumper.castShadow=false;pillar.castShadow=false;
+    g.traverse((c) => { c.castShadow = true; });for(const w of wheels)w.traverse(c=>{c.castShadow=false;});bumper.castShadow=false;pillar.castShadow=false;grille.castShadow=false;
     return g;
   }
   personMesh(a) {
@@ -1408,6 +1456,7 @@ export class Renderer {
       const g = this.customerFree.pop();
       g.userData.body.material.color.setHSL(hash(a.look || a.id), 0.45, 0.5);
       g.userData.head.material = this.mat.skin[Math.floor(hash((a.look || a.id) + 5) * 4)];
+      if (g.userData.hair) g.userData.hair.material = this.mat.hair[Math.floor(hash((a.look || a.id) + 11) * 5)]; // VA-01
       g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.visible = true;
       g.userData.legs.scale.y = 0.32; g.userData.box.visible = false; this.posePerson(g, a, 0, 0);
       return g;
@@ -1422,6 +1471,8 @@ export class Renderer {
       const shoe=new THREE.Mesh(this.geo.box,this.mat.doorDark);shoe.scale.set(.16,.14,.11);shoe.position.set(.025,-.98,0);limb.add(shoe);legs.add(limb);return limb;});g.add(legs);
     const body = new THREE.Mesh(this.geo.cyl, shirt); body.scale.set(0.27, 0.32, 0.22); body.position.y = 0.46; g.add(body);
     const head = new THREE.Mesh(this.geo.sph, this.mat.skin[Math.floor(hash((a.look || a.id) + 5) * 4)]); head.scale.setScalar(0.2); head.position.y = 0.72; g.add(head);
+    // VA-01: hair (staff wear their caps instead), a modest deterministic variation that reads at street level
+    let hair = null; if (vestCol == null) { hair = new THREE.Mesh(this.geo.sph, this.mat.hair[Math.floor(hash((a.look || a.id) + 11) * 5)]); hair.scale.set(0.215, 0.13, 0.215); hair.position.set(-0.012, 0.775, 0); hair.castShadow = false; g.add(hair); }
     if (vestCol != null) { // hi-vis stripe + cap: role cue beyond colour
       const stripe = new THREE.Mesh(this.geo.cyl, this.mat.yellow); stripe.scale.set(0.285, 0.04, 0.235); stripe.position.y = 0.5; g.add(stripe);
       const cap = new THREE.Mesh(this.geo.cyl, shirt); cap.scale.set(0.21, 0.06, 0.21); cap.position.y = 0.82; g.add(cap);
@@ -1434,8 +1485,8 @@ export class Renderer {
       arm.position.set(0,.46,side*.16); arm.castShadow=false; g.add(arm); return arm;
     });
     g.userData.arms=arms;g.userData.strides=strides;
-    g.userData.box = box; g.userData.legs = legs; g.userData.body = body; g.userData.head = head; g.userData.reusableCustomer = reusable;
-    g.traverse((c) => { c.castShadow = true; }); for(const arm of arms) arm.castShadow=false;legs.traverse(c=>{c.castShadow=false;});
+    g.userData.box = box; g.userData.legs = legs; g.userData.body = body; g.userData.head = head; g.userData.hair = hair; g.userData.reusableCustomer = reusable;
+    g.traverse((c) => { c.castShadow = true; }); for(const arm of arms) arm.castShadow=false;legs.traverse(c=>{c.castShadow=false;}); if (hair) hair.castShadow = false;
     return g;
   }
   // GP-07: customers walking outdoors open an umbrella in rain or storms (hands free only).
@@ -1567,6 +1618,7 @@ export class Renderer {
     this.updateStatusMarks();
     if(this.shopView)this.shopView.update();
     if(this.openHouse){if(this.fpCam&&this.fpFullWalls){const c=this.center,cx=c.x,cz=c.z;c.x=this.camera.position.x;c.z=this.camera.position.z;this.openHouse.update();c.x=cx;c.z=cz;}else this.openHouse.update();} // MG-HUB-2: a zero facing vector cuts no walls while turning over a unit in first person
+    this.fpToolbox(); // VA-01
     if(this.shopView)this.shopView.syncFitout();
     for (const A of this.anim) {
       const o = A.o;
@@ -1715,6 +1767,7 @@ export class Renderer {
     }
     if (this.rain) {
       this.rain.visible = !!rain;
+      this.rain.geometry.setDrawRange(0, this.quality === 0 ? 420 : 900); // VA-01: Low quality draws fewer drops
       if (rain) { const v = kind === 'storm' ? 23 : 16, a = this.rain.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * v; if (y < 0) y += 14; a.setY(i, y); } a.needsUpdate = true; this.rain.material.opacity = kind === 'storm' ? 0.7 : 0.55; }
     }
     // GP-07 snowfall: slow, drifting flakes (one shared point cloud, created on first snow)
@@ -1725,6 +1778,7 @@ export class Renderer {
     }
     if (this.snow) {
       this.snow.visible = !!snow;
+      this.snow.geometry.setDrawRange(0, this.quality === 0 ? 260 : 520); // VA-01
       if (snow) { const a = this.snow.geometry.attributes.position, w = this.time * 0.7; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 1.6; if (y < 0) y += 14; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(w + i) * dt * 0.25); } a.needsUpdate = true; }
     }
     if (this.fx) this.fx.sky(dt, night, rain, golden);
@@ -1937,6 +1991,7 @@ export class Renderer {
     if (Math.abs(this.targetAz - this.azimuth) > 1e-3) { this.azimuth += (this.targetAz - this.azimuth) * Math.min(1, dt * 8); this.updateCamera(); }
     if (s.structV !== this.lastStruct) { this.lastStruct = s.structV; sim.ensure(); this.rebuildStatic(); if (this.fpCam) this.applyFpView(this.view); }
     else if (s.t - this.lastGroundT >= 60 || this.baySignature !== s.vehicles.map(v=>v.dest).join(',')) { this.lastGroundT = s.t; this.drawGround(); }
+    this.syncMiniView(); // VA-01
     if (this.overlay && (this.lastOv < 0 || this.time - this.lastOv > 0.5)) { this.lastOv = this.time; this.drawOverlay(); }
     const night = this.updateSky(dt);
     this.baySignature=s.vehicles.map(v=>v.dest).join(',');
