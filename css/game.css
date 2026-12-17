@@ -1804,3 +1804,11 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 .own-yard span { display:flex; width:34%; gap:4px; background:#fffaec; border-top:5px solid var(--navy); box-shadow:0 -4px #58778d, 4px 4px #c5bda9; padding:4px 5px 0; }
 .own-door { flex:1; height:33px; border:2px solid #723c20; background:repeating-linear-gradient(#ef9b4a 0 4px,#b95724 4px 6px); }
 .own-door.cold { border-color:#1c545f; background:repeating-linear-gradient(#88d7dc 0 4px,#428597 4px 6px); }
+
+/* Keep live job choices reachable when labels wrap or web fonts fail. */
+#ui .hub-modal .item { flex-wrap:wrap; }
+#ui .hub-modal .item .grow { flex:1 1 155px; min-width:0; }
+#ui .hub-modal .btn, #ui .request-handling .btn {
+  height:auto; min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere;
+}
+#ui .request-handling .btn { margin-top:4px; }

@@ -18,7 +18,7 @@ import { suppliesSummary } from './supplies.js';
 import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
 import { shopSummary, fmtC } from './retail.js';
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
-import { demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
+import { EVIDENCE_MIN, demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
 import { rescuePricing, rescueVacancies, rescueResults } from './rescueoperations.js';
 import { ReserveWait, sandboxReserveQuote, reserveQuote } from './reservewait.js';
 import { yardProgress, yardChoices, yardInventory, yardQuote } from './yardloop.js';
@@ -648,7 +648,15 @@ export class UI {
           for (const input of inputs) sb[input.dataset.parcelDimension] = input.valueAsNumber;
         }
         this.guardNew(() => { this.closeModal(); this.g.newGame('custom', sb); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break; }
-      case 'switchProp': this.g.switchProperty(+v); this.sfx('tab'); break;
+      case 'switchProp':
+        this.g.switchProperty(+v);
+        // The funding guide needs Portfolio again after attach clears the sheet.
+        if (el.dataset.portfolio && this.g.company?.active === +v) {
+          (this.panelViews ||= {}).growth = 'Portfolio';
+          this.setTab('growth', true);
+          this.renderSheet(true);
+        }
+        this.sfx('tab'); break;
       case 'ownership': if (+v === this.g.company.active) this.showOwnership(); break;
       case 'ownershipRoute': {
         if (+el.dataset.ptk !== this.g.company.active) { this.closeModal(); break; }
@@ -683,7 +691,7 @@ export class UI {
       case 'transferSurplus': this.showSurplusTransfer(+el.dataset.from, +el.dataset.to); break;
       case 'transferAmountReview': this.reviewSurplusTransfer(); break;
       case 'transferConfirm': this.confirmTransferReview(v); break;
-      case 'developmentFunding': this.showDevelopmentFunding(); break;
+      case 'developmentFunding': this.showDevelopmentFunding(Number(el.dataset.draft)); break;
       case 'developmentFundingReview': {
         const input = this.$('developmentFundingAmount');
         if (input?.reportValidity()) this.showDevelopmentFundingQuote(input.valueAsNumber);
@@ -829,7 +837,7 @@ export class UI {
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
-    this.moveQuiet=null;
+    this.moveQuiet=null; this.hWalkKey=null; this.leaseOQ=null;
     this.leaveCare();
     this.developmentFundingReview = null;
     this.inspectionPresentation?.reset(this.sim);
@@ -1170,7 +1178,7 @@ export class UI {
     const floors = D.floors.map(f => {
       if (f.pending || f.blocked) return `<p class="note"><b>Building ${f.id} · Floor ${f.floor}</b> · ${esc(f.pending ? 'Wait for handover before adding another floor.' : f.blocked)}</p>`;
       const financing = f.position.available < 0 ? section('Review financing', 'business', 'Financing') : '';
-      const margin = f.investment?.range && !f.hold ? `<p class="note">Modeled monthly contribution ${money(f.investment.lowNet, true)}–${money(f.investment.highNet, true)} before debt payments. ${esc(paybackText(f.investment))}</p>` : '';
+      const margin = f.investment?.range && !f.hold ? `<p class="note">Modeled monthly contribution ${money(f.investment.lowNet, true)}–${money(f.investment.highNet, true)} before debt payments and unplanned repairs. ${esc(paybackText(f.investment))}</p>` : '';
       const capacity = f.investment?.rentCapacity;
       const operatingBreakEven = capacity > 0 ? Math.ceil(f.daily * 30 * 100 / capacity) : null;
       return `<div class="item"><div class="grow"><b>Building ${f.id} · Floor ${f.floor}</b><small>${f.copy ? `Copy ${f.n} units` : 'Structure only'} · ${money(f.cost)} · about ${f.days} days plus service testing · running costs +${money(f.daily, true)}/day</small>
@@ -1305,7 +1313,7 @@ export class UI {
     const lower=approach==='lower',selected=lower?q.lower:q.ask;
     this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal"><h2>${lower?'Review lower new-tenant rent':'Keep current new-tenant rent'}</h2><p>10×10 standard · ${money(q.ask,true)} → ${money(selected,true)}/month.</p><p>${q.restored} restored vacancies are being tracked. ${lower?`This new-tenant price affects all ${q.matching} matching ready vacancies on this property. Existing signed lease rents stay unchanged. ${money(q.difference,true)} less monthly rent per new lease; ${q.restored} new leases would carry ${money(q.difference*q.restored,true)} less monthly rent than at the previous ask. Neither occupancy outcome is guaranteed.`:'No new-tenant rent changes. Measurement starts now; earlier leases are not counted.'}</p><div class="row wrap"><button class="btn" data-a="modalClose">Decide later</button><button class="btn pri" data-a="rescuePricingConfirm">${lower?'Apply '+money(selected,true)+' new-tenant rent':'Keep rent &amp; watch leasing'}</button></div></div></div>`;
   }
-  showDevelopmentFunding() {
+  showDevelopmentFunding(draft) {
     const C = this.g.company;
     if (!C?.props[C.active] || this.g.designer?.active) return;
     this.closeModal();
@@ -1315,7 +1323,7 @@ export class UI {
     this.investmentDialog('Fund the next development stage', `
       <p>Move a single amount to ${esc(C.props[C.active].name)}. Each sending property keeps its bills and recommended reserve.</p>
       ${sources.length ? `<label for="developmentFundingAmount">Amount to transfer ($)</label>
-      <input id="developmentFundingAmount" type="number" min="0.01" max="${maximum}" step="0.01" inputmode="decimal" required>
+      <input id="developmentFundingAmount" type="number" value="${draft > 0 && draft <= maximum ? draft : ''}" min="0.01" max="${maximum}" step="0.01" inputmode="decimal" required>
       <p class="note">${money(maximum,true)} available across these properties.</p>
       <ul>${sources.map(source => `<li>${esc(source.name)} · ${money(source.limit,true)} available</li>`).join('')}</ul>` : '<p>No other property has available surplus.</p>'}
       <div class="row wrap"><button class="btn" data-a="modalClose">Cancel</button>
@@ -1335,7 +1343,7 @@ export class UI {
       <small>Move ${money(donor.debit,true)} · cash left ${money(donor.after.cash,true)} ·
       ${money(donor.after.available,true)} left after bills and reserve</small></div></div>`).join('')}</div>
       <p class="note">Funds become cash at the destination. Review and confirm each construction order separately.</p>
-      <div class="row wrap"><button class="btn" data-a="developmentFunding">Back</button>
+      <div class="row wrap"><button class="btn" data-a="developmentFunding" data-draft="${quote.amount}">Back</button>
       <button class="btn" data-a="modalClose">Cancel</button>
       <button class="btn pri" data-a="developmentFundingConfirm" data-v="${token}">Confirm funding · ${money(quote.amount,true)}</button></div>`);
   }
@@ -3175,7 +3183,14 @@ export class UI {
       if (!c.staffHandling) this.ownerRequestCards.push(el.outerHTML);
     }
     if(ownerCount) { const b=document.createElement('button'); b.className='convo inbox-chip decision-prompt';b.dataset.a='requests';b.textContent=`${ownerCount} owner request${ownerCount===1?'':'s'} · paused · Review`;frag.appendChild(b); }
-    else if(staffCount) { const b=document.createElement('div'); b.className='request-handling inbox-chip';const handlers=[...new Set(order.map(c=>c.staffHandling))].join(' / ');b.textContent=`${handlers} ${order.every(c=>c.staffWaiting) ? (!officeOpen ? 'awaiting office hours for' : 'awaiting staff availability for') : 'handling'} ${staffCount} request${staffCount===1?'':'s'}`;if(nextCall)b.innerHTML=esc(b.textContent)+this.careButton();frag.appendChild(b); }
+    else if(staffCount) { const b=document.createElement('div'); b.className='request-handling inbox-chip';const handlers=[...new Set(order.map(c=>c.staffHandling))].join(' / ');b.textContent=`${handlers} ${order.every(c=>c.staffWaiting) ? (!officeOpen ? 'awaiting office hours for' : 'awaiting staff availability for') : 'handling'} ${staffCount} request${staffCount===1?'':'s'}`;
+      // Inspect without taking ownership or changing the policy.
+      if (nextCall) b.innerHTML = esc(b.textContent) + this.careButton();
+      const review = document.createElement('button');
+      review.className = 'btn sm'; review.dataset.a = 'requests'; review.dataset.v = 'settings';
+      review.textContent = 'Review staff decisions'; b.appendChild(review);
+
+      frag.appendChild(b); }
     if(moves.length || arrival) {
       const entry=arrival ? welcomeEntry(this.sim,arrival) : movingEntry(moves);
       this.requestCards.push(entry);
@@ -4120,7 +4135,7 @@ export class UI {
     return `<details class="explanation"><summary>Check cash at other properties</summary>
       <p class="note">${money(gap, true)} needed at ${esc(buying.name)} to cover the purchase and keep its cushion. Other properties have ${money(total, true)} in combined surplus.</p>
       ${donors.map(f => `<div class="row wrap"><small>${esc(f.name)} · ${money(f.available, true)} surplus</small>
-        <button class="btn sm" data-a="switchProp" data-v="${f.k}"${this.ptAttr(f.k)}>View ${esc(f.name)}</button></div>`).join('')}
+        <button class="btn sm" data-a="switchProp" data-portfolio="1" data-v="${f.k}"${this.ptAttr(f.k)}>View ${esc(f.name)} in Portfolio</button></div>`).join('')}
       <p class="note">To fund this property, view the sending property and use Move surplus cash in Portfolio.</p></details>`;
   }
   portfolioPositionHtml(D) {
@@ -4152,6 +4167,13 @@ export class UI {
     const pt = this.ptAttr(f.k), cash = x => money(x, true);
     const route = (action, value, label) =>
       `<button class="btn" data-a="ownershipRoute" data-v="${esc(value)}" data-route="${action}"${pt}>${esc(label)}</button>`;
+    const signal = mix.find(r => r.losses && r.state === 'restore') || mix.find(r => r.losses);
+    const checkpoint = f.available < 0 ? 'Recheck after covering the ' + cash(-f.available) + ' shortfall.'
+      : signal?.state === 'restore' ? 'Check ' + signal.label + ' access and preparation before building.'
+      : signal?.readyVacancies ? 'Watch whether the next ' + signal.label + ' request fills a ready unit.'
+      : window < EVIDENCE_MIN.window ? 'Recheck on Day ' + (this.sim.day + EVIDENCE_MIN.window - window) + ' for a full ' + EVIDENCE_MIN.window + ' days of observations. Demand still matters.'
+      : signal?.state === 'thin' ? 'Check matching ' + signal.label + ' turnaways and occupancy in Unit mix after the next inquiry.'
+      : 'Recheck when vacancies or matching turnaways change.';
     const reasons = { lease:'Ready space', restore:'Restore first', pending:'Work underway', absent:'No stock to compare',
       supported:'Demand supported', lowOccupancy:'Low occupancy', thin:'Limited sample', none:'No matching loss' };
     const rows = mix.map(r => `<div class="own-stock"><b>${esc(r.label)}</b> · ${r.losses} turned away
@@ -4164,8 +4186,8 @@ export class UI {
       const action = o.status === 'now' && o.cta?.a === 'devReview'
         ? route('work',o.cta.v,o.cta.label) : '';
       const rent = o.delta == null ? '' : `<div class="own-yard" aria-hidden="true"><span>${doors(1,false)}</span>→<span>${doors(o.count,o.count===1)}</span></div>
-        <p>At full lease,  ${o.count} × ${cash(o.newAsk)} replaces ${cash(o.oldAsk)}.
-        <b>${o.delta > 0 ? '+' : ''}${cash(o.delta)}/mo</b> change in gross asking rent before vacancy and costs.</p>`;
+        <p>At full lease, ${o.count} × ${cash(o.newAsk)} replaces ${cash(o.oldAsk)}.
+        <b>${o.delta > 0 ? '+' : ''}${cash(o.delta)}/mo</b> change in gross asking rent before vacancy and costs. This assumes every unit rents at the asking price.</p>`;
       return `<details><summary>${esc(o.title)}${o.cost == null ? '' : ' · '+cash(o.cost)}
         <small>${o.status === 'info' ? 'Evidence only' : o.blocker ? 'Wait · '+esc(o.blocker) : 'Review now'}
         ${o.availableAfter == null ? '' : ' · '+cash(o.availableAfter)+' after work, bills &amp; cushion'}</small></summary>
@@ -4184,16 +4206,18 @@ export class UI {
       <div class="row"><div class="grow"><small>Capital choices · Day ${this.sim.day}</small><h2 id="own-title">${esc(f.name)}</h2></div>
       <button class="btn" data-a="modalClose">Back</button></div>
       <section><b>Hold cash · ${cash(f.available)} after bills &amp; cushion</b>
-      <p>${esc(hold)} Recheck at the next monthly report.</p>
+      <p>${esc(hold)} ${esc(checkpoint)}</p>
       <details><summary>Property finances</summary>
       <p>${cash(f.cash)} cash − ${cash(f.committed)} bills − ${cash(f.reserve)} cushion.</p>
-      <p>Credit ${cash(f.credit)} · term debt ${cash(f.term)} · ${cash(f.roll)}/mo lease rent.</p>
+      <p>Credit line owed ${cash(f.credit)} · term debt ${cash(f.term)} · ${cash(f.roll)}/mo lease rent.</p>
       ${route('finance','finance','Review financing')}</details></section>
       <details><summary>Unit mix · ${period.start === period.end ? 'Day '+period.end : 'Days '+period.start+'–'+period.end}
       <small>${window ? 'Includes today so far' : 'No prior day observed yet'} · ${mix.reduce((n,r)=>n+r.losses,0)} space turnaways</small></summary>
       <p>Requests through today can repeat. A missing size, no ready unit or missing climate service counts here. Zero losses cannot establish zero demand.</p>
       ${rows}<p>Other losses across the site · price ${other.price}, competitor ${other.competitor}, convenience ${other.convenience}, service ${other.service}, reputation ${other.reputation}.</p>
       ${route('work','market','Review market')}</details>
+      ${options.some(o => o.delta != null) && options.some(o => o.kind === 'expand') ?
+        '<p class="note"><b>Two different estimates</b> · Conversion shows the change in gross asking rent at full occupancy before costs. Expansion models contribution after vacancy and operating costs, before debt and unplanned repairs. Compare the cash each leaves above reserve.</p>' : ''}
       ${cards || '<p>No supported changes yet. Check the unit mix as requests arrive.</p>'}
       ${exit}<button class="btn pri" data-a="modalClose">Keep operating</button></div></div>`;
   }
@@ -4300,11 +4324,11 @@ export class UI {
         <p>Best retained report grade · ${info.grade ?? 'none'} (last 12 per property)</p><p>At crossing · ${info.earned}/${info.rows} goals · ${money(info.awarded)} recorded credits awarded</p>
         <p>${Object.entries(info.kinds).map(([k,n]) => esc(k)+' × '+n).join(' · ') || 'No reward claims'}${info.juniper ? ' · Juniper acquired' : ''}</p>
         <p>${choices.map(c => 'Tier '+c.tier+' · '+esc(c.outcome)+' '+esc(c.id)).join(' · ') || 'No chapter focus chosen'}</p>
-        <p>Current board · ${view.rows.filter(r => r.earned != null).length}/${view.rows.length} earned</p>
-        <p>Use the next construction or lease milestone to choose a stage. Fill and stabilize existing stock, then compare one floor or drive-up batch against other properties and their reserves. The 750-unit and 750-lease goals are optional.</p>`;
+        <p>Current board · ${view.rows.filter(r => r.earned != null).length}/${view.rows.length} earned</p>`;
       const nextAmbitions = ['built', 'leased'].map(prefix => view.rows.find(r => r.id.startsWith(prefix + '-') && r.earned == null)).filter(Boolean);
-      if (nextAmbitions.length) content += `<p>${nextAmbitions.map(r => `${esc(r.label)} · ${r.current}/${r.target}`).join(' · ')}</p>`;
-      content += button('chapterDevelopment','Review development stages','data-v="Develop this property"') +
+      if (nextAmbitions.length) content += `<p>Fill and stabilize existing stock, then compare a build with the other properties’ reserves. The 750-unit and 750-lease goals are optional.</p><p>${nextAmbitions.map(r => `${esc(r.label)} · ${r.current}/${r.target}`).join(' · ')}</p>`;
+      else content += '<p><b>Both 750 ambitions earned.</b> Your record stands even if you sell a property or leases end.</p>';
+      content += this.stewardshipHtml(company) + button('chapterDevelopment','Review development stages','data-v="Develop this property"') +
         button('chapterCapital','Compare portfolio investments');
     } else {
       const guide = {2:'Run one facility well. Review the Operate work queue, vendor repairs and new-tenant rents.',3:'Become a company. Compare Growth acquisitions and 6.5% loans.',4:'Run the portfolio as one business. Compare property valuations, capital options and pricing reviews.'};
@@ -4372,7 +4396,7 @@ export class UI {
     }
     if (m.magnate) {
       h += '<h3>Your journey</h3><ol class="cm-journey">' + careerJourney(company).map((j) => '<li><b>' + esc(j.name) + '</b> · ' + (j.origin === 'start' ? 'start' : j.day != null ? 'Day ' + j.day : j.origin === 'granted' ? 'sandbox setup' : 'before records') + '</li>').join('') + '</ol>';
-      h += '<p class="cm-keep">Nothing resets. Every property, tenant and job keeps running. Keep growing the business.</p>';
+      h += '<p class="cm-keep">Nothing resets. Every property, tenant and job keeps running. Choose what to improve next.</p>';
     } else h += '<p class="note">Career perks now in effect: ' + T.perks.map(esc).join(' · ') + '</p>';
     const chapter = goals && (tier === 5 ? goals.state.summit : goals.state.chapters?.[tier]);
     h += '<div class="cm-actions">' + button('modalClose', 'Keep playing', '', 'pri') + (chapter ? button('careerFocus', tier === 5 ? 'Summit details and next focus' : 'Choose an optional focus', tier) : '') + button('careerStory', 'Career story') + '</div>';
@@ -4380,6 +4404,18 @@ export class UI {
     this.$('modal').innerHTML = '<div class="modal-bg"><div class="modal career-moment' + (m.magnate ? ' summit' : '') + '" role="dialog" aria-modal="true" aria-labelledby="career-moment-title">' + h + '</div></div>';
     if (fresh) this.sfx('milestone');
     return true;
+  }
+  // Read live balances without awarding another milestone or changing the summit snapshot.
+  stewardshipHtml(company) {
+    const sites = company.props.map((_, k) => propertyFacts(company, k));
+    const weakest = sites.reduce((a,b) => a.available <= b.available ? a : b);
+    const debt = sites.reduce((sum,f) => sum + f.credit + f.term, 0);
+    const pressure = sites.filter(f => f.available < 0).length;
+    const reserve = pressure ? esc(weakest.name) + ' needs ' + money(-weakest.available,true) + ' to cover bills and its cushion.'
+      : 'All properties cover bills and cushions. Compare 30-day operating results before reinvesting.';
+    const choice = debt > 0 ? 'Company debt ' + money(debt,true) + '. Weigh repayment against keeping cash for repairs.'
+      : 'No outstanding credit line or term loans. Can each property fund its own upkeep without transfers?';
+    return '<h3>Run the portfolio your way</h3><p>' + reserve + '</p><p>' + choice + '</p>';
   }
   showCareerStory() {
     const company = this.g.company;
@@ -4395,7 +4431,11 @@ export class UI {
     }
     h += '</div>';
     if (ti?.next) h += '<p class="note">Next: ' + esc(ti.next.name) + ' · career lease rent ' + money(ti.roll) + ' of ' + money(ti.next.roll) + '/mo' + (ti.next.props > 1 ? ' · ' + ti.n + ' of ' + ti.next.props + ' career properties' : '') + '.</p>';
-    else if (ti?.cur) h += '<p class="note">Storage magnate is the top tier. The game continues: keep growing.</p>';
+    else if (ti?.cur?.n === TIERS.length) {
+      h += '<p class="note">Storage magnate is the top tier. The game continues at your pace.</p>';
+      h += this.stewardshipHtml(company) + '<button class="btn" data-a="chapterCapital">Review portfolio</button>';
+      if (company.props[0].sim.s.companyGoals?.summit) h += '<button class="btn" data-a="careerFocus" data-v="5">Summit and optional goals</button>';
+    }
     h += '<button class="btn" data-a="modalClose">Close</button>';
     this.pauseForPopup('modal');
     this.$('modal').innerHTML = '<div class="modal-bg"><div class="modal career-moment career-story" role="dialog" aria-modal="true" aria-labelledby="career-story-title">' + h + '</div></div>';
@@ -4514,7 +4554,7 @@ export class UI {
     const cash = Math.round(s.cash);
     const sub = this.cashSub; if (cash !== this.hCash || sub !== this.hSub) { this.hCash = cash; this.hSub = sub; const el = this.$('cash'); el.innerHTML = `${money(cash)}<small title="Cash movement excluding borrowing and principal repayments; includes construction and transfers. Not profit.">${sub || (s.creative ? 'Creative' : 'Cash')}</small>`; el.classList.toggle('neg', cash < 0); }
     if (now - (this.goalT || 0) > 1000) { // next career goal, always visible as a thin bar under the cash
-      this.goalT = now; this.syncHubWalk(); const goals = this.renderCareerGoal(); this.pollProgress(goals || null);
+      this.goalT = now; const goals = this.renderCareerGoal(); this.pollProgress(goals || null);
       const pending = goals?.state.pendingChapter;
       if (pending && !this.title && !this.modalOpen() && !this.requestPanel && !this.tool && !this.careerMomentWaits()) {
         delete goals.state.pendingChapter;
@@ -4537,7 +4577,7 @@ export class UI {
     if (now - (this.attnT || 0) > 400 || this.attnSim !== this.sim) { this.attnT = now; this.attnSim = this.sim; this.renderBadges(); }
     this.root.classList.toggle('has-sheet', !!(this.$('sheet').firstChild || this.$('abar').firstChild));
     document.body.classList.toggle('sheet-open', this.root.classList.contains('has-sheet')); // lets the milestone banner move clear of the sheet
-    if (now - this.lastSheet > 400) { this.lastSheet = now; if (!this.pointerBusy && !this.menuTouch && now >= (this.menuScrollUntil || 0)) this.renderSheet(); this.renderFeed(); this.renderTut(); if (this.tool && this.plan && s.structV !== this.planV) { this.planV = s.structV; this.replan(); } }
+    if (now - this.lastSheet > 400) { this.lastSheet = now; this.syncHubWalk(); if (!this.pointerBusy && !this.menuTouch && now >= (this.menuScrollUntil || 0)) this.renderSheet(); this.renderFeed(); this.renderTut(); if (this.tool && this.plan && s.structV !== this.planV) { this.planV = s.structV; this.replan(); } }
     if (now - (this.lastTutR || 0) > 150) { this.lastTutR = now; this.syncOrientation(); this.renderTut(); if (this.floorsOpen) this.refreshFloors(); }
     if (now - (this.lastCoach || 0) > 450) { this.lastCoach = now; this.slowHud(); this.renderCoach(); this.computePins(); }
     const inspectionNotice = this.$('inspectionNotice');
@@ -5186,18 +5226,37 @@ export class UI {
     return !guided && !!owner && s.agents.some((a) => a.sid === owner.id);
   }
   // MG-HUB-1R1 discoverability: a Walk button sits with the map's view controls whenever the Hub is available, with a
-  // dot when hands-on cart jobs are waiting; the first stray cart of a session (before any cart is returned by hand)
+  // dot linking to the Hub when work is available; the first stray cart of a session (before any cart is returned by hand)
   // gets one short tip pointing at it. Presentation only.
   syncHubWalk() {
     if (this.lease && !this.$('modal').querySelector('.lease-modal')) this.leaseRelease(); // MG-HUB-5R3: never leave a customer held
     if (!this.leaseTipShown && !this.lease && !this.title && !this.hub && !this.mg01 && this.hubEligible() && hubSettings().offers && leaseConsults(this.sim).length) { this.leaseTipShown = true; this.toast('A customer is at the counter. Help them choose a unit yourself from Operate → Activity Hub.'); }
     const b = this.$('hubWalkBtn'); if (!b) return;
     if (!document.getElementById('hubwalk-style')) { const st = document.createElement('style'); st.id = 'hubwalk-style'; st.textContent = HUBWALK_CSS; document.head.appendChild(st); }
-    const on = !this.title && !this.hub && !this.mg01 && this.hubEligible(), carts = on ? cartJobs(this.sim).length : 0, units = on ? this.sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(this.sim, t).ok).length : 0, locks = on ? lockJobs(this.sim).length : 0, fixes = on ? maintJobs(this.sim).length : 0, n = carts + units + locks + fixes, key = on + '|' + carts + '|' + units + '|' + locks + '|' + fixes;
-    if (this.hWalkKey === key) return; this.hWalkKey = key;
-    b.hidden = !on; const dot = b.querySelector('.hubdot'); if (dot) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : String(n); }
-    b.setAttribute('aria-label', n ? `Walk the facility in first person. ${[carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', units ? `${units} unit${units === 1 ? '' : 's'} to turn over` : '', locks ? `${locks} tenant${locks === 1 ? '' : 's'} locked out` : '', fixes ? `${fixes} repair${fixes === 1 ? '' : 's'} you can do` : ''].filter(Boolean).join(', ')}.` : 'Walk the facility in first person');
-    if (on && carts && !this.hubTipShown && hubSettings().offers && hubRecords().carts === 0) { this.hubTipShown = true; this.toast('A cart is loose. Tap the walking figure by the floor buttons to push it back yourself.'); }
+    const on = !this.title && !this.hub && !this.mg01 && this.hubEligible();
+    const sim = this.sim, offers = on && hubSettings().offers;
+    const carts = on ? cartJobs(sim).length : 0;
+    const counts = on ? [
+      [offers && this.careQuiet !== sim.day && tenantCalls(sim).length, 'tenant calls'],
+      [offers && this.moveQuiet !== sim.day && movingOffers(sim).length, 'moving options'],
+      [offers && this.welcomeQuiet !== sim.day && nextWelcome(sim) ? 1 : 0, 'welcome'],
+      [offers && this.leaseQuietDay !== sim.day && leaseConsults(sim).length, 'counter'],
+      [carts, 'carts'], [lockJobs(sim).length, 'lockouts'],
+      [sim.s.tasks.filter(t => t.type === 'makeready' && moveOutCheck(sim,t).ok).length, 'turnovers'],
+      [maintJobs(sim).length + elevatorJobs(sim).length, 'maintenance']
+    ].filter(([count]) => count) : [];
+    const n = counts.reduce((sum,[count]) => sum + count, 0);
+    const label = n ? 'Activity Hub · ' + counts.map(([count,name]) => name + ' ' + count).join(', ') + ' · Walk the facility' : 'Walk the facility in first person';
+    const key = on + '|' + label;
+    if (this.hWalkKey === key) return;
+    this.hWalkKey = key;
+    b.hidden = !on;
+    b.dataset.a = n ? 'hubSheet' : 'hubWalk';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    const dot = b.querySelector('.hubdot');
+    if (dot) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : String(n); }
+    if (on && carts && !this.hubTipShown && hubSettings().offers && hubRecords().carts === 0) { this.hubTipShown = true; this.toast('A cart is loose. Tap the walking figure by the floor buttons and choose Cart Roundup.'); }
   }
   // MG-HUB-5R3 The Art of Leasing: the Owner takes over one customer's counter service (MG-03 consultation, MG-04 tour and
   // sales conversation). The sheet holds the clock like any modal; the sim holds that customer's service while it is open.
@@ -5208,8 +5267,12 @@ export class UI {
   leaseOffer() {
     if (this.lease || this.title || this.hub || this.mg01 || this.tool || this.modalOpen() || !hubSettings().counter || !this.hubEligible()) return;
     const sim = this.sim; if (this.leaseQuietDay === sim.day) return;
-    const seen = (this.leaseOffered ||= new Set()), ag = leaseConsults(sim).find((a) => !seen.has(a.id)); if (!ag) return;
-    seen.add(ag.id); if (seen.size > 200) this.leaseOffered = new Set([ag.id]);
+    // Agent IDs are local to a property. Revisiting a site must not repeat an offer.
+    this.leaseOfferedBySite ||= new WeakMap();
+    const seen = this.leaseOfferedBySite.get(sim) || new Set();
+    this.leaseOfferedBySite.set(sim, seen);
+    const ag = leaseConsults(sim).find((a) => !seen.has(a.id)); if (!ag) return;
+    seen.add(ag.id); if (seen.size > 200) this.leaseOfferedBySite.set(sim, new Set([ag.id]));
     if (!document.getElementById('lease-style')) { const st = document.createElement('style'); st.id = 'lease-style'; st.textContent = LEASE_CSS; document.head.appendChild(st); }
     this.pauseForPopup('modal');
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal lease-modal lease-offer" role="dialog" aria-label="Customer at the counter"><div class="row"><h2 style="flex:1">Customer at the counter</h2><button class="x" data-a="modalClose" aria-label="Not now">${I.x}</button></div>
@@ -5321,24 +5384,26 @@ export class UI {
     if (!this.hubEligible()) return '';
     const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim), fixes = maintJobs(sim), leasing = leaseConsults(sim);
     const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : '', fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} to fix` : '', leasing.length ? `${leasing.length} customer${leasing.length === 1 ? '' : 's'} at the counter` : ''].filter(Boolean).join(' · ');
-    return `<h3>Activity Hub</h3><section class="hub-card">${welcomeEntry(this.sim)}${movingEntry(movingOffers(this.sim))}${this.careButton()}<p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'No hands-on jobs right now; you can still walk around.'} The clock is held while you walk.</p>
+    return `<h3>Activity Hub</h3><section class="hub-card">${welcomeEntry(this.sim)}${movingEntry(movingOffers(this.sim))}${this.careButton()}<p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'You can also walk around without taking a job.'} The clock is held while you walk.</p>
       <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}${fixes.length ? `<button class="btn" data-a="hubMaint" data-v="${fixes[0].id}">Fix it yourself: ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : ''}${leasing.length ? `<button class="btn" data-a="leaseOpen" data-v="${leasing[0].id}">Help a customer choose a unit</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
   }
   showHub() {
+    if (!this.hubEligible()) return;
+    this.pauseForPopup('modal');
     const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok), locks = lockJobs(sim), fixes = maintJobs(sim), lifts = elevatorJobs(sim), leasing = leaseConsults(sim);
     const tog = (k, on, label) => `<button class="btn sm ${on ? 'pri' : ''}" data-a="hubSet" data-k="${k}" aria-pressed="${on}">${label}: ${on ? 'On' : 'Off'}</button>`;
     const pick = (k, val, cur, label) => `<button class="btn sm ${cur === val ? 'pri' : ''}" data-a="hubSet" data-k="${k}" data-v="${val}" aria-pressed="${cur === val}">${label}</button>`;
     const secs = (x) => x == null ? 'none yet' : x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${x.toFixed(1)} s`;
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal hub-modal"><div class="row"><h2 style="flex:1">Activity Hub</h2><button class="x" data-a="modalClose" aria-label="Close">${I.x}</button></div>
-      <h3>Playable now</h3><div class="list">
+      <h3>Activities</h3><div class="list">
         <div class="item"><div class="grow"><b>New rental preparation</b><small>Welcome the next signed tenant before arrival. Standard move-ins need no extra work.</small>${welcomeEntry(this.sim)}</div></div>
         <div class="item"><div class="grow"><b>Moving help</b><small>Watch for cart and bulky visits. Load, transfer to a ready drive-up or organize with permission.</small>${movingEntry(movingOffers(this.sim))}</div></div>
         <div class="item"><div class="grow"><b>Tenant calls</b><small>Take a move-out or rent question from Requests. The highest priority appears first. Staff keep their usual policies.</small>${this.careButton()}</div></div>
         <div class="item"><div class="grow"><b>Walk the facility</b><small>First person, any time. Walk up to a stray cart to take on its real job.</small></div><button class="btn sm pri" data-a="hubWalk">Walk</button></div>
         <div class="item"><div class="grow"><b>Cart Roundup</b><small>${carts.length ? `${carts.length} stray cart${carts.length === 1 ? '' : 's'} waiting. Uses the job's Owner hours, like Send Owner.` : 'No stray carts right now.'}</small></div>${carts.length ? `<button class="btn sm" data-a="hubCart" data-v="${carts[0].id}">Start</button>` : ''}</div>
-        <div class="item"><div class="grow"><b>Move-Out Turnaround</b><small>${clean.length ? `${clean.length} unit${clean.length === 1 ? '' : 's'} to turn over. First person: inspect, haul leftovers, sweep, mop, patch. Classic is the original sweep-and-mop screen.` : 'Appears when a tenant moves out and the unit needs preparing. Uses the job\'s Owner hours, like Send Owner.'}</small></div>${clean.length ? `<div class="row"><button class="btn sm pri" data-a="mg01" data-v="${clean[0].id}">Play</button><button class="btn sm" data-a="mg01c" data-v="${clean[0].id}">Classic</button></div>` : ''}</div>
+        <div class="item"><div class="grow"><b>Move-Out Turnaround</b><small>${clean.length ? `${clean.length} unit${clean.length === 1 ? '' : 's'} to turn over. First person: inspect, haul leftovers, sweep, mop, patch. Classic is the original sweep-and-mop screen.` : 'Appears when a tenant moves out and the unit needs preparing. Uses the job\'s Owner hours, like Send Owner.'}</small></div>${clean.length ? `<div class="row"><button class="btn sm pri" data-a="mg01" data-v="${clean[0].id}">Unit ${esc(String(sim.s.objects[clean[0].obj].num))}</button><button class="btn sm" data-a="mg01c" data-v="${clean[0].id}">Classic</button></div>` : ''}</div>
         <div class="item"><div class="grow"><b>Lost-Key Service</b><small>${locks.length ? `${locks.length} tenant${locks.length === 1 ? ' is' : 's are'} locked out. First person: check ID against the lease, remove the old lock, hand over. Uses the job's Owner hours, like Send Owner.` : 'Appears when a tenant loses their key and you book a lock service. The Owner or a Tech can also do it.'}</small></div>${locks.length ? `<button class="btn sm" data-a="hubLock" data-v="${locks[0].id}">Start</button>` : ''}</div>
-        <div class="item"><div class="grow"><b>Maintenance Service</b><small>${fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} you can do: ${esc(fixes.slice(0, 3).map((t) => t.label.replace(/^Repair /, '')).join(', '))}. First person: diagnose, fix, test. Uses the job's Owner hours, like Send Owner; your quick fix lasts less than a Tech or vendor's full repair.` : 'Jammed roll-up doors, worn or failed gate keypads and hallway lights appear here when they really break. Power problems are not repairs.'}${lifts.length ? ` Elevator: ${lifts.length} job${lifts.length === 1 ? '' : 's'} to diagnose and send to a Tech or vendor.` : ''}</small></div>${fixes.length ? `<button class="btn sm" data-a="hubMaint" data-v="${fixes[0].id}">Start</button>` : lifts.length ? `<button class="btn sm" data-a="hubMaint" data-v="${lifts[0].id}">Diagnose</button>` : ''}</div>
+        <div class="item"><div class="grow"><b>Maintenance Service</b><small>${fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} you can do: ${esc(fixes.slice(0, 3).map((t) => t.label.replace(/^Repair /, '')).join(', '))}. First person: diagnose, fix, test. Uses the job's Owner hours, like Send Owner; your quick fix lasts less than a Tech or vendor's full repair.` : 'Jammed roll-up doors, worn or failed gate keypads and hallway lights appear here when they really break. Power problems are not repairs.'}${lifts.length ? ` Elevator: ${lifts.length} job${lifts.length === 1 ? '' : 's'} to diagnose and send to a Tech or vendor.` : ''}</small></div>${fixes.length ? `<button class="btn sm" data-a="hubMaint" data-v="${fixes[0].id}">Fix ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : lifts.length ? `<button class="btn sm" data-a="hubMaint" data-v="${lifts[0].id}">Diagnose</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Leasing Consultation &amp; Tour</b><small>${leasing.length ? `${leasing.length} customer${leasing.length === 1 ? ' is' : 's are'} at the counter. Learn what they store, show a suitable unit, quote it and ask them to sign. Uses the Owner's counter time, like serving the counter.` : 'Appears when a customer is waiting at the office counter and a suitable unit is ready.'}</small></div>${leasing.length ? `<button class="btn sm" data-a="leaseOpen" data-v="${leasing[0].id}">Start</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
       </div>
@@ -5348,6 +5413,11 @@ export class UI {
       <div class="row wrap">${tog('offers', st.offers, 'Cart and tenant call shortcuts')}${tog('counter', st.counter, 'Offer to help counter customers')}</div>
       <h3>Records (this device)</h3><p class="note">Carts returned: ${r.carts} · best ${secs(r.best)} · without a bump: ${r.smooth} · practice runs: ${r.practice} (best ${secs(r.practiceBest)}) · units turned over: ${r.units} (best ${secs(r.unitBest)}) · lockouts helped: ${r.locks} (best ${secs(r.lockBest)}) · repairs by hand: ${r.fixes} (best ${secs(r.fixBest)})</p>
     </div></div>`;
+    // Keep real customer decisions ahead of practice and unavailable activities.
+    const list = this.$('modal').querySelector('.hub-modal .list');
+    const live = ['careOpen','leaseOpen','moving','welcome','hubLock','hubMaint','mg01','hubCart']
+      .map(action => list.querySelector('[data-a="' + action + '"]')?.closest('.item')).filter(Boolean);
+    if (live.length) list.prepend(...live);
   }
   openHub(mode, taskId = null) {
     if (this.hub || this.mg01 || this.title) return false;
