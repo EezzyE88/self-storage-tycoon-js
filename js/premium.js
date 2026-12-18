@@ -100,9 +100,11 @@ function slatGeometry() {
   const b = new Builder(), H = 0.085, prof = [[-0.5, 0.0], [-0.42, 0.007], [-0.3, 0.008], [0.28, 0.008], [0.36, 0.005], [0.4, -0.002], [0.46, -0.002], [0.5, 0.003]];
   for (let i = 0; i < prof.length - 1; i++) {
     const [y0, z0] = prof[i], [y1, z1] = prof[i + 1], ny = -(z1 - z0), nz = (y1 - y0) * H, l = Math.hypot(ny, nz);
+    const light=[0.58,0.87,1,0.79,0.42,0.29,0.82][i];
+    b.set({tint:[light,light,light],aoMin:1});
     b.quad([-0.5, y0 * H, z0], [0.5, y0 * H, z0], [0.5, y1 * H, z1], [-0.5, y1 * H, z1], [0, ny / l, nz / l]);
   }
-  const g = b.geometry(); g.deleteAttribute('color'); return g;
+  return b.geometry();
 }
 
 // ------------------------------------------------------------------ time of day
@@ -250,7 +252,7 @@ export class PremiumPresentation {
       gloss: std({ color: 0xffffff, roughness: 0.22, metalness: 0.15, vertexColors: true }),
       screen: std({ color: 0x0d1418, roughness: 0.12, metalness: 0.4, emissive: 0x2f7fb8, emissiveIntensity: 0.55, vertexColors: true }),
       rubber: std({ color: 0x1b1d20, roughness: 0.95, vertexColors: true }),
-      slat: std({ color: 0xe9ddcb, roughness: 0.52, metalness: 0.19 }),
+      slat: std({ vertexColors:true, color: 0xffead9, roughness: 0.39, metalness: 0.19 }),
       roofTop: std({ color: 0xffffff, map: S.roof.map, normalMap: S.roof.normal, normalScale: new THREE.Vector2(1.1, 1.1), roughnessMap: S.roof.rough, roughness: 1, metalness: 0.45, vertexColors: true }),
       lamp: std({ color: 0xfff6e0, emissive: 0xffe2a8, emissiveIntensity: 0.9, roughness: 0.3, vertexColors: true }),
       chain: new THREE.MeshStandardMaterial({ map: S.mesh.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3, color: 0x20272a }),
@@ -476,7 +478,7 @@ export class PremiumPresentation {
           // Fine aggregate gives way to broad, sun-bleached repairs in the distance.
           float wear = texture2D(pgGrass,vMiniP.zx * vec2(0.18,0.075)).r;
           c *= 0.91 + 0.15*drift + cool*(wear - 0.7)*0.53;
-          c = mix(c, mix(c,vec3(l),0.48) * blade * vec3(0.56,0.77,0.49) * (0.65 + 0.04 * stripe + 0.29*drift), g);
+          c = mix(c, mix(c,vec3(l),0.48) * blade * vec3(0.66,0.80,0.41) * (0.48 + 0.078 * stripe + 0.46*drift + 0.28*wear), g);
           diffuseColor.rgb = c; }`);
     };
     gm.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|premium-ground'; gm.needsUpdate = true;
@@ -506,6 +508,24 @@ export class PremiumPresentation {
           if(d[1]!==sign) B.box(cx,base+t,cz+sign*h/2,w,0.035,0.028,0);
         }
         if(t>1) B.box(cx,base+t+0.03,cz,d[0]?0.06:w,0.08,d[0]?h:0.06,0,true);
+      }
+      // Ribbed vertical steel corner angles and continuous anchor channels.
+      if (o.access==='drive') {
+        const cx=o.x+o.w/2, cz=o.y+o.h/2;
+        const depth=(d[0]?o.w:o.h)/2-0.144, half=(d[0]?o.h:o.w)/2-0.144;
+        const steel=(lateral,forward,height,w,h,thick,color)=>{
+          B.set({tint:color,base,aoH:0.32}).box(cx+forward*d[0]-lateral*d[1],base+height,
+            cz+forward*d[1]+lateral*d[0],d[0]?thick:w,h,d[0]?w:thick,0);
+        };
+        for(const side of [-1,1]) {
+          steel(side*half,-depth,0.64,0.046,1.24,0.052,[0.32,0.37,0.38]);
+          steel(side*half,0,0.134,0.024,0.11,depth*2,[0.28,0.26,0.24]);
+          steel(side*half,0,1.11,0.038,0.057,depth*2,[0.48,0.32,0.19]);
+        }
+        for(const h of [0.126,0.71,1.13]) {
+          steel(0,-depth,h,half*2,0.056,0.02,[0.27,0.30,0.31]);
+          steel(0,-depth+0.011,h+0.031,half*2,0.008,0.032,[0.78,0.79,0.76]);
+        }
       }
       // ceiling fixture: a vapor-proof batten near the back wall
       const back = (d[0] ? o.w : o.h) / 2 - 0.3, lx = o.x + o.w / 2 - d[0] * back, lz = o.y + o.h / 2 - d[1] * back;
@@ -651,19 +671,19 @@ export class PremiumPresentation {
     if (!this.leaves) {
       const c=document.createElement('canvas'); c.width=c.height=256;
       const p=c.getContext('2d');
-      p.fillStyle='#72725a';p.fillRect(0,0,256,256);
+      p.fillStyle='#464936';p.beginPath();p.arc(128,128,91,0,Math.PI*2);p.fill();
       let seed=321;
       const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       for(let i=0;i<125;i++){
         const a=rand()*6.283, r=Math.sqrt(rand())*98, x=128+r*Math.cos(a), y=128+r*Math.sin(a);
         for(let j=0;j<70;j++){
           const b=rand()*6.283, d=rand()*27, u=d*Math.cos(b), v=d*Math.sin(b);
-          const l=Math.floor(97+rand()*75-v*2.2-u-0.35*(y-128)+j*0.66);
+          const l=Math.floor(50+rand()*94-v*3.5-u-0.56*(y-128)+j*1.46);
           p.fillStyle='rgb('+l+','+l+','+(l*0.83)+')';
           p.beginPath();p.ellipse(x+u,y+v,3+rand()*4,2+rand()*2,b,0,6.29);p.fill();
         }
       }
-      this.leaves=new THREE.CanvasTexture(c);
+      this.leaves=new THREE.CanvasTexture(c); this.leaves.colorSpace=THREE.SRGBColorSpace;
     }
     const g = new THREE.BufferGeometry(), xyz = [], uv = [], normals = [];
     const ico = new THREE.IcosahedronGeometry(1,0), points = ico.attributes.position;
@@ -674,7 +694,23 @@ export class PremiumPresentation {
         const radius = r * (1 + 0.12*Math.sin(p.x*18 + p.z*11 + x*20));
         xyz.push(size*(x+p.x*radius),size*(y+p.y*radius),size*(z+p.z*radius));
         normals.push(...p.clone().add(new THREE.Vector3(x,0.34,z)).normalize().toArray());
-        uv.push(0.5+p.x*0.35+p.z*0.2,0.5+p.y*0.4-p.z*0.1);
+        uv.push(0.5+p.x*0.25+p.z*0.18,0.5+p.y*0.29-p.z*0.1);
+      }
+    }
+    // Tangent sprays around the closed core. Buffered as part of the same instance.
+    const sprays=size>2?19:6;
+    for(let j=0;j<sprays;j++){
+      const a=j*2.39996, y=(j+0.5)/sprays*1.73-0.73, r=Math.sqrt(1-y*y);
+      const n=new THREE.Vector3(r*Math.cos(a),y,r*Math.sin(a));
+      const u=new THREE.Vector3(-Math.sin(a),0,Math.cos(a));
+      const v=new THREE.Vector3().crossVectors(n,u);
+      const scale=size*(size>2?0.245:0.32)*(1+0.25*Math.sin(71*j));
+      const center=n.clone().multiplyScalar(size*(size>2?0.35:0.39));
+      for (const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]) {
+        const pt=center.clone().addScaledVector(u,x*scale).addScaledVector(v,z*scale);
+        xyz.push(...pt.toArray());
+        normals.push(...pt.normalize().add(new THREE.Vector3(0,0.62,0)).normalize().toArray());
+        uv.push(0.5+0.5*x,0.5+0.5*z);
       }
     }
     ico.dispose();
@@ -696,7 +732,7 @@ export class PremiumPresentation {
         const f = o.f || 0, base = f * FLOOR_H, H = o.access === 'drive' ? 1.25 : 1.05, d = o.dir, y = base + H + 0.075;
         Sh.set({ tint: [0.92, 0.88, 0.8], base, aoH: 0.4, aoMin: 0.62 }).box(o.x + o.w / 2, base + H / 2, o.y + o.h / 2, o.w + 0.02, H, o.h + 0.02, 0.01);
         Sh.set({ tint: [0.74, 0.71, 0.65], base, aoH: 0.1, aoMin: 0.75 }).box(o.x + o.w / 2, base + 0.06, o.y + o.h / 2, o.w + 0.035, 0.12, o.h + 0.035, 0.004);
-        const ov = (k) => (d[0] === k[0] && d[1] === k[1] ? 0.22 : 0.05);
+        const ov = (k) => (d[0] === k[0] && d[1] === k[1] ? 0.09 : 0.035);
         const x0 = o.x - ov([-1, 0]), x1 = o.x + o.w + ov([1, 0]), z0 = o.y - ov([0, -1]), z1 = o.y + o.h + ov([0, 1]);
         // VA-01R2: pitched standing-seam roof, ridge along the row (benchmark plate 01), gable ends closed
         Rf.set({ tint: [0.22, 0.47, 0.45], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.01, (z0 + z1) / 2, x1 - x0, 0.04, z1 - z0, 0.006);
@@ -724,7 +760,7 @@ export class PremiumPresentation {
           for(const side of [-1,1]) end(side*(span/2-0.09),0.69,0.13,1.18,0.135,[0.91,0.76,0.52]);
           for(let n=0;n<5;n++) end(0,0.85+n*0.064,0.46,0.041,0.12,[0.026,0.042,0.043]);
         }
-        const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.22), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.22), al = d[0] ? o.h + 0.1 : o.w + 0.1;
+        const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.09), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.09), al = d[0] ? o.h + 0.1 : o.w + 0.1;
         Tr.set({ tint: [0.13, 0.3, 0.35], base: y - 1, aoMin: 1 }).box(fx, y - 0.02, fz, d[0] ? 0.035 : al, 0.12, d[0] ? al : 0.035, 0.006);
         Gt.set({ tint: [0.86, 0.88, 0.89], base: y - 1, aoMin: 1 }).bar(fx + d[0] * 0.04 - (d[1] ? al / 2 : 0), fz + d[1] * 0.04 - (d[0] ? al / 2 : 0), fx + d[0] * 0.04 + (d[1] ? al / 2 : 0), fz + d[1] * 0.04 + (d[0] ? al / 2 : 0), y - 0.05, 0.032, 6);
       }
@@ -852,9 +888,9 @@ export class PremiumPresentation {
     }
     if (!Pt.empty()) { const m = new THREE.Mesh(Pt.geometry(), this.m.paint); m.receiveShadow = true; g.add(m); }
     if (beds.length) {
-      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshLambertMaterial({map:this.leaves}), n);
+      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshLambertMaterial({alphaTest:0.49,map:this.leaves}), n);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(); let i = 0;
-      const greens = [0x4d7a3a, 0x5f8a45, 0x3f6b3a], blooms = [0xd8607a, 0xe59a3a, 0xc94f8a, 0xf0c64a];
+      const greens = [0x83a851, 0xb9bf63, 0x518759], blooms = [0xd8607a, 0xe59a3a, 0xc94f8a, 0xf0c64a];
       for (const [x, y] of beds) for (let k = 0; k < 3; k++) {
         const r = hash(x, y, k), sc = 0.32 + hash(x, y, k + 7) * 0.29, bloom = hash(x, y, k + 13) < 0.3;
         m.compose(new THREE.Vector3(x + 0.2 + hash(x, y, k + 3) * 0.6, sc * 0.45, y + 0.2 + hash(x, y, k + 5) * 0.6), q.setFromEuler(e.set(0, r * 6.28, 0)), new THREE.Vector3(sc, sc * (bloom ? 0.7 : 0.9), sc));
@@ -961,6 +997,9 @@ export class PremiumPresentation {
       // Keep the chassis, moving wheels, lights and load. Replace the glasshouse.
       const cab=g.children[box?2:1];
       hideMesh(cab);
+      // Remove the old floating vertical pane in front of the raked glass.
+      for(const m of g.children) if(m.isMesh && Math.abs(m.scale.x-0.025)<1e-5 &&
+        Math.abs(m.scale.z-W*0.76)<1e-5) hideMesh(m);
       for(const m of g.children) if(m.material===body.material && Math.abs(m.scale.x-0.055)<1e-5) hideMesh(m);
       this.coaches ||= new Map();
       if(!this.coaches.has(v.type)){
@@ -983,6 +1022,22 @@ export class PremiumPresentation {
             .box(B,belt+0.055,z*0.519,0.033,0.03,0.16,0)
             .box(B,belt+0.09,z*0.59,0.065,0.089,0.067,0.014);
         }
+        // Stamped grille, rain seals, split lamps and cargo sill.
+        const front=L/2;
+        b.set({tint:dark}).box(front+0.027,0.33,0,0.013,0.127,W*0.5,0);
+        for(let i=0;i<4;i++) b.set({tint:steel}).box(front+0.037,0.286+i*0.027,0,0.013,0.009,W*0.45,0);
+        for(const side of [-1,1]){
+          const z=side*W;
+          b.set({tint:steel}).box(front+0.027,0.325,z*0.366,0.028,0.117,W*0.195,0.009);
+          b.set({tint:[2.1,1.94,1.52]}).box(front+0.047,0.33,z*0.35,0.02,0.075,W*0.134,0);
+          b.set({tint:[0.98,0.32,0.025]}).box(front+0.046,0.33,z*0.441,0.021,0.075,W*0.04,0);
+          b.set({tint:dark}).box((rear+nose)/2,belt,z*0.49,nose-rear,0.017,0.033,0);
+          if(box){
+            for(let j=0;j<7;j++) b.set({tint:steel}).box(L*(-0.487+j*0.105),0.17+H*0.5,z*0.522,0.013,H,0.014,0);
+            b.set({tint:dark}).box(-front-0.019,0.18,z*0.39,0.13,0.043,0.047,0);
+          }
+        }
+        if(box) b.set({tint:steel}).box(-front-0.056,0.21,0,0.124,0.037,W*0.85,0);
         if(!box) b.set({tint:dark}).box(-0.29*L,0.134+H*0.55,0,0.38*L,0.026,W*0.82,0);
         for(const side of [-1,1]){
           b.set({tint:steel}).box(x*L,0.16,side*W*0.52,0.26*L,0.045,0.065,0);
@@ -1028,9 +1083,21 @@ export class PremiumPresentation {
         hand.rotation.z=0.16;
         a.add(hand);
       }
+      // Tailored seams, collar, pockets and belt follow the animated torso.
+      if(!this.workwear) {
+        const b=new Builder();
+        b.set({tint:[0.036,0.043,0.056]}).cyl(0,0,-0.47,-0.38,0.456,0.46,12)
+          .cyl(0,0,0.44,0.52,0.34,0.265,10);
+        b.set({tint:[0.49,0.48,0.41]}).box(0.46,-0.425,0,0.04,0.075,0.17,0);
+        b.set({tint:[0.08,0.09,0.11]}).box(0.449,0.227,0.15,0.034,0.155,0.15,0);
+        b.set({tint:[0.91,0.85,0.66]}).box(0.49,0.3,0.15,0.023,0.052,0.14,0);
+        this.workwear=b.geometry();
+      }
+      u.body.add(new THREE.Mesh(this.workwear,this.m.paint));
       const detail = new Builder();
       detail.set({tint:u.head.material.color.toArray()}).cyl(0,0,-1.02,-0.28,0.32,0.27,8)
         .box(0.445,-0.035,0,0.12,0.16,0.13,0.025);
+      for(const side of [-1,1]) detail.box(-0.04,0,0.45*side,0.164,0.203,0.12,0.047);
       for(const side of [-1,1]) detail.set({tint:[0.029,0.021,0.018]}).box(0.428,0.075,side*0.17,0.055,0.045,0.073,0);
       detail.set({tint:[0.18,0.055,0.042]}).box(0.428,-0.16,0,0.045,0.025,0.15,0);
       if (!u.hair) detail.set({tint:u.body.material.color.toArray()}).box(0.42,0.41,0,0.72,0.065,0.93,0.022,true);
@@ -1107,7 +1174,7 @@ export class PremiumPresentation {
       const src = mesh.material;
       let pair = this.syncMats.find(([, original]) => original === src);
       if (!pair) {
-        pair = [new THREE.MeshLambertMaterial({map:this.leaves,emissive:0x222915,emissiveMap:this.leaves}),src];
+        pair = [new THREE.MeshLambertMaterial({alphaTest:0.49,map:this.leaves,emissive:0x535b29,emissiveMap:this.leaves}),src];
         this.syncMats.push(pair);
       }
       mesh.material = pair[0];
@@ -1227,7 +1294,7 @@ export class PremiumPresentation {
       }
     }
     this.indoor = !!on;
-    const tgt = on ? 1.6 : 0; this.lamp.intensity += (tgt - this.lamp.intensity) * 0.15;
+    const tgt = on ? 2.1 : 0; this.lamp.intensity += (tgt - this.lamp.intensity) * 0.15;
     if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(on.x + on.w / 2, (on.f || 0) * FLOOR_H + H - 0.08, on.y + on.h / 2); }
   }
   // VA-01R2 (Eddie, Dec 17 6:08 PM PT): the default overhead view faces the street, so a portrait phone sees the
