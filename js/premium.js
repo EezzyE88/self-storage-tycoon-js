@@ -285,7 +285,7 @@ export class PremiumPresentation {
       else if (ch.material === R.mat.doorDark && u.f != null && !u.obj) hideMesh(ch);
     }
     if (R.miniG) hideMesh(R.miniG);
-    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.buildPlanting(); this.buildGroundAO();
+    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.buildPlanting(); this.buildContents(true); this.buildGroundAO();
   }
   floorBuilders(f) {
     if (!this.floors.has(f)) this.floors.set(f, { f, b: {}, meshes: [], mesh: new THREE.Group() });
@@ -627,6 +627,45 @@ export class PremiumPresentation {
     }
     g.userData.lowDrop = true; g.visible = (R.quality ?? 2) > 0; this.group.add(g); this.extra.push(g);
   }
+  // VA-01R2 believable storage interiors: every occupied unit holds a deterministic set of tenant belongings
+  // (stacked cartons, plastic totes, shelving, a sofa or mattress), packed toward the back wall and clear of the
+  // door. Purely visual; vacant and turnover units stay empty, so the clean-out activity still reads correctly.
+  buildContents(force) {
+    const R = this.r, s = R.sim.s, units = Object.values(s.objects).filter((o) => o.type === 'unit' && o.cstate !== 'construction' && o.commercial === 'occupied' && o.dir);
+    const key = units.map((o) => o.id + ':' + o.x + ':' + o.y + ':' + (o.f || 0)).join(',');
+    if (!force && key === this.contentsKey) return; this.contentsKey = key;
+    if (this.contents) { for (const g of this.contents) { this.group.remove(g); g.traverse((c) => c.geometry && c.geometry.dispose()); this.extra = this.extra.filter((x) => x !== g); } }
+    this.contents = [];
+    const hash = (a, k) => { let h = Math.imul(a * 2654435761 ^ k * 40503, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+    const byFloor = new Map();
+    for (const o of units) {
+      const f = o.f || 0; if (!byFloor.has(f)) byFloor.set(f, new Builder()); const B = byFloor.get(f), base = f * FLOOR_H + 0.02, d = o.dir;
+      // local frame: u runs along the door wall, v runs from the back wall (0) toward the door (depth)
+      const along = d[0] ? o.h : o.w, depth = d[0] ? o.w : o.h, cx = o.x + o.w / 2, cz = o.y + o.h / 2;
+      const at = (u, v) => { const lu = u - along / 2, lv = -depth / 2 + v; return d[0] ? [cx + lv * d[0], cz + lu * -d[0]] : [cx + lu * d[1], cz + lv * d[1]]; };
+      const box = (u, v, y, su, sv, sy, tint) => { const [x, z] = at(u, v); B.set({ tint, base, aoH: 0.5, aoMin: 0.55 }).box(x, base + y + sy / 2, z, d[0] ? sv : su, sy, d[0] ? su : sv, 0.012); };
+      const r = (k) => hash(o.id, k), fill = 0.35 + r(1) * 0.45, maxV = Math.max(0.3, depth * fill);
+      const card = (k) => [0.7 + r(k) * 0.08, 0.53 + r(k + 1) * 0.07, 0.34 + r(k + 2) * 0.05];
+      let u = 0.08;
+      if (r(2) < 0.45 && along >= 1.2) { // steel shelving against the back wall with cartons on the shelves
+        const w = 0.8; box(u + w / 2, 0.14, 0, w, 0.24, 0.9, [0.3, 0.32, 0.34]);
+        for (let sh = 0; sh < 3; sh++) for (let k = 0; k < 3; k++) if (r(10 + sh * 3 + k) < 0.8) box(u + 0.14 + k * 0.26, 0.14, 0.04 + sh * 0.3, 0.22, 0.2, 0.18 + r(20 + k) * 0.06, card(30 + sh * 3 + k));
+        u += w + 0.06;
+      }
+      if (r(3) < 0.4 && along - u >= 1.05) { const w = 1.0; box(u + w / 2, 0.3, 0, w, 0.44, 0.2, r(4) < 0.5 ? [0.32, 0.36, 0.44] : [0.42, 0.38, 0.34]); box(u + w / 2, 0.1, 0.2, w, 0.16, 0.22, r(4) < 0.5 ? [0.3, 0.34, 0.42] : [0.4, 0.36, 0.32]); u += w + 0.06; }
+      else if (r(5) < 0.35 && along - u >= 0.5) { box(u + 0.24, 0.08, 0, 0.48, 0.12, 0.92, [0.88, 0.87, 0.84]); u += 0.56; } // mattress on edge
+      // cartons and totes stacked in columns along the back, deeper rows while the fill allows
+      for (let row = 0; row * 0.27 + 0.27 <= maxV; row++) {
+        for (let k = 0; u + k * 0.27 + 0.25 <= along - 0.06; k++) {
+          const n = Math.floor(1 + r(100 + row * 17 + k) * (row ? 2 : 3)); let y = 0;
+          for (let j = 0; j < n; j++) { const tote = r(200 + row * 31 + k * 7 + j) < 0.22, h = tote ? 0.16 : 0.18 + r(300 + k + j) * 0.08;
+            box(u + k * 0.27 + 0.125, 0.04 + row * 0.27 + 0.11, y, 0.23, 0.22, h, tote ? (r(400 + k) < 0.5 ? [0.2, 0.32, 0.55] : [0.55, 0.56, 0.58]) : card(500 + row * 9 + k + j)); y += h + 0.004; }
+        }
+        u = 0.08;
+      }
+    }
+    for (const [f, B] of byFloor) { if (B.empty()) continue; const mesh = new THREE.Mesh(B.geometry(), this.m.fabric); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.f = f; this.group.add(mesh); this.extra.push(mesh); this.contents.push(mesh); }
+  }
   // Concrete curbs wherever a drive surface meets a walk or planted edge (street to sidewalk, lot to grass),
   // and a granite-gray kerb at the street. Purely visual edges along the existing plan; no new collision.
   buildCurbs() {
@@ -765,6 +804,7 @@ export class PremiumPresentation {
   }
   afterAnim(dt) {
     if ((this.r.quality ?? 2) !== this.qApplied) this.applyQuality(this.r.quality ?? 2);
+    if ((this.contentsT = (this.contentsT || 0) + dt) > 1) { this.contentsT = 0; this.buildContents(false); }
     const R = this.r;
     if (R.openHouse && R.openHouse.key !== this.ohKey) { this.ohKey = R.openHouse.key; this.rebuildRoomsOnly(); }
     // Room and fence layers follow the classic floor rules exactly (the classic batches keep their visibility flags).
