@@ -123,10 +123,10 @@ export function installShowcase(game) {
     rend.updateCamera();
   }
   function settleCamera(hard) { // back to the gameplay camera: nearest quarter view, standard tilt
-    const kq = Math.round((rend.azimuth - BASE_AZ) / QUARTER);
-    rend.targetAz = BASE_AZ + kq * QUARTER; rend.rot = ((kq % 4) + 4) % 4;
+    const base = rend.azBase ?? BASE_AZ, kq = Math.round((rend.azimuth - base) / QUARTER);
+    rend.targetAz = base + kq * QUARTER; rend.rot = ((kq % 4) + 4) % 4;
     if (hard) rend.azimuth = rend.targetAz;
-    sc.elevBack = true; if (hard) { rend.camElev = 0.72; sc.elevBack = false; }
+    sc.elevBack = true; if (hard) { rend.camElev = rend.baseElev ?? 0.72; sc.elevBack = false; }
     rend.updateCamera();
   }
   function startAttract() {
@@ -469,7 +469,7 @@ export function installShowcase(game) {
       sc.todT = (sc.todT + dt * rate) % 24; rend.todOverride = sc.todT; rend.weatherOverride = 'fair';
       cinematic(dt);
     } else if (sc.mode === 'tour' || sc.mode === 'follow') cinematic(dt);
-    if (sc.elevBack) { rend.camElev = lerp(rend.camElev || 0.72, 0.72, 1 - Math.exp(-dt * 4)); if (Math.abs(rend.camElev - 0.72) < 0.002) { rend.camElev = 0.72; sc.elevBack = false; } rend.updateCamera(); }
+    if (sc.elevBack) { const be = rend.baseElev ?? 0.72; rend.camElev = lerp(rend.camElev || be, be, 1 - Math.exp(-dt * 4)); if (Math.abs(rend.camElev - be) < 0.002) { rend.camElev = be; sc.elevBack = false; } rend.updateCamera(); }
     if (sc.mode === 'follow') renderFollow(false);
     updatePops(dt); updateCrowd(dt);
   };

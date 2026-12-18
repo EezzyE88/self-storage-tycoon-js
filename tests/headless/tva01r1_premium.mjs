@@ -39,7 +39,7 @@ let n = 0; const pass = (name) => { n++; console.log('PASS ' + name); };
     assert.ok(!bad.test(src), 'premium source must not use ' + bad);
   const main = fs.readFileSync('js/main.js', 'utf8');
   assert.match(main, /import \{ installPremium \} from '\.\/premium\.js';/);
-  assert.match(main, /try \{ installPremium\(game\.rend\); \} catch \(e\) \{/);
+  assert.match(main, /try \{ installPremium\(game\.rend\); game\.rend\.premium\.setAngle\(readPrefs\(\)\.camAngle\); \} catch \(e\) \{/);
   // classic renderer methods stay intact and run first; premium only appends after them
   assert.match(src, /const out = orig\.apply\(this, a\); if \(this\.premium\) after\.call\(this, out, \.\.\.a\); return out;/);
   pass('premium presentation isolation: no simulation, economy, storage or randomness; classic methods run first');
@@ -51,5 +51,16 @@ let n = 0; const pass = (name) => { n++; console.log('PASS ' + name); };
   assert.match(src, /fenceBlack: std\(\{ color: 0x20272a/, 'black fence hardware material');
   assert.match(src, /const posts = new THREE\.Mesh\(B\.geometry\(\), this\.m\.fenceBlack\)/, 'posts and rails use the black material');
   pass('VA-01R2 black fencing: mesh, posts and rails near-black');
+}
+// ---- 4. VA-01R2 street-facing camera: one base angle drives rotation, saved cameras and tour settling
+{
+  const render = fs.readFileSync('js/render.js', 'utf8'), show = fs.readFileSync('js/showcase.js', 'utf8'), src = fs.readFileSync('js/premium.js', 'utf8');
+  assert.match(render, /this\.azBase = Math\.PI \/ 4;/, 'classic default stays the 45° corner view');
+  assert.match(render, /applyCamState\(c\) \{[^\n]*this\.azimuth = this\.targetAz = this\.azBase \+ c\.rot \* Math\.PI \/ 2;/, 'saved quarter turn applies on the chosen base');
+  assert.match(render, /rotate\(dir\) \{ this\.rot = \(this\.rot \+ dir \+ 4\) % 4; this\.targetAz = this\.targetAz \+ dir \* Math\.PI \/ 2; \}/, 'rotation keeps 90° steps');
+  assert.match(show, /const base = rend\.azBase \?\? BASE_AZ, kq = Math\.round\(\(rend\.azimuth - base\) \/ QUARTER\);/, 'tour settles on a quarter turn of the base');
+  assert.equal((show.match(/rend\.baseElev \?\? 0\.72/g) || []).length, 2, 'tour returns to the chosen elevation');
+  assert.match(src, /R\.azBase = this\.angle === 'corner' \? Math\.PI \/ 4 : 0;/, 'street-facing default with the corner option');
+  pass('VA-01R2 camera: base angle shared by rotation, saved cameras and tour');
 }
 console.log(`ALL PASS: ${n} VA-01R1 premium groups`);

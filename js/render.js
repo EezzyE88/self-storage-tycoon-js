@@ -192,7 +192,8 @@ export class Renderer {
     this.scene.fog = new THREE.Fog(0xcfd8dc, 80, 160);
     this.view = 'ext'; // 'ext' | 0 | 1
     this.overlay = null;
-    this.rot = 0; this.azimuth = Math.PI / 4; this.targetAz = this.azimuth;
+    this.azBase = Math.PI / 4; // VA-01R2: base viewing angle (classic 45° corner view; the premium layer may face the street)
+    this.rot = 0; this.azimuth = this.azBase; this.targetAz = this.azimuth;
     this.zoom = 1; this.center = new THREE.Vector3(sim.s.W / 2, 0, sim.s.H / 2 + 1);
     this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, -200, 400);
     this.frustum = 30;
@@ -716,13 +717,13 @@ export class Renderer {
   rotate(dir) { this.rot = (this.rot + dir + 4) % 4; this.targetAz = this.targetAz + dir * Math.PI / 2; }
   faceYardExtension() {
     // One-time proposal framing from the east/south: show both row and extension doors.
-    const az = Math.PI / 4 + Math.round((this.targetAz - Math.PI / 4) / (2 * Math.PI)) * 2 * Math.PI;
+    const az = this.azBase + Math.round((this.targetAz - this.azBase) / (2 * Math.PI)) * 2 * Math.PI;
     this.rot = 0; this.azimuth = this.targetAz = az; this.updateCamera();
   }
   lookAt(x, y) { this.center.set(x + 0.5, 0, y + 0.5); this.updateCamera(); }
   // Player camera beside (not inside) the save: settled quarter rotation, never a mid-turn angle or tilt.
   camState() { return { v: 1, x: this.center.x, z: this.center.z, zoom: this.zoom, rot: this.rot }; }
-  applyCamState(c) { this.center.set(c.x, 0, c.z); this.zoom = c.zoom; this.rot = c.rot; this.azimuth = this.targetAz = Math.PI / 4 + c.rot * Math.PI / 2; this.updateCamera(); }
+  applyCamState(c) { this.center.set(c.x, 0, c.z); this.zoom = c.zoom; this.rot = c.rot; this.azimuth = this.targetAz = this.azBase + c.rot * Math.PI / 2; this.updateCamera(); }
   floorY() { return Number.isInteger(this.view) ? this.view*FLOOR_H : 0; }
   cellAt(cx, cy) {
     const rect = this.canvas.getBoundingClientRect();

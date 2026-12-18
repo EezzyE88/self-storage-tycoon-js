@@ -671,6 +671,15 @@ export class PremiumPresentation {
     const tgt = on ? 1.6 : 0; this.lamp.intensity += (tgt - this.lamp.intensity) * 0.15;
     if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(on.x + on.w / 2, (on.f || 0) * FLOOR_H + H - 0.08, on.y + on.h / 2); }
   }
+  // VA-01R2 (Eddie, Dec 17 6:08 PM PT): the default overhead view faces the street, so a portrait phone sees the
+  // frontage head-on (plate 01); the original 45° corner view stays available. Rotation keeps its 90° steps from
+  // whichever base is chosen, and saved cameras store only the quarter turn, so both angles restore correctly.
+  setAngle(mode) {
+    const R = this.r; this.angle = mode === 'corner' ? 'corner' : 'street';
+    R.azBase = this.angle === 'corner' ? Math.PI / 4 : 0;
+    R.camElev = R.baseElev = this.angle === 'corner' ? 0.72 : 0.8;
+    R.azimuth = R.targetAz = R.azBase + (R.rot || 0) * Math.PI / 2; R.updateCamera();
+  }
   rebuildRoomsOnly() {
     for (const F of this.floors.values()) { this.group.remove(F.mesh); for (const m of F.meshes) m.geometry.dispose(); }
     this.floors.clear(); this.buildRooms(); this.buildDoorFrames(); this.finishFloors();

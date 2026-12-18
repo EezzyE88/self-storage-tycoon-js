@@ -550,7 +550,7 @@ function makeMapleSeedPrice(day) { return 95000 + (day % 7) * 1500; }
 game.rend = createStartupRenderer(() => new Renderer(canvas, game.sim));
 // Failed graphics startup stops before UI, autosave, animation, or input setup.
 if (game.rend) {
-try { installPremium(game.rend); } catch (e) { console.warn('premium presentation unavailable', e); }
+try { installPremium(game.rend); game.rend.premium.setAngle(readPrefs().camAngle); } catch (e) { console.warn('premium presentation unavailable', e); }
 game.recordCareerCrossing = recordCareerCrossing;
 game.recordCareerMoment = recordCareerMoment;
 game.backfillCareerRecord = backfillCareerRecord;
