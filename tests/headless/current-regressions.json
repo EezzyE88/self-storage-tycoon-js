@@ -1460,6 +1460,17 @@
         "evidence": "presentation preferences, stubbed WebAudio routing and CPU scene graph isolation; no browser, audio hardware or device claim"
       },
       {
+        "id": "tva01r1_premium",
+        "command": [
+          "@node",
+          "tests/headless/tva01r1_premium.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 2\\ VA\\-01R1\\ premium\\ groups",
+        "minimum_pass_lines": 2,
+        "timeout": 180,
+        "evidence": "premium geometry builder integrity and presentation-layer source isolation; no browser, performance or device claim"
+      },
+      {
         "id": "treserve_wait_fast",
         "command": [
           "@node",

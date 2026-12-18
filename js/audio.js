@@ -198,8 +198,37 @@ export class Audio {
     this.ramp(this.rainG.gain, (rain === true ? 0.025 : 0.025 * (+rain || 0)) * (inside ? 0.4 : 1), t, 0.45);
     if (this.ambF) this.ramp(this.ambF.frequency, inside ? 240 : 420, t, 0.4);
     if (this.rainF) this.ramp(this.rainF.frequency, inside ? 620 : 1100, t, 0.4);
+    this.life(t, night, rain, wind, inside);
     if (!this.musicOn || this.vol.music <= 0) return;
     this.music(t, night, mode);
+  }
+  // VA-01R1: living ambience. Sparse, quiet one-shots routed to the ambience bus: birdsong by day, crickets
+  // after dusk, a car passing on the street, and soft gusts. Indoors everything is muffled and thinned out.
+  life(t, night, rain, wind, inside) {
+    if (this.lifeT == null) { this.lifeT = { bird: t + 1.5, cricket: t + 2, car: t + 4, gust: t + 6 }; return; }
+    const L = this.lifeT, r = Math.random, wet = rain === true || (+rain || 0) > 0.3, quiet = inside ? 0.35 : 1;
+    if (t >= L.bird) {
+      L.bird = t + 2.5 + r() * 6;
+      if (night < 0.35 && !wet && !inside) {
+        const base = 2300 + r() * 1400, n = 2 + Math.floor(r() * 4);
+        for (let i = 0; i < n; i++) this.tone(base * (0.92 + r() * 0.16), 0.07 + r() * 0.06, { gain: 0.012 * (1 - night), attack: 0.01, delay: i * (0.11 + r() * 0.05), slide: (r() < 0.5 ? 1 : -1) * (300 + r() * 500), dest: this.amb });
+      }
+    }
+    if (t >= L.cricket) {
+      L.cricket = t + 0.9 + r() * 1.6;
+      if (night > 0.55 && !wet) for (let i = 0; i < 3; i++) this.tone(4100 + r() * 200, 0.035, { gain: 0.006 * quiet, attack: 0.008, delay: i * 0.06, dest: this.amb });
+    }
+    if (t >= L.car) {
+      L.car = t + 9 + r() * 16;
+      const d = 3.2 + r() * 1.6;
+      this.noise(d, { gain: 0.016 * quiet * (wet ? 1.4 : 1), freq: inside ? 220 : 380, q: 0.4, type: 'lowpass', sweep: 140, dest: this.amb });
+      if (wet) this.noise(d * 0.8, { gain: 0.006 * quiet, freq: 1400, q: 0.4, delay: d * 0.1, dest: this.amb });
+    }
+    if (t >= L.gust) {
+      L.gust = t + 7 + r() * 10;
+      const w = Math.min(1, 0.25 + (+wind || 0));
+      this.noise(2.6 + r() * 2, { gain: 0.012 * w * quiet, freq: 520, q: 0.35, sweep: 260, dest: this.amb });
+    }
   }
   ramp(param, v, t, tc) { if (param._tgt != null && Math.abs(param._tgt - v) < 0.004) return; param._tgt = v; if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(t); else param.cancelScheduledValues(t); param.setTargetAtTime(v, t, tc); }
   // ---------------------------------------------------------------- adaptive score (GDD 50.16-50.18)

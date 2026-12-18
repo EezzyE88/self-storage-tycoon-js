@@ -89,7 +89,7 @@ export class PostFX {
     // seen from above, not for standing inside it); the night glow and a light vignette remain.
     const fp = !!this.rend.fpCam && camera === this.rend.fpCam && !strong;
     const H = this.u.res.value.y, scale = H / 900; // blur radius tracks resolution
-    const tgtBlur = fp ? 0 : (strong ? 9 * this.strength : 3.2) * scale;
+    const tgtBlur = fp || (this.rend.premium && !strong) ? 0 : (strong ? 9 * this.strength : 3.2) * scale;
     const tall = H > this.u.res.value.x * 1.2 ? 1.35 : 1; // portrait phones: keep more of the diorama sharp
     const tgtBand = (strong ? 0.1 + (1 - this.strength) * 0.18 : 0.3) * tall;
     const tgtVign = strong ? 0.3 : fp ? 0.12 : 0.16;

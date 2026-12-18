@@ -1,0 +1,655 @@
+// VA-01R1 Premium Miniature presentation. A modelled, image-lit facility drawn on top of the accepted scene.
+//
+// Architecture (presentation only; reads simulation and renderer state, never writes simulation state):
+//  * The accepted renderer still builds its classic scene exactly as before (every native test exercises that
+//    path unchanged). When this presentation is installed, the classic meshes it replaces move to a hidden render
+//    layer, so they keep their transforms, visibility rules, animation state and picking role, but the camera draws
+//    the premium models instead. Uninstalling (or Low quality) restores the classic look in one step.
+//  * Layout and state come from the authoritative sources the classic scene already derives: the Open House room
+//    parts (walls, cutaway sills, slabs, contents, toolboxes, comeback finishes) are read from its instance buffers,
+//    unit doors from the renderer's roll-up animation entries, fence runs from the classic fence pieces. Nothing is
+//    re-derived from the simulation a second time, so cutaways, floor views and state colors cannot drift apart.
+//  * Lighting is image based: a procedural sky is rendered into a prefiltered environment map that lights and
+//    reflects every material, under a time-of-day grade (dawn, day, golden hour, dusk, night, overcast).
+//  * Every model is built from chamfered solids with baked contact occlusion, using procedural albedo + normal maps
+//    (premiumtex.js). No downloaded assets, fonts or models; $0.
+import * as THREE from 'three';
+import { FLOOR_H, G } from './data.js';
+import { makeSurfaces, fbm } from './premiumtex.js';
+
+export const HIDDEN_LAYER = 1;
+const hideMesh = (o) => o.traverse((c) => c.layers.set(HIDDEN_LAYER));
+const hash = (n) => { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; };
+const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ------------------------------------------------------------------ geometry builder
+// Accumulates flat-shaded triangles with world-space UVs and baked vertex color (tint x contact occlusion).
+export class Builder {
+  constructor() { this.p = []; this.n = []; this.c = []; this.ctx = { tint: [1, 1, 1], base: 0, aoH: 0.35, aoMin: 0.62 }; }
+  set(ctx) { this.ctx = { tint: [1, 1, 1], base: 0, aoH: 0.35, aoMin: 0.62, ...ctx }; return this; }
+  vert(v, n) {
+    const { tint, base, aoH, aoMin } = this.ctx; const ao = aoMin + (1 - aoMin) * sm(0, aoH, v[1] - base) * (n[1] < -0.5 ? 0.75 : 1);
+    this.p.push(v[0], v[1], v[2]); this.n.push(n[0], n[1], n[2]); this.c.push(tint[0] * ao, tint[1] * ao, tint[2] * ao);
+  }
+  tri(a, b, c, n) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) { const t = b; b = c; c = t; }
+    this.vert(a, n); this.vert(b, n); this.vert(c, n);
+  }
+  quad(a, b, c, d, n) { this.tri(a, b, c, n); this.tri(a, c, d, n); }
+  // Axis-aligned box centered at (x,y,z), size (w,h,d), every edge chamfered by ch. bottom=false skips the base.
+  box(x, y, z, w, h, d, ch = 0.01, bottom = false) {
+    const H = [w / 2, h / 2, d / 2], C = [x, y, z]; ch = Math.max(0.0005, Math.min(ch, H[0] * 0.45, H[1] * 0.45, H[2] * 0.45));
+    const P = (v) => [C[0] + v[0], C[1] + v[1], C[2] + v[2]];
+    for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
+      if (a === 1 && s < 0 && !bottom) continue;
+      const u = (a + 1) % 3, v = (a + 2) % 3, pt = (su, sv) => { const q = [0, 0, 0]; q[a] = s * H[a]; q[u] = su * (H[u] - ch); q[v] = sv * (H[v] - ch); return P(q); };
+      const n = [0, 0, 0]; n[a] = s; this.quad(pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1), n);
+    }
+    for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
+      const w3 = 3 - a - b; if (!bottom && ((a === 1 && sa < 0) || (b === 1 && sb < 0))) { /* keep side chamfers at the base */ }
+      const q = (fa, fb, sw) => { const r = [0, 0, 0]; r[a] = sa * fa; r[b] = sb * fb; r[w3] = sw * (H[w3] - ch); return P(r); };
+      const n = [0, 0, 0]; n[a] = sa * Math.SQRT1_2; n[b] = sb * Math.SQRT1_2;
+      this.quad(q(H[a], H[b] - ch, -1), q(H[a], H[b] - ch, 1), q(H[a] - ch, H[b], 1), q(H[a] - ch, H[b], -1), n);
+    }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      if (sy < 0 && !bottom) continue; const k = 1 / Math.sqrt(3);
+      this.tri(P([sx * H[0], sy * (H[1] - ch), sz * (H[2] - ch)]), P([sx * (H[0] - ch), sy * H[1], sz * (H[2] - ch)]), P([sx * (H[0] - ch), sy * (H[1] - ch), sz * H[2]]), [sx * k, sy * k, sz * k]);
+    }
+    return this;
+  }
+  // Vertical prism (seg sides) from y0 to y1, radius r0 at the base and r1 at the top.
+  cyl(x, z, y0, y1, r0, r1 = r0, seg = 8, cap = true) {
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2, am = (a0 + a1) / 2, n = [Math.cos(am), (r0 - r1) / Math.max(0.01, y1 - y0), Math.sin(am)];
+      const l = Math.hypot(...n); n[0] /= l; n[1] /= l; n[2] /= l;
+      this.quad([x + Math.cos(a0) * r0, y0, z + Math.sin(a0) * r0], [x + Math.cos(a1) * r0, y0, z + Math.sin(a1) * r0], [x + Math.cos(a1) * r1, y1, z + Math.sin(a1) * r1], [x + Math.cos(a0) * r1, y1, z + Math.sin(a0) * r1], n);
+      if (cap) this.tri([x, y1, z], [x + Math.cos(a0) * r1, y1, z + Math.sin(a0) * r1], [x + Math.cos(a1) * r1, y1, z + Math.sin(a1) * r1], [0, 1, 0]);
+    }
+    return this;
+  }
+  // Horizontal round bar between two points at height y (axis-aligned runs).
+  bar(x0, z0, x1, z1, y, r, seg = 6) {
+    const along = Math.abs(x1 - x0) > Math.abs(z1 - z0) ? 0 : 2;
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2, am = (a0 + a1) / 2;
+      const off = (a) => along === 0 ? [0, Math.cos(a) * r, Math.sin(a) * r] : [Math.sin(a) * r, Math.cos(a) * r, 0];
+      const o0 = off(a0), o1 = off(a1), om = off(am), n = [om[0] / r, om[1] / r, om[2] / r];
+      this.quad([x0 + o0[0], y + o0[1], z0 + o0[2]], [x1 + o0[0], y + o0[1], z1 + o0[2]], [x1 + o1[0], y + o1[1], z1 + o1[2]], [x0 + o1[0], y + o1[1], z0 + o1[2]], n);
+    }
+    return this;
+  }
+  empty() { return this.p.length === 0; }
+  geometry() {
+    const g = new THREE.BufferGeometry(), n = this.p.length / 3, uv = new Float32Array(n * 2), P = this.p, N = this.n;
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ax = Math.abs(N[i * 3]), ay = Math.abs(N[i * 3 + 1]), az = Math.abs(N[i * 3 + 2]);
+      if (ay >= ax && ay >= az) { uv[i * 2] = x; uv[i * 2 + 1] = z; } else if (ax >= az) { uv[i * 2] = z; uv[i * 2 + 1] = y; } else { uv[i * 2] = x; uv[i * 2 + 1] = y; }
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.computeBoundingSphere(); return g;
+  }
+}
+
+// One roll-up slat (unit width along x, 0.085 tall, centered): a curled corrugated profile with a hemmed edge.
+function slatGeometry() {
+  // Profile (y fraction, z depth): a shallow flat face, a crisp interlock groove at the top and a hemmed lip below.
+  const b = new Builder(), H = 0.085, prof = [[-0.5, 0.0], [-0.42, 0.007], [-0.3, 0.008], [0.28, 0.008], [0.36, 0.005], [0.4, -0.002], [0.46, -0.002], [0.5, 0.003]];
+  for (let i = 0; i < prof.length - 1; i++) {
+    const [y0, z0] = prof[i], [y1, z1] = prof[i + 1], ny = -(z1 - z0), nz = (y1 - y0) * H, l = Math.hypot(ny, nz);
+    b.quad([-0.5, y0 * H, z0], [0.5, y0 * H, z0], [0.5, y1 * H, z1], [-0.5, y1 * H, z1], [0, ny / l, nz / l]);
+  }
+  const g = b.geometry(); g.deleteAttribute('color'); return g;
+}
+
+// ------------------------------------------------------------------ time of day
+const C = (h) => new THREE.Color(h);
+const PAL = {
+  day: { zen: C(0x4f86c4), hor: C(0xcfe1ee), sun: C(0xfff2df), hemiS: C(0xd7e7f6), hemiG: C(0x6b6a55) },
+  gold: { zen: C(0x5a78b0), hor: C(0xf6c99a), sun: C(0xffc285), hemiS: C(0xf1d6be), hemiG: C(0x6e5a44) },
+  dusk: { zen: C(0x1e2c55), hor: C(0xe39a7c), sun: C(0xff9a6a), hemiS: C(0x8c8fb4), hemiG: C(0x3a3440) },
+  night: { zen: C(0x0f1a31), hor: C(0x2a3b5c), sun: C(0xa8bde6), hemiS: C(0x5a6d97), hemiG: C(0x23272f) },
+  grey: { zen: C(0x8a96a2), hor: C(0xc8ced2), sun: C(0xe8ecef), hemiS: C(0xc9d0d6), hemiG: C(0x5f625a) },
+};
+
+class Look {
+  constructor(P) {
+    this.P = P; const R = P.r;
+    this.u = { zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, gnd: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
+      sunCol: { value: new THREE.Color() }, sunK: { value: 0 }, cloud: { value: 0.35 }, night: { value: 0 }, t: { value: 0 } };
+    const frag = `uniform vec3 zen, hor, gnd, sunDir, sunCol; uniform float sunK, cloud, night, t; varying vec3 vD;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      float fb(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += n(p) * a; p *= 2.03; a *= 0.5; } return v; }
+      void main(){ vec3 d = normalize(vD); float y = d.y;
+        vec3 c = y > 0.0 ? mix(hor, zen, pow(smoothstep(0.0, 0.85, y), 0.55)) : mix(hor * 0.92, gnd, smoothstep(0.0, 0.18, -y));
+        float s = max(0.0, dot(d, normalize(sunDir)));
+        c += sunCol * sunK * (pow(s, 5.0) * 0.28 + pow(s, 64.0) * 0.5 + smoothstep(0.9993, 0.9997, s) * 4.0);
+        if (y > 0.0) { vec2 q = d.xz / (y + 0.18) * 1.6 + vec2(t * 0.004, 0.0); float cl = smoothstep(0.52 - cloud * 0.28, 0.85, fb(q));
+          vec3 cc = mix(hor * 1.06 + sunCol * sunK * 0.18, vec3(0.92, 0.94, 0.97), 0.35) * (1.0 - night * 0.82);
+          c = mix(c, cc, cl * smoothstep(0.0, 0.25, y) * (0.55 + cloud * 0.4)); }
+        if (night > 0.5 && y > 0.05) { vec2 g = floor(d.xz / (y + 0.4) * 180.0); c += vec3(smoothstep(0.996, 1.0, h(g))) * (night - 0.5) * 1.4; }
+        gl_FragColor = vec4(c, 1.0);`;
+    const vert = `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
+    // Eye-level sky dome (drawn only in first person / photo views; the overhead camera never sees the horizon).
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false,
+      vertexShader: vert, fragmentShader: frag + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+    this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.visible = false; R.scene.add(this.dome);
+    // The same sky, without tone mapping, rendered into a prefiltered environment map for image-based lighting.
+    this.envScene = new THREE.Scene();
+    this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false,
+      vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: frag + '}' })));
+    this.pmrem = new THREE.PMREMGenerator(R.r); this.envRT = null; this.envKey = ''; this.envAt = -1e9;
+    this.tmp = new THREE.Color(); this.fogC = new THREE.Color(); this.sunDir = new THREE.Vector3();
+  }
+  grade(dt) {
+    const R = this.P.r, night = R.nightK || 0, golden = Math.min(1, R.goldenK || 0), over = R.overcastK || 0, rain = R.rainK || 0, U = this.u;
+    const day = 1 - night, tw = Math.min(1, 4 * night * day); // twilight peak at dawn/dusk
+    const mix5 = (k, out) => {
+      out.copy(PAL.day[k]).lerp(PAL.gold[k], golden * 0.85).lerp(PAL.dusk[k], tw * 0.75 * (1 - golden * 0.4)).lerp(PAL.night[k], sm(0.45, 1, night)).lerp(PAL.grey[k], over * 0.8 * (1 - night * 0.6));
+      return out;
+    };
+    mix5('zen', U.zen.value); mix5('hor', U.hor.value); mix5('sun', U.sunCol.value);
+    U.gnd.value.copy(R.outer.material.color).lerp(this.tmp.setRGB(0.42, 0.41, 0.38), 0.6).multiplyScalar(0.5 * (1 - night * 0.7));
+    U.night.value = night; U.cloud.value = 0.3 + over * 0.7; U.t.value += dt;
+    this.sunDir.subVectors(R.sun.position, R.sun.target.position).normalize();
+    if (night > 0.6) this.sunDir.set(-0.35, 0.8, 0.45).normalize(); // moonlight keeps a readable key light after dark
+    U.sunDir.value.copy(this.sunDir); U.sunK.value = Math.max(0, 1 - night * 1.5) * (1 - over * 0.85);
+    // Key light: sun by day (warm at the golden hours), a cool moon after dark. Shadows stay on for depth.
+    R.sun.color.copy(U.sunCol.value);
+    R.sun.intensity = (0.5 + day * 2.4 + golden * 0.15) * (1 - over * 0.55) * (1 - rain * 0.1);
+    if (night > 0.6) R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60);
+    // Sky fill: environment light does most of the ambient work, so the hemisphere is a modest tint.
+    R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
+    R.hemi.intensity = 0.42 + night * 0.38; R.ambient.intensity = night * 0.18;
+    R.scene.environmentIntensity = 0.95 - night * 0.5 - over * 0.12;
+    R.r.toneMappingExposure = 1.0 + night * 0.38 + over * 0.08;
+    // Overhead background and distance haze: the land fades into the sky horizon tone.
+    const bg = (R._premBg ||= new THREE.Color()); bg.copy(U.hor.value).lerp(R.outer.material.color, 0.35).multiplyScalar(1 - night * 0.35);
+    R.scene.background = bg; R.scene.fog.color.copy(bg);
+    this.dome.visible = !!R.fpCam; if (R.fpCam) this.dome.position.copy(R.fpCam.position);
+    if (R.skyDome) R.skyDome.mesh.visible = false;
+    // Environment map: regenerated only when the sky has changed perceptibly (or at most every 2 s).
+    const key = [Math.round(night * 12), Math.round(golden * 6), Math.round(tw * 6), Math.round(over * 5)].join(':');
+    const now = performance.now();
+    if (key !== this.envKey && now - this.envAt > 2000) {
+      this.envKey = key; this.envAt = now;
+      const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
+      if (this.envRT) this.envRT.dispose(); this.envRT = rt; R.scene.environment = rt.texture;
+    }
+  }
+  dispose() { this.P.r.scene.remove(this.dome); if (this.envRT) this.envRT.dispose(); this.pmrem.dispose(); this.P.r.scene.environment = null; }
+}
+
+// ------------------------------------------------------------------ the presentation
+export class PremiumPresentation {
+  constructor(renderer) {
+    const R = this.r = renderer; this.S = makeSurfaces();
+    this.group = new THREE.Group(); this.group.name = 'premium'; R.scene.add(this.group);
+    this.floors = new Map(); this.doors = []; this.ohKey = null;
+    this.makeMaterials(); this.look = new Look(this);
+    this.prev = { toneMapping: R.r.toneMapping, exposure: R.r.toneMappingExposure };
+    R.r.toneMapping = THREE.NeutralToneMapping; // keeps the art-direction palette's hues (ACES shifts oranges to yellow)
+    // Ground: painted plan keeps every gameplay marking; aggregate relief, contact occlusion and roughness come on top.
+    const gm = R.ground.material; this.groundPrev = { normalMap: gm.normalMap, roughnessMap: gm.roughnessMap, aoMap: gm.aoMap };
+    gm.normalMap = this.S.asphalt.normal.clone(); gm.normalMap.repeat.set(R.sim.s.W / 2.5, R.sim.s.H / 2.5); gm.normalScale = new THREE.Vector2(0.55, 0.55);
+    gm.roughnessMap = this.S.asphalt.rough.clone(); gm.roughnessMap.repeat.copy(gm.normalMap.repeat); gm.needsUpdate = true;
+    const om = R.outer.material, gmap = this.S.grass.map.clone(), gnor = this.S.grass.normal.clone(); gmap.repeat.setScalar(400 / 3); gnor.repeat.setScalar(400 / 3); om.map = gmap; om.normalMap = gnor; om.normalScale = new THREE.Vector2(0.8, 0.8);
+    // a deeper, less lime field green than the plan color (seasonal tint still drives om.color)
+    om.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vec3(0.7, 0.78, 0.62);'); };
+    om.customProgramCacheKey = () => 'premium-outer'; om.needsUpdate = true;
+    this.restyleShared(); this.patchGround();
+    try { document.body.classList.add('premium-ui'); } catch (e) { /* no document in CPU harness */ }
+    this.installed = true; this.rebuild();
+  }
+  makeMaterials() {
+    const S = this.S, std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
+    this.m = {
+      block: std({ color: 0xffffff, map: S.block.map, normalMap: S.block.normal, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.9, vertexColors: true }),
+      stucco: std({ color: 0xffffff, map: S.concrete.map, normalMap: S.concrete.normal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.92, vertexColors: true }),
+      liner: std({ color: 0xffffff, map: S.liner.map, normalMap: S.liner.normal, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.5, metalness: 0.12, vertexColors: true }),
+      slab: std({ color: 0xffffff, map: S.concrete.map, normalMap: S.concrete.normal, roughnessMap: S.concrete.rough, roughness: 1, vertexColors: true }),
+      coping: std({ color: 0xffffff, roughness: 0.38, metalness: 0.45, vertexColors: true }),
+      steel: std({ color: 0x4b545b, roughness: 0.45, metalness: 0.5, vertexColors: true }),
+      galv: std({ color: 0xb9c1c6, roughness: 0.34, metalness: 0.7, vertexColors: true }),
+      paint: std({ color: 0xffffff, roughness: 0.6, metalness: 0.05, vertexColors: true }),
+      kraft: std({ color: 0xffffff, roughness: 0.92, vertexColors: true }),
+      fabric: std({ color: 0xffffff, roughness: 1, vertexColors: true }),
+      wood: std({ color: 0xffffff, map: S.plank.map, normalMap: S.plank.normal, roughness: 0.62, vertexColors: true }),
+      gloss: std({ color: 0xffffff, roughness: 0.22, metalness: 0.15, vertexColors: true }),
+      screen: std({ color: 0x0d1418, roughness: 0.12, metalness: 0.4, emissive: 0x2f7fb8, emissiveIntensity: 0.55, vertexColors: true }),
+      rubber: std({ color: 0x1b1d20, roughness: 0.95, vertexColors: true }),
+      slat: std({ color: 0xffffff, roughness: 0.4, metalness: 0.3 }),
+      roofTop: std({ color: 0xffffff, map: S.roof.map, normalMap: S.roof.normal, normalScale: new THREE.Vector2(1.1, 1.1), roughnessMap: S.roof.rough, roughness: 1, metalness: 0.45, vertexColors: true }),
+      lamp: std({ color: 0xfff6e0, emissive: 0xffe2a8, emissiveIntensity: 0.9, roughness: 0.3, vertexColors: true }),
+      chain: new THREE.MeshStandardMaterial({ map: S.mesh.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.75, color: 0xd5dade }),
+    };
+    this.m.slat.map = null;
+    this.slatGeo = slatGeometry();
+  }
+  // Materials the classic scene keeps drawing (climate building shells, roofs, office trim, glass, gates, fence
+  // hardware) get the premium surfaces in place: same geometry and state colors, real relief and light response.
+  restyleShared() {
+    const R = this.r, M = R.mat, S = this.S, keep = (this.prevMats ||= new Map());
+    const upd = (m, o) => { if (!m) return; if (!keep.has(m)) keep.set(m, { map: m.map, normalMap: m.normalMap, roughness: m.roughness, metalness: m.metalness, normalScale: m.normalScale.clone(), roughnessMap: m.roughnessMap }); Object.assign(m, o); m.needsUpdate = true; };
+    const wall = S.panel.map.clone(), wallN = S.panel.normal.clone(); wall.repeat.set(1, 1 / 0.95); wallN.repeat.copy(wall.repeat);
+    upd(M.shellWall, { map: wall, normalMap: wallN, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.6, metalness: 0.15 });
+    const roofM = S.roof.map.clone(), roofN = S.roof.normal.clone(); roofM.repeat.set(1.2, 0.6); roofN.repeat.copy(roofM.repeat);
+    for (const k of ['roof', 'shellRoof', 'rescueRoofTurn']) upd(M[k], { map: roofM, normalMap: roofN, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.42, metalness: 0.45 });
+    upd(M.officeTrim, { roughness: 0.4, metalness: 0.35 }); upd(M.roofTrim, { roughness: 0.4, metalness: 0.4 });
+    upd(M.darkMetal, { roughness: 0.45, metalness: 0.6 }); upd(M.fence, { roughness: 0.35, metalness: 0.75 });
+    upd(M.glass, { roughness: 0.04, metalness: 0.25 }); upd(M.office, { map: S.concrete.map, normalMap: S.concrete.normal, normalScale: new THREE.Vector2(0.4, 0.4) });
+    upd(M.foundation, { map: S.concrete.map, normalMap: S.concrete.normal });
+  }
+
+  // ---------------------------------------------------------------- rebuild from the classic scene's layout
+  rebuild() {
+    const R = this.r; if (!R.openHouse) return;
+    for (const f of this.floors.values()) { this.group.remove(f.mesh); for (const m of f.meshes) { m.geometry.dispose(); } }
+    this.floors.clear(); this.doors = []; this.ohKey = R.openHouse.key;
+    if (this.slats) { this.group.remove(this.slats); this.slats.dispose(); this.slats = null; }
+    if (this.bars) { this.group.remove(this.bars); this.bars.dispose(); this.bars = null; }
+    for (const g of this.extra || []) { this.group.remove(g); g.traverse((c) => c.geometry && c.geometry.dispose()); }
+    this.extra = [];
+    // Hide the classic pieces the premium models replace (they keep updating on the hidden layer).
+    for (const ch of R.staticG.children) {
+      const u = ch.userData;
+      if (u.decoration === 'openHouse' || u.decoration === 'foundation' || u.decoration === 'pier' || u.decoration === 'frame') hideMesh(ch);
+      else if (ch.material === R.mat.mesh || (ch.material === R.mat.fence && ch.geometry === R.geo.box)) hideMesh(ch);
+      else if (ch.material === R.mat.doorDark && u.f != null && !u.obj) hideMesh(ch);
+    }
+    if (R.miniG) hideMesh(R.miniG);
+    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.buildGroundAO();
+  }
+  floorBuilders(f) {
+    if (!this.floors.has(f)) this.floors.set(f, { f, b: {}, meshes: [], mesh: new THREE.Group() });
+    const F = this.floors.get(f); return (k) => (F.b[k] ||= new Builder());
+  }
+  finishFloors() {
+    for (const F of this.floors.values()) {
+      for (const [k, b] of Object.entries(F.b)) {
+        if (b.empty()) continue; const mesh = new THREE.Mesh(b.geometry(), this.m[k]);
+        mesh.castShadow = !['slab', 'liner'].includes(k); mesh.receiveShadow = true; mesh.userData.premiumKind = k;
+        F.meshes.push(mesh); F.mesh.add(mesh);
+      }
+      F.b = {}; F.mesh.userData.f = F.f; this.group.add(F.mesh);
+    }
+  }
+  buildRooms() {
+    const R = this.r, oh = R.openHouse, mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), col = new THREE.Color();
+    for (const b of oh.batches.values()) {
+      const B = this.floorBuilders(b.f), base = b.f * FLOOR_H;
+      for (let i = 0; i < b.parts.length; i++) {
+        b.mesh.getMatrixAt(i, mtx); mtx.decompose(pos, q, sc); if (sc.x === 0 || sc.y === 0) continue;
+        const p = b.parts[i], o = p.o, x = pos.x, y = pos.y, z = pos.z, w = sc.x, h = sc.y, d = sc.z;
+        if (b.mesh.instanceColor && p.wall) b.mesh.getColorAt(i, col); else col.copy(R.mat[b.kind]?.color || col.set(0xffffff));
+        const tint = [col.r, col.g, col.b], office = o.type === 'office';
+        switch (b.kind) {
+          case 'ohWall': {
+            const nx = p.nx, nz = p.nz, sill = h < 0.3;
+            B(office ? 'stucco' : 'block').set({ tint, base, aoH: 0.45, aoMin: 0.58 }).box(x, y, z, w, h, d, 0.012);
+            // A darker split-face base course on the outside face, where rain splash and wheels mark the wall.
+            const t = nx ? w : d, ox = x + nx * (t / 2 + 0.004), oz = z + nz * (t / 2 + 0.004);
+            B('block').set({ tint: tint.map((c) => c * 0.82), base, aoH: 0.12, aoMin: 0.7 }).box(ox, base + 0.065, oz, nx ? 0.012 : w, 0.13, nz ? 0.012 : d, 0.004);
+            if (!sill && !office) { // corrugated steel liner on the inside face
+              const ix = x - nx * (t / 2 + 0.003), iz = z - nz * (t / 2 + 0.003), top = base + h - 0.02, bot = base + 0.1;
+              B('liner').set({ tint: [0.94, 0.95, 0.95], base: base + 0.1, aoH: 0.3, aoMin: 0.7 }).box(ix, (top + bot) / 2, iz, nx ? 0.006 : w - 0.02, top - bot, nz ? 0.006 : d - 0.02, 0.002);
+            }
+            break;
+          }
+          case 'ohTrim': // folded metal coping with a drip edge on both faces
+            B('coping').set({ tint: [0.16, 0.42, 0.46], base: y - 0.1, aoH: 0.08, aoMin: 0.8 }).box(x, y + 0.005, z, w + 0.02, h + 0.01, d + 0.02, 0.012);
+            break;
+          case 'ohFloor':
+            B('slab').set({ tint: [0.95, 0.94, 0.9], base, aoH: 0.06, aoMin: 0.85 }).box(x, y, z, w, h, d, 0.01);
+            break;
+          case 'ohCrate': { // corrugated carton with taped seam and a printed handling mark
+            const k = 0.85 + hash(Math.round(x * 97 + z * 13)) * 0.18;
+            B('kraft').set({ tint: [0.74 * k, 0.55 * k, 0.36 * k], base: y - h / 2, aoH: h * 0.6, aoMin: 0.55 }).box(x, y, z, w, h, d, Math.min(0.02, h * 0.08));
+            const along = w > d; B('gloss').set({ tint: [0.86, 0.75, 0.55], base: y }).box(x, y + h / 2 + 0.002, z, along ? w * 1.002 : w * 0.18, 0.006, along ? d * 0.18 : d * 1.002, 0.001);
+            B('paint').set({ tint: [0.25, 0.2, 0.15], base: y - h }).box(x + (along ? 0 : w / 2 + 0.001), y + h * 0.12, z + (along ? d / 2 + 0.001 : 0), along ? w * 0.22 : 0.003, h * 0.16, along ? 0.003 : d * 0.22, 0.001);
+            break;
+          }
+          case 'ohTape':
+            B('gloss').set({ tint: [0.84, 0.72, 0.5], base: y - h / 2 }).box(x, y, z, w, h, d, Math.min(0.01, h * 0.2));
+            break;
+          case 'ohSofa': { // upholstered sofa: plinth, two seat cushions, back and rolled arms
+            const along = w >= d, L = along ? w : d, D = along ? d : w, by = y - h / 2, c = [0.2, 0.34, 0.62];
+            const sx = (a, bb) => along ? [x + a, z + bb] : [x + bb, z + a];
+            B('fabric').set({ tint: c.map((v) => v * 0.8), base: by, aoH: 0.1, aoMin: 0.5 }).box(x, by + h * 0.28, z, along ? L : D, h * 0.56, along ? D : L, 0.03);
+            for (const s of [-1, 1]) { const [px, pz] = sx(s * L * 0.22, D * 0.06); B('fabric').set({ tint: c, base: by }).box(px, by + h * 0.68, pz, along ? L * 0.4 : D * 0.82, h * 0.26, along ? D * 0.82 : L * 0.4, 0.035); }
+            { const [px, pz] = sx(0, -D * 0.38); B('fabric').set({ tint: c.map((v) => v * 0.92), base: by }).box(px, by + h * 0.95, pz, along ? L * 0.92 : D * 0.26, h * 0.85, along ? D * 0.26 : L * 0.92, 0.04); }
+            for (const s of [-1, 1]) { const [px, pz] = sx(s * L * 0.46, 0); B('fabric').set({ tint: c.map((v) => v * 0.88), base: by }).box(px, by + h * 0.6, pz, along ? L * 0.09 : D, h * 0.75, along ? D : L * 0.09, 0.03); }
+            break;
+          }
+          case 'ohTool': { // red steel toolbox with a lid seam, carry handle and latches
+            B('gloss').set({ tint: [0.72, 0.13, 0.1], base: y - h / 2, aoH: 0.08, aoMin: 0.6 }).box(x, y, z, w, h, d, 0.012);
+            B('steel').set({ tint: [1, 1, 1], base: y }).box(x, y + h * 0.18, z, w * 1.01, h * 0.06, d * 1.01, 0.002);
+            B('galv').set({ base: y }).bar(x - (w >= d ? w * 0.28 : 0), z - (w >= d ? 0 : d * 0.28), x + (w >= d ? w * 0.28 : 0), z + (w >= d ? 0 : d * 0.28), y + h / 2 + 0.035, 0.008, 6);
+            break;
+          }
+          case 'ohCounter': { // laminate counter: dark plinth, wood-grain body, solid top with overhang
+            const by = y - h / 2; B('steel').set({ base: by }).box(x, by + 0.03, z, w * 0.96, 0.06, d * 0.96, 0.005);
+            B('wood').set({ tint: [0.95, 0.9, 0.85], base: by, aoH: 0.2, aoMin: 0.65 }).box(x, by + h * 0.5, z, w * 0.98, h * 0.9, d * 0.98, 0.01);
+            B('gloss').set({ tint: [0.9, 0.9, 0.88], base: by }).box(x, by + h - 0.012, z, w + 0.04, 0.024, d + 0.04, 0.006);
+            break;
+          }
+          case 'ohScreen': { // monitor on a stand: glass display, bezel, foot
+            const by = y - h / 2; B('steel').set({ base: by }).box(x, by + 0.006, z, Math.min(w, d) * 1.6 + 0.04, 0.012, Math.min(w, d) * 1.6, 0.003);
+            B('steel').set({ base: by }).box(x, by + h * 0.25, z, 0.025, h * 0.5, 0.025, 0.004);
+            B('screen').set({ base: by }).box(x, by + h * 0.68, z, w, h * 0.62, d, 0.006);
+            break;
+          }
+          case 'stair': B('galv').set({ tint: [0.85, 0.87, 0.88], base: y - h / 2, aoH: 0.2, aoMin: 0.7 }).box(x, y, z, w, h, d, 0.006); break; // rack frames
+          case 'darkMetal': B('steel').set({ tint: [1.2, 1.2, 1.2], base: y }).box(x, y, z, w, h, d, 0.004); break; // shelf decks
+          case 'officeTrim': B('coping').set({ tint: [0.16, 0.42, 0.46], base: y }).box(x, y, z, w, h, d, 0.008); break;
+          default: B('paint').set({ tint, base: y - h / 2 }).box(x, y, z, w, h, d, 0.01);
+        }
+      }
+    }
+  }
+  // Roll-up doors: one instanced draw for every slat on the property, following the classic door's opening, and one
+  // for the bottom bars; door frames, guide channels and drum hoods are static models in the floor batches.
+  doorList() {
+    const list = []; let total = 0;
+    for (const A of this.r.anim.filter((a) => a.k === 'rollup')) {
+      const o = A.o, hd = A.H * 0.74, along = o.dir[0] !== 0 ? o.h : o.w, n = Math.max(6, Math.round(hd / 0.085));
+      list.push({ A, o, hd, w: along * 0.78, along, n, s: hd / n, start: total, open: -1, f: o.f || 0 }); total += n;
+    }
+    return { list, total };
+  }
+  buildDoorFrames() {
+    for (const { A, o, hd, w, along } of this.doorList().list) {
+      hideMesh(A.mesh);
+      const B = this.floorBuilders(o.f || 0), base = (o.f || 0) * FLOOR_H, d = o.dir, side = [-d[1], d[0]];
+      const cx = o.x + o.w / 2 + d[0] * (o.w / 2), cz = o.y + o.h / 2 + d[1] * (o.h / 2);
+      const P = (a, out) => [cx + side[0] * a + d[0] * out, cz + side[1] * a + d[1] * out];
+      const bx = (a, out, y, la, ho, de, mat, tint, ch = 0.006) => { const [px, pz] = P(a, out); const wx = Math.abs(side[0]) * la + Math.abs(d[0]) * de, wz = Math.abs(side[1]) * la + Math.abs(d[1]) * de; B(mat).set({ tint, base, aoH: 0.3, aoMin: 0.62 }).box(px, base + y, pz, wx, ho, wz, ch); };
+      // Steel jambs (guide channels) and header, set into the opening
+      for (const s of [-1, 1]) bx(s * (w / 2 + 0.022), 0.018, hd / 2, 0.04, hd, 0.05, 'steel', [1, 1, 1]);
+      bx(0, 0.02, hd + 0.03, w + 0.09, 0.06, 0.06, 'steel', [1, 1, 1]);
+      // Drum hood above the header in the wall's trim color
+      bx(0, 0.03, hd + 0.09, w + 0.07, 0.06, 0.07, 'coping', [0.16, 0.42, 0.46], 0.012);
+      // Concrete threshold
+      bx(0, 0.06, 0.012, w + 0.16, 0.024, 0.13, 'slab', [0.92, 0.91, 0.87]);
+      // Safety-yellow corner guards on drive-up doors
+      if (o.access === 'drive') for (const s of [-1, 1]) { const [px, pz] = P(s * (along / 2 - 0.05), 0.05); B('paint').set({ tint: [0.92, 0.72, 0.18], base, aoH: 0.15, aoMin: 0.6 }).cyl(px, pz, base, base + 0.24, 0.026, 0.026, 8); B('paint').set({ tint: [0.12, 0.12, 0.12], base }).cyl(px, pz, base + 0.2, base + 0.215, 0.027, 0.027, 8); }
+    }
+  }
+  // Roll-up doors: one instanced draw for every slat on the property, following the classic door's opening, and one
+  // for the bottom bars.
+  buildDoorSlats() {
+    const { list, total } = this.doorList(); if (!total) return;
+    this.slats = new THREE.InstancedMesh(this.slatGeo, this.m.slat, total); this.slats.castShadow = true; this.slats.receiveShadow = true; this.slats.frustumCulled = false;
+    this.slats.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const barGeo = new Builder().box(0, 0, 0, 1, 0.035, 0.03, 0.006).geometry(); barGeo.deleteAttribute('color');
+    this.bars = new THREE.InstancedMesh(barGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.6 }), list.length); this.bars.frustumCulled = false; this.bars.castShadow = true;
+    this.group.add(this.slats, this.bars); this.doors = list; this.syncDoors(true);
+  }
+  syncDoors(force) {
+    if (!this.slats) return;
+    const R = this.r, m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
+    let dirtyM = false, dirtyC = false;
+    for (let k = 0; k < this.doors.length; k++) {
+      const D = this.doors[k], A = D.A, o = D.o, open = Math.max(0, Math.min(1, A.mesh.scale.y / D.hd)), mat = A.mesh.material;
+      if (force || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); for (let j = 0; j < D.n; j++) this.slats.setColorAt(D.start + j, c); this.bars.setColorAt(k, c.clone().multiplyScalar(0.7)); dirtyC = true; }
+      const vis = A.mesh.visible && this.floorVisible(D.f);
+      if (!force && Math.abs(open - D.open) < 1e-4 && vis === D.vis) continue;
+      D.open = open; D.vis = vis; dirtyM = true;
+      const d = o.dir, base = (o.f || 0) * FLOOR_H, top = base + D.hd, bottom = top - open * D.hd;
+      const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.012), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.012);
+      q.setFromEuler(e.set(0, Math.atan2(d[0], d[1]), 0));
+      for (let j = 0; j < D.n; j++) {
+        const y = bottom + (j + 0.5) * D.s, show = vis && y < top - D.s * 0.15;
+        p.set(fx, y, fz); s.set(show ? D.w : 0, show ? D.s / 0.085 : 0, show ? 1 : 0); m.compose(p, q, s); this.slats.setMatrixAt(D.start + j, m);
+      }
+      p.set(fx + d[0] * 0.012, bottom + 0.017, fz + d[1] * 0.012); s.set(vis && open > 0.02 ? D.w * 1.02 : 0, 1, 1); m.compose(p, q, s); this.bars.setMatrixAt(k, m);
+    }
+    if (dirtyM) { this.slats.instanceMatrix.needsUpdate = true; this.bars.instanceMatrix.needsUpdate = true; }
+    if (dirtyC) { if (this.slats.instanceColor) this.slats.instanceColor.needsUpdate = true; if (this.bars.instanceColor) this.bars.instanceColor.needsUpdate = true; }
+  }
+  // The painted plan's cool blue-grey asphalt and street become neutral charcoal (other plan colors untouched).
+  patchGround() {
+    const gm = this.r.ground.material, prev = gm.onBeforeCompile, prevKey = gm.customProgramCacheKey?.bind(gm);
+    const grass = this.S.grass.map;
+    gm.onBeforeCompile = (sh, r) => {
+      if (prev) prev(sh, r);
+      sh.uniforms.pgGrass = { value: grass };
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pgGrass;').replace('#include <map_fragment>', `#include <map_fragment>
+        { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          float cool = smoothstep(0.015, 0.06, c.b - c.r) * (1.0 - smoothstep(0.2, 0.42, l));
+          c = mix(c, vec3(l * 1.03, l * 1.0, l * 0.96) * 0.9, cool * 0.92);
+          // Lawn: blade texture, broad color drift and mowing stripes on the plan's grass.
+          float g = smoothstep(0.015, 0.06, c.g - max(c.r, c.b));
+          vec3 blade = texture2D(pgGrass, vMiniP.xz / 3.0).rgb;
+          float stripe = step(0.0, sin(vMiniP.x * 3.14159 / 1.25));
+          c = mix(c, c * blade * vec3(0.72, 0.82, 0.6) * (0.88 + 0.14 * stripe), g);
+          diffuseColor.rgb = c; }`);
+    };
+    gm.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|premium-ground'; gm.needsUpdate = true;
+  }
+  // First person only: the unit rows are real buildings with standing-seam roofs, eaves, fascia, gutters and a
+  // ceiling fixture in each unit. The overhead view keeps the accepted open-topped rooms.
+  buildFpRoofs() {
+    const R = this.r, s = R.sim.s, D = R.sim.D, B = new Builder(), L = new Builder(), Gt = new Builder(), Rf = new Builder(), So = new Builder();
+    for (const o of Object.values(s.objects)) {
+      if (o.type !== 'unit' || o.cstate === 'construction' || D.shellAt[o.y * s.W + o.x]) continue;
+      const f = o.f || 0, base = f * FLOOR_H, H = o.access === 'drive' ? 1.25 : 1.05, y = base + H + 0.075, d = o.dir;
+      const ov = (k) => (d[0] === k[0] && d[1] === k[1] ? 0.2 : 0.035);
+      const x0 = o.x - ov([-1, 0]), x1 = o.x + o.w + ov([1, 0]), z0 = o.y - ov([0, -1]), z1 = o.y + o.h + ov([0, 1]);
+      Rf.set({ tint: [0.2, 0.47, 0.5], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, 0.05, z1 - z0, 0.006);
+      So.set({ tint: [1.15, 1.15, 1.12], base: y - 1, aoMin: 1 }).quad([x0, y - 0.026, z0], [x1, y - 0.026, z0], [x1, y - 0.026, z1], [x0, y - 0.026, z1], [0, -1, 0]);
+      // fascia + half-round gutter along the door eave
+      const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.2), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.2), al = d[0] ? o.h + 0.07 : o.w + 0.07;
+      B.set({ tint: [0.14, 0.38, 0.42], base: y - 1, aoMin: 1 }).box(fx, y - 0.02, fz, d[0] ? 0.03 : al, 0.11, d[0] ? al : 0.03, 0.006);
+      Gt.set({ tint: [0.86, 0.88, 0.89], base: y - 1, aoMin: 1 }).bar(fx + d[0] * 0.035 - (d[1] ? al / 2 : 0), fz + d[1] * 0.035 - (d[0] ? al / 2 : 0), fx + d[0] * 0.035 + (d[1] ? al / 2 : 0), fz + d[1] * 0.035 + (d[0] ? al / 2 : 0), y - 0.05, 0.03, 6);
+      if (o.num % 2) { const side = [-d[1], d[0]], px = fx + d[0] * 0.03 + side[0] * (al / 2 - 0.05), pz = fz + d[1] * 0.03 + side[1] * (al / 2 - 0.05); Gt.cyl(px, pz, base + 0.05, y - 0.05, 0.022, 0.022, 6); Gt.box(px + d[0] * 0.04, base + 0.06, pz + d[1] * 0.04, d[0] ? 0.1 : 0.05, 0.03, d[0] ? 0.05 : 0.1, 0.006); }
+      // ceiling fixture: a vapor-proof batten near the back wall
+      const back = (d[0] ? o.w : o.h) / 2 - 0.3, lx = o.x + o.w / 2 - d[0] * back, lz = o.y + o.h / 2 - d[1] * back;
+      L.set({ tint: [1, 1, 1], base: y - 1, aoMin: 1 }).box(lx, y - 0.05, lz, d[0] ? 0.06 : 0.36, 0.035, d[0] ? 0.36 : 0.06, 0.008, true);
+    }
+    for (const o of R.sim.objs('office')) { if (o.cstate === 'construction') continue; const y = 1.95; Rf.set({ tint: [0.9, 0.88, 0.84], base: y - 1, aoMin: 1 }).box(o.x + o.w / 2, y, o.y + o.h / 2, o.w + 0.1, 0.08, o.h + 0.1, 0.01); So.set({ tint: [0.95, 0.95, 0.93], base: y - 1, aoMin: 1 }).quad([o.x, y - 0.045, o.y], [o.x + o.w, y - 0.045, o.y], [o.x + o.w, y - 0.045, o.y + o.h], [o.x, y - 0.045, o.y + o.h], [0, -1, 0]); }
+    const g = new THREE.Group(); g.userData.fpOnly = true; g.visible = false;
+    for (const [b, m] of [[Rf, 'roofTop'], [So, 'liner'], [B, 'coping'], [Gt, 'galv'], [L, 'lamp']]) if (!b.empty()) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = m !== 'lamp'; mesh.receiveShadow = true; g.add(mesh); }
+    this.group.add(g); this.extra.push(g); this.fpRoofs = g;
+  }
+  // First person only: a small status lamp on each door hood (same color as the overhead status band, which would
+  // float above the roofline at eye level).
+  buildStatusLamps() {
+    const R = this.r, list = R.anim.filter((a) => a.k === 'unitStatus'); this.statusList = list; if (!list.length) return;
+    const geo = new Builder().box(0, 0, 0, 0.06, 0.035, 0.02, 0.006).geometry(); geo.deleteAttribute('color');
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), list.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    list.forEach((A, i) => {
+      const o = A.o, d = o.dir, side = [-d[1], d[0]], H = o.access === 'drive' ? 1.25 : 1.05, hd = H * 0.74, along = d[0] ? o.h : o.w;
+      const x = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.08) + side[0] * (along * 0.39 - 0.06), z = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.08) + side[1] * (along * 0.39 - 0.06);
+      q.setFromEuler(e.set(0, Math.atan2(d[0], d[1]), 0)); m.compose(new THREE.Vector3(x, (o.f || 0) * FLOOR_H + hd + 0.115, z), q, new THREE.Vector3(1, 1, 1)); mesh.setMatrixAt(i, m);
+    });
+    mesh.userData.fpOnly = true; mesh.visible = false; mesh.frustumCulled = false; this.group.add(mesh); this.extra.push(mesh); this.statusLamps = mesh; this.syncStatus(true);
+  }
+  syncStatus(force) {
+    const R = this.r, fp = !!R.fpCam; if (!this.statusList) return;
+    if (force || fp !== this.fpState) { this.fpState = fp; for (const A of this.statusList) A.mesh.layers.set(fp ? HIDDEN_LAYER : 0); }
+    if (!this.statusLamps) return; let dirty = false; const c = this._c ||= new THREE.Color();
+    this.statusList.forEach((A, i) => { const mat = A.mesh.material; if (force || A._pm !== mat) { A._pm = mat; c.copy(mat.color).multiplyScalar(1.6); this.statusLamps.setColorAt(i, c); dirty = true; } });
+    if (dirty && this.statusLamps.instanceColor) this.statusLamps.instanceColor.needsUpdate = true;
+  }
+  // Concrete curbs wherever a drive surface meets a walk or planted edge (street to sidewalk, lot to grass),
+  // and a granite-gray kerb at the street. Purely visual edges along the existing plan; no new collision.
+  buildCurbs() {
+    const R = this.r, s = R.sim.s, W = s.W, H = s.H, gr = s.ground, B = new Builder(), drive = new Set([G.ASPHALT, G.STREET, G.LOADING, G.PARKING]);
+    const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : gr[y * W + x]);
+    const curb = (x0, z0, x1, z1, street) => { const h = street ? 0.05 : 0.04, t = 0.07; B.set({ tint: street ? [0.78, 0.78, 0.76] : [0.88, 0.86, 0.82], base: 0, aoH: 0.05, aoMin: 0.7 }).box((x0 + x1) / 2, h / 2, (z0 + z1) / 2, Math.max(t, Math.abs(x1 - x0)), h, Math.max(t, Math.abs(z1 - z0)), 0.012); };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const a = at(x, y); if (!drive.has(a)) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const b = at(x + dx, y + dy); if (b < 0 || drive.has(b) || b === G.CONCRETE && a !== G.STREET) continue;
+        const street = a === G.STREET; const ex = x + 0.5 + dx * 0.5, ez = y + 0.5 + dy * 0.5;
+        if (dx) curb(ex + dx * 0.035, ez - 0.5, ex + dx * 0.035, ez + 0.5, street); else curb(ex - 0.5, ez + dy * 0.035, ex + 0.5, ez + dy * 0.035, street);
+      }
+    }
+    if (B.empty()) return; const mesh = new THREE.Mesh(B.geometry(), this.m.slab); mesh.receiveShadow = true; mesh.castShadow = false; mesh.userData.f = 0; this.group.add(mesh); this.extra.push(mesh);
+  }
+  // Climate buildings: parapet coping, rooftop units with fan grilles, skylights and a roof hatch (exterior view).
+  buildRooftops() {
+    const R = this.r, B = new Builder(), C2 = new Builder(), K = new Builder();
+    for (const o of R.sim.objs('shell')) {
+      if (o.cstate === 'construction') continue; const H = o.floors * FLOOR_H + 0.14, cx = o.x + o.w / 2, cz = o.y + o.h / 2;
+      for (const [w, d, x, z] of [[o.w + 0.24, 0.1, cx, o.y - 0.07], [o.w + 0.24, 0.1, cx, o.y + o.h + 0.07], [0.1, o.h + 0.24, o.x - 0.07, cz], [0.1, o.h + 0.24, o.x + o.w + 0.07, cz]])
+        C2.set({ tint: [0.17, 0.33, 0.38], base: H - 0.2, aoMin: 1 }).box(x, H + 0.08, z, w, 0.16, d, 0.015);
+      const n = Math.max(1, Math.min(4, Math.floor(o.w * o.h / 40)));
+      for (let k = 0; k < n; k++) {
+        const ux = o.x + o.w * (0.25 + 0.5 * hash(o.id * 7 + k)), uz = o.y + o.h * (0.25 + 0.5 * hash(o.id * 13 + k * 3));
+        B.set({ tint: [0.86, 0.87, 0.86], base: H, aoH: 0.15, aoMin: 0.55 }).box(ux, H + 0.03, uz, 1.0, 0.06, 0.7, 0.01).box(ux, H + 0.24, uz, 0.9, 0.36, 0.62, 0.03);
+        K.set({ tint: [0.25, 0.27, 0.29], base: H }).cyl(ux - 0.2, uz, H + 0.42, H + 0.445, 0.17, 0.17, 12).cyl(ux + 0.2, uz, H + 0.42, H + 0.445, 0.17, 0.17, 12);
+      }
+      for (let k = 0; k < Math.floor(o.w / 4); k++) { const sx = o.x + 2 + k * 4, sz = cz + (k % 2 ? 1.2 : -1.2); K.set({ tint: [0.55, 0.7, 0.8], base: H }).box(sx, H + 0.06, sz, 0.8, 0.08, 1.2, 0.03); }
+      B.set({ tint: [0.6, 0.62, 0.6], base: H }).box(o.x + o.w - 1.2, H + 0.08, o.y + 1.0, 0.6, 0.12, 0.6, 0.02);
+    }
+    const g = new THREE.Group(); g.userData.f = 0; g.userData.roofs = true;
+    for (const [b, m] of [[B, 'paint'], [C2, 'coping'], [K, 'gloss']]) if (!b.empty()) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh); }
+    this.group.add(g); this.extra.push(g);
+  }
+  // People: a shaped torso (shoulders, waist, hips) and an oval head replace the cylinder and ball, keeping every
+  // part, pose, role color and pooled identity; legs and arms keep their animated pivots.
+  dressPeople() {
+    const R = this.r; if (!R.pool?.ppl) return;
+    if (!this.torsoGeo) {
+      const pts = [[0, -0.5], [0.4, -0.5], [0.44, -0.38], [0.4, -0.1], [0.42, 0.15], [0.5, 0.36], [0.47, 0.46], [0.3, 0.5], [0, 0.5]].map(([x, y]) => new THREE.Vector2(x, y));
+      this.torsoGeo = new THREE.LatheGeometry(pts, 14); this.headGeo = new THREE.SphereGeometry(0.5, 16, 12); this.headGeo.scale(0.92, 1.06, 0.96);
+      this.limbGeo = new THREE.CylinderGeometry(0.5, 0.42, 1, 10);
+    }
+    for (const m of R.pool.ppl.values()) {
+      const u = m.userData; if (!u || u.premium || !u.body) continue; u.premium = true;
+      u.body.geometry = this.torsoGeo; u.head.geometry = this.headGeo;
+      for (const a of u.arms || []) a.geometry = this.limbGeo;
+      if (u.strides) for (const l of u.strides) for (const c of l.children) if (c.geometry === R.geo.cyl) c.geometry = this.limbGeo;
+    }
+  }
+  // Chain-link fence: galvanized line posts with caps, top rail, and a real diamond mesh that casts a lattice shadow.
+  buildFence() {
+    const R = this.r, B = new Builder(), runs = [];
+    for (const ch of R.staticG.children) if (ch.material === R.mat.mesh) runs.push(ch);
+    if (!runs.length) return;
+    const chain = new THREE.Group();
+    for (const m of runs) {
+      const len = m.scale.x, H = m.scale.y, vert = Math.abs(Math.sin(m.rotation.y)) > 0.5, cx = m.position.x, cz = m.position.z;
+      const x0 = vert ? cx : cx - len / 2, x1 = vert ? cx : cx + len / 2, z0 = vert ? cz - len / 2 : cz, z1 = vert ? cz + len / 2 : cz;
+      B.set({ tint: [1, 1, 1], base: 0, aoH: 0.2, aoMin: 0.7 }).bar(x0, z0, x1, z1, H, 0.022, 6).bar(x0, z0, x1, z1, 0.06, 0.012, 5);
+      const n = Math.max(1, Math.round(len / 1.5));
+      for (let k = 0; k <= n; k++) { const t = k / n, px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t, end = k === 0 || k === n; B.cyl(px, pz, 0, H + 0.05, end ? 0.036 : 0.028, end ? 0.036 : 0.028, 8); B.box(px, H + 0.07, pz, end ? 0.085 : 0.07, 0.04, end ? 0.085 : 0.07, 0.012); }
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(len, H - 0.06), this.m.chain); mesh.position.set(cx, H / 2 + 0.03, cz); mesh.rotation.y = m.rotation.y;
+      const map = this.m.chain.map; const uv = mesh.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len, uv.getY(i) * (H - 0.06)); void map;
+      mesh.castShadow = true; mesh.receiveShadow = false; chain.add(mesh);
+    }
+    const posts = new THREE.Mesh(B.geometry(), this.m.galv); posts.castShadow = true; posts.receiveShadow = true; chain.add(posts);
+    chain.userData.f = 0; this.group.add(chain); this.extra.push(chain);
+  }
+  // Trees and shrubs keep their placement, species and seasonal tint, with modelled forms in place of single spheres.
+  restyleEnvironment() {
+    const R = this.r;
+    if (!this.treeGeo) {
+      const leaf = new Builder(); const lobes = [[0, 0, 0, 0.62], [0.32, 0.12, 0.1, 0.42], [-0.28, 0.18, -0.12, 0.45], [0.05, 0.38, -0.25, 0.4], [-0.08, 0.28, 0.3, 0.38], [0.1, -0.22, 0.05, 0.42]];
+      const ico = new THREE.IcosahedronGeometry(1, 2), ip = ico.attributes.position;
+      for (const [lx, ly, lz, r] of lobes) {
+        for (let i = 0; i < ip.count; i += 3) {
+          const tri = [0, 1, 2].map((k) => { const vx = ip.getX(i + k), vy = ip.getY(i + k), vz = ip.getZ(i + k), j = 1 + (fbm(vx * 3 + lx * 7 + 9, vz * 3 + vy * 2 + lz * 5, 64, 3, 2) - 0.5) * 0.35; return [lx + vx * r * j, ly + vy * r * j, lz + vz * r * j]; });
+          const a = tri[0], b = tri[1], c = tri[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+          let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; n = n.map((v) => v / l);
+          const cy = (a[1] + b[1] + c[1]) / 3; leaf.set({ tint: [0.78 + cy * 0.25, 0.82 + cy * 0.25, 0.7 + cy * 0.2], base: -0.7, aoH: 1.0, aoMin: 0.45 }); leaf.tri(a, b, c, n);
+        }
+      }
+      this.treeGeo = leaf.geometry(); this.treeGeo.deleteAttribute('uv');
+      const tr = new Builder().set({ tint: [1, 1, 1], base: -0.5, aoH: 0.25, aoMin: 0.55 }); tr.cyl(0, 0, -0.5, 0.5, 0.15, 0.07, 7, false); tr.cyl(0, 0, -0.5, -0.38, 0.22, 0.15, 7, false);
+      this.trunkGeo = tr.geometry(); this.trunkGeo.deleteAttribute('uv');
+      const sh = new Builder(); for (const [lx, ly, lz, r] of [[0, 0, 0, 0.5], [0.3, -0.1, 0.12, 0.34], [-0.28, -0.05, -0.1, 0.36], [0.05, 0.12, -0.25, 0.3]]) { const g2 = new THREE.IcosahedronGeometry(r, 1), gp = g2.attributes.position; for (let i = 0; i < gp.count; i += 3) { const t3 = [0, 1, 2].map((k) => [lx + gp.getX(i + k), ly + gp.getY(i + k), lz + gp.getZ(i + k)]); const a = t3[0], b = t3[1], c = t3[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; sh.set({ tint: [0.8 + a[1] * 0.4, 0.85 + a[1] * 0.4, 0.75 + a[1] * 0.3], base: -0.5, aoH: 0.8, aoMin: 0.5 }); sh.tri(a, b, c, n.map((v) => v / l)); } }
+      this.shrubGeo = sh.geometry(); this.shrubGeo.deleteAttribute('uv');
+    }
+    this.syncMats ||= []; const swap = (mesh, geo) => { if (!mesh || mesh.userData.premiumGeo) return; mesh.userData.premiumGeo = mesh.geometry; mesh.geometry = geo; if (!mesh.material.vertexColors) { const src = mesh.material; mesh.material = src.clone(); mesh.material.vertexColors = true; mesh.material.flatShading = true; mesh.material.needsUpdate = true; this.syncMats.push([mesh.material, src]); } };
+    if (R.envLeaves && !R.envEvergreen && R.envLeaves.geometry.type === 'IcosahedronGeometry') { swap(R.envLeaves, this.treeGeo); this.leafMesh = R.envLeaves; }
+    for (const ch of R.envG.children) if (ch.isInstancedMesh && ch.geometry.type === 'CylinderGeometry' && ch.material === R.mat.trunk) swap(ch, this.trunkGeo);
+    for (const ch of R.staticG.children) if (ch.userData.decoration === 'shrubs') swap(ch, this.shrubGeo);
+  }
+  // Soft contact occlusion painted under every building, wall run and planter (an ambient-occlusion map on the plan).
+  buildGroundAO() {
+    const R = this.r, s = R.sim.s, K = 8, c = (this.aoCanvas ||= document.createElement('canvas'));
+    if (c.width !== s.W * K || c.height !== s.H * K) { c.width = s.W * K; c.height = s.H * K; }
+    const g = c.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    const blot = (x, y, w, h, blur, a) => { g.save(); g.shadowColor = `rgba(0,0,0,${a})`; g.shadowBlur = blur; g.shadowOffsetX = 10000; g.fillStyle = '#000'; g.fillRect(x * K - 10000, y * K, w * K, h * K); g.restore(); };
+    for (const o of Object.values(s.objects)) {
+      if (o.cstate === 'construction' || (o.f || 0) > 0) continue;
+      if (o.type === 'unit' || o.type === 'office') blot(o.x - 0.02, o.y - 0.02, o.w + 0.04, o.h + 0.04, 10, 0.55);
+      else if (o.type === 'shell') blot(o.x - 0.05, o.y - 0.05, o.w + 0.1, o.h + 0.1, 16, 0.6);
+      else if (['hvac', 'power', 'restroom'].includes(o.type)) blot(o.x + 0.05, o.y + 0.05, 0.9, 0.9, 8, 0.5);
+    }
+    const t = (this.aoTex ||= new THREE.CanvasTexture(c)); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
+    const gm = R.ground.material; if (gm.aoMap !== t) { gm.aoMap = t; gm.aoMapIntensity = 1; gm.needsUpdate = true; }
+  }
+
+  // ---------------------------------------------------------------- per frame
+  floorVisible(f) {
+    const R = this.r, v = R.view; if (R.fpCam) return f <= v; if (v === 'ext') return true; return Number.isInteger(v) && f === v;
+  }
+  afterAnim(dt) {
+    const R = this.r;
+    if (R.openHouse && R.openHouse.key !== this.ohKey) { this.ohKey = R.openHouse.key; this.rebuildRoomsOnly(); }
+    // Room and fence layers follow the classic floor rules exactly (the classic batches keep their visibility flags).
+    const vis = new Map(); for (const ch of R.staticG.children) if (ch.userData.decoration === 'openHouse') vis.set(ch.userData.f, (vis.get(ch.userData.f) || false) || ch.visible);
+    for (const F of this.floors.values()) F.mesh.visible = vis.has(F.f) ? vis.get(F.f) : this.floorVisible(F.f);
+    for (const g of this.extra) g.visible = g.userData.fpOnly ? !!R.fpCam : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
+    this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.clearLens(); this.unitLight();
+    for (const [dst, src] of this.syncMats || []) dst.color.copy(src.color);
+  }
+  // First person: a figure standing inside the lens (closer than an arm's length) is drawn on the hidden layer,
+  // so the camera never looks through a giant torso. Their simulation and picking are untouched.
+  clearLens() {
+    const R = this.r, cam = R.fpCam || null; if (!R.pool?.ppl) return;
+    for (const m of R.pool.ppl.values()) {
+      let near = false;
+      const cp = cam ? cam.getWorldPosition(this.tmpV || (this.tmpV = new THREE.Vector3())) : null;
+      if (cam && m.visible) { const dx = m.position.x - cp.x, dz = m.position.z - cp.z; const d2 = dx * dx + dz * dz, above = cp.y - m.position.y; near = d2 < 0.3 || (d2 < 1.8 && above > 1.1); }
+      if (!!m.userData.lensHidden === near) continue; m.userData.lensHidden = near;
+      m.traverse((c) => c.layers.set(near ? HIDDEN_LAYER : 0));
+    }
+  }
+  // First person inside a unit: its ceiling fixture really lights the room (one shadowless warm light that is
+  // always in the scene, so toggling it never recompiles shaders).
+  unitLight() {
+    const R = this.r;
+    if (!this.lamp) { this.lamp = new THREE.PointLight(0xffe2b8, 0, 3.6, 2); this.lamp.castShadow = false; this.group.add(this.lamp); }
+    let on = null; const cam = R.fpCam;
+    if (cam) {
+      const cp = cam.getWorldPosition(this.tmpV2 || (this.tmpV2 = new THREE.Vector3()));
+      for (const o of Object.values(R.sim.s.objects)) {
+        if (o.type !== 'unit' || o.cstate === 'construction') continue;
+        const f = o.f || 0; if (cp.y < f * FLOOR_H || cp.y > f * FLOOR_H + FLOOR_H) continue;
+        if (cp.x > o.x && cp.x < o.x + o.w && cp.z > o.y && cp.z < o.y + o.h) { on = o; break; }
+      }
+    }
+    const tgt = on ? 1.6 : 0; this.lamp.intensity += (tgt - this.lamp.intensity) * 0.15;
+    if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(on.x + on.w / 2, (on.f || 0) * FLOOR_H + H - 0.08, on.y + on.h / 2); }
+  }
+  rebuildRoomsOnly() {
+    for (const F of this.floors.values()) { this.group.remove(F.mesh); for (const m of F.meshes) m.geometry.dispose(); }
+    this.floors.clear(); this.buildRooms(); this.buildDoorFrames(); this.finishFloors();
+  }
+  dispose() {
+    const R = this.r; this.look.dispose(); R.scene.remove(this.group); try { document.body.classList.remove('premium-ui'); } catch (e) { /* none */ } R.r.toneMapping = this.prev.toneMapping; R.r.toneMappingExposure = this.prev.exposure;
+    R.scene.traverse((c) => { if (c.layers.mask === 1 << HIDDEN_LAYER) c.layers.set(0); });
+    const gm = R.ground.material; Object.assign(gm, this.groundPrev); gm.needsUpdate = true;
+    for (const [m, o] of this.prevMats || []) { Object.assign(m, o); m.needsUpdate = true; }
+  }
+}
+
+// Install on a live renderer: wraps its rebuild, sky, animation and view steps (the classic methods run unchanged first).
+export function installPremium(R) {
+  if (R.premium) return R.premium;
+  const P = new PremiumPresentation(R); R.premium = P;
+  const wrap = (name, after) => { const orig = R[name]; R[name] = function (...a) { const out = orig.apply(this, a); if (this.premium) after.call(this, out, ...a); return out; }; R['_classic_' + name] = orig; };
+  wrap('rebuildStatic', function () { this.premium.rebuild(); });
+  wrap('updateSky', function (out, dt) { this.premium.look.grade(dt || 0); });
+  wrap('updateAnim', function (out, dt) { this.premium.afterAnim(dt || 0); });
+  wrap('resizeWorld', function () { this.premium.restyleEnvironment(); this.premium.buildGroundAO(); });
+  return P;
+}

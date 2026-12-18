@@ -46,7 +46,7 @@ export function moveOutActivity(o) {
   const NX = Math.max(4, Math.round(L * RES)), ND = Math.max(4, Math.round(D * RES)), N = NX * ND;
   const swept = new Uint8Array(N), mopped = new Uint8Array(N), wetAt = new Float32Array(N).fill(-9);
   let sweptN = 0, moppedN = 0, dirty = true, clock = 0;
-  let canvas = null, c2 = null, tex = null;
+  let canvas = null, c2 = null, tex = null, big = null, cb = null, grain = null;
 
   const pct = (n) => Math.floor(n / N * 100);
   const sizeLabel = String(plan.size || '').replace('x', '×');
@@ -100,11 +100,18 @@ export function moveOutActivity(o) {
     }
     // the floor's dirt, as a texture over the real unit floor (uv = door-relative a, d)
     canvas = document.createElement('canvas'); canvas.width = NX * 2; canvas.height = ND * 2; c2 = canvas.getContext('2d');
-    tex = new THREE.CanvasTexture(canvas); tex.flipY = false; tex.magFilter = THREE.LinearFilter; texs.push(tex);
+    // VA-01R1: the cell-level dirt state is drawn small, then softened and broken up by a fixed grain mask on a
+    // larger canvas, so dust and grime read as organic film and specks rather than squares (state is unchanged).
+    big = document.createElement('canvas'); big.width = NX * 8; big.height = ND * 8; cb = big.getContext('2d');
+    grain = document.createElement('canvas'); grain.width = big.width; grain.height = big.height; { const g = grain.getContext('2d'), im = g.createImageData(grain.width, grain.height);
+      for (let i = 0; i < grain.width * grain.height; i++) { const x = i % grain.width, y = (i / grain.width) | 0, n = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1, m = 0.5 + 0.5 * Math.sin(x * 0.21 + Math.sin(y * 0.17) * 2.3) * Math.cos(y * 0.13 + Math.sin(x * 0.11) * 1.7);
+        im.data[i * 4 + 3] = Math.max(0, Math.min(255, (0.55 + 0.35 * m + 0.25 * (Math.abs(n) - 0.5)) * 255)); }
+      g.putImageData(im, 0, 0); }
+    tex = new THREE.CanvasTexture(big); tex.flipY = false; tex.magFilter = THREE.LinearFilter; tex.colorSpace = THREE.SRGBColorSpace; texs.push(tex);
     const fg = new THREE.BufferGeometry(), c00 = local(0, 0), c10 = local(1, 0), c01 = local(0, 1), c11 = local(1, 1), yy = y0 + 0.004;
     fg.setAttribute('position', new THREE.Float32BufferAttribute([c00.x, yy, c00.z, c10.x, yy, c10.z, c01.x, yy, c01.z, c11.x, yy, c11.z], 3));
     fg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2)); fg.setIndex([0, 2, 1, 1, 2, 3]); fg.computeVertexNormals(); geos.floor = fg;
-    const fm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); mats.push(fm);
+    const fm = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }); mats.push(fm);
     const floor = new THREE.Mesh(fg, fm); floor.renderOrder = 5; grp.add(floor);
     // broom / mop
     tool = new THREE.Group(); const K = geos.mat;
@@ -168,6 +175,8 @@ export function moveOutActivity(o) {
         if (speck[i] > 0.93) { c2.fillStyle = outdoor ? 'rgba(92,74,40,0.85)' : 'rgba(60,56,52,0.8)'; c2.fillRect(px, py, 2, 2); } }
       const w = clock - wetAt[i]; if (mopped[i] && w < 1.2) { c2.fillStyle = `rgba(200,232,242,${(0.42 * (1 - w / 1.2)).toFixed(3)})`; c2.fillRect(px, py, 2, 2); dirty = true; }
     }
+    cb.globalCompositeOperation = 'copy'; cb.imageSmoothingEnabled = true; cb.drawImage(canvas, 0, 0, big.width, big.height);
+    cb.globalCompositeOperation = 'destination-in'; cb.drawImage(grain, 0, 0); cb.globalCompositeOperation = 'source-over';
     tex.needsUpdate = true;
   }
   // brush in door-relative world units, clamped to the floor (so the walls and doorway edge are reachable, as MG-01)
@@ -414,7 +423,7 @@ export function moveOutActivity(o) {
         // push broom: walking with the stick sweeps (or mops) the strip just ahead of you
         if (!toolOn && lastP && Math.hypot(P.x - lastP.x, P.z - lastP.z) > 0.004) { const q = toLocal(at.x, at.z); if (q.a > -0.1 && q.a < 1.1 && q.d > -0.1 && q.d < 1.1 && brush(q.a, q.d)) progress(); }
         lastP = { x: P.x, z: P.z };
-        tool.position.set(at.x, f * ctx.FLOOR_H + 0.1, at.z); tool.rotation.set(0, P.yaw, 0); tool.rotateX(0.55 + (toolOn ? Math.sin(clock * 18) * 0.06 : 0));
+        tool.position.set(at.x, f * ctx.FLOOR_H + 0.1, at.z); tool.rotation.set(0, P.yaw, 0); tool.rotateX(0.95 + (toolOn ? Math.sin(clock * 18) * 0.06 : 0)); // VA-01R1: the handle leans back toward your hands and out of frame instead of pointing at the lens
       }
       if (dirty && (!paused || stroke)) drawFloor();
       renderPanel();

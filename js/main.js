@@ -19,6 +19,7 @@ import { MARKETS, MIN_PER_DAY, ROLES } from './data.js';
 import { installTutorial } from './tutorial.js';
 import { PerformanceStats } from './performance.js';
 import { readPrefs } from './presentprefs.js';
+import { installPremium } from './premium.js'; // VA-01R1 premium miniature presentation
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
@@ -549,6 +550,7 @@ function makeMapleSeedPrice(day) { return 95000 + (day % 7) * 1500; }
 game.rend = createStartupRenderer(() => new Renderer(canvas, game.sim));
 // Failed graphics startup stops before UI, autosave, animation, or input setup.
 if (game.rend) {
+try { installPremium(game.rend); } catch (e) { console.warn('premium presentation unavailable', e); }
 game.recordCareerCrossing = recordCareerCrossing;
 game.recordCareerMoment = recordCareerMoment;
 game.backfillCareerRecord = backfillCareerRecord;
