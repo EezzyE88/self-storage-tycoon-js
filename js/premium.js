@@ -736,7 +736,8 @@ export class PremiumPresentation {
     // Room and fence layers follow the classic floor rules exactly (the classic batches keep their visibility flags).
     const vis = new Map(); for (const ch of R.staticG.children) if (ch.userData.decoration === 'openHouse') vis.set(ch.userData.f, (vis.get(ch.userData.f) || false) || ch.visible);
     for (const F of this.floors.values()) F.mesh.visible = vis.has(F.f) ? vis.get(F.f) : this.floorVisible(F.f);
-    for (const g of this.extra) g.visible = g.userData.fpOnly ? !!R.fpCam : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
+    const lowQ = (R.quality ?? 2) === 0;
+    for (const g of this.extra) g.visible = g.userData.lowDrop && lowQ ? false : g.userData.fpOnly ? !!R.fpCam : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
     if (this.extRows) { const on = R.view === 'ext' && !R.fpCam; this.extRows.visible = on; if (on) { const sel = R.sel && R.sel.id; for (const rg of this.rowMeshes) rg.visible = !(sel != null && rg.userData.units.has(sel)); } }
     this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.clearLens(); this.unitLight();
     for (const [dst, src] of this.syncMats || []) dst.color.copy(src.color);
