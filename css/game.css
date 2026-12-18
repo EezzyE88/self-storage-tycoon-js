@@ -1909,3 +1909,29 @@ body.premium-ui #pins .ulbl.occupied {
   background:#132835e8; color:#fff4d9; border-radius:3px;
   box-shadow:inset 0 0 0 1px #e7d9ab80; padding:0 4px;
 }
+
+/* VA-01R6 · align activity controls with management, without stealing stick touches. */
+body.premium-ui #hubfp .hf-card,
+body.premium-ui #hubfp .hm-panel,
+body.premium-ui #hubfp .hf-hint {
+  background:linear-gradient(120deg,#112837f7,#15212af2);
+  color:#fff7e7; border:1px solid #73919a; border-radius:10px;
+  box-shadow:0 3px 10px #08152338;
+}
+body.premium-ui #hubfp .hf-card { border-left:3px solid #eac073; min-width:0; }
+body.premium-ui #hubfp .hf-card span { color:#e1eceb; }
+body.premium-ui #hubfp .hf-act,
+body.premium-ui #hubfp .hm-panel button.pri {
+  background:linear-gradient(#ffdf85,#efb950); color:#132633;
+  border:1px solid #ffe7ab; font-weight:750;
+}
+body.premium-ui #hubfp .hm-panel { touch-action:pan-y; overscroll-behavior:contain; }
+body.premium-ui #hubfp:has(.hm-panel:not(.hide):not(.compact)) .hf-floor {
+  top:auto; bottom:calc(12px + env(safe-area-inset-bottom)); left:50%;
+  right:auto; transform:translateX(-50%); white-space:nowrap;
+}
+body.premium-ui #hubfp button:focus-visible { outline:3px solid white; box-shadow:0 0 0 6px #112837; }
+@media (max-height:700px) and (orientation:portrait) {
+  body.premium-ui #ui .coach.act { padding-block:4px; min-height:44px; }
+  body.premium-ui #hubfp .hm-panel:has(.hm-go) { max-height:36dvh; }
+}
