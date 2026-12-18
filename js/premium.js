@@ -498,7 +498,16 @@ export class PremiumPresentation {
         Sh.set({ tint: [0.74, 0.71, 0.65], base, aoH: 0.1, aoMin: 0.75 }).box(o.x + o.w / 2, base + 0.06, o.y + o.h / 2, o.w + 0.035, 0.12, o.h + 0.035, 0.004);
         const ov = (k) => (d[0] === k[0] && d[1] === k[1] ? 0.22 : 0.05);
         const x0 = o.x - ov([-1, 0]), x1 = o.x + o.w + ov([1, 0]), z0 = o.y - ov([0, -1]), z1 = o.y + o.h + ov([0, 1]);
-        Rf.set({ tint: [0.17, 0.37, 0.36], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, 0.06, z1 - z0, 0.008);
+        // VA-01R2: pitched standing-seam roof, ridge along the row (benchmark plate 01), gable ends closed
+        Rf.set({ tint: [0.17, 0.37, 0.36], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.01, (z0 + z1) / 2, x1 - x0, 0.04, z1 - z0, 0.006);
+        { const rise = 0.26, alongX = d[0] === 0, yt = y + 0.01;
+          const slope = (p, q, r, t) => { const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[1] < 0) n = n.map((k) => -k); const l = Math.hypot(...n) || 1; Rf.quad(p, q, r, t, n.map((k) => k / l)); };
+          if (alongX) { const zm = (z0 + z1) / 2, R0 = [x0, yt + rise, zm], R1 = [x1, yt + rise, zm];
+            slope([x0, yt, z0], [x1, yt, z0], R1, R0); slope([x1, yt, z1], [x0, yt, z1], R0, R1);
+            Rf.tri([x0, yt, z0], [x0, yt, z1], R0, [-1, 0, 0]); Rf.tri([x1, yt, z1], [x1, yt, z0], R1, [1, 0, 0]); }
+          else { const xm = (x0 + x1) / 2, R0 = [xm, yt + rise, z0], R1 = [xm, yt + rise, z1];
+            slope([x0, yt, z1], [x0, yt, z0], R0, R1); slope([x1, yt, z0], [x1, yt, z1], R1, R0);
+            Rf.tri([x1, yt, z0], [x0, yt, z0], R0, [0, 0, -1]); Rf.tri([x0, yt, z1], [x1, yt, z1], R1, [0, 0, 1]); } }
         const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.22), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.22), al = d[0] ? o.h + 0.1 : o.w + 0.1;
         Tr.set({ tint: [0.13, 0.3, 0.35], base: y - 1, aoMin: 1 }).box(fx, y - 0.02, fz, d[0] ? 0.035 : al, 0.12, d[0] ? al : 0.035, 0.006);
         Gt.set({ tint: [0.86, 0.88, 0.89], base: y - 1, aoMin: 1 }).bar(fx + d[0] * 0.04 - (d[1] ? al / 2 : 0), fz + d[1] * 0.04 - (d[0] ? al / 2 : 0), fx + d[0] * 0.04 + (d[1] ? al / 2 : 0), fz + d[1] * 0.04 + (d[0] ? al / 2 : 0), y - 0.05, 0.032, 6);
