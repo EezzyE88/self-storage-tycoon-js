@@ -164,7 +164,7 @@ class Look {
     U.sunDir.value.copy(this.sunDir); U.sunK.value = Math.max(0, 1 - night * 1.5) * (1 - over * 0.85);
     // Key light: sun by day (warm at the golden hours), a cool moon after dark. Shadows stay on for depth.
     R.sun.color.copy(U.sunCol.value);
-    R.sun.intensity = (0.5 + day * 2.8 + golden * 1.45) * (1 - over * 0.55) * (1 - rain * 0.1);
+    R.sun.intensity = (0.5 + day * 2.8 + golden * 2.05) * (1 - over * 0.55) * (1 - rain * 0.1);
     if (night > 0.6) R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60);
     else { // Maintain a consistent key direction through the walk-in transition.
       const raw = this.tmpV ||= new THREE.Vector3(); raw.subVectors(R.sun.position, R.sun.target.position);
@@ -178,7 +178,7 @@ class Look {
     // Sky fill: environment light does most of the ambient work, so the hemisphere is a modest tint.
     R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
     // VA-01R2: blue hour and night stay legible (benchmark: no aggressively dark exposure); indoors the sky fill is cut.
-    R.hemi.intensity = 0.62 + night * 0.84; R.ambient.intensity = 0.12 + night * 0.38;
+    R.hemi.intensity = 0.62 + night * 0.84 - golden*0.17; R.ambient.intensity = 0.12 + night * 0.38;
     R.scene.environmentIntensity = (0.85 - night * 0.32 - over * 0.12) * (this.P.indoor ? 0.35 : 1);
     R.r.toneMappingExposure = 1.08 + night * 0.55 + over * 0.1;
     // Overhead background and distance haze: the land fades into the sky horizon tone.
@@ -521,32 +521,82 @@ export class PremiumPresentation {
   // and the F1/floor views keep the accepted open-topped rooms. Presentation only; selection is plane-based.
   // An exterior skin in the existing selection group. The open office, its real
   // entrance, counter, staff and opening-hours sign remain the interactive model.
+  // Folded metal pans with a raised lock, a dark return and a sunlit lip.
+  standingSeam(b, a, end, ridge, tip) {
+    const count = Math.max(1, Math.round(Math.hypot(end[0]-a[0],end[2]-a[2])/0.31));
+    const across = [(end[0]-a[0]),0,(end[2]-a[2])];
+    const len = Math.hypot(...across), n = across.map(v=>v/len);
+    const edge = (p,q,t,h) => p.map((v,k)=>v+(q[k]-v)*t+(k===1?h:0));
+    for (let i=0;i<count;i++) {
+      const t=i/count, u=(i+0.095)/count;
+      const A=edge(a,end,t,0.036), B=edge(tip,ridge,t,0.036);
+      b.set({tint:[0.055,0.13,0.14],aoMin:1})
+        .quad(edge(a,end,t,0),A,B,edge(tip,ridge,t,0),n.map(x=>-x));
+      b.set({tint:[0.44,0.68,0.65],aoMin:1})
+        .quad(A,edge(a,end,u,0.036),edge(tip,ridge,u,0.036),B,[0,1,0]);
+    }
+  }
+
+  // Shared storefront glazing. A recessed warmly lit sales counter and shelves
+  // behind the reflection layer, clipped to the existing shop window opening.
+  shopWindow(front,w) {
+    if (!this.windowMat) {
+      const c=document.createElement('canvas'); c.width=768; c.height=256;
+      const p=c.getContext('2d');
+      const rect=(color,...args)=>{p.fillStyle=color;p.fillRect(...args);};
+      const sky=p.createLinearGradient(0,0,0,256);
+      ['#101d25','#5a6b70','#1b2c34','#151918'].forEach((color,i)=>sky.addColorStop(i/3,color));
+      rect(sky,0,0,768,256);
+      for (const x of [72,381,691]) {
+        const glow=p.createRadialGradient(x,64,0,x,85,144);
+        glow.addColorStop(0,'#ffdf90');glow.addColorStop(1,'rgba(255,134,42,0)');
+        rect(glow,x-150,0,300,220);
+        rect('#231d18',x,0,3,55); rect('#382b20',x-22,51,44,11);rect('#fff7c7',x-16,62,32,6);
+      }
+      for (let i=0;i<3;i++) {
+        for(let k=0;k<6;k++){
+          const x=26+k*34,y=110+i*38;
+          rect(k%2?'#835034':'#c78d4c',x,y,30,33);rect('#f0cb8c',x+12,y,5,12);
+          rect('#e9d6b9',x+3,y+18,10,6);
+        }
+        rect('#191f22',13,143+i*38,225,5);
+      }
+      rect('#6c4933',314,160,376,90); rect('#dbb075',302,154,404,8);
+      rect('#10202a',490,104,79,44); rect('#151e22',523,143,9,12);
+      for(let x=0;x<768;x+=5) {
+        const h=15+11*Math.sin(x/37)+7*Math.cos(x/11)+6*Math.sin(x*2);
+        rect('rgba(10,29,34,.48)',x,140-h,5,h+24);
+      }
+      p.transform(1,0,-0.52,1,0,0);
+      for(const x of [125,158,515,774]) rect('rgba(208,240,255,.15)',x,0,24,256);
+      const map=new THREE.CanvasTexture(c); map.colorSpace=THREE.SRGBColorSpace;
+      this.windowMat=new THREE.MeshStandardMaterial({map,roughness:0.23,metalness:0.19,
+        emissiveMap:map,emissive:0xffc58a,emissiveIntensity:0.47});
+    }
+    const pane=new THREE.Mesh(new THREE.PlaneGeometry(w,1.31),this.windowMat);
+    pane.position.set(0,0.67,0.036); pane.receiveShadow=true; front.add(pane);
+  }
+
   storefront(o, rg, direction, display = false) {
     const [dx,dz] = direction, w = dx ? o.h : o.w, depth = dx ? o.w : o.h;
     const front = new THREE.Group();
     front.position.set(o.x + o.w/2 + dx*depth/2, 0, o.y + o.h/2 + dz*depth/2);
     front.rotation.y = Math.atan2(dx,dz);
-    const b = new Builder(), glass = new Builder();
+    const b = new Builder();
     const cream = [0.91,0.79,0.59], ink = [0.035,0.066,0.073], brick = [0.42,0.29,0.19];
     const block = (color,x,y,z,a,h,d) => b.set({tint:color}).box(x,y,z,a,h,d,0);
     const span = Math.min(w-0.35,3.25);
-    // Cross-gable, stone pediment and projecting bargeboards.
-    if (dz === 1) {
-      const cap = span*0.56, apex = 2.98, spring = 2.28;
-      b.set({tint:cream}).tri([-cap,spring,0.273],[cap,spring,0.273],[0,apex,0.273],[0,0,1]);
+    // Full-span gable with a dark recessed vent and cream verge.
+    if (dz===1) {
+      const cap=w/2+0.16, apex=3.16, spring=1.98;
+      b.set({tint:cream}).tri([-cap,spring,0.13],[cap,spring,0.13],[0,apex,0.13],[0,0,1]);
       for (const side of [-1,1]) {
-        const end = side*cap, len=Math.hypot(cap,apex-spring);
-        b.set({tint:[0.085,0.24,0.27]}).quad([end,spring,0.4],[0,apex,0.4],[0,apex,-1.1],[end,spring,-1.1],
-          [side*(apex-spring)/len,cap/len,0]);
-        for(let z=-1;z<0.4;z+=0.23) {
-          b.set({tint:[0.16,0.38,0.39]}).quad([end,spring+0.018,z],[0,apex+0.018,z],
-            [0,apex+0.018,z+0.026],[end,spring+0.018,z+0.026],[side*(apex-spring)/len,cap/len,0]);
-        }
-        b.set({tint:ink}).quad([end,spring,0.4],[0,apex,0.4],[0,apex-0.09,0.4],[end,spring-0.09,0.4],[0,0,1]);
-        b.set({tint:cream}).tri([0,apex,-1.1],[end,spring,-1.1],[0,spring,-1.1],[0,0,-1]);
+        b.set({tint:ink}).quad([side*cap,spring,0.31],[0,apex,0.31],
+          [0,apex-0.12,0.31],[side*cap,spring-0.12,0.31],[0,0,1]);
       }
-      for(let i=0;i<4;i++) block(ink,0,2.42+i*0.07,0.291,0.88-i*0.15,0.038,0.05);
+      for(let i=0;i<4;i++) block(ink,0,2.52+i*0.074,0.174,0.83-i*0.14,0.044,0.092);
     }
+    this.shopWindow(front,w-0.84);
     // Deep lintel, weather cap, fluted side pilasters and brick plinths.
     block(cream,0,1.63,0,w,0.66,0.22);
     block(ink,0,1.944,0.094,w+0.12,0.05,0.17);
@@ -570,19 +620,17 @@ export class PremiumPresentation {
     }
     for(let i=-2;i<=2;i++) {
       const x=i*bay;
-      glass.set({tint:[0.32,0.48,0.51]}).box(x,0.68,0.012,bay,1.32,0.015,0);
+      block(ink,x,0.55,0.058,0.023,1,0.05);
       block(ink,x-bay/2,0.66,0.05,0.058,1.32,0.06);
       block(ink,x,1.04,0.05,bay,0.045,0.06);
       block(ink,x,0.07,0.05,bay,0.1,0.06);
     }
     if(display) block(brick,0,0.18,0.085,w-0.6,0.36,0.16);
     else for(const s of [-1,1]) block(cream,0.11*s,0.58,0.11,0.028,0.27,0.04);
-    block(ink,0,1.39,0.27,w-0.42,0.08,0.65);
-    for(let x=-w/2+0.35;x<w/2-0.25;x+=0.22) block([0.09,0.17,0.18],x,1.44,0.29,0.02,0.035,0.6);
-    for(const [builder,material] of [[b,this.m.paint],[glass,this.shopGlass ||= new THREE.MeshStandardMaterial({color:0x466879,transparent:true,opacity:0.69,roughness:0.17,metalness:0.38})]]) {
-      const m = new THREE.Mesh(builder.geometry(),material);
-      m.castShadow = builder===b; m.receiveShadow=true; front.add(m);
-    }
+    block(ink,0,1.39,0.22,w-0.42,0.08,0.49);
+    for(let x=-w/2+0.35;x<w/2-0.25;x+=0.22) block([0.09,0.17,0.18],x,1.44,0.22,0.02,0.035,0.49);
+    const surround=new THREE.Mesh(b.geometry(),this.m.paint);
+    surround.castShadow=true; surround.receiveShadow=true; front.add(surround);
     if(!this.brand) {
       const c=document.createElement('canvas'); c.width=1024;c.height=256;
       const p=c.getContext('2d'); p.fillStyle='#1b3541';
@@ -651,13 +699,10 @@ export class PremiumPresentation {
         const ov = (k) => (d[0] === k[0] && d[1] === k[1] ? 0.22 : 0.05);
         const x0 = o.x - ov([-1, 0]), x1 = o.x + o.w + ov([1, 0]), z0 = o.y - ov([0, -1]), z1 = o.y + o.h + ov([0, 1]);
         // VA-01R2: pitched standing-seam roof, ridge along the row (benchmark plate 01), gable ends closed
-        Rf.set({ tint: [0.17, 0.37, 0.36], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.01, (z0 + z1) / 2, x1 - x0, 0.04, z1 - z0, 0.006);
+        Rf.set({ tint: [0.22, 0.47, 0.45], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.01, (z0 + z1) / 2, x1 - x0, 0.04, z1 - z0, 0.006);
         { const rise = 0.39, alongX = d[0] === 0, yt = y + 0.01;
           const slope = (p, q, r, t) => { const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[1] < 0) n = n.map((k) => -k); const l = Math.hypot(...n) || 1; Rf.quad(p, q, r, t, n.map((k) => k / l));
-            // Raised folded seams traverse the pitch, catching glints at grazing angles.
-            const count=Math.ceil((alongX?o.w:o.h)*3);
-            const at=(a,b,i)=>a.map((v,k)=>v+(b[k]-v)*i/count+(k===1?0.015:0));
-            for(let j=0;j<count;j++) Tr.set({tint:[0.24,0.44,0.46]}).quad(at(p,q,j),at(p,q,j+0.07),at(t,r,j+0.07),at(t,r,j),n.map(k=>k/l));
+            this.standingSeam(Tr,p,q,r,t);
           };
           if (alongX) { const zm = (z0 + z1) / 2, R0 = [x0, yt + rise, zm], R1 = [x1, yt + rise, zm];
             slope([x0, yt, z0], [x1, yt, z0], R1, R0); slope([x1, yt, z1], [x0, yt, z1], R0, R1);
@@ -665,6 +710,20 @@ export class PremiumPresentation {
           else { const xm = (x0 + x1) / 2, R0 = [xm, yt + rise, z0], R1 = [xm, yt + rise, z1];
             slope([x0, yt, z1], [x0, yt, z0], R0, R1); slope([x1, yt, z0], [x1, yt, z1], R1, R0);
             Rf.tri([x1, yt, z0], [x0, yt, z0], R0, [0, 0, -1]); Rf.tri([x0, yt, z1], [x1, yt, z1], R1, [0, 0, 1]); } }
+        const mx=(x0+x1)/2, mz=(z0+z1)/2;
+        Tr.set({tint:[0.29,0.46,0.45]}).box(mx,y+0.412,mz,d[0]?0.16:o.w,0.072,d[0]?o.h:0.16,0);
+        // End-wall masonry returns, projecting coping and recessed louvres.
+        for(const sign of [-1,1]){
+          const tx=d[0]?0:sign, tz=d[0]?sign:0;
+          const ux=mx+tx*(o.w/2+0.058), uz=mz+tz*(o.h/2+0.058);
+          if (units.some(v=>v!==o && v.x<=ux && ux<v.x+v.w && v.y<=uz && uz<v.y+v.h)) continue;
+          const span=d[0]?o.w:o.h;
+          const end=(a,h,w,b,depth,tint)=>Tr.set({tint}).box(ux+a*Math.abs(tz),base+h,uz+a*Math.abs(tx),
+            tx?depth:w,b,tx?w:depth,0);
+          end(0,0.105,span,0.21,0.13,[0.25,0.17,0.11]);
+          for(const side of [-1,1]) end(side*(span/2-0.09),0.69,0.13,1.18,0.135,[0.91,0.76,0.52]);
+          for(let n=0;n<5;n++) end(0,0.85+n*0.064,0.46,0.041,0.12,[0.026,0.042,0.043]);
+        }
         const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.22), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.22), al = d[0] ? o.h + 0.1 : o.w + 0.1;
         Tr.set({ tint: [0.13, 0.3, 0.35], base: y - 1, aoMin: 1 }).box(fx, y - 0.02, fz, d[0] ? 0.035 : al, 0.12, d[0] ? al : 0.035, 0.006);
         Gt.set({ tint: [0.86, 0.88, 0.89], base: y - 1, aoMin: 1 }).bar(fx + d[0] * 0.04 - (d[1] ? al / 2 : 0), fz + d[1] * 0.04 - (d[0] ? al / 2 : 0), fx + d[0] * 0.04 + (d[1] ? al / 2 : 0), fz + d[1] * 0.04 + (d[0] ? al / 2 : 0), y - 0.05, 0.032, 6);
@@ -677,20 +736,17 @@ export class PremiumPresentation {
     // away like a storage row, so the shop floor stays inspectable. The front overhang stays short to keep the sign clear.
     for (const o of R.sim.objs('office')) {
       if (o.cstate === 'construction') continue;
-      const Rf = new Builder(), Tr = new Builder(), e = 0.1, y = 1.97, rise = Math.min(0.55, Math.min(o.w, o.h) * 0.28);
-      const x0 = o.x - e, x1 = o.x + o.w + e, z0 = o.y - e, z1 = o.y + o.h + e, alongX = o.w >= o.h, inset = Math.min(o.w, o.h) / 2 + e;
-      const r0 = alongX ? [x0 + inset, y + rise, (z0 + z1) / 2] : [(x0 + x1) / 2, y + rise, z0 + inset];
-      const r1 = alongX ? [x1 - inset, y + rise, (z0 + z1) / 2] : [(x0 + x1) / 2, y + rise, z1 - inset];
-      const A = [x0, y, z0], B2 = [x1, y, z0], C = [x1, y, z1], Dd = [x0, y, z1];
-      const face = (p, q, r, t) => { // outward (upward-facing) slope normal so the hips catch the sun
-        const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
-        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[1] < 0) n = n.map((k) => -k);
-        const l = Math.hypot(...n) || 1; Rf.quad(p, q, r, t, n.map((k) => k / l));
-      };
-      Rf.set({ tint: [0.17, 0.37, 0.36], base: y - 1, aoH: 0.1, aoMin: 1 });
-      if (alongX) { face(Dd, C, r1, r0); face(B2, A, r0, r1); face(A, Dd, r0, r0); face(C, B2, r1, r1); }
-      else { face(A, Dd, r1, r0); face(C, B2, r0, r1); face(B2, A, r0, r0); face(Dd, C, r1, r1); }
-      Tr.set({ tint: [0.13, 0.3, 0.35], base: y - 1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.03, (z0 + z1) / 2, x1 - x0, 0.06, z1 - z0, 0.006);
+      const Rf=new Builder(), Tr=new Builder(), x=o.x+o.w/2, span=o.w/2+0.16;
+      const back=o.y-0.16, street=o.y+o.h+0.31;
+      for(const side of [-1,1]){
+        const end=x+side*span, len=Math.hypot(span,1.18);
+        const roof=[[end,1.98,street],[end,1.98,back],[x,3.16,back],[x,3.16,street]];
+        Rf.set({tint:[0.19,0.42,0.40],aoMin:1}).quad(...roof,[side*1.18/len,span/len,0]);
+        this.standingSeam(Tr,...roof);
+        Tr.set({tint:[0.055,0.14,0.15]}).box(end,1.93,(street+back)/2,0.09,0.16,street-back,0.009);
+      }
+      Tr.set({tint:[0.23,0.42,0.43]}).box(x,3.18,(street+back)/2,0.19,0.095,street-back,0.027);
+      Tr.set({tint:[0.79,0.65,0.48]}).tri([x-span,1.98,back],[x+span,1.98,back],[x,3.16,back],[0,0,-1]);
       const rg = new THREE.Group(); rg.userData.units = new Set([o.id]); this.storefront(o, rg, o.door.dir);
       if (o.door.dir[1] !== 1) this.storefront(o, rg, [0,1], true);
       for (const [b, m] of [[Rf, 'roofTop'], [Tr, 'coping']]) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; rg.add(mesh); }
@@ -1091,6 +1147,7 @@ export class PremiumPresentation {
     const blot = (x, y, w, h, blur, a) => { g.save(); g.shadowColor = `rgba(0,0,0,${a})`; g.shadowBlur = blur; g.shadowOffsetX = 10000; g.fillStyle = '#000'; g.fillRect(x * K - 10000, y * K, w * K, h * K); g.restore(); };
     for (const o of Object.values(s.objects)) {
       if (o.cstate === 'construction' || (o.f || 0) > 0) continue;
+      if (o.type === 'unit' || o.type === 'office') blot(o.x-0.1,o.y-0.1,o.w+0.2,o.h+0.2,4,0.72);
       if (o.type === 'unit' || o.type === 'office') blot(o.x - 0.02, o.y - 0.02, o.w + 0.04, o.h + 0.04, 15, 0.77);
       else if (o.type === 'shell') blot(o.x - 0.05, o.y - 0.05, o.w + 0.1, o.h + 0.1, 19, 0.78);
       else if (['hvac', 'power', 'restroom'].includes(o.type)) blot(o.x + 0.05, o.y + 0.05, 0.9, 0.9, 8, 0.5);
