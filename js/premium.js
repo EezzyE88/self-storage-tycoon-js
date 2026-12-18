@@ -174,7 +174,7 @@ class Look {
     // Environment map: regenerated only when the sky has changed perceptibly (or at most every 2 s).
     const key = [Math.round(night * 12), Math.round(golden * 6), Math.round(tw * 6), Math.round(over * 5)].join(':');
     const now = performance.now();
-    if (key !== this.envKey && now - this.envAt > 2000) {
+    if (key !== this.envKey && now - this.envAt > ((this.P.r.quality ?? 2) === 0 ? 8000 : 2000)) { // Low quality: sky relight at most every 8 s
       this.envKey = key; this.envAt = now;
       const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
       if (this.envRT) this.envRT.dispose(); this.envRT = rt; R.scene.environment = rt.texture;
@@ -253,7 +253,7 @@ export class PremiumPresentation {
   rebuild() {
     const R = this.r; if (!R.openHouse) return;
     for (const f of this.floors.values()) { this.group.remove(f.mesh); for (const m of f.meshes) { m.geometry.dispose(); } }
-    this.floors.clear(); this.doors = []; this.ohKey = R.openHouse.key;
+    this.floors.clear(); this.doors = []; this.ohKey = R.openHouse.key; this.qApplied = undefined;
     if (this.slats) { this.group.remove(this.slats); this.slats.dispose(); this.slats = null; }
     if (this.bars) { this.group.remove(this.bars); this.bars.dispose(); this.bars = null; }
     for (const g of this.extra || []) { this.group.remove(g); g.traverse((c) => c.geometry && c.geometry.dispose()); }
@@ -489,6 +489,28 @@ export class PremiumPresentation {
       for (const [b, m] of [[Sh, 'block'], [Rf, 'roofTop'], [Tr, 'coping'], [Gt, 'galv']]) if (!b.empty()) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; rg.add(mesh); }
       g.add(rg); this.rowMeshes.push(rg);
     }
+    // VA-01R2: the office gets a teal hip roof in the exterior view (benchmark plate 01); selecting it cuts the roof
+    // away like a storage row, so the shop floor stays inspectable. The front overhang stays short to keep the sign clear.
+    for (const o of R.sim.objs('office')) {
+      if (o.cstate === 'construction') continue;
+      const Rf = new Builder(), Tr = new Builder(), e = 0.1, y = 1.97, rise = Math.min(0.55, Math.min(o.w, o.h) * 0.28);
+      const x0 = o.x - e, x1 = o.x + o.w + e, z0 = o.y - e, z1 = o.y + o.h + e, alongX = o.w >= o.h, inset = Math.min(o.w, o.h) / 2 + e;
+      const r0 = alongX ? [x0 + inset, y + rise, (z0 + z1) / 2] : [(x0 + x1) / 2, y + rise, z0 + inset];
+      const r1 = alongX ? [x1 - inset, y + rise, (z0 + z1) / 2] : [(x0 + x1) / 2, y + rise, z1 - inset];
+      const A = [x0, y, z0], B2 = [x1, y, z0], C = [x1, y, z1], Dd = [x0, y, z1];
+      const face = (p, q, r, t) => { // outward (upward-facing) slope normal so the hips catch the sun
+        const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[1] < 0) n = n.map((k) => -k);
+        const l = Math.hypot(...n) || 1; Rf.quad(p, q, r, t, n.map((k) => k / l));
+      };
+      Rf.set({ tint: [0.17, 0.37, 0.36], base: y - 1, aoH: 0.1, aoMin: 1 });
+      if (alongX) { face(Dd, C, r1, r0); face(B2, A, r0, r1); face(A, Dd, r0, r0); face(C, B2, r1, r1); }
+      else { face(A, Dd, r1, r0); face(C, B2, r0, r1); face(B2, A, r0, r0); face(Dd, C, r1, r1); }
+      Tr.set({ tint: [0.13, 0.3, 0.35], base: y - 1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.03, (z0 + z1) / 2, x1 - x0, 0.06, z1 - z0, 0.006);
+      const rg = new THREE.Group(); rg.userData.units = new Set([o.id]);
+      for (const [b, m] of [[Rf, 'roofTop'], [Tr, 'coping']]) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; rg.add(mesh); }
+      g.add(rg); this.rowMeshes.push(rg);
+    }
     this.group.add(g); this.extRows = g;
   }
   // First person only: a small status lamp on each door hood (same color as the overhead status band, which would
@@ -576,7 +598,7 @@ export class PremiumPresentation {
       }
       mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
     }
-    this.group.add(g); this.extra.push(g);
+    g.userData.lowDrop = true; g.visible = (R.quality ?? 2) > 0; this.group.add(g); this.extra.push(g);
   }
   // Concrete curbs wherever a drive surface meets a walk or planted edge (street to sidewalk, lot to grass),
   // and a granite-gray kerb at the street. Purely visual edges along the existing plan; no new collision.
@@ -628,6 +650,12 @@ export class PremiumPresentation {
       u.body.geometry = this.torsoGeo; u.head.geometry = this.headGeo;
       for (const a of u.arms || []) a.geometry = this.limbGeo;
       if (u.strides) for (const l of u.strides) for (const c of l.children) if (c.geometry === R.geo.cyl) c.geometry = this.limbGeo;
+      // VA-01R2: staff read by role from the overhead view too: a ground ring in the role's vest colour (customers have none).
+      const hex = u.body.material?.color?.getHex(), role = !u.hair && ROLE_VESTS.has(hex);
+      if (role) {
+        const ring = new THREE.Mesh(this.ringGeo ||= new THREE.RingGeometry(0.2, 0.27, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.85, depthWrite: false }));
+        ring.position.y = 0.012; ring.renderOrder = 2; ring.castShadow = false; ring.userData.roleRing = true; m.add(ring);
+      }
     }
   }
   // Chain-link fence: galvanized line posts with caps, top rail, and a real diamond mesh that casts a lattice shadow.
@@ -694,7 +722,15 @@ export class PremiumPresentation {
   floorVisible(f) {
     const R = this.r, v = R.view; if (R.fpCam) return f <= v; if (v === 'ext') return true; return Number.isInteger(v) && f === v;
   }
+  // VA-01R2 Low quality: shadows are already off in the classic renderer; the premium layer also drops the
+  // planted beds (many instanced shrubs) and relights the sky less often. The black fence stays at every tier.
+  // Contact occlusion stays, so buildings still sit on the ground without shadow maps.
+  applyQuality(q) {
+    this.qApplied = q; const low = q === 0;
+    for (const g of this.extra || []) if (g.userData.lowDrop) g.visible = !low;
+  }
   afterAnim(dt) {
+    if ((this.r.quality ?? 2) !== this.qApplied) this.applyQuality(this.r.quality ?? 2);
     const R = this.r;
     if (R.openHouse && R.openHouse.key !== this.ohKey) { this.ohKey = R.openHouse.key; this.rebuildRoomsOnly(); }
     // Room and fence layers follow the classic floor rules exactly (the classic batches keep their visibility flags).
@@ -757,6 +793,7 @@ export class PremiumPresentation {
 }
 
 // Install on a live renderer: wraps its rebuild, sky, animation and view steps (the classic methods run unchanged first).
+const ROLE_VESTS = new Set([0x1f3a5f, 0x2f8f5b, 0xd9772b, 0x6a4fa0]); // owner, porter, tech, clerk (render.js person vests)
 export function installPremium(R) {
   if (R.premium) return R.premium;
   const P = new PremiumPresentation(R); R.premium = P;
