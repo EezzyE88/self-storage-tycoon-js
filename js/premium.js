@@ -324,7 +324,7 @@ export class PremiumPresentation {
             break;
           }
           case 'ohTool': { // red steel toolbox with a lid seam, carry handle and latches
-            B('gloss').set({ tint: [0.72, 0.13, 0.1], base: y - h / 2, aoH: 0.08, aoMin: 0.6 }).box(x, y, z, w, h, d, 0.012);
+            B('paint').set({ tint: [0.5, 0.09, 0.07], base: y - h / 2, aoH: 0.08, aoMin: 0.6 }).box(x, y, z, w, h, d, 0.012);
             B('steel').set({ tint: [1, 1, 1], base: y }).box(x, y + h * 0.18, z, w * 1.01, h * 0.06, d * 1.01, 0.002);
             B('galv').set({ base: y }).bar(x - (w >= d ? w * 0.28 : 0), z - (w >= d ? 0 : d * 0.28), x + (w >= d ? w * 0.28 : 0), z + (w >= d ? 0 : d * 0.28), y + h / 2 + 0.035, 0.008, 6);
             break;
@@ -392,7 +392,7 @@ export class PremiumPresentation {
     const R = this.r, m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
     let dirtyM = false, dirtyC = false;
     for (let k = 0; k < this.doors.length; k++) {
-      const D = this.doors[k], A = D.A, o = D.o, open = Math.max(0, Math.min(1, A.mesh.scale.y / D.hd)), mat = A.mesh.material;
+      const D = this.doors[k], A = D.A, o = D.o, raw = Math.max(0, Math.min(1, A.mesh.scale.y / D.hd)), open = raw < 0.16 ? 0 : raw, mat = A.mesh.material; // a raised door rolls fully into its drum hood
       if (force || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); for (let j = 0; j < D.n; j++) this.slats.setColorAt(D.start + j, c); this.bars.setColorAt(k, c.clone().multiplyScalar(0.7)); dirtyC = true; }
       const vis = A.mesh.visible && this.floorVisible(D.f);
       if (!force && Math.abs(open - D.open) < 1e-4 && vis === D.vis) continue;
@@ -464,7 +464,7 @@ export class PremiumPresentation {
     list.forEach((A, i) => {
       const o = A.o, d = o.dir, side = [-d[1], d[0]], H = o.access === 'drive' ? 1.25 : 1.05, hd = H * 0.74, along = d[0] ? o.h : o.w;
       const x = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.08) + side[0] * (along * 0.39 - 0.06), z = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.08) + side[1] * (along * 0.39 - 0.06);
-      q.setFromEuler(e.set(0, Math.atan2(d[0], d[1]), 0)); m.compose(new THREE.Vector3(x, (o.f || 0) * FLOOR_H + hd + 0.115, z), q, new THREE.Vector3(1, 1, 1)); mesh.setMatrixAt(i, m);
+      q.setFromEuler(e.set(0, Math.atan2(d[0], d[1]), 0)); const pos = new THREE.Vector3(x, (o.f || 0) * FLOOR_H + hd + 0.115, z); m.compose(pos, q, new THREE.Vector3(1, 1, 1)); mesh.setMatrixAt(i, m); (this.lampAt ||= [])[i] = { m: m.clone(), pos, hid: false };
     });
     mesh.userData.fpOnly = true; mesh.visible = false; mesh.frustumCulled = false; this.group.add(mesh); this.extra.push(mesh); this.statusLamps = mesh; this.syncStatus(true);
   }
@@ -474,6 +474,12 @@ export class PremiumPresentation {
     if (!this.statusLamps) return; let dirty = false; const c = this._c ||= new THREE.Color();
     this.statusList.forEach((A, i) => { const mat = A.mesh.material; if (force || A._pm !== mat) { A._pm = mat; c.copy(mat.color).multiplyScalar(1.6); this.statusLamps.setColorAt(i, c); dirty = true; } });
     if (dirty && this.statusLamps.instanceColor) this.statusLamps.instanceColor.needsUpdate = true;
+    // a lamp right at the lens (standing in that doorway) is not drawn, so it never fills the view
+    if (fp && this.lampAt) {
+      const cp = R.fpCam.getWorldPosition(this.tmpV3 || (this.tmpV3 = new THREE.Vector3())); let moved = false;
+      for (let i = 0; i < this.lampAt.length; i++) { const L = this.lampAt[i]; if (!L) continue; const hid = L.pos.distanceToSquared(cp) < 0.6 * 0.6; if (hid === L.hid) continue; L.hid = hid; this.statusLamps.setMatrixAt(i, hid ? (this._zero ||= new THREE.Matrix4().makeScale(0, 0, 0)) : L.m); moved = true; }
+      if (moved) this.statusLamps.instanceMatrix.needsUpdate = true;
+    }
   }
   // Concrete curbs wherever a drive surface meets a walk or planted edge (street to sidewalk, lot to grass),
   // and a granite-gray kerb at the street. Purely visual edges along the existing plan; no new collision.
