@@ -551,7 +551,7 @@ export class PremiumPresentation {
     const R = this.r;
     if (!this.treeGeo) {
       const leaf = new Builder(); const lobes = [[0, 0, 0, 0.62], [0.32, 0.12, 0.1, 0.42], [-0.28, 0.18, -0.12, 0.45], [0.05, 0.38, -0.25, 0.4], [-0.08, 0.28, 0.3, 0.38], [0.1, -0.22, 0.05, 0.42]];
-      const ico = new THREE.IcosahedronGeometry(1, 2), ip = ico.attributes.position;
+      const ico = new THREE.IcosahedronGeometry(1, 1), ip = ico.attributes.position;
       for (const [lx, ly, lz, r] of lobes) {
         for (let i = 0; i < ip.count; i += 3) {
           const tri = [0, 1, 2].map((k) => { const vx = ip.getX(i + k), vy = ip.getY(i + k), vz = ip.getZ(i + k), j = 1 + (fbm(vx * 3 + lx * 7 + 9, vz * 3 + vy * 2 + lz * 5, 64, 3, 2) - 0.5) * 0.35; return [lx + vx * r * j, ly + vy * r * j, lz + vz * r * j]; });
