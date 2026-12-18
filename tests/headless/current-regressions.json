@@ -1465,8 +1465,8 @@
           "@node",
           "tests/headless/tva01r1_premium.mjs"
         ],
-        "completion": "ALL\\ PASS:\\ 2\\ VA\\-01R1\\ premium\\ groups",
-        "minimum_pass_lines": 2,
+        "completion": "ALL\\ PASS:\\ 3\\ VA\\-01R1\\ premium\\ groups",
+        "minimum_pass_lines": 3,
         "timeout": 180,
         "evidence": "premium geometry builder integrity and presentation-layer source isolation; no browser, performance or device claim"
       },

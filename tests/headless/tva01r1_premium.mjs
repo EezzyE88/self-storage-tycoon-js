@@ -44,4 +44,12 @@ let n = 0; const pass = (name) => { n++; console.log('PASS ' + name); };
   assert.match(src, /const out = orig\.apply\(this, a\); if \(this\.premium\) after\.call\(this, out, \.\.\.a\); return out;/);
   pass('premium presentation isolation: no simulation, economy, storage or randomness; classic methods run first');
 }
+// ---- 3. VA-01R2: the original black powder-coated fence is restored (posts, rails and mesh), never galvanized silver
+{
+  const src = fs.readFileSync('js/premium.js', 'utf8');
+  assert.match(src, /chain: new THREE\.MeshStandardMaterial\(\{[^}]*color: 0x20272a \}\)/, 'chain-link mesh is near-black');
+  assert.match(src, /fenceBlack: std\(\{ color: 0x20272a/, 'black fence hardware material');
+  assert.match(src, /const posts = new THREE\.Mesh\(B\.geometry\(\), this\.m\.fenceBlack\)/, 'posts and rails use the black material');
+  pass('VA-01R2 black fencing: mesh, posts and rails near-black');
+}
 console.log(`ALL PASS: ${n} VA-01R1 premium groups`);
