@@ -198,9 +198,13 @@ export class PremiumPresentation {
     gm.roughnessMap = this.S.asphalt.rough.clone(); gm.roughnessMap.repeat.copy(gm.normalMap.repeat); gm.needsUpdate = true;
     const om = R.outer.material, gmap = this.S.grass.map.clone(), gnor = this.S.grass.normal.clone(); gmap.repeat.setScalar(400 / 3); gnor.repeat.setScalar(400 / 3); om.map = gmap; om.normalMap = gnor; om.normalScale = new THREE.Vector2(0.8, 0.8);
     // a deeper, less lime field green than the plan color (seasonal tint still drives om.color)
-    om.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vec3(0.7, 0.78, 0.62);'); };
+    om.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vec3(0.6, 0.74, 0.46);'); };
     om.customProgramCacheKey = () => 'premium-outer'; om.needsUpdate = true;
     this.restyleShared(); this.patchGround();
+    { // VA-01R2: benchmark teal standing-seam roofs for the default palette (scenario palettes keep their own roofs)
+      const M = R.mat, teal = new THREE.Color(0x3a7480), lb = (R._leafBase ||= { leaf: M.leaf.color.clone(), leaf2: M.leaf2.color.clone(), roof: M.roof.color.clone(), shellRoof: M.shellRoof.color.clone() });
+      for (const k of ['roof', 'shellRoof']) if (M[k].color.getHexString() === new THREE.Color(k === 'roof' ? '#2f8a8f' : '#3d6f9a').getHexString()) { lb[k].copy(teal); M[k].color.copy(teal); }
+    }
     try { document.body.classList.add('premium-ui'); } catch (e) { /* no document in CPU harness */ }
     this.installed = true; this.rebuild();
   }
@@ -263,7 +267,7 @@ export class PremiumPresentation {
       else if (ch.material === R.mat.doorDark && u.f != null && !u.obj) hideMesh(ch);
     }
     if (R.miniG) hideMesh(R.miniG);
-    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.buildGroundAO();
+    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.buildPlanting(); this.buildGroundAO();
   }
   floorBuilders(f) {
     if (!this.floors.has(f)) this.floors.set(f, { f, b: {}, meshes: [], mesh: new THREE.Group() });
@@ -427,7 +431,7 @@ export class PremiumPresentation {
           float g = smoothstep(0.015, 0.06, c.g - max(c.r, c.b));
           vec3 blade = texture2D(pgGrass, vMiniP.xz / 3.0).rgb;
           float stripe = step(0.0, sin(vMiniP.x * 3.14159 / 1.25));
-          c = mix(c, c * blade * vec3(0.72, 0.82, 0.6) * (0.88 + 0.14 * stripe), g);
+          c = mix(c, c * blade * vec3(0.6, 0.76, 0.44) * (0.86 + 0.16 * stripe), g);
           diffuseColor.rgb = c; }`);
     };
     gm.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|premium-ground'; gm.needsUpdate = true;
@@ -513,6 +517,66 @@ export class PremiumPresentation {
       for (let i = 0; i < this.lampAt.length; i++) { const L = this.lampAt[i]; if (!L) continue; const hid = L.pos.distanceToSquared(cp) < 0.6 * 0.6; if (hid === L.hid) continue; L.hid = hid; this.statusLamps.setMatrixAt(i, hid ? (this._zero ||= new THREE.Matrix4().makeScale(0, 0, 0)) : L.m); moved = true; }
       if (moved) this.statusLamps.instanceMatrix.needsUpdate = true;
     }
+  }
+  // VA-01R2: planted beds where lawn meets a building (mulch, shrubs and a few flowering plants), and painted stall
+  // lines in parking. Lawn is never a walking or driving surface (data.js PED/VEH ground), so beds block no route;
+  // paint is flat. Deterministic per cell, so a rebuild never reshuffles the planting.
+  buildPlanting() {
+    const R = this.r, s = R.sim.s, W = s.W, H = s.H, gr = s.ground; if (!gr || !this.shrubGeo) return;
+    const occ = new Uint8Array(W * H), bld = new Uint8Array(W * H);
+    for (const o of Object.values(s.objects)) { if (o.x == null || o.y == null) continue; for (let y = o.y; y < o.y + (o.h || 1); y++) for (let x = o.x; x < o.x + (o.w || 1); x++) if (x >= 0 && y >= 0 && x < W && y < H) { occ[y * W + x] = 1; if (o.type === 'unit' || o.type === 'office' || o.type === 'shell') bld[y * W + x] = 1; } }
+    const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : gr[y * W + x]);
+    const hash = (x, y, k) => { let h = Math.imul(x * 73856093 ^ y * 19349663 ^ k * 83492791, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+    const beds = [], M = new Builder(), Pt = new Builder();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (at(x, y) !== G.GRASS || occ[y * W + x]) continue;
+      let near = false; for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && bld[yy * W + xx]) { near = true; break; } }
+      if (!near) continue;
+      beds.push([x, y]); M.set({ tint: [0.36, 0.26, 0.19], base: 0, aoMin: 0.9 }).box(x + 0.5, 0.012, y + 0.5, 0.94, 0.024, 0.94, 0.01);
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (at(x, y) !== G.PARKING) continue;
+      const vert = at(x, y - 1) === G.ASPHALT || at(x, y + 1) === G.ASPHALT || at(x, y - 1) === G.STREET || at(x, y + 1) === G.STREET;
+      Pt.set({ tint: [0.95, 0.95, 0.92], base: 0, aoMin: 1 });
+      if (vert) { Pt.box(x + 0.02, 0.008, y + 0.5, 0.04, 0.006, 0.86, 0); if (at(x + 1, y) !== G.PARKING) Pt.box(x + 0.98, 0.008, y + 0.5, 0.04, 0.006, 0.86, 0); }
+      else { Pt.box(x + 0.5, 0.008, y + 0.02, 0.86, 0.006, 0.04, 0); if (at(x, y + 1) !== G.PARKING) Pt.box(x + 0.5, 0.008, y + 0.98, 0.86, 0.006, 0.04, 0); }
+    }
+    // Gold safety bollards at the ends of building rows that face a drive aisle, and dashed lane lines down long aisles.
+    const drive = (v) => v === G.ASPHALT || v === G.LOADING, isB = (x, y) => x >= 0 && y >= 0 && x < W && y < H && bld[y * W + x] === 1, bol = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!isB(x, y)) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (!drive(at(x + dx, y + dy)) || occ[(y + dy) * W + x + dx]) continue;
+        for (const s2 of [1, -1]) { const px = dy ? s2 : 0, py = dx ? s2 : 0; if (!isB(x + px, y + py)) bol.push([x + 0.5 + dx * 0.62 + px * 0.42, y + 0.5 + dy * 0.62 + py * 0.42]); }
+      }
+    }
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      if (at(x, y) !== G.ASPHALT || occ[y * W + x]) continue;
+      const hz = at(x - 1, y) === G.ASPHALT && at(x + 1, y) === G.ASPHALT && at(x, y - 1) !== G.ASPHALT && at(x, y + 1) !== G.ASPHALT;
+      const vt = at(x, y - 1) === G.ASPHALT && at(x, y + 1) === G.ASPHALT && at(x - 1, y) !== G.ASPHALT && at(x + 1, y) !== G.ASPHALT;
+      Pt.set({ tint: [0.93, 0.92, 0.86], base: 0, aoMin: 1 });
+      if (hz) Pt.box(x + 0.5, 0.008, y + 0.5, 0.42, 0.006, 0.035, 0); else if (vt) Pt.box(x + 0.5, 0.008, y + 0.5, 0.035, 0.006, 0.42, 0);
+    }
+    const g = new THREE.Group();
+    if (bol.length) {
+      const bg = (this.bollardGeo ||= new THREE.CylinderGeometry(0.035, 0.035, 0.3, 8).translate(0, 0.15, 0)), bm = (this.bollardMat ||= new THREE.MeshStandardMaterial({ color: 0xd6ab4b, roughness: 0.45, metalness: 0.2 }));
+      const mesh = new THREE.InstancedMesh(bg, bm, bol.length), m4 = new THREE.Matrix4();
+      bol.forEach(([bx, bz], i) => mesh.setMatrixAt(i, m4.makeTranslation(bx, 0, bz))); mesh.castShadow = true; g.add(mesh);
+    }
+    if (!M.empty()) { const m = new THREE.Mesh(M.geometry(), this.m.fabric); m.receiveShadow = true; g.add(m); }
+    if (!Pt.empty()) { const m = new THREE.Mesh(Pt.geometry(), this.m.paint); m.receiveShadow = true; g.add(m); }
+    if (beds.length) {
+      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), n);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(); let i = 0;
+      const greens = [0x4d7a3a, 0x5f8a45, 0x3f6b3a], blooms = [0xd8607a, 0xe59a3a, 0xc94f8a, 0xf0c64a];
+      for (const [x, y] of beds) for (let k = 0; k < 3; k++) {
+        const r = hash(x, y, k), sc = 0.16 + hash(x, y, k + 7) * 0.14, bloom = hash(x, y, k + 13) < 0.3;
+        m.compose(new THREE.Vector3(x + 0.2 + hash(x, y, k + 3) * 0.6, sc * 0.45, y + 0.2 + hash(x, y, k + 5) * 0.6), q.setFromEuler(e.set(0, r * 6.28, 0)), new THREE.Vector3(sc, sc * (bloom ? 0.7 : 0.9), sc));
+        mesh.setMatrixAt(i, m); c.setHex(bloom ? blooms[Math.floor(r * 4)] : greens[Math.floor(r * 3)]); mesh.setColorAt(i++, c);
+      }
+      mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
+    }
+    this.group.add(g); this.extra.push(g);
   }
   // Concrete curbs wherever a drive surface meets a walk or planted edge (street to sidewalk, lot to grass),
   // and a granite-gray kerb at the street. Purely visual edges along the existing plan; no new collision.
@@ -677,7 +741,7 @@ export class PremiumPresentation {
   setAngle(mode) {
     const R = this.r; this.angle = mode === 'corner' ? 'corner' : 'street';
     R.azBase = this.angle === 'corner' ? Math.PI / 4 : 0;
-    R.camElev = R.baseElev = this.angle === 'corner' ? 0.72 : 0.8;
+    R.camElev = R.baseElev = this.angle === 'corner' ? 0.72 : 0.66;
     R.azimuth = R.targetAz = R.azBase + (R.rot || 0) * Math.PI / 2; R.updateCamera();
   }
   rebuildRoomsOnly() {
