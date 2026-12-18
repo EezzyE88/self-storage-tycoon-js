@@ -50,7 +50,10 @@ let n = 0; const pass = (name) => { n++; console.log('PASS ' + name); };
   assert.match(src, /chain: new THREE\.MeshStandardMaterial\(\{[^}]*color: 0x20272a \}\)/, 'chain-link mesh is near-black');
   assert.match(src, /fenceBlack: std\(\{ color: 0x20272a/, 'black fence hardware material');
   assert.match(src, /const posts = new THREE\.Mesh\(B\.geometry\(\), this\.m\.fenceBlack\)/, 'posts and rails use the black material');
-  pass('VA-01R2 black fencing: mesh, posts and rails near-black');
+  // Low quality may drop decoration, but never the black fence
+  const aq = src.match(/applyQuality\(q\) \{[\s\S]*?\n  \}/); assert.ok(aq, 'Low-quality hook present');
+  assert.doesNotMatch(aq[0], /chain|fence/i, 'Low quality keeps the black fence');
+  pass('VA-01R2 black fencing: mesh, posts and rails near-black at every quality tier');
 }
 // ---- 4. VA-01R2 street-facing camera: one base angle drives rotation, saved cameras and tour settling
 {
