@@ -65,10 +65,10 @@ export function makeSurfaces() {
   S.concrete = surface(256, (x, y) => fbm(x / 32, y / 32, 8, 11, 4) * 0.6 + (h2(x, y, 3) > 0.985 ? -0.4 : 0) + fbm(x / 3, y / 3, 85, 2, 2) * 0.15,
     (x, y, h) => { const m = fbm(x / 64, y / 64, 4, 21, 3); return shade([214, 210, 200], 0.78 + m * 0.27 + 0.08 * h + 0.075 * (h2(x,y,17)-0.5) - 0.09 * Math.pow(Math.sin(Math.hypot(x-128,y-128)*0.22),8) * m - (x<1 || y<1 ? 0.18 : 0) + (h2(x, y, 3) > 0.985 ? -0.2 : 0)); }, 1.5,
     (x, y, h) => 0.62 + fbm(x / 48, y / 48, 5, 31, 3) * 0.3);
-  // Standing-seam metal roof: raised seams every 0.3 world units (tile 1.2 -> 4 seams), soft oil-canning.
-  S.roof = surface(256, (x, y) => { const p = (x % 64); return (p < 3 || p > 61 ? 1 : 0.15) + fbm(x / 64, y / 32, 4, 41, 2) * 0.08; },
-    (x, y, h) => shade([255, 255, 255], 0.9 + h * 0.1 - fbm(x / 128, y / 40, 2, 9, 2) * 0.06), 6,
-    (x, y, h) => 0.38 + fbm(x / 40, y / 40, 6, 51, 2) * 0.2);
+  // Rolled finish under modelled seams. No baked cross seams on rotated panels.
+  S.roof = surface(256, (x,y)=>fbm(x/64,y/64,4,41,3),
+    (x,y,h)=>shade([249,252,255],0.81+0.21*h+0.04*h2(x,y,58)),1.2,
+    (x,y,h)=>0.31+0.26*h);
   // Asphalt aggregate: dense stones, binder, tar-snake patches (used as a world-scale detail on the painted plan).
   S.asphalt = surface(256, (x, y) => fbm(x / 2, y / 2, 128, 61, 2) * 0.7 + fbm(x / 24, y / 24, 10, 63, 3) * 0.3,
     (x, y, h) => shade([255, 255, 255], 0.8 + h * 0.35), 3,

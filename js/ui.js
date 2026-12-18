@@ -4823,9 +4823,9 @@ export class UI {
         const pr = R.project(cx, cy, f * 1.9 + 0.95); if (!pr.vis || pr.x < 0 || pr.y < 0 || pr.x > innerWidth || pr.y > innerHeight) continue;
         // Align exterior number plates to the lane, keeping the door face clear.
         if (R.premium && R.view === 'ext' && px < 38 && o.access === 'drive') {
-          const lane=R.project(cx+dr[0],cy+dr[1],0.38);
+          const lane=R.project(cx+dr[0]*1.08,cy+dr[1]*1.08,0.88);
           if (lane.vis && lane.x>23 && lane.x<innerWidth-23) {
-            pr.x=lane.x; pr.y=lane.y;
+            pr.x=lane.x; pr.y=dr[0] && !R.rot ? pr.y : lane.y;
           }
           if (pr.y<178 && innerWidth<=410 && o.id!==this.sel) continue;
         }

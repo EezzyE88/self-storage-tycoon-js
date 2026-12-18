@@ -647,8 +647,19 @@ export class PremiumPresentation {
     }
     if(display) block(brick,0,0.18,0.085,w-0.6,0.36,0.16);
     else for(const s of [-1,1]) block(cream,0.11*s,0.58,0.11,0.028,0.27,0.04);
-    block(ink,0,1.39,0.22,w-0.42,0.08,0.49);
-    for(let x=-w/2+0.35;x<w/2-0.25;x+=0.22) block([0.09,0.17,0.18],x,1.44,0.22,0.02,0.035,0.49);
+    // Cantilevered bronze awning. The lower light rail sits below the fascia.
+    const aw=w/2-0.32;
+    b.set({tint:[0.092,0.105,0.097]}).quad([-aw,1.43,0.1],[aw,1.43,0.1],
+      [aw,1.30,0.59],[-aw,1.30,0.59],[0,0.967,0.256]);
+    block(ink,0,1.27,0.59,aw*2,0.077,0.048);
+    block([1.55,0.81,0.26],0,1.234,0.577,aw*2,0.016,0.032);
+    for(let i=-2;i<=2;i++) {
+      const x=i*aw/2;
+      b.set({tint:ink}).quad([x-0.024,1.45,0.1],[x+0.024,1.45,0.1],
+        [x+0.024,1.319,0.59],[x-0.024,1.319,0.59],[0,0.967,0.256]);
+      if(i!==0) block(ink,x,1.267,0.32,0.036,0.055,0.57);
+    }
+
     const surround=new THREE.Mesh(b.geometry(),this.m.paint);
     surround.castShadow=true; surround.receiveShadow=true; front.add(surround);
     if(!this.brand) {
@@ -675,9 +686,9 @@ export class PremiumPresentation {
       let seed=321;
       const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       for(let i=0;i<125;i++){
-        const a=rand()*6.283, r=Math.sqrt(rand())*98, x=128+r*Math.cos(a), y=128+r*Math.sin(a);
+        const a=rand()*6.283, r=Math.sqrt(rand())*94, x=128+r*Math.cos(a), y=128+r*Math.sin(a);
         for(let j=0;j<70;j++){
-          const b=rand()*6.283, d=rand()*27, u=d*Math.cos(b), v=d*Math.sin(b);
+          const b=rand()*6.283, d=rand()*24, u=d*Math.cos(b), v=d*Math.sin(b);
           const l=Math.floor(50+rand()*94-v*3.5-u-0.56*(y-128)+j*1.46);
           p.fillStyle='rgb('+l+','+l+','+(l*0.83)+')';
           p.beginPath();p.ellipse(x+u,y+v,3+rand()*4,2+rand()*2,b,0,6.29);p.fill();
@@ -694,11 +705,13 @@ export class PremiumPresentation {
         const radius = r * (1 + 0.12*Math.sin(p.x*18 + p.z*11 + x*20));
         xyz.push(size*(x+p.x*radius),size*(y+p.y*radius),size*(z+p.z*radius));
         normals.push(...p.clone().add(new THREE.Vector3(x,0.34,z)).normalize().toArray());
-        uv.push(0.5+p.x*0.25+p.z*0.18,0.5+p.y*0.29-p.z*0.1);
+        // Avoid squeezing the leaf pattern into stripes on edge-on facets.
+        const angle = (i % 3) * Math.PI * 2 / 3 + Math.floor(i/3)*0.77;
+        uv.push(0.5+0.34*Math.cos(angle),0.5+0.34*Math.sin(angle));
       }
     }
     // Tangent sprays around the closed core. Buffered as part of the same instance.
-    const sprays=size>2?19:6;
+    const sprays=size>2?15:5;
     for(let j=0;j<sprays;j++){
       const a=j*2.39996, y=(j+0.5)/sprays*1.73-0.73, r=Math.sqrt(1-y*y);
       const n=new THREE.Vector3(r*Math.cos(a),y,r*Math.sin(a));
@@ -728,6 +741,11 @@ export class PremiumPresentation {
     const g = new THREE.Group(); g.userData.extRows = true; g.visible = false; this.rowMeshes = [];
     for (const units of rows.values()) {
       const Sh = new Builder(), Rf = new Builder(), Tr = new Builder(), Gt = new Builder();
+      const starts=new Set(), ends=new Set();
+      for(const u of units) {
+        starts.add(u.dir[0]?u.y:u.x);
+        ends.add(u.dir[0]?u.y+u.h:u.x+u.w);
+      }
       for (const o of units) {
         const f = o.f || 0, base = f * FLOOR_H, H = o.access === 'drive' ? 1.25 : 1.05, d = o.dir, y = base + H + 0.075;
         Sh.set({ tint: [0.92, 0.88, 0.8], base, aoH: 0.4, aoMin: 0.62 }).box(o.x + o.w / 2, base + H / 2, o.y + o.h / 2, o.w + 0.02, H, o.h + 0.02, 0.01);
@@ -752,7 +770,8 @@ export class PremiumPresentation {
         for(const sign of [-1,1]){
           const tx=d[0]?0:sign, tz=d[0]?sign:0;
           const ux=mx+tx*(o.w/2+0.058), uz=mz+tz*(o.h/2+0.058);
-          if (units.some(v=>v!==o && v.x<=ux && ux<v.x+v.w && v.y<=uz && uz<v.y+v.h)) continue;
+          const start=d[0]?o.y:o.x;
+          if (sign<0 ? ends.has(start) : starts.has(start+(d[0]?o.h:o.w))) continue;
           const span=d[0]?o.w:o.h;
           const end=(a,h,w,b,depth,tint)=>Tr.set({tint}).box(ux+a*Math.abs(tz),base+h,uz+a*Math.abs(tx),
             tx?depth:w,b,tx?w:depth,0);
