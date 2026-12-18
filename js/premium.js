@@ -162,11 +162,12 @@ class Look {
     if (night > 0.6) R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60);
     // Sky fill: environment light does most of the ambient work, so the hemisphere is a modest tint.
     R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
-    R.hemi.intensity = 0.42 + night * 0.38; R.ambient.intensity = night * 0.18;
-    R.scene.environmentIntensity = 0.95 - night * 0.5 - over * 0.12;
-    R.r.toneMappingExposure = 1.0 + night * 0.38 + over * 0.08;
+    // VA-01R2: blue hour and night stay legible (benchmark: no aggressively dark exposure); indoors the sky fill is cut.
+    R.hemi.intensity = 0.42 + night * 0.55; R.ambient.intensity = night * 0.24;
+    R.scene.environmentIntensity = (0.95 - night * 0.42 - over * 0.12) * (this.P.indoor ? 0.35 : 1);
+    R.r.toneMappingExposure = 1.0 + night * 0.55 + over * 0.1;
     // Overhead background and distance haze: the land fades into the sky horizon tone.
-    const bg = (R._premBg ||= new THREE.Color()); bg.copy(U.hor.value).lerp(R.outer.material.color, 0.35).multiplyScalar(1 - night * 0.35);
+    const bg = (R._premBg ||= new THREE.Color()); bg.copy(U.hor.value).lerp(R.outer.material.color, 0.12).multiplyScalar(1 - night * 0.3);
     R.scene.background = bg; R.scene.fog.color.copy(bg);
     this.dome.visible = !!R.fpCam; if (R.fpCam) this.dome.position.copy(R.fpCam.position);
     if (R.skyDome) R.skyDome.mesh.visible = false;
@@ -223,7 +224,8 @@ export class PremiumPresentation {
       slat: std({ color: 0xffffff, roughness: 0.4, metalness: 0.3 }),
       roofTop: std({ color: 0xffffff, map: S.roof.map, normalMap: S.roof.normal, normalScale: new THREE.Vector2(1.1, 1.1), roughnessMap: S.roof.rough, roughness: 1, metalness: 0.45, vertexColors: true }),
       lamp: std({ color: 0xfff6e0, emissive: 0xffe2a8, emissiveIntensity: 0.9, roughness: 0.3, vertexColors: true }),
-      chain: new THREE.MeshStandardMaterial({ map: S.mesh.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.75, color: 0xd5dade }),
+      chain: new THREE.MeshStandardMaterial({ map: S.mesh.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3, color: 0x20272a }),
+      fenceBlack: std({ color: 0x20272a, roughness: 0.55, metalness: 0.35, vertexColors: true }), // VA-01R2: original black powder-coated fence
     };
     this.m.slat.map = null;
     this.slatGeo = slatGeometry();
@@ -252,6 +254,7 @@ export class PremiumPresentation {
     if (this.bars) { this.group.remove(this.bars); this.bars.dispose(); this.bars = null; }
     for (const g of this.extra || []) { this.group.remove(g); g.traverse((c) => c.geometry && c.geometry.dispose()); }
     this.extra = [];
+    if (this.extRows) { this.group.remove(this.extRows); this.extRows.traverse((c) => c.geometry && c.geometry.dispose()); this.extRows = null; }
     // Hide the classic pieces the premium models replace (they keep updating on the hidden layer).
     for (const ch of R.staticG.children) {
       const u = ch.userData;
@@ -260,7 +263,7 @@ export class PremiumPresentation {
       else if (ch.material === R.mat.doorDark && u.f != null && !u.obj) hideMesh(ch);
     }
     if (R.miniG) hideMesh(R.miniG);
-    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.buildGroundAO();
+    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.buildGroundAO();
   }
   floorBuilders(f) {
     if (!this.floors.has(f)) this.floors.set(f, { f, b: {}, meshes: [], mesh: new THREE.Group() });
@@ -454,6 +457,36 @@ export class PremiumPresentation {
     for (const [b, m] of [[Rf, 'roofTop'], [So, 'liner'], [B, 'coping'], [Gt, 'galv'], [L, 'lamp']]) if (!b.empty()) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = m !== 'lamp'; mesh.receiveShadow = true; g.add(mesh); }
     this.group.add(g); this.extra.push(g); this.fpRoofs = g;
   }
+  // VA-01R2: in the exterior overhead view the storage rows are whole buildings: full-height cream block shells under
+  // teal standing-seam roofs with eaves and gutters (plate 01). The row holding the selected unit opens as a cutaway,
+  // and the F1/floor views keep the accepted open-topped rooms. Presentation only; selection is plane-based.
+  buildExtRows() {
+    const R = this.r, s = R.sim.s, D = R.sim.D, rows = new Map();
+    for (const o of Object.values(s.objects)) {
+      if (o.type !== 'unit' || o.cstate === 'construction' || D.shellAt[o.y * s.W + o.x] || !o.dir) continue;
+      const d = o.dir, key = [o.f || 0, d[0], d[1], d[0] ? o.x + ':' + o.w : o.y + ':' + o.h].join('|');
+      if (!rows.has(key)) rows.set(key, []); rows.get(key).push(o);
+    }
+    const g = new THREE.Group(); g.userData.extRows = true; g.visible = false; this.rowMeshes = [];
+    for (const units of rows.values()) {
+      const Sh = new Builder(), Rf = new Builder(), Tr = new Builder(), Gt = new Builder();
+      for (const o of units) {
+        const f = o.f || 0, base = f * FLOOR_H, H = o.access === 'drive' ? 1.25 : 1.05, d = o.dir, y = base + H + 0.075;
+        Sh.set({ tint: [0.92, 0.88, 0.8], base, aoH: 0.4, aoMin: 0.62 }).box(o.x + o.w / 2, base + H / 2, o.y + o.h / 2, o.w + 0.02, H, o.h + 0.02, 0.01);
+        Sh.set({ tint: [0.74, 0.71, 0.65], base, aoH: 0.1, aoMin: 0.75 }).box(o.x + o.w / 2, base + 0.06, o.y + o.h / 2, o.w + 0.035, 0.12, o.h + 0.035, 0.004);
+        const ov = (k) => (d[0] === k[0] && d[1] === k[1] ? 0.22 : 0.05);
+        const x0 = o.x - ov([-1, 0]), x1 = o.x + o.w + ov([1, 0]), z0 = o.y - ov([0, -1]), z1 = o.y + o.h + ov([0, 1]);
+        Rf.set({ tint: [0.17, 0.37, 0.36], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, 0.06, z1 - z0, 0.008);
+        const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.22), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.22), al = d[0] ? o.h + 0.1 : o.w + 0.1;
+        Tr.set({ tint: [0.13, 0.3, 0.35], base: y - 1, aoMin: 1 }).box(fx, y - 0.02, fz, d[0] ? 0.035 : al, 0.12, d[0] ? al : 0.035, 0.006);
+        Gt.set({ tint: [0.86, 0.88, 0.89], base: y - 1, aoMin: 1 }).bar(fx + d[0] * 0.04 - (d[1] ? al / 2 : 0), fz + d[1] * 0.04 - (d[0] ? al / 2 : 0), fx + d[0] * 0.04 + (d[1] ? al / 2 : 0), fz + d[1] * 0.04 + (d[0] ? al / 2 : 0), y - 0.05, 0.032, 6);
+      }
+      const rg = new THREE.Group(); rg.userData.units = new Set(units.map((u) => u.id));
+      for (const [b, m] of [[Sh, 'block'], [Rf, 'roofTop'], [Tr, 'coping'], [Gt, 'galv']]) if (!b.empty()) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; rg.add(mesh); }
+      g.add(rg); this.rowMeshes.push(rg);
+    }
+    this.group.add(g); this.extRows = g;
+  }
   // First person only: a small status lamp on each door hood (same color as the overhead status band, which would
   // float above the roofline at eye level).
   buildStatusLamps() {
@@ -549,7 +582,7 @@ export class PremiumPresentation {
       const map = this.m.chain.map; const uv = mesh.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len, uv.getY(i) * (H - 0.06)); void map;
       mesh.castShadow = true; mesh.receiveShadow = false; chain.add(mesh);
     }
-    const posts = new THREE.Mesh(B.geometry(), this.m.galv); posts.castShadow = true; posts.receiveShadow = true; chain.add(posts);
+    const posts = new THREE.Mesh(B.geometry(), this.m.fenceBlack); posts.castShadow = true; posts.receiveShadow = true; chain.add(posts);
     chain.userData.f = 0; this.group.add(chain); this.extra.push(chain);
   }
   // Trees and shrubs keep their placement, species and seasonal tint, with modelled forms in place of single spheres.
@@ -604,6 +637,7 @@ export class PremiumPresentation {
     const vis = new Map(); for (const ch of R.staticG.children) if (ch.userData.decoration === 'openHouse') vis.set(ch.userData.f, (vis.get(ch.userData.f) || false) || ch.visible);
     for (const F of this.floors.values()) F.mesh.visible = vis.has(F.f) ? vis.get(F.f) : this.floorVisible(F.f);
     for (const g of this.extra) g.visible = g.userData.fpOnly ? !!R.fpCam : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
+    if (this.extRows) { const on = R.view === 'ext' && !R.fpCam; this.extRows.visible = on; if (on) { const sel = R.sel && R.sel.id; for (const rg of this.rowMeshes) rg.visible = !(sel != null && rg.userData.units.has(sel)); } }
     this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.clearLens(); this.unitLight();
     for (const [dst, src] of this.syncMats || []) dst.color.copy(src.color);
   }
@@ -633,6 +667,7 @@ export class PremiumPresentation {
         if (cp.x > o.x && cp.x < o.x + o.w && cp.z > o.y && cp.z < o.y + o.h) { on = o; break; }
       }
     }
+    this.indoor = !!on;
     const tgt = on ? 1.6 : 0; this.lamp.intensity += (tgt - this.lamp.intensity) * 0.15;
     if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(on.x + on.w / 2, (on.f || 0) * FLOOR_H + H - 0.08, on.y + on.h / 2); }
   }
