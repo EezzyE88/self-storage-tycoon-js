@@ -64,6 +64,10 @@ let n = 0; const pass = (name) => { n++; console.log('PASS ' + name); };
   assert.match(show, /const base = rend\.azBase \?\? BASE_AZ, kq = Math\.round\(\(rend\.azimuth - base\) \/ QUARTER\);/, 'tour settles on a quarter turn of the base');
   assert.equal((show.match(/rend\.baseElev \?\? 0\.72/g) || []).length, 2, 'tour returns to the chosen elevation');
   assert.match(src, /R\.azBase = this\.angle === 'corner' \? Math\.PI \/ 4 : 0;/, 'street-facing default with the corner option');
-  pass('VA-01R2 camera: base angle shared by rotation, saved cameras and tour');
+  // premium lens: perspective render camera framed to the classic ground footprint; picking stays a ray cast on R.camera
+  assert.match(src, /R\.camera = this\.persp; this\.lens\(\);/, 'premium renders through the perspective lens');
+  assert.match(src, /const f = R\.frustum \/ \(R\.zoom \|\| 1\), el = R\.camElev \?\? 0\.72, d = \(f \/ 2\) \/ Math\.tan/, 'lens keeps the classic visible height');
+  assert.match(render, /rc\.setFromCamera\(ndc, this\.camera\);/, 'tap picking casts through the active camera');
+  pass('VA-01R2 camera: base angle shared by rotation, saved cameras and tour; premium lens keeps picking and framing');
 }
 console.log(`ALL PASS: ${n} VA-01R1 premium groups`);

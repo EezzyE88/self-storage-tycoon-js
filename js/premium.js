@@ -160,6 +160,15 @@ class Look {
     R.sun.color.copy(U.sunCol.value);
     R.sun.intensity = (0.5 + day * 2.4 + golden * 0.15) * (1 - over * 0.55) * (1 - rain * 0.1);
     if (night > 0.6) R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60);
+    else if (!R.fpCam) { // VA-01R2 diorama key light: low raking sun from the viewer's left so long shadows fall across the lot
+      const raw = this.tmpV ||= new THREE.Vector3(); raw.subVectors(R.sun.position, R.sun.target.position);
+      const day01 = Math.max(-1, Math.min(1, raw.x / 40)), a = R.azBase ?? Math.PI / 4;
+      const lx = -Math.cos(a), lz = Math.sin(a), bx = Math.sin(a), bz = Math.cos(a); // viewer's left, toward the viewer
+      const sw = 0.55 + day01 * 0.25, hx = lx * Math.cos(sw) + bx * Math.sin(sw) * 0.6, hz = lz * Math.cos(sw) + bz * Math.sin(sw) * 0.6;
+      const el = 0.5 + (1 - Math.abs(day01)) * 0.18; // about 29° to 39° above the horizon
+      const hl = Math.hypot(hx, hz) || 1; this.sunDir.set(hx / hl * Math.cos(el), Math.sin(el), hz / hl * Math.cos(el)).normalize();
+      R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60); U.sunDir.value.copy(this.sunDir);
+    }
     // Sky fill: environment light does most of the ambient work, so the hemisphere is a modest tint.
     R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
     // VA-01R2: blue hour and night stay legible (benchmark: no aggressively dark exposure); indoors the sky fill is cut.
@@ -169,6 +178,9 @@ class Look {
     // Overhead background and distance haze: the land fades into the sky horizon tone.
     const bg = (R._premBg ||= new THREE.Color()); bg.copy(U.hor.value).lerp(R.outer.material.color, 0.12).multiplyScalar(1 - night * 0.3);
     R.scene.background = bg; R.scene.fog.color.copy(bg);
+    if (!R.fpCam && R.camera.isPerspectiveCamera) { // premium lens: haze starts past the property, scaled to the lens distance
+      const d = R.camera.position.distanceTo(R.center); R.scene.fog.near = d * 1.35; R.scene.fog.far = d * 3.2;
+    }
     this.dome.visible = !!R.fpCam; if (R.fpCam) this.dome.position.copy(R.fpCam.position);
     if (R.skyDome) R.skyDome.mesh.visible = false;
     // Environment map: regenerated only when the sky has changed perceptibly (or at most every 2 s).
@@ -190,6 +202,12 @@ export class PremiumPresentation {
     this.group = new THREE.Group(); this.group.name = 'premium'; R.scene.add(this.group);
     this.floors = new Map(); this.doors = []; this.ohKey = null;
     this.makeMaterials(); this.look = new Look(this);
+    // VA-01R2 premium lens: the overhead view renders through a narrow perspective camera (foreshortened like a
+    // photographed diorama) framed to the same ground footprint as the classic orthographic view, so pan, zoom,
+    // picking (ray casts) and label projection keep working unchanged.
+    this.ortho = R.camera; this.persp = new THREE.PerspectiveCamera(LENS_FOV, R.aspect || 1, 1, 2000);
+    this.persp.layers.mask = this.ortho.layers.mask; this.persp.position.copy(this.ortho.position); this.persp.quaternion.copy(this.ortho.quaternion);
+    R.camera = this.persp; this.lens();
     this.prev = { toneMapping: R.r.toneMapping, exposure: R.r.toneMappingExposure };
     R.r.toneMapping = THREE.NeutralToneMapping; // keeps the art-direction palette's hues (ACES shifts oranges to yellow)
     // Ground: painted plan keeps every gameplay marking; aggregate relief, contact occlusion and roughness come on top.
@@ -722,6 +740,13 @@ export class PremiumPresentation {
   floorVisible(f) {
     const R = this.r, v = R.view; if (R.fpCam) return f <= v; if (v === 'ext') return true; return Number.isInteger(v) && f === v;
   }
+  lens() {
+    const R = this.r, c = R.camera; if (!c || !c.isPerspectiveCamera) return;
+    const f = R.frustum / (R.zoom || 1), el = R.camElev ?? 0.72, d = (f / 2) / Math.tan(THREE.MathUtils.degToRad(LENS_FOV) / 2);
+    c.fov = LENS_FOV; c.aspect = R.aspect || 1; c.near = Math.max(0.5, d * 0.08); c.far = d * 3 + 300;
+    c.position.set(R.center.x + Math.sin(R.azimuth) * Math.cos(el) * d, Math.sin(el) * d, R.center.z + Math.cos(R.azimuth) * Math.cos(el) * d);
+    c.lookAt(R.center); c.updateProjectionMatrix();
+  }
   // VA-01R2 Low quality: shadows are already off in the classic renderer; the premium layer also drops the
   // planted beds (many instanced shrubs) and relights the sky less often. The black fence stays at every tier.
   // Contact occlusion stays, so buildings still sit on the ground without shadow maps.
@@ -798,6 +823,7 @@ function bedPlantGeometry() { // one lobe with a white vertex colour so the shar
   const g = new THREE.IcosahedronGeometry(0.5, 1); const n = g.attributes.position.count;
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); return g;
 }
+const LENS_FOV = 30; // degrees: a long lens keeps the plan readable while buildings gain real foreshortening
 const ROLE_VESTS = new Set([0x1f3a5f, 0x2f8f5b, 0xd9772b, 0x6a4fa0]); // owner, porter, tech, clerk (render.js person vests)
 export function installPremium(R) {
   if (R.premium) return R.premium;
@@ -806,6 +832,23 @@ export function installPremium(R) {
   wrap('rebuildStatic', function () { this.premium.rebuild(); });
   wrap('updateSky', function (out, dt) { this.premium.look.grade(dt || 0); });
   wrap('updateAnim', function (out, dt) { this.premium.afterAnim(dt || 0); });
+  wrap('updateCamera', function () { this.premium.lens(); });
+  // The lens foreshortens the near edge, so one linear fit can overshoot it: refine twice (same rules, same rect).
+  const fit = R.fitProperty; R.fitProperty = function (...a) {
+    const out = fit.apply(this, a); if (!this.premium || !this.camera.isPerspectiveCamera) return out;
+    const s = this.sim.s, w = this.canvas.clientWidth, h = this.canvas.clientHeight, rect = a[0] || { top: 60, bottom: h - 80, left: 8, right: w - 8 };
+    const pts = a[1] ? a[1].slice() : []; // same footprint points the classic fit uses
+    if (!a[1]) for (const o of Object.values(s.objects)) { if (o.x == null || o.y == null) continue; const ht = Math.max(2.5, (o.floors || 1) * FLOOR_H + 0.5) + (o.f || 0) * FLOOR_H; for (const x of [o.x - 1, o.x + (o.w || 1) + 1]) for (const y of [o.y - 1, o.y + (o.h || 1) + 1]) for (const z of [0, ht]) pts.push([x, y, z]); }
+    if (!pts.length) return out;
+    for (let i = 0; i < 4; i++) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y, z] of pts) { const p = this.project(x, y, z); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+      const k = Math.min(1, Math.min((rect.right - rect.left) / (x1 - x0), (rect.bottom - rect.top) / (y1 - y0)) * 0.985);
+      if (k < 1) { this.zoom = Math.max(0.25, this.zoom * k); this.updateCamera(); }
+      this.pan((rect.left + rect.right) / 2 - (x0 + x1) / 2, (rect.top + rect.bottom) / 2 - (y0 + y1) / 2);
+    }
+    if (this.tapZoom) this.tapZoom.base = this.zoom;
+    return out;
+  };
   wrap('resizeWorld', function () { this.premium.restyleEnvironment(); this.premium.buildGroundAO(); });
   return P;
 }
