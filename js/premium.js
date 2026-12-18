@@ -456,7 +456,9 @@ export class PremiumPresentation {
           vec3 blade = texture2D(pgGrass, vMiniP.xz / 3.0).rgb;
           float stripe = sin(vMiniP.x * 2.5);
           float drift = texture2D(pgGrass,vMiniP.xz/22.).g;
-          c *= 0.91 + 0.15*drift;
+          // Fine aggregate gives way to broad, sun-bleached repairs in the distance.
+          float wear = texture2D(pgGrass,vMiniP.zx * vec2(0.18,0.075)).r;
+          c *= 0.91 + 0.15*drift + cool*(wear - 0.7)*0.53;
           c = mix(c, mix(c,vec3(l),0.48) * blade * vec3(0.56,0.77,0.49) * (0.65 + 0.04 * stripe + 0.29*drift), g);
           diffuseColor.rgb = c; }`);
     };
@@ -549,43 +551,49 @@ export class PremiumPresentation {
       p.fillStyle='#b84f1f';p.beginPath();p.moveTo(18,94);p.lineTo(112,29);p.lineTo(206,94);p.lineTo(206,220);p.lineTo(18,220);p.fill();
       p.fillStyle='#fff5dc';for(let i=0;i<5;i++)p.fillRect(52,102+i*24,120,12);
       const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
-      this.brand=new THREE.MeshBasicMaterial({map,alphaTest:0.25});
+      this.brand=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
     }
     const sign=new THREE.Mesh(new THREE.PlaneGeometry(span*0.96,0.76),this.brand);
     sign.position.set(0,1.904,0.252); front.add(sign); rg.add(front);
   }
 
-  // Layered botanical cutouts. One seeded leaf painting, three noncoplanar
-  // sections per crown, sharing the same seasonal instance colors and shadows.
+  // A seeded leaf painting wrapped over asymmetric crown lobes. Closed volumes
+  // prevent crossed-card seams when the viewer rotates or walks under a tree.
   foliage(size) {
     if (!this.leaves) {
       const c=document.createElement('canvas'); c.width=c.height=256;
       const p=c.getContext('2d');
+      p.fillStyle='#72725a';p.fillRect(0,0,256,256);
       let seed=321;
       const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       for(let i=0;i<125;i++){
         const a=rand()*6.283, r=Math.sqrt(rand())*98, x=128+r*Math.cos(a), y=128+r*Math.sin(a);
         for(let j=0;j<70;j++){
           const b=rand()*6.283, d=rand()*27, u=d*Math.cos(b), v=d*Math.sin(b);
-          const l=Math.floor(134+rand()*56-v*1.7-u-0.26*(y-128)+j*0.4);
+          const l=Math.floor(97+rand()*75-v*2.2-u-0.35*(y-128)+j*0.66);
           p.fillStyle='rgb('+l+','+l+','+(l*0.83)+')';
           p.beginPath();p.ellipse(x+u,y+v,3+rand()*4,2+rand()*2,b,0,6.29);p.fill();
         }
       }
       this.leaves=new THREE.CanvasTexture(c);
     }
-    const g=new THREE.BufferGeometry(), xyz=[], uv=[], normal=[], indices=[];
-    for(const [i,rot] of [[0,[0,0,0]],[1,[0,Math.PI/2,0]],[2,[-Math.PI/2,0,0]]]){
-      for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
-        const pt=new THREE.Vector3(u-0.5,v-0.5,0).applyEuler(new THREE.Euler(...rot));
-        xyz.push(...pt.clone().multiplyScalar(size).toArray());uv.push(u,v);
-        normal.push(...pt.add(new THREE.Vector3(0,0.7,0)).normalize().toArray());
+    const g = new THREE.BufferGeometry(), xyz = [], uv = [], normals = [];
+    const ico = new THREE.IcosahedronGeometry(1,0), points = ico.attributes.position;
+    const lobes = size > 2 ? [[0,0,0,0.37],[0.21,0.14,0.09,0.26],[-0.19,0.11,0.12,0.25],[0.04,0.17,-0.21,0.27]] : [[0,0,0,0.5]];
+    for (const [x,y,z,r] of lobes) {
+      for (let i=0;i<points.count;i++) {
+        const p = new THREE.Vector3().fromBufferAttribute(points,i);
+        const radius = r * (1 + 0.12*Math.sin(p.x*18 + p.z*11 + x*20));
+        xyz.push(size*(x+p.x*radius),size*(y+p.y*radius),size*(z+p.z*radius));
+        normals.push(...p.clone().add(new THREE.Vector3(x,0.34,z)).normalize().toArray());
+        uv.push(0.5+p.x*0.35+p.z*0.2,0.5+p.y*0.4-p.z*0.1);
       }
-      const k=i*4; indices.push(k,k+1,k+2,k,k+2,k+3);
     }
-    for(const [key,arr,n] of [['position',xyz,3],['normal',normal,3],['uv',uv,2]]) g.setAttribute(key,new THREE.Float32BufferAttribute(arr,n));
-    g.setIndex(indices);return g;
+    ico.dispose();
+    for(const [key,arr,n] of [['position',xyz,3],['normal',normals,3],['uv',uv,2]]) g.setAttribute(key,new THREE.Float32BufferAttribute(arr,n));
+    return g;
   }
+
   buildExtRows() {
     const R = this.r, s = R.sim.s, D = R.sim.D, rows = new Map();
     for (const o of Object.values(s.objects)) {
@@ -716,6 +724,13 @@ export class PremiumPresentation {
       Pt.set({ tint: [0.93, 0.92, 0.86], base: 0, aoMin: 1 });
       if (hz) Pt.box(x + 0.5, 0.008, y + 0.5, 0.42, 0.006, 0.035, 0); else if (vt) Pt.box(x + 0.5, 0.008, y + 0.5, 0.035, 0.006, 0.42, 0);
     }
+    // Flush drain grates break up wide drive lanes without occupying a cell.
+    for(let y=2;y<H-2;y+=5) for(let x=1;x<W-1;x++){
+      if (at(x,y)!==G.ASPHALT || at(x-1,y)!==G.GRASS || at(x+1,y)!==G.ASPHALT || occ[y*W+x]) continue;
+      Pt.set({tint:[0.044,0.047,0.05]}).box(x+0.32,0.01,y+0.5,0.38,0.008,0.48,0);
+      Pt.set({tint:[0.25,0.25,0.23]});
+      for(let k=0;k<9;k++) Pt.box(x+0.32,0.017,y+0.3+k*0.05,0.36,0.007,0.018,0);
+    }
     const g = new THREE.Group();
     if (bol.length) {
       const bg = (this.bollardGeo ||= new THREE.CylinderGeometry(0.035, 0.035, 0.3, 8).translate(0, 0.15, 0)), bm = (this.bollardMat ||= new THREE.MeshStandardMaterial({ color: 0xd6ab4b, roughness: 0.45, metalness: 0.2 }));
@@ -725,7 +740,7 @@ export class PremiumPresentation {
     if (!M.empty()) { const m = new THREE.Mesh(M.geometry(), this.m.fabric); m.receiveShadow = true; g.add(m); }
     if (!Pt.empty()) { const m = new THREE.Mesh(Pt.geometry(), this.m.paint); m.receiveShadow = true; g.add(m); }
     if (beds.length) {
-      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshLambertMaterial({map:this.leaves,alphaTest:0.42,side:THREE.DoubleSide}), n);
+      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshLambertMaterial({map:this.leaves}), n);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(); let i = 0;
       const greens = [0x4d7a3a, 0x5f8a45, 0x3f6b3a], blooms = [0xd8607a, 0xe59a3a, 0xc94f8a, 0xf0c64a];
       for (const [x, y] of beds) for (let k = 0; k < 3; k++) {
@@ -951,7 +966,7 @@ export class PremiumPresentation {
       const src = mesh.material;
       let pair = this.syncMats.find(([, original]) => original === src);
       if (!pair) {
-        pair = [new THREE.MeshLambertMaterial({map:this.leaves,alphaTest:0.44,side:THREE.DoubleSide,emissive:0x394720,emissiveMap:this.leaves}),src];
+        pair = [new THREE.MeshLambertMaterial({map:this.leaves,emissive:0x222915,emissiveMap:this.leaves}),src];
         this.syncMats.push(pair);
       }
       mesh.material = pair[0];
