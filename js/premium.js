@@ -588,7 +588,7 @@ export class PremiumPresentation {
     if (!M.empty()) { const m = new THREE.Mesh(M.geometry(), this.m.fabric); m.receiveShadow = true; g.add(m); }
     if (!Pt.empty()) { const m = new THREE.Mesh(Pt.geometry(), this.m.paint); m.receiveShadow = true; g.add(m); }
     if (beds.length) {
-      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), n);
+      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.bedGeo ||= bedPlantGeometry(), /* one lobe: beds are many and small */ this.plantMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), n);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(); let i = 0;
       const greens = [0x4d7a3a, 0x5f8a45, 0x3f6b3a], blooms = [0xd8607a, 0xe59a3a, 0xc94f8a, 0xf0c64a];
       for (const [x, y] of beds) for (let k = 0; k < 3; k++) {
@@ -793,6 +793,10 @@ export class PremiumPresentation {
 }
 
 // Install on a live renderer: wraps its rebuild, sky, animation and view steps (the classic methods run unchanged first).
+function bedPlantGeometry() { // one lobe with a white vertex colour so the shared vertex-colour plant material tints by instance
+  const g = new THREE.IcosahedronGeometry(0.5, 1); const n = g.attributes.position.count;
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); return g;
+}
 const ROLE_VESTS = new Set([0x1f3a5f, 0x2f8f5b, 0xd9772b, 0x6a4fa0]); // owner, porter, tech, clerk (render.js person vests)
 export function installPremium(R) {
   if (R.premium) return R.premium;
