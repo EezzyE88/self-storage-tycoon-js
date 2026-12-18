@@ -4821,6 +4821,11 @@ export class UI {
         const f = o.f || 0; if (!(R.view === 'ext' ? (o.access === 'drive' && f === 0) : R.view === f)) continue;
         const w0 = o.w || 1, h0 = o.h || 1, dr = o.dir || [0, 0]; const cx = o.x + w0 / 2 + dr[0] * (w0 / 2 + 0.15), cy = o.y + h0 / 2 + dr[1] * (h0 / 2 + 0.15);
         const pr = R.project(cx, cy, f * 1.9 + 0.95); if (!pr.vis || pr.x < 0 || pr.y < 0 || pr.x > innerWidth || pr.y > innerHeight) continue;
+        // Place labels over the corresponding roof at entrance scale.
+        if (R.premium && R.view === "ext" && px < 38 && o.access === "drive") {
+          const roof = R.project(o.x+w0/2,o.y+h0/2,1.58);
+          if (roof.vis) { pr.x=roof.x; pr.y=roof.y; }
+        }
         const status=unitStatus(o), cue=UNIT_STATUS[status]; const id=String(o.num ?? String(o.name || '').replace(/^Unit\s*/, '')); const selected=o.id===this.sel; const txt=selected || (status!=='occupied' && px>=38) ? `${id} · ${cue.label}` : status==='occupied' ? id : `${cue.mark} ${id}`; const w = 8 + txt.length * 7.5, r = { x: pr.x - w / 2, y: pr.y - 9, w, h: 18 };
         if (placed.some((q) => r.x < q.x + q.w + 2 && r.x + r.w + 2 > q.x && r.y < q.y + q.h + 1 && r.y + r.h + 1 > q.y)) continue;
         placed.push(r);

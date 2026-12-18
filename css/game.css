@@ -1878,3 +1878,29 @@ body.premium-ui #ui .hud .cash { color: #8fd18b; }
   body.premium-ui #ui .hud .cash { color:#9de6b1; }
   body.premium-ui #ui .tut { border-radius:8px; background:linear-gradient(110deg,#142936f7,#223746f7); }
 }
+
+/* VA-01R4 • shared goal and tools row. Allow longer goals to grow. */
+@media (min-width:370px) and (max-width:410px) and (min-height:600px) and (orientation:portrait) {
+  body.premium-ui #ui .hud > .cash-chip { padding:0 6px 6px; }
+  body.premium-ui #ui .hud > .cash-chip .goalbar { bottom:0; }
+  body.premium-ui #ui .hud .speed { top:60px; }
+  body.premium-ui #ui .viewctl {
+    top:calc(66px + var(--safe-t)); display:grid; grid-template-columns:auto 46px; gap:4px 6px;
+    justify-items:end; align-items:center;
+  }
+  body.premium-ui #ui .viewctl .floorseg { grid-column:1/3; }
+  body.premium-ui #ui .viewctl .viewmore { grid-column:1; grid-row:2; }
+  body.premium-ui #ui .viewctl .hubwalk { grid-column:2; grid-row:2; background:#f7e9ca; }
+  body.premium-ui #ui .viewctl .viewextra { top:104px; }
+  body.premium-ui #ui .hud #careerGoal {
+    margin-top:54px; width:calc(100% - 105px); padding:4px 8px; border-radius:8px;
+    border:0; background:#112837f5; box-shadow:inset 3px 0 #edbb66;
+  }
+  body.premium-ui #ui .hud #careerGoal small { line-height:1.18; }
+  body.premium-ui #ui .hud::before { height:calc(var(--safe-t) + 119px); }
+  body.premium-ui #ui .coach.act { background:#fff6df; color:#233743; border-left:4px solid #ce6924; }
+  body.premium-ui #ui .coach.act .ct { color:#233743; }
+}
+body.premium-ui #hubfp .hm-panel:has(.hm-go) { padding:7px 10px; line-height:1.18; max-height:38dvh; }
+body.premium-ui #hubfp .hm-panel:has(.hm-go) ul { display:flex; flex-wrap:wrap; list-style:none; gap:3px 12px; margin:4px 0; padding:0; }
+body.premium-ui #hubfp .hm-panel:has(.hm-go) li { margin:0; }

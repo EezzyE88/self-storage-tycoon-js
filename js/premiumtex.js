@@ -60,10 +60,10 @@ export function makeSurfaces() {
   }, 5);
   // Corrugated steel liner: trapezoid ribs every 0.1 world unit (tile 0.4 -> 4 ribs), faint roller marks.
   S.liner = surface(128, (x, y) => { const p = (x % 32) / 32, t = Math.min(1, Math.max(0, (Math.abs(p - 0.5) * 2 - 0.2) / 0.5)); return 1 - t + fbm(x / 8, y / 8, 16, 2, 2) * 0.04; },
-    (x, y, h) => shade([232, 234, 232], 0.9 + h * 0.08 + fbm(x / 40, y / 6, 3, 5, 2) * 0.05), 7);
+    (x, y, h) => shade([232, 234, 232], 0.84 + h * 0.14 - (y < 2 ? 0.13 : 0) - (y>4 && y<8 && x%64<3 ? 0.32 : 0) + fbm(x / 40, y / 6, 3, 5, 2) * 0.05), 7);
   // Sealed concrete slab: broad mottling, pores and fine trowel marks.
   S.concrete = surface(256, (x, y) => fbm(x / 32, y / 32, 8, 11, 4) * 0.6 + (h2(x, y, 3) > 0.985 ? -0.4 : 0) + fbm(x / 3, y / 3, 85, 2, 2) * 0.15,
-    (x, y, h) => { const m = fbm(x / 64, y / 64, 4, 21, 3); return shade([214, 210, 200], 0.86 + m * 0.2 + (h2(x, y, 3) > 0.985 ? -0.2 : 0)); }, 1.5,
+    (x, y, h) => { const m = fbm(x / 64, y / 64, 4, 21, 3); return shade([214, 210, 200], 0.83 + m * 0.24 - (x<1 || y<1 ? 0.18 : 0) + (h2(x, y, 3) > 0.985 ? -0.2 : 0)); }, 1.5,
     (x, y, h) => 0.62 + fbm(x / 48, y / 48, 5, 31, 3) * 0.3);
   // Standing-seam metal roof: raised seams every 0.3 world units (tile 1.2 -> 4 seams), soft oil-canning.
   S.roof = surface(256, (x, y) => { const p = (x % 64); return (p < 3 || p > 61 ? 1 : 0.15) + fbm(x / 64, y / 32, 4, 41, 2) * 0.08; },

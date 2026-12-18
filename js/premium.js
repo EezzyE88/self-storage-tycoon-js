@@ -40,13 +40,14 @@ export class Builder {
   quad(a, b, c, d, n) { this.tri(a, b, c, n); this.tri(a, c, d, n); }
   // Axis-aligned box centered at (x,y,z), size (w,h,d), every edge chamfered by ch. bottom=false skips the base.
   box(x, y, z, w, h, d, ch = 0.01, bottom = false) {
-    const H = [w / 2, h / 2, d / 2], C = [x, y, z]; ch = Math.max(0.0005, Math.min(ch, H[0] * 0.45, H[1] * 0.45, H[2] * 0.45));
+    const H = [w / 2, h / 2, d / 2], C = [x, y, z]; ch = ch === 0 ? 0 : Math.max(0.0005, Math.min(ch, H[0] * 0.45, H[1] * 0.45, H[2] * 0.45));
     const P = (v) => [C[0] + v[0], C[1] + v[1], C[2] + v[2]];
     for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
       if (a === 1 && s < 0 && !bottom) continue;
       const u = (a + 1) % 3, v = (a + 2) % 3, pt = (su, sv) => { const q = [0, 0, 0]; q[a] = s * H[a]; q[u] = su * (H[u] - ch); q[v] = sv * (H[v] - ch); return P(q); };
       const n = [0, 0, 0]; n[a] = s; this.quad(pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1), n);
     }
+    if (ch === 0) return this;
     for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
       const w3 = 3 - a - b; if (!bottom && ((a === 1 && sa < 0) || (b === 1 && sb < 0))) { /* keep side chamfers at the base */ }
       const q = (fa, fb, sw) => { const r = [0, 0, 0]; r[a] = sa * fa; r[b] = sb * fb; r[w3] = sw * (H[w3] - ch); return P(r); };
@@ -169,16 +170,16 @@ class Look {
       const raw = this.tmpV ||= new THREE.Vector3(); raw.subVectors(R.sun.position, R.sun.target.position);
       const day01 = Math.max(-1, Math.min(1, raw.x / 40)), a = R.azBase ?? Math.PI / 4;
       const lx = Math.cos(a), lz = -Math.sin(a), bx = Math.sin(a), bz = Math.cos(a); // viewer's left, toward the viewer
-      const sw = 0.55 + day01 * 0.25, hx = lx * Math.cos(sw) + bx * Math.sin(sw) * 0.6, hz = lz * Math.cos(sw) + bz * Math.sin(sw) * 0.6;
-      const el = 0.56 + (1 - Math.abs(day01)) * 0.2 - golden * 0.22; // about 29° to 39° above the horizon
+      const sw = 0.83 + day01 * 0.22, hx = lx * Math.cos(sw) + bx * Math.sin(sw) * 0.6, hz = lz * Math.cos(sw) + bz * Math.sin(sw) * 0.6;
+      const el = 0.56 + (1 - Math.abs(day01)) * 0.2 - golden * 0.32; // about 29° to 39° above the horizon
       const hl = Math.hypot(hx, hz) || 1; this.sunDir.set(hx / hl * Math.cos(el), Math.sin(el), hz / hl * Math.cos(el)).normalize();
       R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60); U.sunDir.value.copy(this.sunDir);
     }
     // Sky fill: environment light does most of the ambient work, so the hemisphere is a modest tint.
     R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
     // VA-01R2: blue hour and night stay legible (benchmark: no aggressively dark exposure); indoors the sky fill is cut.
-    R.hemi.intensity = 0.78 + night * 0.68; R.ambient.intensity = 0.21 + night * 0.29;
-    R.scene.environmentIntensity = (0.95 - night * 0.42 - over * 0.12) * (this.P.indoor ? 0.35 : 1);
+    R.hemi.intensity = 0.62 + night * 0.84; R.ambient.intensity = 0.12 + night * 0.38;
+    R.scene.environmentIntensity = (0.85 - night * 0.32 - over * 0.12) * (this.P.indoor ? 0.35 : 1);
     R.r.toneMappingExposure = 1.08 + night * 0.55 + over * 0.1;
     // Overhead background and distance haze: the land fades into the sky horizon tone.
     const bg = (R._premBg ||= new THREE.Color()); bg.copy(U.hor.value).lerp(R.outer.material.color, 0.12).multiplyScalar(1 - night * 0.3);
@@ -404,6 +405,17 @@ export class PremiumPresentation {
       bx(0, 0.03, hd + 0.09, w + 0.07, 0.06, 0.07, 'coping', [0.16, 0.42, 0.46], 0.012);
       // Concrete threshold
       bx(0, 0.06, 0.012, w + 0.16, 0.024, 0.13, 'slab', [0.92, 0.91, 0.87]);
+      // Recessed jambs, plinths and hood-mounted task lights.
+      if(o.access==='drive'){
+        for(const sign of [-1,1]){
+          const j=sign*(w/2+0.054);
+          bx(j,0.027,hd/2,0.085,hd,0.095,'block',[0.96,0.82,0.63],0);
+          bx(j,0.07,0.115,0.10,0.23,0.056,'coping',[0.22,0.21,0.18],0);
+          bx(j,0.058,hd-0.025,0.11,0.055,0.11,'coping',[0.08,0.17,0.18],0);
+        }
+        bx(0,0.082,hd+0.065,w+0.12,0.028,0.14,'steel',[0.32,0.32,0.32],0);
+        bx(0,0.153,hd+0.058,Math.min(0.39,w/2),0.027,0.044,'lamp',[1,0.85,0.58],0);
+      }
       // Safety-yellow corner guards on drive-up doors
       if (o.access === 'drive') for (const s of [-1, 1]) { const [px, pz] = P(s * (along / 2 - 0.05), 0.05); B('paint').set({ tint: [0.92, 0.72, 0.18], base, aoH: 0.15, aoMin: 0.6 }).cyl(px, pz, base, base + 0.24, 0.026, 0.026, 8); B('paint').set({ tint: [0.12, 0.12, 0.12], base }).cyl(px, pz, base + 0.2, base + 0.215, 0.027, 0.027, 8); }
     }
@@ -414,7 +426,12 @@ export class PremiumPresentation {
     const { list, total } = this.doorList(); if (!total) return;
     this.slats = new THREE.InstancedMesh(this.slatGeo, this.m.slat, total); this.slats.castShadow = true; this.slats.receiveShadow = true; this.slats.frustumCulled = false;
     this.slats.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const barGeo = new Builder().box(0, 0, 0, 1, 0.035, 0.03, 0.006).geometry(); barGeo.deleteAttribute('color');
+    const barGeo = new Builder().box(0, 0, 0, 1, 0.035, 0.03, 0.006)
+      .box(-0.075,0.06,0.036,0.025,0.1,0.06,0)
+      .box(0.075,0.06,0.036,0.025,0.1,0.06,0)
+      .box(0,0.105,0.064,0.182,0.021,0.025,0.004)
+      .box(0.365,0.32,0.04,0.19,0.081,0.016,0)
+      .box(0.405,0.32,0.065,0.15,0.032,0.047,0.006).geometry(); barGeo.deleteAttribute('color');
     this.bars = new THREE.InstancedMesh(barGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.6 }), list.length); this.bars.frustumCulled = false; this.bars.castShadow = true;
     this.group.add(this.slats, this.bars); this.doors = list; this.syncDoors(true);
   }
@@ -479,7 +496,7 @@ export class PremiumPresentation {
       const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.2), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.2), al = d[0] ? o.h + 0.07 : o.w + 0.07;
       B.set({ tint: [0.14, 0.38, 0.42], base: y - 1, aoMin: 1 }).box(fx, y - 0.02, fz, d[0] ? 0.03 : al, 0.11, d[0] ? al : 0.03, 0.006);
       Gt.set({ tint: [0.86, 0.88, 0.89], base: y - 1, aoMin: 1 }).bar(fx + d[0] * 0.035 - (d[1] ? al / 2 : 0), fz + d[1] * 0.035 - (d[0] ? al / 2 : 0), fx + d[0] * 0.035 + (d[1] ? al / 2 : 0), fz + d[1] * 0.035 + (d[0] ? al / 2 : 0), y - 0.05, 0.03, 6);
-      if (o.num % 2) { const side = [-d[1], d[0]], px = fx + d[0] * 0.03 + side[0] * (al / 2 - 0.05), pz = fz + d[1] * 0.03 + side[1] * (al / 2 - 0.05); Gt.cyl(px, pz, base + 0.05, y - 0.05, 0.022, 0.022, 6); Gt.box(px + d[0] * 0.04, base + 0.06, pz + d[1] * 0.04, d[0] ? 0.1 : 0.05, 0.03, d[0] ? 0.05 : 0.1, 0.006); }
+      if (o.num % 2 && al > 1.5) { const side = [-d[1], d[0]], px = fx + d[0] * 0.03 + side[0] * (al / 2 - 0.05), pz = fz + d[1] * 0.03 + side[1] * (al / 2 - 0.05); Gt.cyl(px, pz, base + 0.05, y - 0.05, 0.022, 0.022, 6); Gt.box(px + d[0] * 0.04, base + 0.06, pz + d[1] * 0.04, d[0] ? 0.1 : 0.05, 0.03, d[0] ? 0.05 : 0.1, 0.006); }
       // Rafters, wall ties and a protective kick rail follow the real unit bounds.
       for(const t of [0.16,0.76,1.19]) {
         const w=o.w-0.18, h=o.h-0.18, cx=o.x+o.w/2, cz=o.y+o.h/2;
@@ -513,21 +530,44 @@ export class PremiumPresentation {
     const cream = [0.91,0.79,0.59], ink = [0.035,0.066,0.073], brick = [0.42,0.29,0.19];
     const block = (color,x,y,z,a,h,d) => b.set({tint:color}).box(x,y,z,a,h,d,0);
     const span = Math.min(w-0.35,3.25);
+    // Cross-gable, stone pediment and projecting bargeboards.
+    if (dz === 1) {
+      const cap = span*0.56, apex = 2.98, spring = 2.28;
+      b.set({tint:cream}).tri([-cap,spring,0.273],[cap,spring,0.273],[0,apex,0.273],[0,0,1]);
+      for (const side of [-1,1]) {
+        const end = side*cap, len=Math.hypot(cap,apex-spring);
+        b.set({tint:[0.085,0.24,0.27]}).quad([end,spring,0.4],[0,apex,0.4],[0,apex,-1.1],[end,spring,-1.1],
+          [side*(apex-spring)/len,cap/len,0]);
+        for(let z=-1;z<0.4;z+=0.23) {
+          b.set({tint:[0.16,0.38,0.39]}).quad([end,spring+0.018,z],[0,apex+0.018,z],
+            [0,apex+0.018,z+0.026],[end,spring+0.018,z+0.026],[side*(apex-spring)/len,cap/len,0]);
+        }
+        b.set({tint:ink}).quad([end,spring,0.4],[0,apex,0.4],[0,apex-0.09,0.4],[end,spring-0.09,0.4],[0,0,1]);
+        b.set({tint:cream}).tri([0,apex,-1.1],[end,spring,-1.1],[0,spring,-1.1],[0,0,-1]);
+      }
+      for(let i=0;i<4;i++) block(ink,0,2.42+i*0.07,0.291,0.88-i*0.15,0.038,0.05);
+    }
     // Deep lintel, weather cap, fluted side pilasters and brick plinths.
     block(cream,0,1.63,0,w,0.66,0.22);
     block(ink,0,1.944,0.094,w+0.12,0.05,0.17);
     block(cream,0,1.88,0.12,span,0.92,0.25);
-    block(ink,0,2.36,0.12,span+0.1,0.06,0.32);
+    block(ink,0,2.30,0.12,span+0.14,0.055,0.34);
     block([0.81,0.28,0.06],0,2.295,0.249,span,0.04,0.025);
     for (const side of [-1,1]) {
       const x=side*(w/2-0.21);
       block(cream,x,0.96,0,0.42,1.92,0.34);
+      for(let j=0;j<6;j++) block([0.68,0.58,0.44],x,0.63+j*0.126,0.181,0.39,0.116,0.044);
+      block(ink,x,1.52,0.12,0.53,0.08,0.32);
       for(let j=0;j<5;j++) block(brick,x,0.05+j*0.1,0,0.46,0.093,0.41);
       block(cream,x,0.52,0,0.5,0.055,0.45);
       block(ink,x,1.23,0.2,0.17,0.34,0.12);
       block([2.8,1.65,0.68],x,1.23,0.27,0.12,0.22,0.04);
     }
     const bay=(w-0.84)/5;
+    for (let i=-2;i<=2;i++) {
+      block([1.9,1.14,0.44],i*bay,1.22,0.028,bay-0.08,0.24,0.024);
+      block(ink,i*bay,1.18,0.05,0.024,0.3,0.04);
+    }
     for(let i=-2;i<=2;i++) {
       const x=i*bay;
       glass.set({tint:[0.32,0.48,0.51]}).box(x,0.68,0.012,bay,1.32,0.015,0);
@@ -539,22 +579,22 @@ export class PremiumPresentation {
     else for(const s of [-1,1]) block(cream,0.11*s,0.58,0.11,0.028,0.27,0.04);
     block(ink,0,1.39,0.27,w-0.42,0.08,0.65);
     for(let x=-w/2+0.35;x<w/2-0.25;x+=0.22) block([0.09,0.17,0.18],x,1.44,0.29,0.02,0.035,0.6);
-    for(const [builder,material] of [[b,this.m.paint],[glass,this.shopGlass ||= new THREE.MeshStandardMaterial({color:0x77959d,transparent:true,opacity:0.78,roughness:0.17,metalness:0.38})]]) {
+    for(const [builder,material] of [[b,this.m.paint],[glass,this.shopGlass ||= new THREE.MeshStandardMaterial({color:0x466879,transparent:true,opacity:0.69,roughness:0.17,metalness:0.38})]]) {
       const m = new THREE.Mesh(builder.geometry(),material);
       m.castShadow = builder===b; m.receiveShadow=true; front.add(m);
     }
     if(!this.brand) {
       const c=document.createElement('canvas'); c.width=1024;c.height=256;
       const p=c.getContext('2d'); p.fillStyle='#1b3541';
-      p.font='900 105px sans-serif'; p.fillText('SELF STORAGE',232,121,770);
-      p.font='bold 56px sans-serif'; p.fillText('R E N T A L   O F F I C E',240,202,740);
+      p.font='900 122px sans-serif'; p.fillText('SELF STORAGE',232,121,770);
+      p.font='bold 61px sans-serif'; p.fillText('R E N T A L   O F F I C E',240,202,740);
       p.fillStyle='#b84f1f';p.beginPath();p.moveTo(18,94);p.lineTo(112,29);p.lineTo(206,94);p.lineTo(206,220);p.lineTo(18,220);p.fill();
       p.fillStyle='#fff5dc';for(let i=0;i<5;i++)p.fillRect(52,102+i*24,120,12);
       const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
       this.brand=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
     }
-    const sign=new THREE.Mesh(new THREE.PlaneGeometry(span*0.96,0.76),this.brand);
-    sign.position.set(0,1.904,0.252); front.add(sign); rg.add(front);
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(span*0.98,0.78),this.brand);
+    sign.position.set(0,1.86,0.255); front.add(sign); rg.add(front);
   }
 
   // A seeded leaf painting wrapped over asymmetric crown lobes. Closed volumes
@@ -694,11 +734,14 @@ export class PremiumPresentation {
     for (const o of Object.values(s.objects)) { if (o.x == null || o.y == null) continue; for (let y = o.y; y < o.y + (o.h || 1); y++) for (let x = o.x; x < o.x + (o.w || 1); x++) if (x >= 0 && y >= 0 && x < W && y < H) { occ[y * W + x] = 1; if (o.type === 'unit' || o.type === 'office' || o.type === 'shell') bld[y * W + x] = 1; } }
     const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : gr[y * W + x]);
     const hash = (x, y, k) => { let h = Math.imul(x * 73856093 ^ y * 19349663 ^ k * 83492791, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+    const entrance = R.sim.objs('gate').find(o=>o.axis==='h' && o.out?.[1]===1 && o.cstate==='operating');
+    const lane = entrance && R.sim.D.security.gateLanes.get(entrance.id)?.[0]?.row;
     const beds = [], M = new Builder(), Pt = new Builder();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (at(x, y) !== G.GRASS || occ[y * W + x]) continue;
       let near = false; for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && bld[yy * W + xx]) { near = true; break; } }
-      if (!near) continue;
+      // Return the planting along the drive only on clear turf.
+      if (!near && !(lane?.length && x===lane[0].x+lane.length && y>lane[0].y && y<=lane[0].y+5)) continue;
       beds.push([x, y]); M.set({ tint: [0.36, 0.26, 0.19], base: 0, aoMin: 0.9 }).box(x + 0.5, 0.012, y + 0.5, 1, 0.024, 1, 0);
     }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -738,6 +781,19 @@ export class PremiumPresentation {
       bol.forEach(([bx, bz], i) => mesh.setMatrixAt(i, m4.makeTranslation(bx, 0, bz))); mesh.castShadow = true; g.add(mesh);
     }
     if (!M.empty()) { const m = new THREE.Mesh(M.geometry(), this.m.fabric); m.receiveShadow = true; g.add(m); }
+    // Stone caps flank the actual sliding leaf, clear of the reader.
+    if (lane?.length) {
+      const left=lane[0].x, right=left+lane.length, z=lane[0].y+1;
+      for (const x of [left,right]) {
+        for (let n=0;n<9;n++) Pt.set({tint:[0.64,0.48,0.31]}).box(x,0.075+n*0.15,z,0.29,0.142,0.29,0);
+        Pt.set({tint:[0.035,0.053,0.062]}).box(x,1.39,z,0.36,0.09,0.36,0.014)
+          .box(x,1.66,z,0.23,0.05,0.23,0.009);
+        Pt.set({tint:[2.4,1.48,0.48]}).box(x,1.53,z,0.175,0.22,0.175,0.015);
+      }
+      for (let x=left;x<right;x++) if (drive(at(x,z+1))) {
+        Pt.set({tint:[0.86,0.63,0.23]}).box(x+0.5,0.009,z+1.2,0.96,0.007,0.108,0);
+      }
+    }
     if (!Pt.empty()) { const m = new THREE.Mesh(Pt.geometry(), this.m.paint); m.receiveShadow = true; g.add(m); }
     if (beds.length) {
       const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshLambertMaterial({map:this.leaves}), n);
@@ -846,14 +902,33 @@ export class PremiumPresentation {
       const g=R.pool?.veh?.get(v.id); if(!g || g.userData.coach) continue;
       const body=g.children[0], L=body.scale.x, W=body.scale.z, H=body.scale.y/0.55;
       const box=v.type==='box', x=box?0.35:0.1, y=0.12+H*(box?0.83:0.99);
+      // Keep the chassis, moving wheels, lights and load. Replace the glasshouse.
+      const cab=g.children[box?2:1];
+      hideMesh(cab);
+      for(const m of g.children) if(m.material===body.material && Math.abs(m.scale.x-0.055)<1e-5) hideMesh(m);
       this.coaches ||= new Map();
       if(!this.coaches.has(v.type)){
         const b=new Builder(), dark=[0.025,0.041,0.05], steel=[0.51,0.55,0.56];
-        b.set({tint:steel}).box(x*L,y,0,0.31*L,0.04,W*0.98,0.015);
+        const belt=0.12+H*0.55, rear=(box?0.19:-0.085)*L, nose=(box?0.488:0.331)*L;
+        const A=rear+0.024, B=nose-L*(box?0.062:0.116), h=y-belt, rake=Math.hypot(h,nose-B);
+        const glass=[0.045,0.105,0.144];
+        b.set({tint:steel}).box((A+B)/2,y,0,B-A+0.045,0.045,W*0.89,0.018);
+        b.set({tint:glass}).quad([nose,belt,-W*0.48],[nose,belt,W*0.48],[B,y,W*0.43],[B,y,-W*0.43],
+          [h/rake,(nose-B)/rake,0]);
+        b.set({tint:dark}).quad([rear,belt,-W*0.48],[rear,belt,W*0.48],[A,y,W*0.43],[A,y,-W*0.43],[-1,0,0]);
+        for(const side of [-1,1]){
+          const z=W*side;
+          b.set({tint:glass}).quad([rear,belt,z*0.48],[nose,belt,z*0.48],[B,y,z*0.43],[A,y,z*0.43],[0,0,side]);
+          for(const [start,end] of [[rear,A],[nose-0.033,B-0.033]]) {
+            b.set({tint:steel}).quad([start,belt,z*0.482],[start+0.034,belt,z*0.482],
+              [end+0.034,y,z*0.432],[end,y,z*0.432],[0,0,side]);
+          }
+          b.set({tint:dark}).box(A+0.05,belt-0.042,z*0.502,0.075,0.019,0.013,0)
+            .box(B,belt+0.055,z*0.519,0.033,0.03,0.16,0)
+            .box(B,belt+0.09,z*0.59,0.065,0.089,0.067,0.014);
+        }
         if(!box) b.set({tint:dark}).box(-0.29*L,0.134+H*0.55,0,0.38*L,0.026,W*0.82,0);
         for(const side of [-1,1]){
-          b.set({tint:dark}).box(x*L,y-H*0.17,0.506*W*side,0.22*L,H*0.28,0.025,0.01)
-            .box((x+0.11)*L,y-H*0.24,0.57*W*side,0.055,0.1,W*0.15,0.015);
           b.set({tint:steel}).box(x*L,0.16,side*W*0.52,0.26*L,0.045,0.065,0);
           if(!box)continue;
           b.set({tint:[0.78,0.2,0.04]}).box(-0.17*L,0.17+H*0.48,side*W*0.516,L*0.66,H*0.18,0.02,0);
@@ -870,27 +945,32 @@ export class PremiumPresentation {
     if (!this.torsoGeo) {
       const pts = [[0, -0.5], [0.4, -0.5], [0.44, -0.38], [0.4, -0.1], [0.42, 0.15], [0.5, 0.36], [0.47, 0.46], [0.3, 0.5], [0, 0.5]].map(([x, y]) => new THREE.Vector2(x, y));
       this.torsoGeo = new THREE.LatheGeometry(pts, 14); this.headGeo = new THREE.SphereGeometry(0.5, 16, 12); this.headGeo.scale(0.92, 1.06, 0.96);
-      this.limbGeo = new THREE.CylinderGeometry(0.5, 0.42, 1, 10);
+      this.limbGeo = new THREE.LatheGeometry([[0,-0.5],[0.42,-0.5],[0.39,-0.4],[0.46,-0.22],[0.43,-0.08],[0.5,0.21],[0.53,0.49],[0,0.5]].map(p=>new THREE.Vector2(...p)),10);
+      this.sleeveGeo = new THREE.LatheGeometry([[0,-0.05],[0.52,-0.05],[0.57,0.32],[0.48,0.45],[0.25,0.51],[0,0.52]].map(p=>new THREE.Vector2(...p)),10);
+      this.bootGeo = new Builder().box(0,0,0,1,1,1,0.19,true).geometry();
+      this.forearmGeo = new Builder().cyl(0,0,-0.46,-0.048,0.36,0.48,9)
+        .box(0.05,-0.52,0,0.89,0.224,0.8,0.1,true).geometry();
     }
     for (const m of R.pool.ppl.values()) {
       const u = m.userData; if (!u || u.premium || !u.body) continue; u.premium = true;
       u.body.geometry = this.torsoGeo; u.head.geometry = this.headGeo;
       // VA-01R2 slice: adult proportions (about 6.3 heads tall instead of 4.3). Same 0.85 height, longer legs,
       // a smaller head and slimmer torso; staff caps, stripes and hair follow the head and chest.
-      u.head.scale.setScalar(0.128); u.body.scale.set(0.25, 0.26, 0.17);
+      u.head.scale.setScalar(0.128); u.body.scale.set(0.185, 0.26, 0.25);
       if (u.hair) u.hair.scale.set(0.138, 0.085, 0.138);
       for (const a of u.arms || []) { a.scale.set(0.065, 0.3, 0.065); a.position.z = Math.sign(a.position.z) * 0.152; }
       for (const c of m.children) {
         if (c === u.body || c === u.head || c === u.hair || c === u.box || c === u.legs || (u.arms || []).includes(c) || !c.isMesh) continue;
         if (Math.abs(c.scale.y - 0.06) < 1e-3) { c.scale.set(0.135, 0.045, 0.135); c.userData.cap = true; } // staff cap
-        else if (Math.abs(c.scale.y - 0.04) < 1e-3) { c.scale.set(0.26, 0.035, 0.18); c.userData.stripe = true; } // hi-vis stripe
+        else if (Math.abs(c.scale.y - 0.04) < 1e-3) { c.scale.set(0.18, 0.035, 0.25); c.userData.stripe = true; } // hi-vis stripe
       }
       // Hand and sleeve share the animated arm transform. Keep the sanctioned
       // role colors, carry pose and interactive silhouette.
       for (const a of u.arms || []) {
-        a.geometry = this.limbGeo;
-        const hand=new THREE.Mesh(this.handGeo ||= new THREE.SphereGeometry(0.5,7,5),u.head.material);
-        hand.scale.set(0.92,0.25,0.86);hand.position.y=-0.52;a.add(hand);
+        a.geometry = this.sleeveGeo;
+        const hand=new THREE.Mesh(this.forearmGeo,u.head.material);
+        hand.rotation.z=0.16;
+        a.add(hand);
       }
       const detail = new Builder();
       detail.set({tint:u.head.material.color.toArray()}).cyl(0,0,-1.02,-0.28,0.32,0.27,8)
@@ -902,7 +982,12 @@ export class PremiumPresentation {
       const key = u.head.material.uuid + (u.hair ? '' : u.body.material.color.getHex());
       if (!this.faces.has(key)) this.faces.set(key, detail.geometry());
       u.head.add(new THREE.Mesh(this.faces.get(key),this.m.paint));
-      if (u.strides) for (const l of u.strides) for (const c of l.children) if (c.geometry === R.geo.cyl) c.geometry = this.limbGeo;
+      if (u.strides) for (const l of u.strides) for (const c of l.children) {
+        if (c.geometry === R.geo.cyl) c.geometry = this.limbGeo;
+        else if (c.geometry === R.geo.box) {
+          c.geometry=this.bootGeo; c.position.y=-0.93;
+        }
+      }
       // VA-01R2: staff read by role from the overhead view too: a ground ring in the role's vest colour (customers have none).
       const hex = u.body.material?.color?.getHex(), role = !u.hair && ROLE_VESTS.has(hex);
       if (role) {
@@ -923,7 +1008,7 @@ export class PremiumPresentation {
       u.legs.scale.y *= 1.25; u.legs.position.y = 0.4;
       for (const a of u.arms || []) {
         // Swing from the shoulder instead of rotating around the elbow.
-        const angle = u.box.visible ? 1.12 : -a.rotation.z;
+        const angle = u.box.visible ? 0.94 : -a.rotation.z;
         a.rotation.z = angle;
         a.position.set(0.15*Math.sin(angle),0.65+bob-0.15*Math.cos(angle),a.position.z);
       }
@@ -1006,8 +1091,8 @@ export class PremiumPresentation {
     const blot = (x, y, w, h, blur, a) => { g.save(); g.shadowColor = `rgba(0,0,0,${a})`; g.shadowBlur = blur; g.shadowOffsetX = 10000; g.fillStyle = '#000'; g.fillRect(x * K - 10000, y * K, w * K, h * K); g.restore(); };
     for (const o of Object.values(s.objects)) {
       if (o.cstate === 'construction' || (o.f || 0) > 0) continue;
-      if (o.type === 'unit' || o.type === 'office') blot(o.x - 0.02, o.y - 0.02, o.w + 0.04, o.h + 0.04, 10, 0.55);
-      else if (o.type === 'shell') blot(o.x - 0.05, o.y - 0.05, o.w + 0.1, o.h + 0.1, 16, 0.6);
+      if (o.type === 'unit' || o.type === 'office') blot(o.x - 0.02, o.y - 0.02, o.w + 0.04, o.h + 0.04, 15, 0.77);
+      else if (o.type === 'shell') blot(o.x - 0.05, o.y - 0.05, o.w + 0.1, o.h + 0.1, 19, 0.78);
       else if (['hvac', 'power', 'restroom'].includes(o.type)) blot(o.x + 0.05, o.y + 0.05, 0.9, 0.9, 8, 0.5);
     }
     const t = (this.aoTex ||= new THREE.CanvasTexture(c)); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
@@ -1023,7 +1108,19 @@ export class PremiumPresentation {
     const f = R.frustum / (R.zoom || 1), el = R.camElev ?? 0.72, d = (f / 2) / Math.tan(THREE.MathUtils.degToRad(LENS_FOV) / 2);
     c.fov = LENS_FOV; c.aspect = R.aspect || 1; c.near = Math.max(0.5, d * 0.08); c.far = d * 3 + 300;
     c.position.set(R.center.x + Math.sin(R.azimuth) * Math.cos(el) * d, Math.sin(el) * d, R.center.z + Math.cos(R.azimuth) * Math.cos(el) * d);
-    c.lookAt(R.center); c.updateProjectionMatrix();
+    c.lookAt(R.center);
+    // A shifted lens keeps frontage horizontal and reveals the side elevations.
+    // Derive shift from saved quantities. Overview and corner remain symmetric.
+    const width = f * c.aspect;
+    const starter = R.sim?.s?.unitRoles?.mapleTurnover && R.sim.s.mode === 'sandbox' && !R.sim.s.scenario?.id;
+    const shift = starter && this.angle === 'street' && c.aspect < 0.8
+      ? 0.345 * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
+    if (shift > 0) {
+      c.translateX(shift);
+      c.setViewOffset(width, f, -shift, 0, width, f);
+    } else if (c.view?.enabled) c.clearViewOffset();
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld(true);
   }
   // VA-01R2 Low quality: shadows are already off in the classic renderer; the premium layer also drops the
   // planted beds (many instanced shrubs) and relights the sky less often. The black fence stays at every tier.
@@ -1123,6 +1220,28 @@ export function installPremium(R) {
     }
     if (this.tapZoom) this.tapZoom.base = this.zoom;
     return out;
+  };
+  // Business Starter opens on the operating frontage. Keep Fit independent.
+  const opening = R.fitOpening;
+  R.fitOpening = function (rect) {
+    if (opening.call(this, rect)) return true;
+    const s = this.sim.s, yard = s.objects[s.unitRoles?.mapleTurnover];
+    if (!this.premium || !yard || !rect || s.mode !== 'sandbox' || s.scenario?.id ||
+        this.premium.angle !== 'street' || this.rot || this.aspect >= 0.8 ||
+        this.sim.objs('unit').length !== 23 || yard.dir?.[0] !== 1) return false;
+    const office = this.sim.objs('office')[0], gate = this.sim.objs('gate')[0];
+    if (!office || !gate || office.x !== 4 || office.y !== 23 || gate.x !== 10 ||
+        yard.x !== 8 || yard.y !== 16 || rect.bottom - rect.top < 240) return false;
+    const width = Math.max(14.35,14.8*this.canvas.clientWidth/(rect.bottom-rect.top));
+    this.center.set(gate.x-1.5,0,office.y-6.3);
+    this.zoom = this.frustum*this.aspect/width;
+    this.updateCamera();
+    for (let i=0;i<2;i++) {
+      const edge=this.project(office.x-0.14,office.y+office.h+0.3,2.38);
+      this.pan(rect.left+10-edge.x,0);
+    }
+    this.tapZoom = {sim:this.sim,step:0,base:this.zoom,rect:{...rect}};
+    return true;
   };
   wrap('resizeWorld', function () { this.premium.restyleEnvironment(); this.premium.buildGroundAO(); });
   return P;
