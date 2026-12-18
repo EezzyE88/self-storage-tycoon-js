@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { FLOOR_H, G } from './data.js';
 import { makeSurfaces, fbm } from './premiumtex.js';
+import { PremiumVehicles } from './premiumassets.js';
 
 export const HIDDEN_LAYER = 1;
 const hideMesh = (o) => o.traverse((c) => c.layers.set(HIDDEN_LAYER));
@@ -208,6 +209,7 @@ export class PremiumPresentation {
     this.ortho = R.camera; this.persp = new THREE.PerspectiveCamera(LENS_FOV, R.aspect || 1, 1, 2000);
     this.persp.layers.mask = this.ortho.layers.mask; this.persp.position.copy(this.ortho.position); this.persp.quaternion.copy(this.ortho.quaternion);
     R.camera = this.persp; this.lens();
+    this.vehicles = new PremiumVehicles(HIDDEN_LAYER); // VA-01R2 hybrid assets: CC0 street cars (loaded asynchronously)
     this.prev = { toneMapping: R.r.toneMapping, exposure: R.r.toneMappingExposure };
     R.r.toneMapping = THREE.NeutralToneMapping; // keeps the art-direction palette's hues (ACES shifts oranges to yellow)
     // Ground: painted plan keeps every gameplay marking; aggregate relief, contact occlusion and roughness come on top.
@@ -714,6 +716,16 @@ export class PremiumPresentation {
     for (const m of R.pool.ppl.values()) {
       const u = m.userData; if (!u || u.premium || !u.body) continue; u.premium = true;
       u.body.geometry = this.torsoGeo; u.head.geometry = this.headGeo;
+      // VA-01R2 slice: adult proportions (about 6.3 heads tall instead of 4.3). Same 0.85 height, longer legs,
+      // a smaller head and slimmer torso; staff caps, stripes and hair follow the head and chest.
+      u.head.scale.setScalar(0.128); u.body.scale.set(0.25, 0.26, 0.17);
+      if (u.hair) u.hair.scale.set(0.138, 0.085, 0.138);
+      for (const a of u.arms || []) { a.scale.set(0.065, 0.3, 0.065); a.position.z = Math.sign(a.position.z) * 0.152; }
+      for (const c of m.children) {
+        if (c === u.body || c === u.head || c === u.hair || c === u.box || c === u.legs || (u.arms || []).includes(c) || !c.isMesh) continue;
+        if (Math.abs(c.scale.y - 0.06) < 1e-3) { c.scale.set(0.135, 0.045, 0.135); c.userData.cap = true; } // staff cap
+        else if (Math.abs(c.scale.y - 0.04) < 1e-3) { c.scale.set(0.26, 0.035, 0.18); c.userData.stripe = true; } // hi-vis stripe
+      }
       for (const a of u.arms || []) a.geometry = this.limbGeo;
       if (u.strides) for (const l of u.strides) for (const c of l.children) if (c.geometry === R.geo.cyl) c.geometry = this.limbGeo;
       // VA-01R2: staff read by role from the overhead view too: a ground ring in the role's vest colour (customers have none).
@@ -722,6 +734,20 @@ export class PremiumPresentation {
         const ring = new THREE.Mesh(this.ringGeo ||= new THREE.RingGeometry(0.2, 0.27, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.85, depthWrite: false }));
         ring.position.y = 0.012; ring.renderOrder = 2; ring.castShadow = false; ring.userData.roleRing = true; m.add(ring);
       }
+    }
+  }
+  // Re-seat the adult proportions after the classic pose each frame (classic sets absolute heights; offsets only
+  // apply once per classic update, so a frame without a classic pose never stacks them).
+  poseAdults() {
+    const R = this.r; if (!R.pool?.ppl) return;
+    for (const m of R.pool.ppl.values()) {
+      const u = m.userData; if (!u?.premium || !u.body || u.body.position.y === u.adjY) continue;
+      const bob = u.body.position.y - 0.46;
+      u.body.position.y = 0.535 + bob; u.head.position.y = 0.778 + bob; u.adjY = u.body.position.y;
+      if (u.hair) u.hair.position.y = 0.812 + bob;
+      u.legs.scale.y *= 1.25; u.legs.position.y = 0.4;
+      for (const a of u.arms || []) a.position.y = 0.53 + bob;
+      for (const c of m.children) { if (c.userData.cap) c.position.y = 0.845 + bob; else if (c.userData.stripe) c.position.y = 0.58 + bob; }
     }
   }
   // Chain-link fence: galvanized line posts with caps, top rail, and a real diamond mesh that casts a lattice shadow.
@@ -813,7 +839,7 @@ export class PremiumPresentation {
     const lowQ = (R.quality ?? 2) === 0;
     for (const g of this.extra) g.visible = g.userData.lowDrop && lowQ ? false : g.userData.fpOnly ? !!R.fpCam : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
     if (this.extRows) { const on = R.view === 'ext' && !R.fpCam; this.extRows.visible = on; if (on) { const sel = R.sel && R.sel.id; for (const rg of this.rowMeshes) rg.visible = !(sel != null && rg.userData.units.has(sel)); } }
-    this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.clearLens(); this.unitLight();
+    this.vehicles.dress(R.pool?.veh, R.sim.s.vehicles); this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.poseAdults(); this.clearLens(); this.unitLight();
     for (const [dst, src] of this.syncMats || []) dst.color.copy(src.color);
   }
   // First person: a figure standing inside the lens (closer than an arm's length) is drawn on the hidden layer,

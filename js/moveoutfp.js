@@ -116,8 +116,15 @@ export function moveOutActivity(o) {
     // broom / mop
     tool = new THREE.Group(); const K = geos.mat;
     const handle = new THREE.Mesh(geos.cyl, K.handle); handle.scale.set(0.012, 0.62, 0.012); handle.position.set(0, 0.31, 0); tool.add(handle);
-    const broom = new THREE.Group(); const head = new THREE.Mesh(geos.box, K.wood); head.scale.set(0.22, 0.03, 0.05); head.position.y = 0.035; broom.add(head);
-    const br = new THREE.Mesh(geos.box, K.bristle); br.scale.set(0.21, 0.03, 0.045); br.position.y = 0.012; broom.add(br); tool.add(broom);
+    // VA-01R2: a real push broom: lacquered hardwood block, steel brace and a dense fan of dark fibers.
+    const broom = new THREE.Group();
+    if (!K.block) { K.block = M(0x2b2f2c, { roughness: 0.45 }); K.brace = M(0x9aa1a6, { roughness: 0.3, metalness: 0.8 });
+      const fc = document.createElement('canvas'); fc.width = 128; fc.height = 32; const fx = fc.getContext('2d'); fx.fillStyle = '#1d1a17'; fx.fillRect(0, 0, 128, 32);
+      for (let i = 0; i < 160; i++) { const x = (i * 37) % 128 + ((i * 13) % 7) / 7; fx.strokeStyle = `rgba(${90 + (i * 29) % 60},${70 + (i * 17) % 40},${50 + (i * 11) % 30},0.85)`; fx.lineWidth = 0.8; fx.beginPath(); fx.moveTo(x, 0); fx.lineTo(x + ((i % 5) - 2) * 0.6, 32); fx.stroke(); }
+      const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace; texs.push(ft); K.fiber = M(0xffffff, { map: ft, roughness: 0.95 }); }
+    const head = new THREE.Mesh(geos.box, K.block); head.scale.set(0.24, 0.026, 0.052); head.position.y = 0.05; broom.add(head);
+    const brace = new THREE.Mesh(geos.box, K.brace); brace.scale.set(0.05, 0.03, 0.02); brace.position.set(0, 0.07, 0); broom.add(brace);
+    const br = new THREE.Mesh(geos.box, K.fiber); br.scale.set(0.235, 0.04, 0.044); br.position.y = 0.018; broom.add(br); tool.add(broom);
     const mop = new THREE.Group(); for (let i = 0; i < 9; i++) { const st = new THREE.Mesh(geos.cyl, K.mop); st.scale.set(0.012, 0.06, 0.012); st.position.set((i - 4) * 0.02, 0.025, (i % 3 - 1) * 0.015); st.rotation.z = (i - 4) * 0.08; mop.add(st); } tool.add(mop);
     tool.userData = { broom, mop }; tool.visible = false; grp.add(tool);
     // dust puffs and droplets

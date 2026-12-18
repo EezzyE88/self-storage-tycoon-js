@@ -7,7 +7,10 @@ import { pathToFileURL } from 'node:url';
 const url = (f) => JSON.stringify(pathToFileURL(process.cwd() + '/' + f).href), data = (code) => JSON.stringify('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 const fix = (code) => code.replace(/'three'/g, url('vendor/three.module.min.js')).replace("'./data.js'", url('js/data.js'));
 const tex = fix(fs.readFileSync('js/premiumtex.js', 'utf8'));
-const { Builder, HIDDEN_LAYER } = await import('data:text/javascript;base64,' + Buffer.from(fix(fs.readFileSync('js/premium.js', 'utf8')).replace("'./premiumtex.js'", data(tex))).toString('base64'));
+const bgu = fix(fs.readFileSync('vendor/jsm/utils/BufferGeometryUtils.js', 'utf8'));
+const gltf = fix(fs.readFileSync('vendor/jsm/loaders/GLTFLoader.js', 'utf8')).replace("'../utils/BufferGeometryUtils.js'", data(bgu));
+const assets = fix(fs.readFileSync('js/premiumassets.js', 'utf8')).replace("'../vendor/jsm/loaders/GLTFLoader.js'", data(gltf)).replace("'./vehiclegeometry.js'", url('js/vehiclegeometry.js'));
+const { Builder, HIDDEN_LAYER } = await import('data:text/javascript;base64,' + Buffer.from(fix(fs.readFileSync('js/premium.js', 'utf8')).replace("'./premiumtex.js'", data(tex)).replace("'./premiumassets.js'", data(assets))).toString('base64'));
 let n = 0; const pass = (name) => { n++; console.log('PASS ' + name); };
 
 // ---- 1. Builder: chamfered boxes, cylinders and bars produce finite, consistent, AO-baked geometry
@@ -32,9 +35,9 @@ let n = 0; const pass = (name) => { n++; console.log('PASS ' + name); };
 
 // ---- 2. Presentation-layer isolation: premium modules never touch simulation, economy or saves
 {
-  const src = ['js/premium.js', 'js/premiumtex.js'].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  const src = ['js/premium.js', 'js/premiumtex.js', 'js/premiumassets.js'].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
   const imports = [...src.matchAll(/^import .* from '([^']+)';/gm)].map((m) => m[1]).sort();
-  assert.deepEqual([...new Set(imports)], ['./data.js', './premiumtex.js', 'three'], 'premium imports only three, data constants and its textures');
+  assert.deepEqual([...new Set(imports)], ['../vendor/jsm/loaders/GLTFLoader.js', './data.js', './premiumassets.js', './premiumtex.js', './vehiclegeometry.js', 'three'], 'premium imports only three, its loader, data constants, vehicle dimensions, its textures and its CC0 models');
   for (const bad of [/\.money\b/, /\bsim\.(step|tick|act|apply|load|save)\b/, /localStorage/, /tasks\.(push|splice)/, /\.cash\b/, /Math\.random/])
     assert.ok(!bad.test(src), 'premium source must not use ' + bad);
   const main = fs.readFileSync('js/main.js', 'utf8');

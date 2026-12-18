@@ -1844,3 +1844,19 @@ body.premium-ui #ui .hud .chip, body.premium-ui #ui .hud > .iconbtn, body.premiu
 body.premium-ui #ui .inbox-chip, body.premium-ui #ui .coach { background: rgba(23, 39, 52, 0.94); color: #f2efe6; border: 1px solid rgba(214, 171, 75, 0.18); border-left: 4px solid #d6ab4b; box-shadow: 0 4px 12px rgba(4, 10, 16, 0.35); }
 body.premium-ui #ui .inbox-chip *, body.premium-ui #ui .coach * { color: inherit; }
 body.premium-ui #ui .hud .cash { color: #8fd18b; }
+/* VA-01R2 slice: benchmark phone interface. On portrait phones the HUD reads as one edge-to-edge navy header and the
+   tabs as one bottom bar with icons above labels. Only surfaces change: every control keeps its size, position and
+   44 px target, so the uncovered-area framing and the accessibility checks are unaffected. */
+@media (max-width: 600px) and (orientation: portrait) {
+  body.premium-ui #ui .hud::before { content: ''; position: fixed; left: 0; right: 0; top: 0; height: calc(var(--safe-t, 0px) + 128px);
+    background: linear-gradient(180deg, rgba(16, 28, 38, 0.97), rgba(23, 39, 52, 0.93)); border-bottom: 1px solid rgba(214, 171, 75, 0.28);
+    box-shadow: 0 6px 18px rgba(4, 10, 16, 0.35); pointer-events: none; z-index: -1; }
+  body.premium-ui #ui .hud { isolation: isolate; }
+  body.premium-ui #ui .hud > .chip, body.premium-ui #ui .hud > .iconbtn, body.premium-ui #ui .viewctl .seg { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.07); box-shadow: none; }
+  body.premium-ui #ui .viewctl { z-index: 1; }
+  body.premium-ui #ui .tabs { left: 0; right: 0; bottom: 0; border-radius: 0; padding: 4px 6px calc(4px + var(--safe-b)); border: 0; border-top: 1px solid rgba(214, 171, 75, 0.28);
+    background: linear-gradient(180deg, rgba(23, 39, 52, 0.96), rgba(14, 25, 34, 0.98)); box-shadow: 0 -6px 18px rgba(4, 10, 16, 0.3); }
+  body.premium-ui #ui .tabs button { flex-direction: column; gap: 2px; font-size: 12px; letter-spacing: 0.01em; }
+  body.premium-ui #ui .tabs button svg { width: 19px; height: 19px; }
+  body.premium-ui #ui .tabs button.on { background: linear-gradient(180deg, #2f5566, #24434f); color: #fff; box-shadow: inset 0 0 0 1px rgba(214, 171, 75, 0.45); }
+}
