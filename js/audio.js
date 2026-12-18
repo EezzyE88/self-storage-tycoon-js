@@ -148,8 +148,19 @@ export class Audio {
       case 'dumpster': this.tone(118, 0.55, { gain: 0.03 }); this.tone(187, 0.4, { gain: 0.014 }); this.noise(0.18, { gain: 0.03, freq: 420, q: 0.5 }); break;
       case 'clink': this.tone(740, 0.07, { gain: 0.007 }); break;
       // rubber-soled step: short and dull; this.stepTone is set by the caller (interior slab vs exterior asphalt)
-      case 'step': this.noise(0.07, { gain: 0.007, freq: this.stepTone || 300, q: 0.5, type: 'lowpass' }); break;
-      case 'cart': this.noise(0.45, { gain: 0.018, freq: 380, q: 0.5 }); break;
+      case 'step': {
+        // Split the heel strike and shoe release. Inside, short early reflections
+        // replace outdoor grit. Both decay on the existing effects bus.
+        const slab = this.stepTone === 380;
+        this.noise(0.082, { gain: 0.007, freq: this.stepTone || 300, q: 0.5, type: 'lowpass' });
+        this.tone(slab ? 168 : 106, 0.09, { gain: 0.004, attack: 0.009, slide: -39, rev: slab ? 0.15 : 0 });
+        this.noise(0.064, { gain: slab ? 0.002 : 0.004, freq: slab ? 510 : 820, q: 0.4, delay: 0.075 });
+        break;
+      }
+      case 'cart':
+        this.noise(0.45, { gain: 0.014, freq: 380, q: 0.5, sweep: -95 });
+        for (const delay of [0.05, 0.21]) this.tone(271, 0.14, { gain: 0.006, attack: 0.013, delay, slide: -68 });
+        break;
       case 'chime': this.tone(659, 0.55, { gain: 0.025, rev: 0.2 }); this.tone(523, 0.65, { gain: 0.02, delay: 0.25, rev: 0.2 }); break;
       case 'fault': this.tone(440, 0.26, { gain: 0.045 }); this.tone(349, 0.32, { gain: 0.04, delay: 0.18 }); break;
       case 'repair': [330,415,494].forEach((f,i)=>this.tone(f,0.28,{gain:0.035,delay:i*0.09})); break;

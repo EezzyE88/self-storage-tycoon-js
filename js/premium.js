@@ -145,7 +145,11 @@ class Look {
     this.tmp = new THREE.Color(); this.fogC = new THREE.Color(); this.sunDir = new THREE.Vector3();
   }
   grade(dt) {
-    const R = this.P.r, night = R.nightK || 0, golden = Math.min(1, R.goldenK || 0), over = R.overcastK || 0, rain = R.rainK || 0, U = this.u;
+    const R = this.P.r, hour = R.todOverride ?? (R.sim.s.t % 1440) / 60;
+    // The first and last light of the day expose for the ground, with a warm key
+    // even when the regional sky is still blue. Keep the weather attenuation.
+    const rim = Math.max(0, 1 - Math.min(Math.abs(hour-7),Math.abs(hour-18))/2.5);
+    const night = (R.nightK || 0)*(1-0.88*rim), golden = Math.min(1, (R.goldenK || 0)+rim), over = R.overcastK || 0, rain = R.rainK || 0, U = this.u;
     const day = 1 - night, tw = Math.min(1, 4 * night * day); // twilight peak at dawn/dusk
     const mix5 = (k, out) => {
       out.copy(PAL.day[k]).lerp(PAL.gold[k], golden * 0.85).lerp(PAL.dusk[k], tw * 0.75 * (1 - golden * 0.4)).lerp(PAL.night[k], sm(0.45, 1, night)).lerp(PAL.grey[k], over * 0.8 * (1 - night * 0.6));
@@ -159,23 +163,23 @@ class Look {
     U.sunDir.value.copy(this.sunDir); U.sunK.value = Math.max(0, 1 - night * 1.5) * (1 - over * 0.85);
     // Key light: sun by day (warm at the golden hours), a cool moon after dark. Shadows stay on for depth.
     R.sun.color.copy(U.sunCol.value);
-    R.sun.intensity = (0.5 + day * 2.4 + golden * 0.15) * (1 - over * 0.55) * (1 - rain * 0.1);
+    R.sun.intensity = (0.5 + day * 2.8 + golden * 1.45) * (1 - over * 0.55) * (1 - rain * 0.1);
     if (night > 0.6) R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60);
-    else if (!R.fpCam) { // VA-01R2 diorama key light: low raking sun from the viewer's left so long shadows fall across the lot
+    else { // Maintain a consistent key direction through the walk-in transition.
       const raw = this.tmpV ||= new THREE.Vector3(); raw.subVectors(R.sun.position, R.sun.target.position);
       const day01 = Math.max(-1, Math.min(1, raw.x / 40)), a = R.azBase ?? Math.PI / 4;
-      const lx = -Math.cos(a), lz = Math.sin(a), bx = Math.sin(a), bz = Math.cos(a); // viewer's left, toward the viewer
+      const lx = Math.cos(a), lz = -Math.sin(a), bx = Math.sin(a), bz = Math.cos(a); // viewer's left, toward the viewer
       const sw = 0.55 + day01 * 0.25, hx = lx * Math.cos(sw) + bx * Math.sin(sw) * 0.6, hz = lz * Math.cos(sw) + bz * Math.sin(sw) * 0.6;
-      const el = 0.5 + (1 - Math.abs(day01)) * 0.18; // about 29° to 39° above the horizon
+      const el = 0.56 + (1 - Math.abs(day01)) * 0.2 - golden * 0.22; // about 29° to 39° above the horizon
       const hl = Math.hypot(hx, hz) || 1; this.sunDir.set(hx / hl * Math.cos(el), Math.sin(el), hz / hl * Math.cos(el)).normalize();
       R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60); U.sunDir.value.copy(this.sunDir);
     }
     // Sky fill: environment light does most of the ambient work, so the hemisphere is a modest tint.
     R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
     // VA-01R2: blue hour and night stay legible (benchmark: no aggressively dark exposure); indoors the sky fill is cut.
-    R.hemi.intensity = 0.42 + night * 0.55; R.ambient.intensity = night * 0.24;
+    R.hemi.intensity = 0.78 + night * 0.68; R.ambient.intensity = 0.21 + night * 0.29;
     R.scene.environmentIntensity = (0.95 - night * 0.42 - over * 0.12) * (this.P.indoor ? 0.35 : 1);
-    R.r.toneMappingExposure = 1.0 + night * 0.55 + over * 0.1;
+    R.r.toneMappingExposure = 1.08 + night * 0.55 + over * 0.1;
     // Overhead background and distance haze: the land fades into the sky horizon tone.
     const bg = (R._premBg ||= new THREE.Color()); bg.copy(U.hor.value).lerp(R.outer.material.color, 0.12).multiplyScalar(1 - night * 0.3);
     R.scene.background = bg; R.scene.fog.color.copy(bg);
@@ -233,7 +237,7 @@ export class PremiumPresentation {
     this.m = {
       block: std({ color: 0xffffff, map: S.block.map, normalMap: S.block.normal, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.9, vertexColors: true }),
       stucco: std({ color: 0xffffff, map: S.concrete.map, normalMap: S.concrete.normal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.92, vertexColors: true }),
-      liner: std({ color: 0xffffff, map: S.liner.map, normalMap: S.liner.normal, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.5, metalness: 0.12, vertexColors: true }),
+      liner: std({ color: 0xffffff, map: S.liner.map, normalMap: S.liner.normal, normalScale: new THREE.Vector2(0.42, 0.42), roughness: 0.61, metalness: 0.12, vertexColors: true }),
       slab: std({ color: 0xffffff, map: S.concrete.map, normalMap: S.concrete.normal, roughnessMap: S.concrete.rough, roughness: 1, vertexColors: true }),
       coping: std({ color: 0xffffff, roughness: 0.38, metalness: 0.45, vertexColors: true }),
       steel: std({ color: 0x4b545b, roughness: 0.45, metalness: 0.5, vertexColors: true }),
@@ -245,7 +249,7 @@ export class PremiumPresentation {
       gloss: std({ color: 0xffffff, roughness: 0.22, metalness: 0.15, vertexColors: true }),
       screen: std({ color: 0x0d1418, roughness: 0.12, metalness: 0.4, emissive: 0x2f7fb8, emissiveIntensity: 0.55, vertexColors: true }),
       rubber: std({ color: 0x1b1d20, roughness: 0.95, vertexColors: true }),
-      slat: std({ color: 0xffffff, roughness: 0.4, metalness: 0.3 }),
+      slat: std({ color: 0xe9ddcb, roughness: 0.52, metalness: 0.19 }),
       roofTop: std({ color: 0xffffff, map: S.roof.map, normalMap: S.roof.normal, normalScale: new THREE.Vector2(1.1, 1.1), roughnessMap: S.roof.rough, roughness: 1, metalness: 0.45, vertexColors: true }),
       lamp: std({ color: 0xfff6e0, emissive: 0xffe2a8, emissiveIntensity: 0.9, roughness: 0.3, vertexColors: true }),
       chain: new THREE.MeshStandardMaterial({ map: S.mesh.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3, color: 0x20272a }),
@@ -287,7 +291,7 @@ export class PremiumPresentation {
       else if (ch.material === R.mat.doorDark && u.f != null && !u.obj) hideMesh(ch);
     }
     if (R.miniG) hideMesh(R.miniG);
-    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.buildPlanting(); this.buildContents(true); this.buildGroundAO();
+    this.buildRooms(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.restyleEnvironment(); this.verge(); this.buildPlanting(); this.buildContents(true); this.buildGroundAO();
   }
   floorBuilders(f) {
     if (!this.floors.has(f)) this.floors.set(f, { f, b: {}, meshes: [], mesh: new THREE.Group() });
@@ -446,12 +450,14 @@ export class PremiumPresentation {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pgGrass;').replace('#include <map_fragment>', `#include <map_fragment>
         { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           float cool = smoothstep(0.015, 0.06, c.b - c.r) * (1.0 - smoothstep(0.2, 0.42, l));
-          c = mix(c, vec3(l * 1.03, l * 1.0, l * 0.96) * 0.9, cool * 0.92);
+          c = mix(c, vec3(l * 1.11, l * 1.02, l) * 1.32 + vec3(0.025), cool * 0.92);
           // Lawn: blade texture, broad color drift and mowing stripes on the plan's grass.
           float g = smoothstep(0.015, 0.06, c.g - max(c.r, c.b));
           vec3 blade = texture2D(pgGrass, vMiniP.xz / 3.0).rgb;
-          float stripe = step(0.0, sin(vMiniP.x * 3.14159 / 1.25));
-          c = mix(c, c * blade * vec3(0.6, 0.76, 0.44) * (0.86 + 0.16 * stripe), g);
+          float stripe = sin(vMiniP.x * 2.5);
+          float drift = texture2D(pgGrass,vMiniP.xz/22.).g;
+          c *= 0.91 + 0.15*drift;
+          c = mix(c, mix(c,vec3(l),0.48) * blade * vec3(0.56,0.77,0.49) * (0.65 + 0.04 * stripe + 0.29*drift), g);
           diffuseColor.rgb = c; }`);
     };
     gm.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|premium-ground'; gm.needsUpdate = true;
@@ -472,6 +478,16 @@ export class PremiumPresentation {
       B.set({ tint: [0.14, 0.38, 0.42], base: y - 1, aoMin: 1 }).box(fx, y - 0.02, fz, d[0] ? 0.03 : al, 0.11, d[0] ? al : 0.03, 0.006);
       Gt.set({ tint: [0.86, 0.88, 0.89], base: y - 1, aoMin: 1 }).bar(fx + d[0] * 0.035 - (d[1] ? al / 2 : 0), fz + d[1] * 0.035 - (d[0] ? al / 2 : 0), fx + d[0] * 0.035 + (d[1] ? al / 2 : 0), fz + d[1] * 0.035 + (d[0] ? al / 2 : 0), y - 0.05, 0.03, 6);
       if (o.num % 2) { const side = [-d[1], d[0]], px = fx + d[0] * 0.03 + side[0] * (al / 2 - 0.05), pz = fz + d[1] * 0.03 + side[1] * (al / 2 - 0.05); Gt.cyl(px, pz, base + 0.05, y - 0.05, 0.022, 0.022, 6); Gt.box(px + d[0] * 0.04, base + 0.06, pz + d[1] * 0.04, d[0] ? 0.1 : 0.05, 0.03, d[0] ? 0.05 : 0.1, 0.006); }
+      // Rafters, wall ties and a protective kick rail follow the real unit bounds.
+      for(const t of [0.16,0.76,1.19]) {
+        const w=o.w-0.18, h=o.h-0.18, cx=o.x+o.w/2, cz=o.y+o.h/2;
+        B.set({tint:t>1?[0.33,0.18,0.10]:[0.41,0.43,0.42]});
+        for(const sign of [-1,1]){
+          if(d[0]!==sign) B.box(cx+sign*w/2,base+t,cz,0.028,0.035,h,0);
+          if(d[1]!==sign) B.box(cx,base+t,cz+sign*h/2,w,0.035,0.028,0);
+        }
+        if(t>1) B.box(cx,base+t+0.03,cz,d[0]?0.06:w,0.08,d[0]?h:0.06,0,true);
+      }
       // ceiling fixture: a vapor-proof batten near the back wall
       const back = (d[0] ? o.w : o.h) / 2 - 0.3, lx = o.x + o.w / 2 - d[0] * back, lz = o.y + o.h / 2 - d[1] * back;
       L.set({ tint: [1, 1, 1], base: y - 1, aoMin: 1 }).box(lx, y - 0.05, lz, d[0] ? 0.06 : 0.36, 0.035, d[0] ? 0.36 : 0.06, 0.008, true);
@@ -484,6 +500,92 @@ export class PremiumPresentation {
   // VA-01R2: in the exterior overhead view the storage rows are whole buildings: full-height cream block shells under
   // teal standing-seam roofs with eaves and gutters (plate 01). The row holding the selected unit opens as a cutaway,
   // and the F1/floor views keep the accepted open-topped rooms. Presentation only; selection is plane-based.
+  // An exterior skin in the existing selection group. The open office, its real
+  // entrance, counter, staff and opening-hours sign remain the interactive model.
+  storefront(o, rg, direction, display = false) {
+    const [dx,dz] = direction, w = dx ? o.h : o.w, depth = dx ? o.w : o.h;
+    const front = new THREE.Group();
+    front.position.set(o.x + o.w/2 + dx*depth/2, 0, o.y + o.h/2 + dz*depth/2);
+    front.rotation.y = Math.atan2(dx,dz);
+    const b = new Builder(), glass = new Builder();
+    const cream = [0.91,0.79,0.59], ink = [0.035,0.066,0.073], brick = [0.42,0.29,0.19];
+    const block = (color,x,y,z,a,h,d) => b.set({tint:color}).box(x,y,z,a,h,d,0);
+    const span = Math.min(w-0.35,3.25);
+    // Deep lintel, weather cap, fluted side pilasters and brick plinths.
+    block(cream,0,1.63,0,w,0.66,0.22);
+    block(ink,0,1.944,0.094,w+0.12,0.05,0.17);
+    block(cream,0,1.88,0.12,span,0.92,0.25);
+    block(ink,0,2.36,0.12,span+0.1,0.06,0.32);
+    block([0.81,0.28,0.06],0,2.295,0.249,span,0.04,0.025);
+    for (const side of [-1,1]) {
+      const x=side*(w/2-0.21);
+      block(cream,x,0.96,0,0.42,1.92,0.34);
+      for(let j=0;j<5;j++) block(brick,x,0.05+j*0.1,0,0.46,0.093,0.41);
+      block(cream,x,0.52,0,0.5,0.055,0.45);
+      block(ink,x,1.23,0.2,0.17,0.34,0.12);
+      block([2.8,1.65,0.68],x,1.23,0.27,0.12,0.22,0.04);
+    }
+    const bay=(w-0.84)/5;
+    for(let i=-2;i<=2;i++) {
+      const x=i*bay;
+      glass.set({tint:[0.32,0.48,0.51]}).box(x,0.68,0.012,bay,1.32,0.015,0);
+      block(ink,x-bay/2,0.66,0.05,0.058,1.32,0.06);
+      block(ink,x,1.04,0.05,bay,0.045,0.06);
+      block(ink,x,0.07,0.05,bay,0.1,0.06);
+    }
+    if(display) block(brick,0,0.18,0.085,w-0.6,0.36,0.16);
+    else for(const s of [-1,1]) block(cream,0.11*s,0.58,0.11,0.028,0.27,0.04);
+    block(ink,0,1.39,0.27,w-0.42,0.08,0.65);
+    for(let x=-w/2+0.35;x<w/2-0.25;x+=0.22) block([0.09,0.17,0.18],x,1.44,0.29,0.02,0.035,0.6);
+    for(const [builder,material] of [[b,this.m.paint],[glass,this.shopGlass ||= new THREE.MeshStandardMaterial({color:0x77959d,transparent:true,opacity:0.78,roughness:0.17,metalness:0.38})]]) {
+      const m = new THREE.Mesh(builder.geometry(),material);
+      m.castShadow = builder===b; m.receiveShadow=true; front.add(m);
+    }
+    if(!this.brand) {
+      const c=document.createElement('canvas'); c.width=1024;c.height=256;
+      const p=c.getContext('2d'); p.fillStyle='#1b3541';
+      p.font='900 105px sans-serif'; p.fillText('SELF STORAGE',232,121,770);
+      p.font='bold 56px sans-serif'; p.fillText('R E N T A L   O F F I C E',240,202,740);
+      p.fillStyle='#b84f1f';p.beginPath();p.moveTo(18,94);p.lineTo(112,29);p.lineTo(206,94);p.lineTo(206,220);p.lineTo(18,220);p.fill();
+      p.fillStyle='#fff5dc';for(let i=0;i<5;i++)p.fillRect(52,102+i*24,120,12);
+      const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+      this.brand=new THREE.MeshBasicMaterial({map,alphaTest:0.25});
+    }
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(span*0.96,0.76),this.brand);
+    sign.position.set(0,1.904,0.252); front.add(sign); rg.add(front);
+  }
+
+  // Layered botanical cutouts. One seeded leaf painting, three noncoplanar
+  // sections per crown, sharing the same seasonal instance colors and shadows.
+  foliage(size) {
+    if (!this.leaves) {
+      const c=document.createElement('canvas'); c.width=c.height=256;
+      const p=c.getContext('2d');
+      let seed=321;
+      const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+      for(let i=0;i<125;i++){
+        const a=rand()*6.283, r=Math.sqrt(rand())*98, x=128+r*Math.cos(a), y=128+r*Math.sin(a);
+        for(let j=0;j<70;j++){
+          const b=rand()*6.283, d=rand()*27, u=d*Math.cos(b), v=d*Math.sin(b);
+          const l=Math.floor(134+rand()*56-v*1.7-u-0.26*(y-128)+j*0.4);
+          p.fillStyle='rgb('+l+','+l+','+(l*0.83)+')';
+          p.beginPath();p.ellipse(x+u,y+v,3+rand()*4,2+rand()*2,b,0,6.29);p.fill();
+        }
+      }
+      this.leaves=new THREE.CanvasTexture(c);
+    }
+    const g=new THREE.BufferGeometry(), xyz=[], uv=[], normal=[], indices=[];
+    for(const [i,rot] of [[0,[0,0,0]],[1,[0,Math.PI/2,0]],[2,[-Math.PI/2,0,0]]]){
+      for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
+        const pt=new THREE.Vector3(u-0.5,v-0.5,0).applyEuler(new THREE.Euler(...rot));
+        xyz.push(...pt.clone().multiplyScalar(size).toArray());uv.push(u,v);
+        normal.push(...pt.add(new THREE.Vector3(0,0.7,0)).normalize().toArray());
+      }
+      const k=i*4; indices.push(k,k+1,k+2,k,k+2,k+3);
+    }
+    for(const [key,arr,n] of [['position',xyz,3],['normal',normal,3],['uv',uv,2]]) g.setAttribute(key,new THREE.Float32BufferAttribute(arr,n));
+    g.setIndex(indices);return g;
+  }
   buildExtRows() {
     const R = this.r, s = R.sim.s, D = R.sim.D, rows = new Map();
     for (const o of Object.values(s.objects)) {
@@ -502,8 +604,13 @@ export class PremiumPresentation {
         const x0 = o.x - ov([-1, 0]), x1 = o.x + o.w + ov([1, 0]), z0 = o.y - ov([0, -1]), z1 = o.y + o.h + ov([0, 1]);
         // VA-01R2: pitched standing-seam roof, ridge along the row (benchmark plate 01), gable ends closed
         Rf.set({ tint: [0.17, 0.37, 0.36], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.01, (z0 + z1) / 2, x1 - x0, 0.04, z1 - z0, 0.006);
-        { const rise = 0.26, alongX = d[0] === 0, yt = y + 0.01;
-          const slope = (p, q, r, t) => { const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[1] < 0) n = n.map((k) => -k); const l = Math.hypot(...n) || 1; Rf.quad(p, q, r, t, n.map((k) => k / l)); };
+        { const rise = 0.39, alongX = d[0] === 0, yt = y + 0.01;
+          const slope = (p, q, r, t) => { const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[1] < 0) n = n.map((k) => -k); const l = Math.hypot(...n) || 1; Rf.quad(p, q, r, t, n.map((k) => k / l));
+            // Raised folded seams traverse the pitch, catching glints at grazing angles.
+            const count=Math.ceil((alongX?o.w:o.h)*3);
+            const at=(a,b,i)=>a.map((v,k)=>v+(b[k]-v)*i/count+(k===1?0.015:0));
+            for(let j=0;j<count;j++) Tr.set({tint:[0.24,0.44,0.46]}).quad(at(p,q,j),at(p,q,j+0.07),at(t,r,j+0.07),at(t,r,j),n.map(k=>k/l));
+          };
           if (alongX) { const zm = (z0 + z1) / 2, R0 = [x0, yt + rise, zm], R1 = [x1, yt + rise, zm];
             slope([x0, yt, z0], [x1, yt, z0], R1, R0); slope([x1, yt, z1], [x0, yt, z1], R0, R1);
             Rf.tri([x0, yt, z0], [x0, yt, z1], R0, [-1, 0, 0]); Rf.tri([x1, yt, z1], [x1, yt, z0], R1, [1, 0, 0]); }
@@ -536,7 +643,8 @@ export class PremiumPresentation {
       if (alongX) { face(Dd, C, r1, r0); face(B2, A, r0, r1); face(A, Dd, r0, r0); face(C, B2, r1, r1); }
       else { face(A, Dd, r1, r0); face(C, B2, r0, r1); face(B2, A, r0, r0); face(Dd, C, r1, r1); }
       Tr.set({ tint: [0.13, 0.3, 0.35], base: y - 1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.03, (z0 + z1) / 2, x1 - x0, 0.06, z1 - z0, 0.006);
-      const rg = new THREE.Group(); rg.userData.units = new Set([o.id]);
+      const rg = new THREE.Group(); rg.userData.units = new Set([o.id]); this.storefront(o, rg, o.door.dir);
+      if (o.door.dir[1] !== 1) this.storefront(o, rg, [0,1], true);
       for (const [b, m] of [[Rf, 'roofTop'], [Tr, 'coping']]) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; rg.add(mesh); }
       g.add(rg); this.rowMeshes.push(rg);
     }
@@ -583,7 +691,7 @@ export class PremiumPresentation {
       if (at(x, y) !== G.GRASS || occ[y * W + x]) continue;
       let near = false; for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && bld[yy * W + xx]) { near = true; break; } }
       if (!near) continue;
-      beds.push([x, y]); M.set({ tint: [0.36, 0.26, 0.19], base: 0, aoMin: 0.9 }).box(x + 0.5, 0.012, y + 0.5, 0.94, 0.024, 0.94, 0.01);
+      beds.push([x, y]); M.set({ tint: [0.36, 0.26, 0.19], base: 0, aoMin: 0.9 }).box(x + 0.5, 0.012, y + 0.5, 1, 0.024, 1, 0);
     }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (at(x, y) !== G.PARKING) continue;
@@ -617,11 +725,11 @@ export class PremiumPresentation {
     if (!M.empty()) { const m = new THREE.Mesh(M.geometry(), this.m.fabric); m.receiveShadow = true; g.add(m); }
     if (!Pt.empty()) { const m = new THREE.Mesh(Pt.geometry(), this.m.paint); m.receiveShadow = true; g.add(m); }
     if (beds.length) {
-      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.bedGeo ||= bedPlantGeometry(), /* one lobe: beds are many and small */ this.plantMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), n);
+      const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshLambertMaterial({map:this.leaves,alphaTest:0.42,side:THREE.DoubleSide}), n);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(); let i = 0;
       const greens = [0x4d7a3a, 0x5f8a45, 0x3f6b3a], blooms = [0xd8607a, 0xe59a3a, 0xc94f8a, 0xf0c64a];
       for (const [x, y] of beds) for (let k = 0; k < 3; k++) {
-        const r = hash(x, y, k), sc = 0.16 + hash(x, y, k + 7) * 0.14, bloom = hash(x, y, k + 13) < 0.3;
+        const r = hash(x, y, k), sc = 0.32 + hash(x, y, k + 7) * 0.29, bloom = hash(x, y, k + 13) < 0.3;
         m.compose(new THREE.Vector3(x + 0.2 + hash(x, y, k + 3) * 0.6, sc * 0.45, y + 0.2 + hash(x, y, k + 5) * 0.6), q.setFromEuler(e.set(0, r * 6.28, 0)), new THREE.Vector3(sc, sc * (bloom ? 0.7 : 0.9), sc));
         mesh.setMatrixAt(i, m); c.setHex(bloom ? blooms[Math.floor(r * 4)] : greens[Math.floor(r * 3)]); mesh.setColorAt(i++, c);
       }
@@ -691,6 +799,15 @@ export class PremiumPresentation {
       if (o.cstate === 'construction') continue; const H = o.floors * FLOOR_H + 0.14, cx = o.x + o.w / 2, cz = o.y + o.h / 2;
       for (const [w, d, x, z] of [[o.w + 0.24, 0.1, cx, o.y - 0.07], [o.w + 0.24, 0.1, cx, o.y + o.h + 0.07], [0.1, o.h + 0.24, o.x - 0.07, cz], [0.1, o.h + 0.24, o.x + o.w + 0.07, cz]])
         C2.set({ tint: [0.17, 0.33, 0.38], base: H - 0.2, aoMin: 1 }).box(x, H + 0.08, z, w, 0.16, d, 0.015);
+      // Standing seams and contrasting clerestory trim, drawn in the existing batches.
+      C2.set({tint:[0.095,0.19,0.23],base:H-1});
+      for(let x=o.x+0.19;x<o.x+o.w;x+=0.38) C2.box(x,H+0.024,cz,0.044,0.055,o.h,0);
+      for(const side of [-1,1]) {
+        const z=cz+side*(o.h/2+0.04);
+        C2.box(cx,H-0.21,z,o.w,0.2,0.09,0);
+        B.set({tint:[0.88,0.76,0.6],base:H-2});
+        for(let j=0;j<=o.w;j+=2) B.box(o.x+j,H-0.94,z,0.135,1.46,0.12,0);
+      }
       const n = Math.max(1, Math.min(4, Math.floor(o.w * o.h / 40)));
       for (let k = 0; k < n; k++) {
         const ux = o.x + o.w * (0.25 + 0.5 * hash(o.id * 7 + k)), uz = o.y + o.h * (0.25 + 0.5 * hash(o.id * 13 + k * 3));
@@ -706,6 +823,33 @@ export class PremiumPresentation {
   }
   // People: a shaped torso (shoulders, waist, hips) and an oval head replace the cylinder and ball, keeping every
   // part, pose, role color and pooled identity; legs and arms keep their animated pivots.
+  // Retain wheels, headlights and wheel-phase animation on real utility traffic.
+  trucks() {
+    const R=this.r;
+    for(const v of R.sim.s.vehicles || []) {
+      if(v.type!=='box' && v.type!=='pickup') continue;
+      const g=R.pool?.veh?.get(v.id); if(!g || g.userData.coach) continue;
+      const body=g.children[0], L=body.scale.x, W=body.scale.z, H=body.scale.y/0.55;
+      const box=v.type==='box', x=box?0.35:0.1, y=0.12+H*(box?0.83:0.99);
+      this.coaches ||= new Map();
+      if(!this.coaches.has(v.type)){
+        const b=new Builder(), dark=[0.025,0.041,0.05], steel=[0.51,0.55,0.56];
+        b.set({tint:steel}).box(x*L,y,0,0.31*L,0.04,W*0.98,0.015);
+        if(!box) b.set({tint:dark}).box(-0.29*L,0.134+H*0.55,0,0.38*L,0.026,W*0.82,0);
+        for(const side of [-1,1]){
+          b.set({tint:dark}).box(x*L,y-H*0.17,0.506*W*side,0.22*L,H*0.28,0.025,0.01)
+            .box((x+0.11)*L,y-H*0.24,0.57*W*side,0.055,0.1,W*0.15,0.015);
+          b.set({tint:steel}).box(x*L,0.16,side*W*0.52,0.26*L,0.045,0.065,0);
+          if(!box)continue;
+          b.set({tint:[0.78,0.2,0.04]}).box(-0.17*L,0.17+H*0.48,side*W*0.516,L*0.66,H*0.18,0.02,0);
+          for(const t of [0,1]) b.set({tint:steel}).box(-0.17*L,0.17+t*H,side*W*0.515,L*0.66,0.044,0.04,0);
+        }
+        if(box) for(let i=0;i<9;i++) b.set({tint:steel}).box(-0.503*L,0.24+i*H/10,0,0.023,0.012,W*0.93,0);
+        this.coaches.set(v.type,b.geometry());
+      }
+      g.add(new THREE.Mesh(this.coaches.get(v.type),this.m.paint));g.userData.coach=true;
+    }
+  }
   dressPeople() {
     const R = this.r; if (!R.pool?.ppl) return;
     if (!this.torsoGeo) {
@@ -726,7 +870,23 @@ export class PremiumPresentation {
         if (Math.abs(c.scale.y - 0.06) < 1e-3) { c.scale.set(0.135, 0.045, 0.135); c.userData.cap = true; } // staff cap
         else if (Math.abs(c.scale.y - 0.04) < 1e-3) { c.scale.set(0.26, 0.035, 0.18); c.userData.stripe = true; } // hi-vis stripe
       }
-      for (const a of u.arms || []) a.geometry = this.limbGeo;
+      // Hand and sleeve share the animated arm transform. Keep the sanctioned
+      // role colors, carry pose and interactive silhouette.
+      for (const a of u.arms || []) {
+        a.geometry = this.limbGeo;
+        const hand=new THREE.Mesh(this.handGeo ||= new THREE.SphereGeometry(0.5,7,5),u.head.material);
+        hand.scale.set(0.92,0.25,0.86);hand.position.y=-0.52;a.add(hand);
+      }
+      const detail = new Builder();
+      detail.set({tint:u.head.material.color.toArray()}).cyl(0,0,-1.02,-0.28,0.32,0.27,8)
+        .box(0.445,-0.035,0,0.12,0.16,0.13,0.025);
+      for(const side of [-1,1]) detail.set({tint:[0.029,0.021,0.018]}).box(0.428,0.075,side*0.17,0.055,0.045,0.073,0);
+      detail.set({tint:[0.18,0.055,0.042]}).box(0.428,-0.16,0,0.045,0.025,0.15,0);
+      if (!u.hair) detail.set({tint:u.body.material.color.toArray()}).box(0.42,0.41,0,0.72,0.065,0.93,0.022,true);
+      this.faces ||= new Map();
+      const key = u.head.material.uuid + (u.hair ? '' : u.body.material.color.getHex());
+      if (!this.faces.has(key)) this.faces.set(key, detail.geometry());
+      u.head.add(new THREE.Mesh(this.faces.get(key),this.m.paint));
       if (u.strides) for (const l of u.strides) for (const c of l.children) if (c.geometry === R.geo.cyl) c.geometry = this.limbGeo;
       // VA-01R2: staff read by role from the overhead view too: a ground ring in the role's vest colour (customers have none).
       const hex = u.body.material?.color?.getHex(), role = !u.hair && ROLE_VESTS.has(hex);
@@ -746,7 +906,12 @@ export class PremiumPresentation {
       u.body.position.y = 0.535 + bob; u.head.position.y = 0.778 + bob; u.adjY = u.body.position.y;
       if (u.hair) u.hair.position.y = 0.812 + bob;
       u.legs.scale.y *= 1.25; u.legs.position.y = 0.4;
-      for (const a of u.arms || []) a.position.y = 0.53 + bob;
+      for (const a of u.arms || []) {
+        // Swing from the shoulder instead of rotating around the elbow.
+        const angle = u.box.visible ? 1.12 : -a.rotation.z;
+        a.rotation.z = angle;
+        a.position.set(0.15*Math.sin(angle),0.65+bob-0.15*Math.cos(angle),a.position.z);
+      }
       for (const c of m.children) { if (c.userData.cap) c.position.y = 0.845 + bob; else if (c.userData.stripe) c.position.y = 0.58 + bob; }
     }
   }
@@ -773,26 +938,50 @@ export class PremiumPresentation {
   restyleEnvironment() {
     const R = this.r;
     if (!this.treeGeo) {
-      const leaf = new Builder(); const lobes = [[0, 0, 0, 0.62], [0.32, 0.12, 0.1, 0.42], [-0.28, 0.18, -0.12, 0.45], [0.05, 0.38, -0.25, 0.4], [-0.08, 0.28, 0.3, 0.38], [0.1, -0.22, 0.05, 0.42]];
-      const ico = new THREE.IcosahedronGeometry(1, 1), ip = ico.attributes.position;
-      for (const [lx, ly, lz, r] of lobes) {
-        for (let i = 0; i < ip.count; i += 3) {
-          const tri = [0, 1, 2].map((k) => { const vx = ip.getX(i + k), vy = ip.getY(i + k), vz = ip.getZ(i + k), j = 1 + (fbm(vx * 3 + lx * 7 + 9, vz * 3 + vy * 2 + lz * 5, 64, 3, 2) - 0.5) * 0.35; return [lx + vx * r * j, ly + vy * r * j, lz + vz * r * j]; });
-          const a = tri[0], b = tri[1], c = tri[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-          let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; n = n.map((v) => v / l);
-          const cy = (a[1] + b[1] + c[1]) / 3; leaf.set({ tint: [0.78 + cy * 0.25, 0.82 + cy * 0.25, 0.7 + cy * 0.2], base: -0.7, aoH: 1.0, aoMin: 0.45 }); leaf.tri(a, b, c, n);
-        }
-      }
-      this.treeGeo = leaf.geometry(); this.treeGeo.deleteAttribute('uv');
+      this.treeGeo = this.foliage(2.35);
       const tr = new Builder().set({ tint: [1, 1, 1], base: -0.5, aoH: 0.25, aoMin: 0.55 }); tr.cyl(0, 0, -0.5, 0.5, 0.15, 0.07, 7, false); tr.cyl(0, 0, -0.5, -0.38, 0.22, 0.15, 7, false);
       this.trunkGeo = tr.geometry(); this.trunkGeo.deleteAttribute('uv');
-      const sh = new Builder(); for (const [lx, ly, lz, r] of [[0, 0, 0, 0.5], [0.3, -0.1, 0.12, 0.34], [-0.28, -0.05, -0.1, 0.36], [0.05, 0.12, -0.25, 0.3]]) { const g2 = new THREE.IcosahedronGeometry(r, 1), gp = g2.attributes.position; for (let i = 0; i < gp.count; i += 3) { const t3 = [0, 1, 2].map((k) => [lx + gp.getX(i + k), ly + gp.getY(i + k), lz + gp.getZ(i + k)]); const a = t3[0], b = t3[1], c = t3[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; sh.set({ tint: [0.8 + a[1] * 0.4, 0.85 + a[1] * 0.4, 0.75 + a[1] * 0.3], base: -0.5, aoH: 0.8, aoMin: 0.5 }); sh.tri(a, b, c, n.map((v) => v / l)); } }
-      this.shrubGeo = sh.geometry(); this.shrubGeo.deleteAttribute('uv');
+      this.shrubGeo = this.foliage(1.35);
     }
-    this.syncMats ||= []; const swap = (mesh, geo) => { if (!mesh || mesh.userData.premiumGeo) return; mesh.userData.premiumGeo = mesh.geometry; mesh.geometry = geo; if (!mesh.material.vertexColors) { const src = mesh.material; mesh.material = src.clone(); mesh.material.vertexColors = true; mesh.material.flatShading = true; mesh.material.needsUpdate = true; this.syncMats.push([mesh.material, src]); } };
+    this.syncMats ||= [];
+    const swap = (mesh, geo) => {
+      if (!mesh || mesh.userData.premiumGeo) return;
+      mesh.userData.premiumGeo = mesh.geometry; mesh.geometry = geo;
+      if (geo === this.trunkGeo) return;
+      const src = mesh.material;
+      let pair = this.syncMats.find(([, original]) => original === src);
+      if (!pair) {
+        pair = [new THREE.MeshLambertMaterial({map:this.leaves,alphaTest:0.44,side:THREE.DoubleSide,emissive:0x394720,emissiveMap:this.leaves}),src];
+        this.syncMats.push(pair);
+      }
+      mesh.material = pair[0];
+    };
     if (R.envLeaves && !R.envEvergreen && R.envLeaves.geometry.type === 'IcosahedronGeometry') { swap(R.envLeaves, this.treeGeo); this.leafMesh = R.envLeaves; }
     for (const ch of R.envG.children) if (ch.isInstancedMesh && ch.geometry.type === 'CylinderGeometry' && ch.material === R.mat.trunk) swap(ch, this.trunkGeo);
     for (const ch of R.staticG.children) if (ch.userData.decoration === 'shrubs') swap(ch, this.shrubGeo);
+  }
+  // Off-lot windbreak along the public street. Follow the generated avenue
+  // rather than inferring land ownership from the ground texture.
+  verge() {
+    const R=this.r, leaves=R.envLeaves;
+    if (!leaves || R.envEvergreen || R.sim.s.scenario?.id || !leaves.count) return;
+    const m=new THREE.Matrix4(), pos=new THREE.Vector3(), q=new THREE.Quaternion(), sc=new THREE.Vector3();
+    leaves.getMatrixAt(leaves.count-1,m);
+    const edge=m.elements[14]+3.8, count=Math.ceil(R.sim.s.W/2.6);
+    const g=new THREE.Group(), b=new Builder();
+    const crowns=new THREE.InstancedMesh(this.treeGeo,leaves.material,count*3);
+    for(let i=0;i<count;i++){
+      const x=i*2.6+0.5, z=edge+Math.sin(i*24)*0.8, h=1.9+Math.sin(i*19.7)*0.56;
+      b.set({tint:[0.24,0.15,0.08]}).cyl(x,z,0,h,0.12,0.07,6);
+      for(let j=0;j<3;j++){
+        const a=i*13+j*2.09, k=h*(j===0?0.81:0.59);
+        pos.set(x+0.63*Math.cos(a),h+0.28*j,z+0.63*Math.sin(a));
+        q.setFromEuler(new THREE.Euler(0.3,a,0.4*j));
+        crowns.setMatrixAt(i*3+j,m.compose(pos,q,sc.set(k,k,k)));
+      }
+    }
+    crowns.castShadow=true; g.add(crowns,new THREE.Mesh(b.geometry(),this.m.paint));
+    g.userData.lowDrop=true; this.group.add(g);this.extra.push(g);
   }
   // Soft contact occlusion painted under every building, wall run and planter (an ambient-occlusion map on the plan).
   buildGroundAO() {
@@ -839,8 +1028,8 @@ export class PremiumPresentation {
     const lowQ = (R.quality ?? 2) === 0;
     for (const g of this.extra) g.visible = g.userData.lowDrop && lowQ ? false : g.userData.fpOnly ? !!R.fpCam : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
     if (this.extRows) { const on = R.view === 'ext' && !R.fpCam; this.extRows.visible = on; if (on) { const sel = R.sel && R.sel.id; for (const rg of this.rowMeshes) rg.visible = !(sel != null && rg.userData.units.has(sel)); } }
-    this.vehicles.dress(R.pool?.veh, R.sim.s.vehicles); this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.poseAdults(); this.clearLens(); this.unitLight();
-    for (const [dst, src] of this.syncMats || []) dst.color.copy(src.color);
+    this.trucks(); this.vehicles.dress(R.pool?.veh, R.sim.s.vehicles); this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.poseAdults(); this.clearLens(); this.unitLight();
+    for (const [dst, src] of this.syncMats || []) dst.color.copy(src.color).lerp(this.leafTint ||= new THREE.Color(0xb5be7f),0.45);
   }
   // First person: a figure standing inside the lens (closer than an arm's length) is drawn on the hidden layer,
   // so the camera never looks through a giant torso. Their simulation and picking are untouched.
@@ -894,10 +1083,6 @@ export class PremiumPresentation {
 }
 
 // Install on a live renderer: wraps its rebuild, sky, animation and view steps (the classic methods run unchanged first).
-function bedPlantGeometry() { // one lobe with a white vertex colour so the shared vertex-colour plant material tints by instance
-  const g = new THREE.IcosahedronGeometry(0.5, 1); const n = g.attributes.position.count;
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); return g;
-}
 const LENS_FOV = 30; // degrees: a long lens keeps the plan readable while buildings gain real foreshortening
 const ROLE_VESTS = new Set([0x1f3a5f, 0x2f8f5b, 0xd9772b, 0x6a4fa0]); // owner, porter, tech, clerk (render.js person vests)
 export function installPremium(R) {
