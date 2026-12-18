@@ -139,11 +139,24 @@ export class Audio {
       case 'complete': [330,392,494].forEach((f,i)=>this.tone(f,0.38,{gain:0.04,delay:i*0.10,rev:0.22})); break;
       case 'rent': this.tone(659, 0.23, { gain: 0.03 }); this.tone(784, 0.30, { gain: 0.025, delay: 0.11, rev: 0.2 }); break;
       case 'lease': [392,494,659].forEach((f,i)=>this.tone(f,0.36,{gain:0.045,delay:i*0.11,rev:0.22})); break;
-      case 'gate': this.noise(0.85, { gain: 0.025, freq: 220, q: 0.5, sweep: 80 }); this.tone(85, 0.8, { gain: 0.016, attack: 0.1 }); break;
+      case 'gate':
+        // Contactor, geared motor and rubber end stop on the existing spatial bus.
+        this.tone(396,0.053,{gain:0.009,attack:0.006,slide:-165});
+        this.noise(0.77,{gain:0.019,freq:240,q:0.45,sweep:95,delay:0.045});
+        this.tone(96,0.72,{gain:0.012,attack:0.09,slide:28,delay:0.045});
+        this.tone(197,0.56,{gain:0.006,attack:0.08,slide:42,delay:0.065});
+        this.tone(132,0.18,{gain:0.016,slide:-58,delay:0.8,rev:0.09});
+        break;
       case 'keypad': [587,659].forEach((f,i)=>this.tone(f,0.13,{gain:0.017,delay:i*0.14})); break;
       // VA-01 tactile steel roll-up within the accepted soft palette (sine tones, filters <= 1.1 kHz, Q <= 0.5): a coiling
       // rumble, the slats ticking into the drum and a soft stop at the head.
-      case 'rollup': this.noise(0.75, { gain: 0.022, freq: 560, q: 0.45, sweep: -220 }); for (let i = 0; i < 6; i++) this.noise(0.04, { gain: 0.007, freq: 1100 - i * 60, q: 0.5, delay: 0.06 + i * 0.1 }); this.tone(92, 0.22, { gain: 0.018, delay: 0.72 }); break;
+      case 'rollup':
+        this.noise(0.75,{gain:0.019,freq:490,q:0.45,sweep:-240});
+        // Slats accelerate around the drum, then settle against the head stop.
+        for(let i=0;i<6;i++) this.noise(0.051,{gain:0.009-i*0.0006,freq:990-i*73,q:0.46,delay:0.044+i*(0.139-0.005*i)});
+        this.tone(128,0.24,{gain:0.016,slide:-45,delay:0.71,rev:0.14});
+        this.tone(322,0.16,{gain:0.006,slide:-38,delay:0.759,rev:0.12});
+        break;
       case 'latch': this.noise(0.035, { gain: 0.016, freq: 1100, q: 0.5 }); this.tone(780, 0.05, { gain: 0.008, delay: 0.06 }); break;
       case 'dumpster': this.tone(118, 0.55, { gain: 0.03 }); this.tone(187, 0.4, { gain: 0.014 }); this.noise(0.18, { gain: 0.03, freq: 420, q: 0.5 }); break;
       case 'clink': this.tone(740, 0.07, { gain: 0.007 }); break;
@@ -158,7 +171,8 @@ export class Audio {
         break;
       }
       case 'cart':
-        this.noise(0.45, { gain: 0.014, freq: 380, q: 0.5, sweep: -95 });
+        for(const delay of [0.03,0.107,0.29,0.367]) this.noise(0.036,{gain:0.005,delay,freq:680,q:0.41});
+        this.noise(0.45, { gain: 0.011, freq: 380, q: 0.5, sweep: -95 });
         for (const delay of [0.05, 0.21]) this.tone(271, 0.14, { gain: 0.006, attack: 0.013, delay, slide: -68 });
         break;
       case 'chime': this.tone(659, 0.55, { gain: 0.025, rev: 0.2 }); this.tone(523, 0.65, { gain: 0.02, delay: 0.25, rev: 0.2 }); break;
@@ -203,11 +217,11 @@ export class Audio {
     const c = this.ctx; if (!c || this.background || document.hidden || c.state !== 'running') return; const t = c.currentTime;
     this.startAmbience();
     // automation events pile up if re-issued every frame: only touch a param when its target moves
-    this.ramp(this.ambG.gain, 0.08 + (1 - night) * 0.06 + (+wind || 0) * 0.05, t, 0.5);
+    this.ramp(this.ambG.gain, (0.08 + (1 - night) * 0.06 + (+wind || 0) * 0.05) * (inside ? 0.42 : 1), t, 0.5);
     this.ramp(this.humG.gain, inside ? Math.max(0.012, Math.min(0.05, hvac * 0.02)) : Math.min(0.05, hvac * 0.02), t, 0.5);
     // VA-01: indoors the outside air and rain are muffled; a quiet room tone keeps the corridor from sounding empty.
     this.ramp(this.rainG.gain, (rain === true ? 0.025 : 0.025 * (+rain || 0)) * (inside ? 0.4 : 1), t, 0.45);
-    if (this.ambF) this.ramp(this.ambF.frequency, inside ? 240 : 420, t, 0.4);
+    if (this.ambF) this.ramp(this.ambF.frequency, inside ? 215 : 420, t, 0.4);
     if (this.rainF) this.ramp(this.rainF.frequency, inside ? 620 : 1100, t, 0.4);
     this.life(t, night, rain, wind, inside);
     if (!this.musicOn || this.vol.music <= 0) return;

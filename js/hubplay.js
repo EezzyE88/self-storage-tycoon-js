@@ -9,7 +9,7 @@
 // MG-HUB-2: an activity (js/moveoutfp.js, the Immersive Move-Out Turnaround) can ride on this layer through a small set
 // of hooks (objective, action, HUD, taps, drags, in-unit movement, camera); with no activity every path is unchanged.
 // Mechanics ported as plain JS from the recovered Hub prototype (sst-activity-hub-review-candidate 9d63328:
-// radial stick dead zone, dive timing, slide-along-wall collision and bump cooldown); no framework imported.
+// radial stick dead zone, slide-along-wall collision and bump cooldown); no framework imported.
 import * as THREE from 'three';
 import { FLOOR_H } from './data.js';
 import { hubSettings, noteRecord } from './hubprefs.js';
@@ -18,7 +18,7 @@ export { hubSettings, saveHubSettings, hubRecords } from './hubprefs.js';
 // R1: R_VIEW keeps the eye a short step back from walls (the camera never fills the screen with a wall); R_BODY is the
 // body used against thin fixtures (lamp and camera poles). The pushed cart is probed at its middle and its front lip.
 const EYE = 0.74, R_PLAYER = 0.24, R_BODY = 0.15, R_CART = 0.15, R_LIP = 0.1, CART_AHEAD = 0.5, CART_LIP = 0.7, R_POST = 0.05, WALK = 2.1, PUSH = 1.65, GUIDE = 2.3;
-const DEADZONE = 0.16, BUMP_COOLDOWN = 0.55, DIVE = 0.85, PUSH_PITCH = -0.3, HOLD_BACK = 0.15, NEAR_CART = 1.25, TAP_REACH = 30;
+const DEADZONE = 0.16, BUMP_COOLDOWN = 0.55, PUSH_PITCH = -0.3, HOLD_BACK = 0.15, NEAR_CART = 1.25, TAP_REACH = 30;
 // Run (Eddie, R1): tap Run again and again; the faster the taps, the faster you run (about 5 taps a second is a sprint).
 const RUN_WINDOW = 1200, RUN_FULL = 5, RUN_WALK = 1.4, RUN_PUSH = 0.6, RUN_HOLD = 600;
 const ACTOR = Object.freeze({ kind: 'staff' });
@@ -46,7 +46,7 @@ const CSS = `body.hubfp-on>:not(#hubfp):not(canvas){visibility:hidden!important}
 #hubfp .hf-stick{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;border:2px solid #ffffff55;background:#0d161d55;pointer-events:none}
 #hubfp.right .hf-stick{left:16px}#hubfp.left .hf-stick{right:16px}#hubfp .hf-stick.hide{display:none}
 #hubfp .hf-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#ffffffcc;box-shadow:0 2px 8px #0006}
-#hubfp .hf-fade{position:absolute;inset:0;background:#0d161d;opacity:1;pointer-events:none;transition:opacity .25s}
+#hubfp .hf-fade{position:absolute;inset:0;background:#0d161d;opacity:0;pointer-events:none;transition:opacity .25s}
 #hubfp .hf-veil{position:absolute;inset:0;background:#101820dd;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center}#hubfp .hf-veil.show{display:flex}
 #hubfp .hf-veil strong{font-size:22px}#hubfp .hf-veil p{margin:0;color:#d3dcdc;font-size:13px;max-width:320px}#hubfp .hf-veil button{min-width:180px}#hubfp .hf-veil .pri{background:#f2c94c;color:#1b1f22;font-weight:760}
 #hubfp.hf-inside .hf-run,#hubfp.hf-inside .hf-guide,#hubfp.hf-inside .hf-floorbtn,#hubfp.hf-inside .hf-compass{display:none!important}
@@ -67,6 +67,18 @@ function cartKit() {
     rubber: new THREE.MeshStandardMaterial({ color: 0x1e2124, roughness: 0.9 }),
     grip: new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.6 }),
   };
+  const tread = document.createElement('canvas');
+  tread.width=256; tread.height=128;
+  const paint=tread.getContext('2d');
+  paint.fillStyle='#dedede'; paint.fillRect(0,0,256,128);
+  for(let j=0;j<8;j++) for(let i=0;i<16;i++){
+    const x=i*16+8,y=j*16+8;
+    paint.save(); paint.translate(x,y); paint.rotate((i+j)%2?0.78:-0.78);
+    paint.fillStyle='#707070';paint.fillRect(-5,-1,11,4);
+    paint.fillStyle='#ffffff';paint.fillRect(-5,-2,11,2);paint.restore();
+  }
+  const plate=new THREE.CanvasTexture(tread);plate.colorSpace=THREE.SRGBColorSpace;
+  mat.deck.map=mat.dmg.map=plate;
   const make = () => {
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     const part = (geo, m, sx, sy, sz, x, y, z, parent = body) => { const o = new THREE.Mesh(geo, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
@@ -90,7 +102,7 @@ function cartKit() {
     root.userData = { deck, wheels, body, grip, spin: 0 };
     return root;
   };
-  const dispose = () => { box.dispose(); cyl.dispose(); for (const m of Object.values(mat)) m.dispose(); };
+  const dispose = () => { plate.dispose(); box.dispose(); cyl.dispose(); for (const m of Object.values(mat)) m.dispose(); };
   return { make, dispose, mat };
 }
 
@@ -228,10 +240,14 @@ export function enterFirstPerson(opts) {
   // The tycoon HUD and any banner it raises (everything on the page but the 3D view) step aside while walking.
   document.body.classList.add('hubfp-on');
   rend.fpCam = fpCam; rend.fpHide = hide; rend.setSelection(null); rend.setFocus(null); rend.selMesh.visible = false;
-  rend.applyFpView(P.f); rend.resize();
-  const dive = { t: set.reduce ? DIVE : 0 };
+  // Enter on the player's actual floor, even before the first animation tick.
+  // The lens already has the current aspect. Resizing here cleared the canvas.
+  rend.applyFpView(P.f);
+  fpCam.position.set(P.x,P.f * FLOOR_H + EYE,P.z);
+  fpCam.rotation.set(P.pitch,P.yaw,0);
+  fpCam.updateMatrixWorld(true);
   stats.t0 = performance.now();
-  requestAnimationFrame(() => { ui.fade.style.opacity = '0'; });
+  // The opaque veil is reserved for floor changes and leaving.
 
   // ---------------------------------------------------------------- geometry helpers
   const cellIdx = (x, z) => sim.idx(Math.floor(x), Math.floor(z));
@@ -640,8 +656,7 @@ export function enterFirstPerson(opts) {
         // VA-01: a soft rubber footstep on each stride; crisper on interior slab than on exterior asphalt
         if (moved && Math.floor(walkPhase / Math.PI) !== before && g.audio) { g.audio.stepTone = rend.fpInside ? 380 : 250; sfx('step'); if (cart.held && Math.floor(walkPhase / Math.PI) % 3 === 0) sfx('clink'); } }
     }
-    // ---- dive (tycoon height down to eye level) and camera
-    dive.t = Math.min(DIVE, dive.t + dt); const k = dive.t / DIVE, ease = 1 - Math.pow(1 - k, 3);
+    // ---- Eye-level camera. Never travel through the roof on entry.
     const bob = set.reduce ? 0 : Math.sin(walkPhase) * 0.012 * (1 + runLevel * 0.8);
     // a little wider view at a sprint (not with reduced motion); the Run button fills with the pace
     const fovT = 70 + (set.reduce ? 0 : runLevel * 7); if (Math.abs(fpCam.fov - fovT) > 0.05) { fpCam.fov += (fovT - fpCam.fov) * Math.min(1, dt * 6); fpCam.updateProjectionMatrix(); }
@@ -651,13 +666,13 @@ export function enterFirstPerson(opts) {
     // R1-A: while pushing, the eye eases a short step back behind the handle (inside the body radius, so never into a
     // wall): the handle sits low in view with the deck and the way ahead above it, on a portrait phone's narrow view.
     holdBack += ((cart.held ? HOLD_BACK : 0) - holdBack) * Math.min(1, dt * 6); const hb = fwd(P.yaw);
-    fpCam.position.set(P.x - hb.x * holdBack, P.f * FLOOR_H + EYE + bob + (1 - ease) * 7, P.z - hb.z * holdBack + (1 - ease) * 3.5);
-    fpCam.rotation.set(P.pitch - (1 - ease) * 1.05 + sh, P.yaw, 0);
-    if (act && act.camera) act.camera(fpCam, ease);
+    fpCam.position.set(P.x - hb.x * holdBack, P.f * FLOOR_H + EYE + bob, P.z - hb.z * holdBack);
+    fpCam.rotation.set(P.pitch + sh, P.yaw, 0);
+    if (act && act.camera) act.camera(fpCam, 1);
     // shadows and the sun follow the player
     rend.center.set(P.x, 0, P.z);
     // VA-01: indoors (a building's interior or an upper floor) for ambience filtering; presentation only
-    { const ix = Math.floor(P.x), iz = Math.floor(P.z); rend.fpInside = P.f > 0 || !!(inb(ix, iz) && sim.D.shellAt[sim.idx(ix, iz)]); }
+    { const ix = Math.floor(P.x), iz = Math.floor(P.z); rend.fpInside = !!act?.inside?.() || P.f > 0 || !!(inb(ix, iz) && sim.D.shellAt[sim.idx(ix, iz)]); }
     // ---- the pushed cart lags a touch behind the turn, which reads as weight
     if (cart.id != null) {
       if (cart.held) {
