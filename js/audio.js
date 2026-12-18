@@ -185,7 +185,7 @@ export class Audio {
     for (const source of this.ambientSources || []) { try { source.stop(this.ctx.currentTime); } catch (_) {} }
     for (const node of this.ambientNodes || []) node.disconnect();
     this.ambientSources = []; this.ambientNodes = [];
-    this.ambG = this.humG = this.rainG = null;
+    this.ambG = this.humG = this.rainG = null; this.lifeT = null;
   }
   // called each frame with coarse world state
   update({ night = 0, rain = false, wind = 0, hvac = 0, speed = 1, mode = 'day', inside = false }) {

@@ -19,7 +19,7 @@ import { MARKETS, MIN_PER_DAY, ROLES } from './data.js';
 import { installTutorial } from './tutorial.js';
 import { PerformanceStats } from './performance.js';
 import { readPrefs } from './presentprefs.js';
-import { installPremium } from './premium.js'; // VA-01R1 premium miniature presentation
+import { installPremium } from './premium.js';
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
