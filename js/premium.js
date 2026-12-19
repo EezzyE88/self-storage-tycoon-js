@@ -1658,7 +1658,7 @@ export function installPremium(R) {
     this.updateCamera();
     for (let i=0;i<2;i++) {
       const edge=this.project(office.x-0.14,office.y+office.h+0.3,2.38);
-      this.pan(rect.left+(this.premium.starterFront ? 5 : 10)-edge.x,0);
+      this.pan(rect.left+(this.premium.starterFront ? 14 : 10)-edge.x,0);
     }
     this.tapZoom = {sim:this.sim,step:0,base:this.zoom,rect:{...rect}};
     return true;
