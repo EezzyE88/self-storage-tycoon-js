@@ -1961,3 +1961,29 @@ body.premium-ui #hubfp .hm-panel[data-bay] details + .hm-row { margin-top:0; }
 body.premium-ui #hubfp .hm-panel[data-bay="1007"]:has(details[open]) {
   max-height:46dvh;
 }
+
+/* Living Facility. Reclaim the fixture sightline while the job report is folded. */
+@media (min-width:360px) and (orientation:portrait) {
+  body.premium-ui #hubfp .hm-panel[data-bay="1007"]:not(.hide):has(details:not([open])):not(:has(.hm-ho)) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(7em,36%);
+    align-items:center;
+    gap:8px;
+    padding:4px 8px;
+  }
+  body.premium-ui #hubfp .hm-panel[data-bay] details:not([open]) summary {
+    padding:6px 2px;
+    line-height:1.25;
+  }
+  body.premium-ui #hubfp .hm-panel[data-bay] .hm-go {
+    min-height:44px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  body.premium-ui #hubfp:has(.hm-panel.compact[data-bay="1007"]) .hf-hint {
+    bottom:auto;
+    top:calc(124px + env(safe-area-inset-top));
+    max-width:86vw;
+    pointer-events:none;
+  }
+}

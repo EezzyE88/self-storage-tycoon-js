@@ -601,8 +601,21 @@ export class PremiumPresentation {
         part(Gt,steel,0.156,0.91,0.26,0.012,0.089,0.071);
         part(Gt,steel,0.54,1.165,0.26,0.85,0.018,0.018);
         part(B,ink,0.89,1.15,0.5,0.15,0.065,0.61);
-        part(L,[0.62,0.66,0.64],0.89,1.11,0.50,0.098,0.032,0.55);
-        for(const z of [0.27,0.73]) part(Gt,steel,0.89,1.11,z,0.12,0.044,0.012);
+        part(L,[0.54,0.56,0.54],0.89,1.11,0.50,0.098,0.032,0.55);
+        for(const z of [0.235,0.765]) {
+          part(B,ink,.89,1.11,z,.122,.047,.031);
+          part(Gt,steel,.953,1.11,z,.009,.02,.013);
+        }
+        for(const z of [.354,.646]) part(B,ink,.89,1.104,z,.109,.036,.008);
+        for(const side of [-1,1]) {
+          // Staggered folded panel reveals, with a darker kick strip on the dirty side.
+          for(let i=0;i<5;i++) {
+            const x=.27+i*.32, k=.22+.036*((i*3+(side+1))%5);
+            part(B,[k,k+.022,k+.03],x,.45,.5+side*.413,.009,.55,.012);
+            part(Gt,steel,x,.18,.5+side*.401,.02,.02,.014);
+          }
+        }
+        continue; // replace the universal second ceiling light in this bay
       }
       // ceiling fixture: a vapor-proof batten near the back wall
       const back = (d[0] ? o.w : o.h) / 2 - 0.3, lx = o.x + o.w / 2 - d[0] * back, lz = o.y + o.h / 2 - d[1] * back;
@@ -694,6 +707,13 @@ export class PremiumPresentation {
       for(let i=0;i<4;i++) block(ink,0,2.52+i*0.074,0.174,0.83-i*0.14,0.044,0.092);
     }
     this.shopWindow(front,w-0.84);
+    if(this.starterFront && o.x===4 && o.y===23){
+      // A polished outer sheet and warmer display layer sit at different depths.
+      this.streetGlass ||= new THREE.MeshStandardMaterial({color:0x91babc,metalness:.44,
+        roughness:.13,transparent:true,opacity:.24,depthWrite:false});
+      const sheet=new THREE.Mesh(new THREE.PlaneGeometry(w-.84,1.03),this.streetGlass);
+      sheet.position.set(0,.55,.088); front.add(sheet);
+    }
     // Deep lintel, weather cap, fluted side pilasters and brick plinths.
     block(cream,0,1.63,0,w,0.66,0.22);
     block(ink,0,1.944,0.094,w+0.12,0.05,0.17);
@@ -1047,7 +1067,7 @@ export class PremiumPresentation {
       for (const [x, y] of beds) for (let k = 0; k < 3; k++) {
         const r = hash(x, y, k), bloom = hash(x, y, k + 13) < 0.3;
         const sc = this.starterFront ? (bloom ? 0.23 : 0.42) + 0.26*r : 0.32 + hash(x,y,k+7)*0.29;
-        m.compose(new THREE.Vector3(x + 0.2 + hash(x, y, k + 3) * 0.6, sc * 0.45, y + 0.2 + hash(x, y, k + 5) * 0.6), q.setFromEuler(e.set(0, r * 6.28, 0)), new THREE.Vector3(sc, sc * (bloom ? 0.7 : 0.9), sc));
+        m.compose(new THREE.Vector3(x + 0.2 + hash(x, y, k + 3) * 0.6, sc * 0.45, y + 0.2 + hash(x, y, k + 5) * 0.6), q.setFromEuler(e.set(0, r * 6.28, 0)), new THREE.Vector3(sc, sc * (this.starterFront ? (bloom?.67:.77)+.68*hash(x,y,k+16) : bloom ? 0.7 : 0.9), sc));
         mesh.setMatrixAt(i, m); c.setHex(bloom ? blooms[Math.floor(r * 4)] : greens[Math.floor(r * 3)]); mesh.setColorAt(i++, c);
       }
       mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
@@ -1529,7 +1549,7 @@ export class PremiumPresentation {
     const width = f * c.aspect;
     const starter = R.sim?.s?.unitRoles?.mapleTurnover && R.sim.s.mode === 'sandbox' && !R.sim.s.scenario?.id;
     const shift = starter && this.angle === 'street' && c.aspect < 0.8
-      ? (this.starterFront ? 0.47 : 0.345) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
+      ? (this.starterFront ? 0.405 : 0.345) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
     if (shift > 0) {
       c.translateX(shift);
       c.setViewOffset(width, f, -shift, 0, width, f);
@@ -1555,7 +1575,7 @@ export class PremiumPresentation {
     const lowQ = (R.quality ?? 2) === 0;
     for (const g of this.extra) g.visible = g.userData.lowDrop && lowQ ? false : g.userData.fpOnly ? !!R.fpCam : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
     if (this.extRows) { const on = R.view === 'ext' && !R.fpCam; this.extRows.visible = on; if (on) { const sel = R.sel && R.sel.id; for (const rg of this.rowMeshes) rg.visible = !(sel != null && rg.userData.units.has(sel)); } }
-    this.trucks(); this.vehicles.dress(R.pool?.veh, R.sim.s.vehicles); this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.poseAdults(); this.clearLens(); this.unitLight();
+    this.trucks(); this.vehicles.dress(R.pool?.veh, R.sim.s.vehicles); this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.poseAdults(); this.unitLight();
     for (const [dst, src] of this.syncMats || []) dst.color.copy(src.color).lerp(this.leafTint ||= new THREE.Color(0xb5be7f),0.45);
   }
   // First person: a figure standing inside the lens (closer than an arm's length) is drawn on the hidden layer,
@@ -1586,11 +1606,12 @@ export class PremiumPresentation {
     }
     this.indoor = !!on;
     const bay = on && this.starterFront && on.id===R.sim.s.unitRoles.mapleTurnover;
+    this.workLight = !!bay;
     this.lamp.color.setHex(bay ? 0xfff1d9 : 0xffe2b8);
-    const tgt = on ? (bay ? 1.02 : 1.85) : 0;
+    const tgt = on ? (bay ? .43 : 1.85) : 0;
     // Avoid the first few frames of dimness when entering a different room.
     this.lamp.intensity = tgt;
-    if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(bay ? on.x+0.75 : on.x + on.w / 2 - (on.dir?.[0]||0)*on.w*0.17, (on.f || 0) * FLOOR_H + H - (bay ? 0.24 : 0.15), on.y + on.h / 2 - (on.dir?.[1]||0)*on.h*0.17); }
+    if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(bay ? on.x+1.04 : on.x + on.w / 2 - (on.dir?.[0]||0)*on.w*0.17, (on.f || 0) * FLOOR_H + H - (bay ? 0.41 : 0.15), on.y + on.h / 2 - (on.dir?.[1]||0)*on.h*0.17); }
   }
   // VA-01R2 (Eddie, Dec 17 6:08 PM PT): the default overhead view faces the street, so a portrait phone sees the
   // frontage head-on (plate 01); the original 45° corner view stays available. Rotation keeps its 90° steps from
@@ -1606,6 +1627,7 @@ export class PremiumPresentation {
     this.floors.clear(); this.buildRooms(); this.buildDoorFrames(); this.finishFloors();
   }
   dispose() {
+    this.vehicles.yard.dispose(); this.streetGlass?.dispose();
     this.spill?.map.dispose(); this.spill?.dispose();
     const R = this.r; this.look.dispose(); R.scene.remove(this.group); try { document.body.classList.remove('premium-ui'); } catch (e) { /* none */ } R.r.toneMapping = this.prev.toneMapping; R.r.toneMappingExposure = this.prev.exposure;
     R.scene.traverse((c) => { if (c.layers.mask === 1 << HIDDEN_LAYER) c.layers.set(0); });
@@ -1624,6 +1646,7 @@ export function installPremium(R) {
   wrap('rebuildStatic', function () { this.premium.rebuild(); });
   wrap('updateSky', function (out, dt) { this.premium.look.grade(dt || 0); });
   wrap('updateAnim', function (out, dt) { this.premium.afterAnim(dt || 0); });
+  wrap('updateDynamic',function(out,dt){ this.premium.clearLens(); this.premium.vehicles.yard.update(this,this.premium.starterFront,dt); });
   wrap('updateCamera', function () { this.premium.lens(); });
   // The lens foreshortens the near edge, so one linear fit can overshoot it: refine twice (same rules, same rect).
   const fit = R.fitProperty; R.fitProperty = function (...a) {
@@ -1652,8 +1675,8 @@ export function installPremium(R) {
     const office = this.sim.objs('office')[0], gate = this.sim.objs('gate')[0];
     if (!office || !gate || office.x !== 4 || office.y !== 23 || gate.x !== 10 ||
         yard.x !== 8 || yard.y !== 16 || rect.bottom - rect.top < 240) return false;
-    const width = Math.max(14.35,14.8*this.canvas.clientWidth/(rect.bottom-rect.top));
-    this.center.set(gate.x-1.5,0,office.y-(this.premium.starterFront ? 5.9 : 6.3));
+    const width = this.premium.starterFront ? Math.max(13.85,14.1*this.canvas.clientWidth/(rect.bottom-rect.top)) : Math.max(14.35,14.8*this.canvas.clientWidth/(rect.bottom-rect.top));
+    this.center.set(gate.x-1.5,0,office.y-(this.premium.starterFront ? 4.1 : 6.3));
     this.zoom = this.frustum*this.aspect/width;
     this.updateCamera();
     for (let i=0;i<2;i++) {

@@ -686,6 +686,8 @@ function tick(now) {
   const wx = game.rend.wxKind || (s.weather === 'rain' ? 'rain' : 'clear'), audible = (s.speed > 0 || walking) && !game.ui.modalOpen();
   const raining = wx === 'rain' || wx === 'storm', weatherPlaying = raining && audible, storming = wx === 'storm' && audible;
   game.audio.update({ night, rain: weatherPlaying ? (wx === 'storm' ? 1.5 : 1) : 0, wind: audible && (wx === 'wind' || wx === 'storm') ? 1 : 0, hvac: game.sim.objs('hvac').filter((h) => game.sim.works(h)).length, speed: s.speed, mode: amode, inside });
+  const yardCue = game.rend.premium?.vehicles?.yard?.sound;
+  if (yardCue && audible && s.speed>0 && !inside) game.audio.yardSound(yardCue);
   if (!game.ui.title && storming && now >= weatherFxNext) {
     game.rend.lightning();
     game.audio.thunder(0.45 + Math.random() * 1.25);

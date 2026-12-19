@@ -33,3 +33,7 @@ From npm three@0.170.0, the same release as `vendor/three.module.min.js`. Licens
 - NoLimitNexus/game-models (Quaternius/KayKit mirror): no license file in the mirror, and a cartoon style. Rejected.
 - fabien-michel/sweethome3d-textures-ambientcg: holds only previews and build scripts, no texture files. Not usable.
 - Poly Haven, ambientCG and Sonniss: blocked by this environment's network rules. Not evaluated.
+
+yard.glb — Original Living Facility models authored for Self Storage Tycoon
+using Blender 4.3.2 and its glTF exporter. No third-party meshes or textures.
+Covered by the same terms as the original game artwork, separate from the CC0 cars.

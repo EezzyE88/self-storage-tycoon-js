@@ -117,7 +117,7 @@ export class PostFX {
     const a = this.snapNext || (fp && this.cur.blur > 0 && this.cur.blur < 0.05) ? 1 : fp ? 0.35 : 0.12; this.snapNext = false; this.cur.blur += (tgtBlur - this.cur.blur) * a; this.cur.band += (tgtBand - this.cur.band) * a; this.cur.vign += (tgtVign - this.cur.vign) * a;
     this.u.blurPx.value = this.cur.blur; this.u.band.value = this.cur.band; this.u.vign.value = this.cur.vign;
     this.u.focusY.value = strong ? this.focus : 0.5;
-    this.u.glow.value = Math.max(0, (this.rend.nightK || 0) - 0.15) * 1.3; // lamps only bloom after dusk
+    this.u.glow.value = this.rend.premium?.workLight ? 0 : Math.max(0, (this.rend.nightK || 0) - 0.15) * 1.3; // lamps only bloom after dusk
     this.u.grainAmt.value = strong ? 0.018 : fp ? 0.003 : 0.01;
     this.u.look.value = LOOKS[this.look] ?? 0;
     { // VA-01R2 premium: contact occlusion in the overhead view (orthographic depth is linear) and the benchmark grade

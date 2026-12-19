@@ -4556,7 +4556,8 @@ export class UI {
     // The decorative bar is explained by a separate native button, never a nested Finance action.
     bar.title = goal.accessible;
     this.$('careerGoalTitle').textContent = goal.title + ' →';
-    this.$('careerGoalDetail').textContent = goal.detail;
+    this.$('careerGoalDetail').textContent = this.g?.rend?.premium?.starterFront
+      ? goal.detail.replace(' · Property count met',' · Sites ✓') : goal.detail;
     button.setAttribute('aria-label', goal.accessible);
   }
   update(dt) {
@@ -4684,6 +4685,8 @@ export class UI {
     const rep = open.filter((t) => (t.type === 'repair') && s.objects[t.obj]).sort((a, b) => b.pri - a.pri)[0];
     if (rep) { const d = sim.taskDelegation(rep); return T(`${sim.objName(s.objects[rep.obj])} needs repair. ${d && d.status === 'missing' ? 'A Tech can handle repairs for you.' : d ? d.message : 'Review repair options.'}`, { sel: rep.obj }); }
     const mr = open.find((t) => t.type === 'makeready' && s.objects[t.obj]);
+    if (mr && this.g?.rend?.premium?.starterFront && mr.obj===s.unitRoles.mapleTurnover)
+      return T('Unit 1007 · Inspect & clean to rent again', { sel: mr.obj });
     if (mr) return T(`${sim.objName(s.objects[mr.obj])} needs preparing (cleaning and inspection) before it can rent again.`, { sel: mr.obj });
     if (!s.open && s.mode !== 'tutorial') { const iss = sim.openingIssues(), step = /^(Main gate|No operating office)/.test(iss[0] || '') && officeSiteStep(sim); return T(step ? `Still needed to open: ${step.short}. Tap for the checklist.` : iss.length ? `Not open yet: ${iss[0].charAt(0).toLowerCase() + iss[0].slice(1)}${iss.length > 1 ? ` (+${iss.length - 1} more)` : ''}. Tap for the checklist.` : 'Ready to open. Tap to open for business.', { tab: 'growth' }); }
     const late = Object.values(s.leases).filter((L) => L.status !== 'current');

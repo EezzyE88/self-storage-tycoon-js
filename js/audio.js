@@ -118,6 +118,18 @@ export class Audio {
     src.start(t); src.stop(t + dur + 0.015);
   }
   throttle(k, ms) { const n = performance.now(); if (this.last[k] != null && n - this.last[k] < ms) return false; this.last[k] = n; return true; }
+  yardSound({sound,distance}) {
+    if (!this.ctx || this.background || document.hidden || this.ctx.state!=="running" || !this.throttle("yard",270)) return;
+    const gain=.021*(1-distance/6)**2;
+    if (sound==="engine") {
+      this.tone(92,.29,{gain:gain*.37});
+      this.noise(.31,{gain,freq:190,q:.84,sweep:32});
+    } else if (sound==="brush") this.noise(.23,{gain,freq:1580,sweep:-680});
+    else {
+      this.noise(.092,{gain,freq:360,sweep:-150});
+      if (sound==="caster") this.noise(.042,{gain:gain*.51,freq:1180,delay:.068});
+    }
+  }
   play(k) {
     if (!this.ctx || this.background || document.hidden || this.ctx.state !== 'running') return;
     // Real-time limits, independent of 1x/2x/4x. Routine property activity remains a background layer.
