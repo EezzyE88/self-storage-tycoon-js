@@ -35,6 +35,10 @@ export function moveOutActivity(o) {
   const fronts = sim.unitFront(u).filter((c) => walkable(c.x, c.y)).sort((a, b) => Math.hypot(a.x + 0.5 - face.x, a.y + 0.5 - face.z) - Math.hypot(b.x + 0.5 - face.x, b.y + 0.5 - face.z));
   const front = fronts[0] || { x: Math.floor(face.x + dx * 0.5), y: Math.floor(face.z + dz * 0.5) };
   const frontC = { f, x: front.x, y: front.y };
+  const starterBay = s.sb?.kind==='business' && s.sb.start==='starter' && !s.scenario?.id &&
+    s.unitRoles?.mapleTurnover===u.id && u.num===1007 && u.x===8 && u.y===16 &&
+    u.dir?.[0]===1 && u.w===2 && u.h===1;
+  let reveal=0, rollTimer;
   const debrisN = plan.debris.length, scuffN = plan.scuffs.length;
 
   let ctx = null, THREE = null, phase = 'arrive', insideFlag = false, settled = false, panelKey = '';
@@ -184,6 +188,22 @@ export function moveOutActivity(o) {
     }
     cb.globalCompositeOperation = 'copy'; cb.imageSmoothingEnabled = true; cb.drawImage(canvas, 0, 0, big.width, big.height);
     cb.globalCompositeOperation = 'destination-in'; cb.drawImage(grain, 0, 0); cb.globalCompositeOperation = 'source-over';
+    if(starterBay) {
+      // Broken wheel tracks and perimeter dust only over genuinely dirty cells.
+      cb.globalCompositeOperation='source-atop';
+      for(let y=0;y<ND;y++) for(let x=0;x<NX;x++){
+        const i=y*NX+x;
+        if(mopped[i]) continue;
+        const edge=Math.min(x,NX-1-x,y,ND-1-y);
+        cb.fillStyle=edge<2?'rgba(52,39,29,0.39)':'rgba(97,63,34,0.16)';
+        cb.fillRect(x*8,y*8,8,8);
+        if(!swept[i]){
+          cb.fillStyle='rgba(236,210,163,0.54)';
+          for(let j=0;j<4;j++) cb.fillRect(x*8+cellNoise(x,y,j)*7,y*8+cellNoise(y,x,j)*7,1.3,1);
+        }
+      }
+      cb.globalCompositeOperation='source-over';
+    }
     tex.needsUpdate = true;
   }
   // brush in door-relative world units, clamped to the floor (so the walls and doorway edge are reachable, as MG-01)
@@ -206,7 +226,13 @@ export function moveOutActivity(o) {
     for (let k = 1; k <= pts; k++) { const t = k / pts, a = stroke && stroke.last ? stroke.last.a + (q.a - stroke.last.a) * t : q.a, d = stroke && stroke.last ? stroke.last.d + (q.d - stroke.last.d) * t : q.d; fresh += brush(a, d); }
     if (stroke) stroke.last = q;
     toolAt = local(clamp(q.a, 0.02, 0.98), clamp(q.d, 0.02, 0.98));
-    if (fresh && clock - lastSound > 0.085) { lastSound = clock; noise(0.1, phase === 'mop' ? { gain: 0.03, freq: 420, q: 0.9 } : { gain: 0.03, freq: 1900, q: 0.5 }); }
+    if (fresh && clock - lastSound > 0.085) { lastSound = clock;
+      if (starterBay) {
+        // Broadband bristles give way to a short, low rubber squeak on wet concrete.
+        const mop=phase==='mop', variance=cellNoise(fresh, sweptN, moppedN);
+        noise(mop?0.16:0.13,{gain:0.024,freq:(mop?370:1680)+variance*310,q:mop?1.1:0.55,sweep:mop?180:-640});
+        noise(0.065,{gain:0.008,freq:mop?810:3150,q:0.68,delay:0.047});
+      } else noise(0.1, phase === 'mop' ? { gain: 0.03, freq: 420, q: 0.9 } : { gain: 0.03, freq: 1900, q: 0.5 }); }
     if (fresh && Math.random() < 0.45) puff(toolAt, phase === 'mop');
     progress();
   }
@@ -240,7 +266,7 @@ export function moveOutActivity(o) {
   const live = () => scuffs.filter((x) => !x.patched);
   function setPhase(p) { phase = p; panelKey = ''; renderPanel(); }
   function showCue(t) { if (!cue) return; cue.textContent = t; cue.classList.add('show'); cueT = 1.3; }
-  function stepInside(d = 0.2) { const p = local(0.5, d); const P = ctx.P; P.f = f; P.x = p.x; P.z = p.z; P.yaw = yawOf(inward); P.pitch = phase === 'sweep' || phase === 'mop' ? -0.62 : -0.22; insideFlag = true; ctx.stopPath(); target = null; }
+  function stepInside(d = 0.2) { const p = local(0.5, d); const P = ctx.P; P.f = f; P.x = p.x; P.z = p.z; P.yaw = yawOf(inward); P.pitch = phase === 'sweep' || phase === 'mop' ? -0.62 : starterBay ? 0.015 : -0.22; insideFlag = true; ctx.stopPath(); target = null; }
   function stepOut(faceDoor) { const P = ctx.P; P.f = f; P.x = front.x + 0.5; P.z = front.y + 0.5; P.yaw = faceDoor ? yawOf(inward) : yawOf({ x: -inward.x, z: -inward.z }); P.pitch = -0.1; insideFlag = false; target = null; }
   // VA-01 arrival viewpoint: the first standable spot a few steps along the row (either side), with clear cells between.
   let viewPt;
@@ -248,7 +274,7 @@ export function moveOutActivity(o) {
     if (viewPt !== undefined) return viewPt;
     viewPt = null; const c0 = { x: front.x + 0.5, z: front.y + 0.5 };
     const clear = (x, z) => { for (let t = 0.25; t <= 1.001; t += 0.25) { const px = c0.x + (x - c0.x) * t, pz = c0.z + (z - c0.z) * t; if (!walkable(Math.floor(px), Math.floor(pz))) return false; } return true; };
-    for (const along of [1.7, 1.35, 1.0]) for (const sgn of [1, -1]) for (const back of [0.45, 0.2]) {
+    for (const along of (starterBay ? [1.05,1.35,1.7] : [1.7, 1.35, 1.0])) for (const sgn of [1, -1]) for (const back of (starterBay ? [1.14,0.78,0.45,0.2] : [0.45, 0.2])) {
       const x = c0.x + side.x * along * sgn - inward.x * back, z = c0.z + side.z * along * sgn - inward.z * back;
       if (!clear(x, z)) continue;
       const tx = face.x + inward.x * 0.05 - x, tz = face.z + inward.z * 0.05 - z; // look at the middle of the doorway
@@ -257,7 +283,9 @@ export function moveOutActivity(o) {
     return viewPt;
   };
   const nearDoor = () => ctx.P.f === f && (Math.hypot(ctx.P.x - (front.x + 0.5), ctx.P.z - (front.y + 0.5)) < 0.85 || (!!viewPt && Math.hypot(ctx.P.x - viewPt.x, ctx.P.z - viewPt.z) < 0.4));
-  function open() { if (!ctx.rend.fpOpen) ctx.rend.fpOpen = new Set(); ctx.rend.fpOpen.add(u.id); const at = (k) => ctx.sfxAt ? ctx.sfxAt(k, face.x, face.z) : ctx.sfx(k); at('latch'); setTimeout(() => { if (!settled) at('rollup'); }, 120); } // VA-01: latch, then the door coils up, heard from the doorway
+  function open() { if (!ctx.rend.fpOpen) ctx.rend.fpOpen = new Set(); ctx.rend.fpOpen.add(u.id); const at = (k) => ctx.sfxAt ? ctx.sfxAt(k, face.x, face.z) : ctx.sfx(k); at('latch');
+    if(starterBay && !ctx.set.reduce && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) reveal=0.9;
+    rollTimer=setTimeout(() => { if (!settled) at('rollup'); }, starterBay ? 55 : 120); } // VA-01: latch, then the door coils up, heard from the doorway
   function shut() { if (ctx && ctx.rend.fpOpen) ctx.rend.fpOpen.delete(u.id); }
   function toss(it) {
     if (!it || it.gone) return; it.gone = true; hauled++;
@@ -295,12 +323,17 @@ export function moveOutActivity(o) {
     let h = '', compact = false;
     if (phase === 'inspect') {
       const ho = hoInfo(), left = plan.debris.map((d) => d.label);
-      h = `<h4>${esc(plan.name)} · ${esc(sizeLabel)} · ${plan.access === 'drive' ? 'Drive-up' : 'Interior'}${plan.climate ? ' · Climate' : ''}</h4>
+      const condition = `<h4>${esc(plan.name)} · ${esc(sizeLabel)} · ${plan.access === 'drive' ? 'Drive-up' : 'Interior'}${plan.climate ? ' · Climate' : ''}</h4>
         <p>Condition: <b>${plan.condition}</b>${plan.months ? ` · tenant for ${plan.months} month${plan.months === 1 ? '' : 's'}` : ''} · vacant ${plan.days} day${plan.days === 1 ? '' : 's'}</p>
         <ul><li>${left.length ? `Left behind: ${esc(left.join(', '))}` : 'Nothing left behind'}</li><li>Floor: ${plan.dust > 0.6 ? 'very dusty' : 'dusty'}, ${plan.grime > 0.66 ? 'heavy grime' : plan.grime > 0.42 ? 'grimy' : 'light grime'}</li><li>Walls: ${scuffN ? `${scuffN} scuff${scuffN === 1 ? '' : 's'} to patch` : 'clean'}</li></ul>
         <p class="hm-basis">${esc(plan.basis)}</p>
-        <div class="hm-row"><button class="pri hm-go">Start the turnaround</button>${ho.ok ? `<button class="hm-ho">${esc(ho.label)}</button>` : ''}</div>
-        <p class="hm-note">Owner time: ${o.hours}h, booked like Send Owner. ${ho.ok ? 'Handing it off returns those hours.' : esc(ho.msg || '')} No timer: the clock is held.</p>`;
+        `;
+      const actions = `<div class="hm-row"><button class="pri hm-go">Start the turnaround</button>${ho.ok ? `<button class="hm-ho">${esc(ho.label)}</button>` : ''}</div>
+        `;
+      const note = `<p class="hm-note">Owner time: ${o.hours}h, booked like Send Owner. ${ho.ok ? 'Handing it off returns those hours.' : esc(ho.msg || '')} No timer: the clock is held.</p>`;
+      h = starterBay && !debrisN && !scuffN
+        ? `<details><summary>${esc(sizeLabel)} · ${esc(plan.condition)} · Owner time: ${o.hours}h · Details</summary>${condition}${note}</details>${actions}`
+        : condition + actions + note;
     } else if (phase === 'sweep' || phase === 'mop') {
       compact = true; const n = phase === 'sweep' ? sweptN : moppedN;
       h = `<b>${phase === 'sweep' ? 'Broom' : 'Mop'} · ${pct(n)}%</b><div class="hm-meter"><i style="width:${(n / N * 100).toFixed(1)}%"></i></div>`;
@@ -326,11 +359,11 @@ export function moveOutActivity(o) {
     init(c) {
       ctx = c; t0 = performance.now(); build(); ctx.rend.fpFullWalls = true;
       if (!document.getElementById('hubmo-style')) { const st = document.createElement('style'); st.id = 'hubmo-style'; st.textContent = CSS; document.head.appendChild(st); }
-      panel = document.createElement('div'); panel.className = 'hm-panel hide'; panel.setAttribute('aria-live', 'polite'); ctx.host.appendChild(panel);
+      panel = document.createElement('div'); panel.className = 'hm-panel hide'; if(starterBay) panel.dataset.bay='1007'; panel.setAttribute('aria-live', 'polite'); ctx.host.appendChild(panel);
       panel.addEventListener('pointerdown', (e) => e.stopPropagation());
       cue = document.createElement('div'); cue.className = 'hm-cue'; cue.setAttribute('role', 'status'); ctx.host.appendChild(cue);
       hoBtn = document.createElement('button'); hoBtn.className = 'hm-handoff hide'; ctx.ui.veil.insertBefore(hoBtn, ctx.ui.vleave); hoBtn.onclick = () => handoff();
-      ctx.hint(nearDoor() ? 'Roll up the door to look inside.' : 'Follow the gold to the unit.', 3.4);
+      if(!starterBay || !nearDoor()) ctx.hint(nearDoor() ? 'Roll up the door to look inside.' : 'Follow the gold to the unit.', 3.4);
       renderPanel();
     },
     objective() {
@@ -351,7 +384,7 @@ export function moveOutActivity(o) {
     },
     act(kind) {
       if (settled) return;
-      if (kind === 'open' && phase === 'arrive') { open(); phase = 'inspect'; stepInside(0.22); panelKey = ''; renderPanel(); ctx.hint('Look around: drag to look, the stick walks you around the unit.', 3.6); }
+      if (kind === 'open' && phase === 'arrive') { open(); phase = 'inspect'; stepInside(starterBay ? 0.09 : 0.22); panelKey = ''; renderPanel(); if(starterBay) ctx.hint('Drag to look · Stick to walk',1.8); else ctx.hint('Look around: drag to look, the stick walks you around the unit.', 3.6); }
       else if (kind === 'toss') { const P = ctx.P, r = remaining().sort((a, b) => Math.hypot(a.mesh.position.x - P.x, a.mesh.position.z - P.z) - Math.hypot(b.mesh.position.x - P.x, b.mesh.position.z - P.z)); toss(r[0]); }
       else if (kind === 'out') { stepOut(false); setPhase('haul'); ctx.cartFace(); ctx.hint('Take the cart and push it to the dumpster. Gold shows the way.', 3.6); }
       else if (kind === 'dump') dumpAll();
@@ -364,7 +397,7 @@ export function moveOutActivity(o) {
       const nm = plan.name;
       switch (phase) {
         case 'arrive': return { title: `Move-Out: ${nm}`, detail: `${sizeLabel} · ${plan.condition.toLowerCase()} turnover. Roll up the door to inspect.` };
-        case 'inspect': return { title: `Inspect ${nm}`, detail: 'Look around, then start when ready.' };
+        case 'inspect': if(starterBay && !debrisN && !scuffN) return { title:'Inspect '+nm, detail:'Empty · Sweep and mop · Clock held' }; return { title: `Inspect ${nm}`, detail: 'Look around, then start when ready.' };
         case 'clear': return { title: `Clear the leftovers ${debrisN - remaining().length}/${debrisN}`, detail: 'Tap an item to toss it onto the cart outside.' };
         case 'haul': return ctx.cart.held ? { title: 'Haul to the dumpster', detail: `${onCart.length} item${onCart.length === 1 ? '' : 's'} aboard. Gold shows the way.` } : { title: 'Haul: take the cart', detail: 'The loaded cart is by the door.' };
         case 'return': return { title: `Back to ${nm}`, detail: 'Walk back to the door to clean the floor.' };
@@ -407,6 +440,7 @@ export function moveOutActivity(o) {
     up() { stroke = null; toolOn = false; },
     frame(dt, paused) {
       clock += dt; hideCrowd();
+      if(reveal && !paused) reveal=phase==='inspect' ? Math.max(0,reveal-dt) : 0;
       if (cueT > 0 && (cueT -= dt) <= 0 && cue) cue.classList.remove('show');
       // tosses: an arc out of the doorway onto the cart (or from the cart into the dumpster)
       for (let i = tosses.length - 1; i >= 0; i--) {
@@ -435,10 +469,23 @@ export function moveOutActivity(o) {
       if (dirty && (!paused || stroke)) drawFloor();
       renderPanel();
     },
-    camera() {},
+    camera(cam) {
+      // The existing stepInside still runs immediately. Only the lens watches the
+      // last slats retract. A straight line through the doorway stays in the aisle.
+      if(!starterBay || !cam) return;
+      const fov=phase==='inspect' ? 84 : 70;
+      if(cam.fov!==fov) { cam.fov=fov; cam.updateProjectionMatrix(); }
+      if(!reveal || phase!=='inspect') return;
+      const t=clamp((reveal-0.48)/0.42,0,1), k=t*t*(3-2*t);
+      const outside=local(0.5,-0.57);
+      cam.position.x+=(outside.x-cam.position.x)*k;
+      cam.position.z+=(outside.z-cam.position.z)*k;
+      cam.rotation.x-=0.24*k;
+    },
     pauseText: () => 'The clock is held while you turn over this unit. Leave returns the job to the work queue unchanged.',
     leave() { if (!settled && o.onLeave) { settled = true; o.onLeave(); } },
     dispose() {
+      if(starterBay) clearTimeout(rollTimer);
       shut(); if (ctx) { ctx.rend.fpFullWalls = false; if (ctx.rend.fpHide) for (const id of hid) ctx.rend.fpHide.delete(id); hid.clear(); } if (panel) panel.remove(); if (cue) cue.remove(); if (hoBtn) hoBtn.remove();
       if (ctx && ctx.cart && ctx.cart.id === 'haul') { for (const m of onCart) m.parent && m.parent.remove(m); ctx.cart.id = null; ctx.cart.held = false; ctx.cart.phantom = false; }
       if (grp && grp.parent) grp.parent.remove(grp);

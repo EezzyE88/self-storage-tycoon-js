@@ -1935,3 +1935,25 @@ body.premium-ui #hubfp button:focus-visible { outline:3px solid white; box-shado
   body.premium-ui #ui .coach.act { padding-block:4px; min-height:44px; }
   body.premium-ui #hubfp .hm-panel:has(.hm-go) { max-height:36dvh; }
 }
+
+/* Starter inspection keeps the unit visible while the full report is reachable. */
+body.premium-ui #hubfp .hm-panel[data-bay="1007"]:has(details) {
+  background:linear-gradient(120deg,#142b33fa,#192934f5);
+  border:1px solid #88aaa4;
+  padding:4px 10px 9px;
+  overflow:auto;
+}
+body.premium-ui #hubfp .hm-panel[data-bay] summary {
+  min-height:44px;
+  padding:13px 1px;
+  box-sizing:border-box;
+  cursor:pointer;
+  color:#ffe2a0;
+  font-weight:700;
+  overflow-wrap:anywhere;
+}
+body.premium-ui #hubfp .hm-panel[data-bay] summary:focus-visible {
+  outline:2px solid white;
+  outline-offset:-2px;
+}
+body.premium-ui #hubfp .hm-panel[data-bay] details + .hm-row { margin-top:0; }

@@ -4830,6 +4830,8 @@ export class UI {
           if (pr.y<178 && innerWidth<=410 && o.id!==this.sel) continue;
         }
         const status=unitStatus(o), cue=UNIT_STATUS[status]; const id=String(o.num ?? String(o.name || '').replace(/^Unit\s*/, '')); const selected=o.id===this.sel; const txt=selected || (status!=='occupied' && px>=38) ? `${id} · ${cue.label}` : status==='occupied' ? id : `${cue.mark} ${id}`; const w = 8 + txt.length * 7.5, r = { x: pr.x - w / 2, y: pr.y - 9, w, h: 18 };
+        // At street scale let the shutters carry occupancy. Keep exceptions and selection.
+        if (R.premium?.starterFront && R.view==='ext' && px<38 && !selected && status==='occupied' && o.access==='drive' && !this.overlay) continue;
         if (placed.some((q) => r.x < q.x + q.w + 2 && r.x + r.w + 2 > q.x && r.y < q.y + q.h + 1 && r.y + r.h + 1 > q.y)) continue;
         placed.push(r);
         let el = pool[n]; if (!el) { el = document.createElement('span'); el.className = 'ulbl'; pool.push(el); root.appendChild(el); }

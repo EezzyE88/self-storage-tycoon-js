@@ -172,10 +172,15 @@ class Look {
       const raw = this.tmpV ||= new THREE.Vector3(); raw.subVectors(R.sun.position, R.sun.target.position);
       const day01 = Math.max(-1, Math.min(1, raw.x / 40)), a = R.azBase ?? Math.PI / 4;
       const lx = Math.cos(a), lz = -Math.sin(a), bx = Math.sin(a), bz = Math.cos(a); // viewer's left, toward the viewer
-      const sw = 0.83 + day01 * 0.22, hx = lx * Math.cos(sw) + bx * Math.sin(sw) * 0.6, hz = lz * Math.cos(sw) + bz * Math.sin(sw) * 0.6;
+      const sw = this.P.starterFront ? 0.54 + day01 * 0.24 : 0.83 + day01 * 0.22;
+      const hx = lx * Math.cos(sw) + bx * Math.sin(sw) * 0.6, hz = lz * Math.cos(sw) + bz * Math.sin(sw) * 0.6;
       const el = 0.56 + (1 - Math.abs(day01)) * 0.2 - golden * 0.32; // about 29° to 39° above the horizon
       const hl = Math.hypot(hx, hz) || 1; this.sunDir.set(hx / hl * Math.cos(el), Math.sin(el), hz / hl * Math.cos(el)).normalize();
       R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60); U.sunDir.value.copy(this.sunDir);
+    }
+    if (this.P.starterFront) {
+      // Low amber light rakes the east-facing door reveals. Keep the fill cool.
+      R.sun.color.lerp(this.tmp.setRGB(1,0.73,0.49),golden*0.58*(1-over));
     }
     // One shared exposure envelope for practicals instead of per-bay lights.
     if (this.P.m?.lamp) this.P.m.lamp.emissiveIntensity=0.46+night*1.35+over*0.21;
@@ -185,7 +190,7 @@ class Look {
     R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
     // VA-01R2: blue hour and night stay legible (benchmark: no aggressively dark exposure); indoors the sky fill is cut.
     R.hemi.intensity = 0.62 + night * 0.84 - golden*0.17; R.ambient.intensity = 0.12 + night * 0.38;
-    R.scene.environmentIntensity = (0.85 - night * 0.32 - over * 0.12) * (this.P.indoor ? 0.35 : 1);
+    R.scene.environmentIntensity = (0.85 - night * 0.32 - over * 0.12) * (this.P.indoor ? 0.35 : this.P.starterFront ? 0.79 : 1);
     R.r.toneMappingExposure = 1.08 + night * 0.55 + over * 0.1;
     // Overhead background and distance haze: the land fades into the sky horizon tone.
     const bg = (R._premBg ||= new THREE.Color()); bg.copy(U.hor.value).lerp(R.outer.material.color, 0.12).multiplyScalar(1 - night * 0.3);
@@ -281,6 +286,13 @@ export class PremiumPresentation {
   }
 
   // ---------------------------------------------------------------- rebuild from the classic scene's layout
+  // The authored Business Starter frontage only. Test live geometry again on rebuild.
+  get starterFront() {
+    const s=this.r.sim.s, u=s.objects?.[s.unitRoles?.mapleTurnover];
+    return s.mode==='sandbox' && !s.scenario?.id && s.sb?.kind==='business' &&
+      s.sb.start==='starter' && u?.num===1007 && u.x===8 && u.y===16 &&
+      u.w===2 && u.h===1 && u.dir?.[0]===1;
+  }
   rebuild() {
     const R = this.r; if (!R.openHouse) return;
     for (const f of this.floors.values()) { this.group.remove(f.mesh); for (const m of f.meshes) { m.geometry.dispose(); } }
@@ -422,6 +434,14 @@ export class PremiumPresentation {
         bx(0,0.082,hd+0.065,w+0.12,0.028,0.14,'steel',[0.32,0.32,0.32],0);
         bx(0,0.153,hd+0.058,Math.min(0.39,w/2),0.027,0.044,'lamp',[1,0.85,0.58],0);
       }
+      if(this.starterFront && o.x===8 && o.y>=14 && o.y<=18 && d[0]===1) {
+        for(const side of [-1,1]){
+          const j=side*(w/2+0.014);
+          bx(j,0.06,hd/2,0.022,hd,0.048,'coping',[0.05,0.085,0.09],0);
+          for(const h of [0.12,0.58,0.88]) bx(j,0.089,h,0.015,0.015,0.012,'galv',[1,1,1],0);
+        }
+        bx(0,0.104,0.026,w,0.006,0.036,'galv',[0.39,0.36,0.32],0);
+      }
       // Safety-yellow corner guards on drive-up doors
       if (o.access === 'drive') for (const s of [-1, 1]) { const [px, pz] = P(s * (along / 2 - 0.05), 0.05); B('paint').set({ tint: [0.92, 0.72, 0.18], base, aoH: 0.15, aoMin: 0.6 }).cyl(px, pz, base, base + 0.24, 0.026, 0.026, 8); B('paint').set({ tint: [0.12, 0.12, 0.12], base }).cyl(px, pz, base + 0.2, base + 0.215, 0.027, 0.027, 8); }
     }
@@ -447,7 +467,8 @@ export class PremiumPresentation {
     let dirtyM = false, dirtyC = false;
     for (let k = 0; k < this.doors.length; k++) {
       const D = this.doors[k], A = D.A, o = D.o, raw = Math.max(0, Math.min(1, A.mesh.scale.y / D.hd)), open = raw < 0.16 ? 0 : raw, mat = A.mesh.material; // a raised door rolls fully into its drum hood
-      if (force || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); for (let j = 0; j < D.n; j++) this.slats.setColorAt(D.start + j, c); this.bars.setColorAt(k, c.clone().multiplyScalar(0.7)); dirtyC = true; }
+      if (force || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); for (let j = 0; j < D.n; j++) this.slats.setColorAt(D.start + j, c); this.bars.setColorAt(k, this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ?
+        new THREE.Color(0xc4cbd0) : c.clone().multiplyScalar(0.7)); dirtyC = true; }
       const vis = A.mesh.visible && this.floorVisible(D.f);
       if (!force && Math.abs(open - D.open) < 1e-4 && vis === D.vis) continue;
       D.open = open; D.vis = vis; dirtyM = true;
@@ -458,7 +479,8 @@ export class PremiumPresentation {
         const y = bottom + (j + 0.5) * D.s, show = vis && y < top - D.s * 0.15;
         p.set(fx, y, fz); s.set(show ? D.w : 0, show ? D.s / 0.085 : 0, show ? 1 : 0); m.compose(p, q, s); this.slats.setMatrixAt(D.start + j, m);
       }
-      p.set(fx + d[0] * 0.012, bottom + 0.017, fz + d[1] * 0.012); s.set(vis && open > 0.02 ? D.w * 1.02 : 0, 1, 1); m.compose(p, q, s); this.bars.setMatrixAt(k, m);
+      p.set(fx + d[0] * 0.012, bottom + 0.017, fz + d[1] * 0.012); s.set(vis && open > 0.02 ? D.w * 1.02 : 0,
+        this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ? Math.min(1,open*D.hd/0.43) : 1, 1); m.compose(p, q, s); this.bars.setMatrixAt(k, m);
     }
     if (dirtyM) { this.slats.instanceMatrix.needsUpdate = true; this.bars.instanceMatrix.needsUpdate = true; }
     if (dirtyC) { if (this.slats.instanceColor) this.slats.instanceColor.needsUpdate = true; if (this.bars.instanceColor) this.bars.instanceColor.needsUpdate = true; }
@@ -541,6 +563,38 @@ export class PremiumPresentation {
           Gt.set({tint:[0.63,0.68,0.72]}).box(x,base+1.004,z,d[0]?length:0.035,0.026,d[0]?0.035:length,0);
           for(const t of [-0.32,0.32]) Gt.box(x+t*length*d[0],base+1.14,z+t*length*d[1],0.021,0.27,0.021,0);
         }
+      }
+      if(this.starterFront && o.id===s.unitRoles.mapleTurnover) {
+        // A folded steel liner on slotted angle, with a surface conduit and sealed fixture.
+        // All parts share the existing first-person batches. Keep the floor pick plane clear.
+        const part=(batch,color,x,y,z,w,h,d)=>batch.set({tint:color,aoMin:1})
+          .box(o.x+x,y,o.y+z,w,h,d,0,true);
+        const ink=[0.09,0.12,0.12], steel=[0.49,0.52,0.50], teal=[0.075,0.22,0.23];
+        for(const z of [0.092,0.908]) {
+          for(const x of [0.105,0.96,1.86]) {
+            part(B,teal,x,0.61,z,0.045,1.14,0.03);
+            for(const h of [0.17,0.75,1.09]) part(Gt,steel,x,h,z,0.023,0.023,0.048);
+          }
+          part(B,ink,1,0.075,z,1.84,0.114,0.039);
+          part(Gt,steel,1,0.139,z,1.84,0.014,0.048);
+        }
+        for(const x of [0.16,0.57,1.06,1.51,1.83]) {
+          part(B,teal,x,1.23,0.5,0.042,0.08,0.88);
+          part(Gt,steel,x,1.19,0.5,0.07,0.012,0.89);
+        }
+        for(const z of [0.15,0.50,0.85]){
+          part(B,ink,0.098,0.62,z,0.027,1.11,0.038);
+          for(const h of [0.2,0.72,1.1]) part(Gt,steel,0.118,h,z,0.019,0.02,0.019);
+        }
+        part(B,ink,0.111,0.09,0.50,0.062,0.135,0.83);
+        part(B,teal,0.105,0.765,0.5,0.05,0.059,0.83);
+        part(Gt,steel,0.113,0.96,0.26,0.026,0.54,0.018);
+        part(B,ink,0.122,0.91,0.26,0.06,0.108,0.09);
+        part(Gt,steel,0.156,0.91,0.26,0.012,0.089,0.071);
+        part(Gt,steel,0.54,1.165,0.26,0.85,0.018,0.018);
+        part(B,ink,0.89,1.15,0.5,0.15,0.065,0.61);
+        part(L,[1,0.97,0.89],0.89,1.11,0.50,0.098,0.032,0.55);
+        for(const z of [0.27,0.73]) part(Gt,steel,0.89,1.11,z,0.12,0.044,0.012);
       }
       // ceiling fixture: a vapor-proof batten near the back wall
       const back = (d[0] ? o.w : o.h) / 2 - 0.3, lx = o.x + o.w / 2 - d[0] * back, lz = o.y + o.h / 2 - d[1] * back;
@@ -649,6 +703,8 @@ export class PremiumPresentation {
       block([2.8,1.65,0.68],x,1.23,0.27,0.12,0.22,0.04);
     }
     const bay=(w-0.84)/5;
+    const starterOffice=this.starterFront && o.x===4 && o.y===23;
+    const entry=starterOffice && dx===1 && !display ? Math.round((o.y+o.h/2-o.door.y-0.5)/bay) : 0;
     for (let i=-2;i<=2;i++) {
       block([1.9,1.14,0.44],i*bay,1.22,0.028,bay-0.08,0.24,0.024);
       block(ink,i*bay,1.18,0.05,0.024,0.3,0.04);
@@ -660,7 +716,37 @@ export class PremiumPresentation {
       block(ink,x,1.04,0.05,bay,0.045,0.06);
       block(ink,x,0.07,0.05,bay,0.1,0.06);
     }
+    if(starterOffice) {
+      // Cut stone, deep shop bays, zinc drip edge and warm under-awning downlights.
+      for(let i=-2;i<=2;i++) {
+        const x=i*bay;
+        block(ink,x,1.065,0.132,bay,0.038,0.20);
+        if(display || i!==entry) block(cream,x,0.114,0.126,bay,0.047,0.17);
+        for(const a of [-1,1]) block([0.078,0.115,0.116],x+a*(bay/2-0.024),0.594,0.115,0.041,0.968,0.174);
+        block([4,2.7,1.5],x,1.298,0.421,0.145,0.032,0.10);
+      }
+      for(const side of [-1,1]) {
+        const x=side*(w/2-0.21);
+        for(let j=0;j<5;j++) for(let k=0;k<2;k++){
+          const a=j%2?0.16:0.28, len=k?0.44-a:a;
+          block([0.44+j*0.035,0.33+k*0.11,0.24+k*0.08],x-0.22+(k?a:0)+len/2,0.05+0.1*j,0.218,len-0.012,0.085,0.052);
+        }
+        block(ink,x,1.80,0.191,0.12,0.55,0.14);
+        block(cream,x,2.07,0.194,0.24,0.072,0.21);
+      }
+      if(display) {
+        block([0.71,0.59,0.43],0,0.367,0.172,w-0.58,0.052,0.19);
+        for(let i=0;i<13;i++) block(i%3?brick:[0.53,0.42,0.33],(i-6)*(w-0.74)/13,0.17,0.19,(w-0.74)/13-0.015,0.3,0.074);
+      }
+    }
     if(display) block(brick,0,0.18,0.085,w-0.6,0.36,0.16);
+    else if(starterOffice){
+      const x=entry*bay;
+      for(const side of [-1,1]) block([0.74,0.54,0.29],x+side*0.27,0.56,0.221,0.035,1.05,0.042);
+      block(ink,x,0.087,0.208,0.54,0.145,0.03);
+      block([0.93,0.77,0.43],x,0.58,0.214,0.5,0.036,0.038);
+      block(cream,x-0.16,0.56,0.25,0.025,0.31,0.038);
+    }
     else for(const s of [-1,1]) block(cream,0.11*s,0.58,0.11,0.028,0.27,0.04);
     // Cantilevered bronze awning. The lower light rail sits below the fascia.
     const aw=w/2-0.32;
@@ -815,6 +901,14 @@ export class PremiumPresentation {
         this.standingSeam(Tr,...roof);
         Tr.set({tint:[0.055,0.14,0.15]}).box(end,1.93,(street+back)/2,0.09,0.16,street-back,0.009);
       }
+      if(this.starterFront && o.x===4 && o.y===23){
+        // Ridge ventilation with a folded cap and shadow gaps, below the gable line of sight.
+        for (const z of [back+1.16,street-1.14]) {
+          Tr.set({tint:[0.05,0.105,0.11]}).box(x,3.18,z,0.54,0.23,0.73,0);
+          for(let i=0;i<3;i++) Tr.set({tint:[0.29,0.44,0.40]}).box(x,3.15+i*0.052,z,0.58,0.018,0.76,0);
+          Tr.set({tint:[0.13,0.26,0.26]}).box(x,3.33,z,0.67,0.076,0.84,0);
+        }
+      }
       Tr.set({tint:[0.23,0.42,0.43]}).box(x,3.18,(street+back)/2,0.19,0.095,street-back,0.027);
       Tr.set({tint:[0.79,0.65,0.48]}).tri([x-span,1.98,back],[x+span,1.98,back],[x,3.16,back],[0,0,-1]);
       const rg = new THREE.Group(); rg.userData.units = new Set([o.id]); this.storefront(o, rg, o.door.dir);
@@ -867,6 +961,7 @@ export class PremiumPresentation {
       if (at(x, y) !== G.GRASS || occ[y * W + x]) continue;
       let near = false; for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && bld[yy * W + xx]) { near = true; break; } }
       // Return the planting along the drive only on clear turf.
+      if (this.starterFront && y===29 && x>=3 && x<=8) near=true;
       if (!near && !(lane?.length && x===lane[0].x+lane.length && y>lane[0].y && y<=lane[0].y+5)) continue;
       beds.push([x, y]); M.set({ tint: [0.36, 0.26, 0.19], base: 0, aoMin: 0.9 }).box(x + 0.5, 0.012, y + 0.5, 1, 0.024, 1, 0);
     }
@@ -911,6 +1006,12 @@ export class PremiumPresentation {
     if (lane?.length) {
       const left=lane[0].x, right=left+lane.length, z=lane[0].y+1;
       for (const x of [left,right]) {
+        if(this.starterFront) {
+          Pt.set({tint:[0.18,0.13,0.09]}).box(x,0.16,z,0.39,0.32,0.39,0);
+          Pt.set({tint:[0.89,0.75,0.54]}).box(x,0.34,z,0.43,0.06,0.43,0);
+          for(const a of [-1,1]) for(const b of [-1,1])
+            Pt.set({tint:[0.018,0.023,0.025]}).box(x+a*0.093,1.53,z+b*0.093,0.027,0.22,0.027,0);
+        }
         for (let n=0;n<9;n++) Pt.set({tint:[0.64,0.48,0.31]}).box(x,0.075+n*0.15,z,0.29,0.142,0.29,0);
         Pt.set({tint:[0.035,0.053,0.062]}).box(x,1.39,z,0.36,0.09,0.36,0.014)
           .box(x,1.66,z,0.23,0.05,0.23,0.009);
@@ -920,13 +1021,24 @@ export class PremiumPresentation {
         Pt.set({tint:[0.86,0.63,0.23]}).box(x+0.5,0.009,z+1.2,0.96,0.007,0.108,0);
       }
     }
+    if(this.starterFront && this.brand && R.sim.objs('office').some(o=>o.x===4&&o.y===23&&o.cstate==='operating') && entrance?.x===10 &&
+        [5,6,7,8].every(x=>at(x,29)===G.GRASS && !occ[29*W+x])) {
+      // Low freestanding sign in the planted strip. Its face reuses the office logotype.
+      const course=(color,y,w,h,d)=>Pt.set({tint:color}).box(6.72,y,29.57,w,h,d,0);
+      course([0.22,0.15,0.10],0.15,2.95,0.30,0.55);
+      course([0.9,0.74,0.53],0.71,2.75,0.84,0.33);
+      course([0.054,0.14,0.14],1.15,2.92,0.09,0.44);
+      const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.39,0.62),this.brand);
+      sign.position.set(6.72,0.72,29.745); g.add(sign);
+    }
     if (!Pt.empty()) { const m = new THREE.Mesh(Pt.geometry(), this.m.paint); m.receiveShadow = true; g.add(m); }
     if (beds.length) {
       const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshLambertMaterial({alphaTest:0.49,map:this.leaves}), n);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(); let i = 0;
       const greens = [0x83a851, 0xb9bf63, 0x518759], blooms = [0xd8607a, 0xe59a3a, 0xc94f8a, 0xf0c64a];
       for (const [x, y] of beds) for (let k = 0; k < 3; k++) {
-        const r = hash(x, y, k), sc = 0.32 + hash(x, y, k + 7) * 0.29, bloom = hash(x, y, k + 13) < 0.3;
+        const r = hash(x, y, k), bloom = hash(x, y, k + 13) < 0.3;
+        const sc = this.starterFront ? (bloom ? 0.23 : 0.42) + 0.26*r : 0.32 + hash(x,y,k+7)*0.29;
         m.compose(new THREE.Vector3(x + 0.2 + hash(x, y, k + 3) * 0.6, sc * 0.45, y + 0.2 + hash(x, y, k + 5) * 0.6), q.setFromEuler(e.set(0, r * 6.28, 0)), new THREE.Vector3(sc, sc * (bloom ? 0.7 : 0.9), sc));
         mesh.setMatrixAt(i, m); c.setHex(bloom ? blooms[Math.floor(r * 4)] : greens[Math.floor(r * 3)]); mesh.setColorAt(i++, c);
       }
@@ -978,13 +1090,46 @@ export class PremiumPresentation {
   buildCurbs() {
     const R = this.r, s = R.sim.s, W = s.W, H = s.H, gr = s.ground, B = new Builder(), drive = new Set([G.ASPHALT, G.STREET, G.LOADING, G.PARKING]);
     const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : gr[y * W + x]);
-    const curb = (x0, z0, x1, z1, street) => { const h = street ? 0.05 : 0.04, t = 0.07; B.set({ tint: street ? [0.78, 0.78, 0.76] : [0.88, 0.86, 0.82], base: 0, aoH: 0.05, aoMin: 0.7 }).box((x0 + x1) / 2, h / 2, (z0 + z1) / 2, Math.max(t, Math.abs(x1 - x0)), h, Math.max(t, Math.abs(z1 - z0)), 0.012); };
+    const bevel=this.starterFront ? 0 : 0.012;
+    const curb = (x0, z0, x1, z1, street) => { const h = street ? 0.05 : 0.04, t = 0.07; B.set({ tint: street ? [0.78, 0.78, 0.76] : [0.88, 0.86, 0.82], base: 0, aoH: 0.05, aoMin: 0.7 }).box((x0 + x1) / 2, h / 2, (z0 + z1) / 2, Math.max(t, Math.abs(x1 - x0)), h, Math.max(t, Math.abs(z1 - z0)), bevel); };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const a = at(x, y); if (!drive.has(a)) continue;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const b = at(x + dx, y + dy); if (b < 0 || drive.has(b) || b === G.CONCRETE && a !== G.STREET) continue;
         const street = a === G.STREET; const ex = x + 0.5 + dx * 0.5, ez = y + 0.5 + dy * 0.5;
         if (dx) curb(ex + dx * 0.035, ez - 0.5, ex + dx * 0.035, ez + 0.5, street); else curb(ex - 0.5, ez + dy * 0.035, ex + 0.5, ez + dy * 0.035, street);
+      }
+    }
+    if (this.starterFront) {
+      // Flush road paint, saw cuts and channel drain. Never paint over a rebuilt cell.
+      const stripe=(x,z,w,d,tint,y=0.013)=>B.set({tint,aoMin:1}).quad(
+        [x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],[x-w/2,y,z-d/2],[0,1,0]);
+      const chalk=[0.93,0.86,0.66], tar=[0.055,0.052,0.044];
+      const gate=R.sim.objs('gate').find(o=>o.x===10&&o.y===23&&o.w===3&&o.cstate==='operating');
+      if(gate) {
+        for(let z=18;z<30;z++) {
+          if(at(11,z)!==G.ASPHALT || gate.lanes!=='two-way') continue;
+          if(z!==23 && z!==25) stripe(11.5,z+0.5,0.045,0.6,chalk);
+          for(const x of [10,12]) if(at(x,z)===G.ASPHALT) {
+            stripe(x===10?10.12:12.88,z+0.5,0.046,1,chalk);
+            if(z===26) {
+              stripe(x+0.5,z+0.5,0.62,0.32,tar);
+              for(let i=-5;i<=5;i++) stripe(x+0.5+i*0.054,z+0.5,0.024,0.28,[0.27,0.25,0.23],0.016);
+            }
+          }
+        }
+        for(const z of [19,28]) if(at(12,z)===G.ASPHALT && gate.inSide==='right' && gate.lanes==='two-way') {
+          stripe(12.2,z+0.62,0.105,0.52,chalk);
+          B.set({tint:chalk,aoMin:1}).tri([11.94,0.013,z+0.39],[12.46,0.013,z+0.39],[12.2,0.013,z+0.1],[0,1,0]);
+        }
+      }
+      for(let x=3;x<=8;x++) for(let z=27;z<=28;z++) if(at(x,z)===G.CONCRETE) {
+        stripe(x+0.02,z+0.5,0.018,1,[0.29,0.26,0.21]);
+        stripe(x+0.5,z+0.02,1,0.018,[0.29,0.26,0.21]);
+      }
+      for(const o of R.sim.objs('unit')) if(o.x===8 && o.w===2 && o.dir?.[0]===1 && !o.f && at(10,o.y)===G.ASPHALT) {
+        stripe(10.19,o.y+0.5,0.34,0.983,[0.52,0.44,0.34],0.006);
+        stripe(10.36,o.y+0.5,0.022,0.99,tar,0.008);
       }
     }
     if (B.empty()) return; const mesh = new THREE.Mesh(B.geometry(), this.m.slab); mesh.receiveShadow = true; mesh.castShadow = false; mesh.userData.f = 0; this.group.add(mesh); this.extra.push(mesh);
@@ -1287,7 +1432,7 @@ export class PremiumPresentation {
       const x0 = vert ? cx : cx - len / 2, x1 = vert ? cx : cx + len / 2, z0 = vert ? cz - len / 2 : cz, z1 = vert ? cz + len / 2 : cz;
       B.set({ tint: [1, 1, 1], base: 0, aoH: 0.2, aoMin: 0.7 }).bar(x0, z0, x1, z1, H, 0.022, 6).bar(x0, z0, x1, z1, 0.06, 0.012, 5);
       const n = Math.max(1, Math.round(len / 1.5));
-      for (let k = 0; k <= n; k++) { const t = k / n, px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t, end = k === 0 || k === n; B.cyl(px, pz, 0, H + 0.05, end ? 0.036 : 0.028, end ? 0.036 : 0.028, 8); B.box(px, H + 0.07, pz, end ? 0.085 : 0.07, 0.04, end ? 0.085 : 0.07, 0.012); }
+      for (let k = 0; k <= n; k++) { const t = k / n, px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t, end = k === 0 || k === n; B.cyl(px, pz, 0, H + 0.05, end ? 0.036 : 0.028, end ? 0.036 : 0.028, 8); B.box(px, H + 0.07, pz, end ? 0.085 : 0.07, 0.04, end ? 0.085 : 0.07, this.starterFront ? 0 : 0.012); }
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(len, H - 0.06), this.m.chain); mesh.position.set(cx, H / 2 + 0.03, cz); mesh.rotation.y = m.rotation.y;
       const map = this.m.chain.map; const uv = mesh.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len, uv.getY(i) * (H - 0.06)); void map;
       mesh.castShadow = true; mesh.receiveShadow = false; chain.add(mesh);
@@ -1376,7 +1521,7 @@ export class PremiumPresentation {
     const width = f * c.aspect;
     const starter = R.sim?.s?.unitRoles?.mapleTurnover && R.sim.s.mode === 'sandbox' && !R.sim.s.scenario?.id;
     const shift = starter && this.angle === 'street' && c.aspect < 0.8
-      ? 0.345 * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
+      ? (this.starterFront ? 0.47 : 0.345) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
     if (shift > 0) {
       c.translateX(shift);
       c.setViewOffset(width, f, -shift, 0, width, f);
@@ -1432,10 +1577,12 @@ export class PremiumPresentation {
       }
     }
     this.indoor = !!on;
-    const tgt = on ? 1.85 : 0;
+    const bay = on && this.starterFront && on.id===R.sim.s.unitRoles.mapleTurnover;
+    this.lamp.color.setHex(bay ? 0xfff1d9 : 0xffe2b8);
+    const tgt = on ? (bay ? 1.28 : 1.85) : 0;
     // Avoid the first few frames of dimness when entering a different room.
     this.lamp.intensity = tgt;
-    if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(on.x + on.w / 2 - (on.dir?.[0]||0)*on.w*0.17, (on.f || 0) * FLOOR_H + H - 0.15, on.y + on.h / 2 - (on.dir?.[1]||0)*on.h*0.17); }
+    if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(bay ? on.x+0.89 : on.x + on.w / 2 - (on.dir?.[0]||0)*on.w*0.17, (on.f || 0) * FLOOR_H + H - 0.15, on.y + on.h / 2 - (on.dir?.[1]||0)*on.h*0.17); }
   }
   // VA-01R2 (Eddie, Dec 17 6:08 PM PT): the default overhead view faces the street, so a portrait phone sees the
   // frontage head-on (plate 01); the original 45° corner view stays available. Rotation keeps its 90° steps from
@@ -1498,12 +1645,12 @@ export function installPremium(R) {
     if (!office || !gate || office.x !== 4 || office.y !== 23 || gate.x !== 10 ||
         yard.x !== 8 || yard.y !== 16 || rect.bottom - rect.top < 240) return false;
     const width = Math.max(14.35,14.8*this.canvas.clientWidth/(rect.bottom-rect.top));
-    this.center.set(gate.x-1.5,0,office.y-6.3);
+    this.center.set(gate.x-1.5,0,office.y-(this.premium.starterFront ? 5.9 : 6.3));
     this.zoom = this.frustum*this.aspect/width;
     this.updateCamera();
     for (let i=0;i<2;i++) {
       const edge=this.project(office.x-0.14,office.y+office.h+0.3,2.38);
-      this.pan(rect.left+10-edge.x,0);
+      this.pan(rect.left+(this.premium.starterFront ? 5 : 10)-edge.x,0);
     }
     this.tapZoom = {sim:this.sim,step:0,base:this.zoom,rect:{...rect}};
     return true;
