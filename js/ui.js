@@ -20,6 +20,7 @@ import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
 import { shopSummary, fmtC } from './retail.js';
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
 import { EVIDENCE_MIN, demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
+import {rentalSummary} from './connection.js';
 import { rescuePricing, rescueVacancies, rescueResults } from './rescueoperations.js';
 import { ReserveWait, sandboxReserveQuote, reserveQuote } from './reservewait.js';
 import { yardProgress, yardChoices, yardInventory, yardQuote } from './yardloop.js';
@@ -2859,7 +2860,7 @@ export class UI {
       const active = (a.leaseIds || []).map(id => s.leases[id]).filter(Boolean), behind = active.filter((L) => lateIds.has(L.id)).length;
       const units = active.map(L => `${s.objects[L.unit]?.num ?? L.unit}${lateIds.has(L.id) ? ` (${sim.stageOf(L).toLowerCase()})` : ''}`).join(', ');
       const events = (a.events || []).slice(-5).reverse();
-      rows.push(`<details class="item customer-account" data-account="${esc(String(a.id))}"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}${behind ? ` · ${behind} behind` : ''}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`);
+      rows.push(`<details class="item customer-account" data-account="${esc(String(a.id))}"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}${behind ? ` · ${behind} behind` : ''}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${active.map(L=>`<p class="note">${esc(rentalSummary(s,L))}</p>`).join('')}${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`);
     }
     if (accounts.length) h += `<p class="note">${accounts.length} property-specific customer accounts. Each rental has separate billing and collections. Most recent history is factual, not a loyalty score.</p>`;
     const cap = 8;
@@ -4925,7 +4926,7 @@ export class UI {
       const active = (a.leaseIds || []).map(id => s.leases[id]).filter(Boolean);
       const units = active.map(L => s.objects[L.unit]?.num ?? L.unit).join(', ');
       const events = (a.events || []).slice(-5).reverse();
-      return `<details class="item customer-account"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`;
+      return `<details class="item customer-account"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${active.map(L=>`<p class="note">${esc(rentalSummary(s,L))}</p>`).join('')}${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`;
     };
     return `<h3>Customer relationships</h3><p class="note">${accounts.length} property-specific customer accounts. Each rental has separate billing and collections. Most recent history is factual, not a loyalty score.</p><div class="list">${shown.map(item).join('')}</div>${accounts.length > 8 ? `<button class="btn sm" data-a="accountList">${this.accountListAll ? 'Show recent customers' : `Show all ${accounts.length} customers`}</button>` : ''}`;
   }

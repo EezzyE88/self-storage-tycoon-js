@@ -1074,16 +1074,17 @@ export class PremiumPresentation {
     }
     g.userData.lowDrop = true; g.visible = (R.quality ?? 2) > 0; this.group.add(g); this.extra.push(g);
   }
-  // VA-01R2 believable storage interiors: every occupied unit holds a deterministic set of tenant belongings
-  // (stacked cartons, plastic totes, shelving, a sofa or mattress), packed toward the back wall and clear of the
-  // door. Purely visual; vacant and turnover units stay empty, so the clean-out activity still reads correctly.
+  // Rebuild floor batches on tenancy or placement changes, never for a visit alone.
   buildContents(force) {
     const R = this.r, s = R.sim.s, units = Object.values(s.objects).filter((o) => o.type === 'unit' && o.cstate !== 'construction' && o.commercial === 'occupied' && o.dir);
-    const key = units.map((o) => o.id + ':' + o.x + ':' + o.y + ':' + (o.f || 0)).join(',');
+    const key = units.map(o => {
+      const l=s.leases?.[o.lease];
+      return [o.id,o.x,o.y,o.f||0,o.w,o.h,o.dir,o.size,o.lease,l?.tenant,
+        s.tenants?.[l?.tenant]?.accountId,JSON.stringify(l?.connection?.room)].join(':');
+    }).join(',');
     if (!force && key === this.contentsKey) return; this.contentsKey = key;
     if (this.contents) { for (const g of this.contents) { this.group.remove(g); g.traverse((c) => c.geometry && c.geometry.dispose()); this.extra = this.extra.filter((x) => x !== g); } }
     this.contents = [];
-    const hash = (a, k) => { let h = Math.imul(a * 2654435761 ^ k * 40503, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
     const byFloor = new Map();
     for (const o of units) {
       const f = o.f || 0; if (!byFloor.has(f)) byFloor.set(f, new Builder()); const B = byFloor.get(f), base = f * FLOOR_H + 0.02, d = o.dir;
@@ -1091,25 +1092,25 @@ export class PremiumPresentation {
       const along = d[0] ? o.h : o.w, depth = d[0] ? o.w : o.h, cx = o.x + o.w / 2, cz = o.y + o.h / 2;
       const at = (u, v) => { const lu = u - along / 2, lv = -depth / 2 + v; return d[0] ? [cx + lv * d[0], cz + lu * -d[0]] : [cx + lu * d[1], cz + lv * d[1]]; };
       const box = (u, v, y, su, sv, sy, tint) => { const [x, z] = at(u, v); B.set({ tint, base, aoH: 0.5, aoMin: 0.55 }).box(x, base + y + sy / 2, z, d[0] ? sv : su, sy, d[0] ? su : sv, 0.012); };
-      const r = (k) => hash(o.id, k), fill = 0.35 + r(1) * 0.45, maxV = Math.max(0.3, depth * fill);
-      const card = (k) => [0.7 + r(k) * 0.08, 0.53 + r(k + 1) * 0.07, 0.34 + r(k + 2) * 0.05];
-      let u = 0.08;
-      if (r(2) < 0.45 && along >= 1.2) { // steel shelving against the back wall with cartons on the shelves
-        const w = 0.8; box(u + w / 2, 0.14, 0, w, 0.24, 0.9, [0.3, 0.32, 0.34]);
-        for (let sh = 0; sh < 3; sh++) for (let k = 0; k < 3; k++) if (r(10 + sh * 3 + k) < 0.8) box(u + 0.14 + k * 0.26, 0.14, 0.04 + sh * 0.3, 0.22, 0.2, 0.18 + r(20 + k) * 0.06, card(30 + sh * 3 + k));
-        u += w + 0.06;
-      }
-      if (r(3) < 0.4 && along - u >= 1.05) { const w = 1.0; box(u + w / 2, 0.3, 0, w, 0.44, 0.2, r(4) < 0.5 ? [0.32, 0.36, 0.44] : [0.42, 0.38, 0.34]); box(u + w / 2, 0.1, 0.2, w, 0.16, 0.22, r(4) < 0.5 ? [0.3, 0.34, 0.42] : [0.4, 0.36, 0.32]); u += w + 0.06; }
-      else if (r(5) < 0.35 && along - u >= 0.5) { box(u + 0.24, 0.08, 0, 0.48, 0.12, 0.92, [0.88, 0.87, 0.84]); u += 0.56; } // mattress on edge
-      // cartons and totes stacked in columns along the back, deeper rows while the fill allows
-      for (let row = 0; row * 0.27 + 0.27 <= maxV; row++) {
-        for (let k = 0; u + k * 0.27 + 0.25 <= along - 0.06; k++) {
-          const n = Math.floor(1 + r(100 + row * 17 + k) * (row ? 2 : 3)); let y = 0;
-          for (let j = 0; j < n; j++) { const tote = r(200 + row * 31 + k * 7 + j) < 0.22, h = tote ? 0.16 : 0.18 + r(300 + k + j) * 0.08;
-            box(u + k * 0.27 + 0.125, 0.04 + row * 0.27 + 0.11, y, 0.23, 0.22, h, tote ? (r(400 + k) < 0.5 ? [0.2, 0.32, 0.55] : [0.55, 0.56, 0.58]) : card(500 + row * 9 + k + j)); y += h + 0.004; }
+      const load=R.sim.tenantBelongings?.(o);
+      if(!load) continue;
+      const {box:layout,plan,p}=load, cw=along/layout.cols, ch=depth*.84/layout.rows;
+      const kit={'Blue kit':[.14,.34,.72],'Key kit':[.66,.32,.11],'Art kit':[.5,.26,.53],'Day kit':[.18,.48,.35]};
+      const colors=[[.47,.31,.2],[.52,.69,.71],kit[p.kit],[.69,.5,.32]];
+      layout.items.forEach((item,i)=>{
+        const {at:cell,turn}=plan[i], w=turn?1:item.w, h=turn?item.w:1;
+        const x=(cell%layout.cols+w/2)*cw, z=(Math.floor(cell/layout.cols)+h/2)*ch;
+        const width=Math.min(.46,cw*.78)*w, length=Math.min(.42,ch*.8)*h;
+        if(item.name==='Desk') {
+          box(x,z,.36,width,length,.05,colors[i]);
+          for(const side of [-1,1]) box(x+side*width*.4,z,0,width*.1,length,.36,colors[i]);
+        } else {
+          const height=[.39,.48,.22,.31][i];
+          box(x,z,0,width,length,height,colors[i]);
+          box(x,z,height,width*.99,length*.99,.025,[.79,.73,.62]);
+          if(i===3) box(x,z,height+.025,width*.1,length,.012,[.25,.27,.29]);
         }
-        u = 0.08;
-      }
+      });
     }
     for (const [f, B] of byFloor) { if (B.empty()) continue; const mesh = new THREE.Mesh(B.geometry(), this.m.fabric); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.f = f; this.group.add(mesh); this.extra.push(mesh); this.contents.push(mesh); }
   }

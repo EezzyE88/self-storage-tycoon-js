@@ -1,6 +1,7 @@
 import {movingOffers,openMove,forecast,leaveMove} from './moving.js';
 import {arrange,inspect} from './packing.js';
 
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const title={6:'Load cart',17:'Transfer',22:'Organize'};
 const button=(value,text,attr='')=>`<button data-a="moving" data-v="${value}" ${attr}>${text}</button>`;
 export function movingEntry(offers) {
@@ -28,7 +29,7 @@ export function moveAction(ui,v) {
     ui.requestPanel=false;
     ui.pauseForPopup('modal');
     const offers=movingOffers(sim);
-    const rows=offers.map(q=>button(q.key,`<b>${title[q.id]} · ${q.unit}</b> ${q.id===17?
+    const rows=offers.map(q=>button(q.key,`<b>${title[q.id]} · ${q.unit}</b> ${escapeText(q.name)} ${q.id===17?
       '→ '+q.dest+' · drive-up · $'+q.price+'/mo':q.id===6?'· Cart '+q.cart:'· Clear my aisle'}`)).join('');
     panel(ui,'Moving requests',`<p>Paused · One service per visit. Tenants continue on their own if you pass.</p>
       <div class="move-list">${rows||'No current requests.'}</div>
@@ -88,14 +89,16 @@ export function moveAction(ui,v) {
   }
   const quote=q.id===17?`<p>Move to ${q.dest} · drive-up F1, same climate. $${q.rent} → $${q.price}/mo from day ${q.bill}. $0 today. Same lease. Old unit needs cleaning. Cancel to stay.</p>`:'';
   const request=q.id===6?'Help me load. Separate glass from furniture by trip for extra care. Kit near the handle.':
-    'Please put glass opposite furniture, kit by door.';
+    'Glass opposite furniture · kit by the door for easy access.';
   const status=f.trips?`${f.trips} trip${f.trips===1?'':'s'} · ${f.safe?'Glass protected':'Glass exposed'} · ${f.easy?'Kit handy':'Kit buried'}<br>
     ${q.wait} → ${f.wait} visit min · up to +${f.gain} satisfaction pts<br>
-    ${f.owner?'Owner '+(f.minutes+f.terms)+' min':'Owner unavailable'} · Porter ${f.porter?f.minutes+'m':'out'}${f.terms?' · Manager '+(f.manager?'10m':'out'):''}`:'Place all four groups. No loose stacks.';
+    ${f.owner?'Owner '+(f.minutes+f.terms)+' min':'Owner unavailable'} · Porter ${f.porter?escapeText(f.porter.name)+' '+f.minutes+'m':'out'}${f.terms?' · Manager '+(f.manager?'10m':'out'):''}`:'Place all four groups. No loose stacks.';
   const trips=box.cart?[0,1].map(i=>button('trip:'+i,`Trip ${i+1} · ${f.weights[i]}/8`,`aria-pressed="${d.trip===i}"`)).join(''):`<b>Load ${f.weights[0]}/10</b>`;
   panel(ui,`${title[q.id]} · ${q.unit}`,`
     <b>${q.size} · ${q.access} F${q.floor} ${q.cart?'· Cart '+q.cart:''}</b>
-    ${quote}<p>${request}</p>
+    ${quote}<p><b>${escapeText(q.name)}</b> · ${q.p.personality} · ${q.p.life}<br>“${q.p.voice} ${q.p.ask}”</p>
+    ${q.previous?`<p>Last time · ${escapeText(q.previous)}${q.ready?' · Kit already handy saves 5 min on a handy layout.':''}</p>`:''}
+    <small>${request}</small>
     <div class="move-row">${button('assist:0','Quick layout')}${button('assist:1','Protect glass')}</div>
     <div class="move-row">${items}</div>
     <div class="move-row">${trips}${button('turn',d.turn?'Vertical':'Rotate',selected.w===1?'disabled':'')}${button('undo','Undo',d.undo.length?'':'disabled')}${button('reset','Reset')}</div>

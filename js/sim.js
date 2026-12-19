@@ -47,6 +47,7 @@ import {
 import { financeState, FINANCIAL_MINUTE, cents, committed, position, reserve, outlook, recordCash, cashWindow, firstFinancialDay, financialTime, termInstallment, termBalanceFloor } from './finance.js';
 import { operations, diagnostics, staffingEvidence, investment, growthReadiness, planDailyCost } from './economics.js';
 import { rollingShopperPeriod, lossesInPeriod } from './reporting.js';
+import {room,returnVisit,visitMean} from './connection.js';
 import { ensureCustomerAccounts, customerHistory, returningAccount } from './customeraccounts.js';
 import { normalizeSupplies, sellAtCounter } from './supplies.js';
 import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, recordRetailWork, shopAction, RETAIL_TASKS, RETAIL, retailRand, retailRoleCan } from './retail.js';
@@ -4035,7 +4036,9 @@ export class Sim {
     this.emit('rollup', { x: u.x, y: u.y, f: u.f || 0, open: true });
     if (u.access === 'interior' && this.D.lit[u.f || 0][this.idx(Math.floor(ag.x), Math.floor(ag.y))] < 0.4) { ag.exp.dark = true; this.thought(ag, 'The hallway is dark.', 'bad'); }
   }
+  tenantBelongings(u) { return room(this.s,u); }
   finishAtUnit(ag, u) {
+    returnVisit(this,ag,u);
     const s = this.s;
     u.doorOpen = false; this.emit('rollup', { x: u.x, y: u.y, f: u.f || 0, open: false });
     ag.carry = false;
@@ -4202,7 +4205,7 @@ export class Sim {
     if (ag.failed) { dims.access = Math.min(dims.access, 0.2); dims.convenience = Math.min(dims.convenience ?? 1, 0.2); }
     for (const [k, v] of Object.entries(dims)) s.exp[k] = s.exp[k] * 0.93 + v * 0.07;
     const tn = ag.tenant && s.tenants[ag.tenant];
-    if (tn) { const vals = Object.values(dims); const m = vals.reduce((a, b) => a + b, 0) / vals.length; tn.sat = tn.sat * 0.82 + m * 0.18; tn.last = dims; }
+    if (tn) { const m = visitMean(tn,s.leases[tn.lease],dims); tn.sat = tn.sat * 0.82 + m * 0.18; tn.last = dims; }
     // a few positive notes so thoughts are not only complaints
     if (u && u.access === 'interior' && ag.elevWaited != null && ag.elevWaited < 6 && this.rnd() < 0.3) this.thought(ag, 'That elevator was quick.', 'good');
   }

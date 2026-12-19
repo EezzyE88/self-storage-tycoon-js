@@ -1,6 +1,7 @@
 // The visit holds the cart and expires on its ordinary clock. Only a completed
 // service marks the visitor. Drafts, quotes and claims never enter a save.
-import {manifest, inspect} from './packing.js';
+import {profile,loadFor,remember,goodwill,room} from './connection.js';
+import {inspect} from './packing.js';
 import {chargeStaffMinutes} from './delegation.js';
 import {recordWorkCategory} from "./workreport.js";
 import {toMin} from './worktime.js';
@@ -62,14 +63,18 @@ export function movingOffers(sim) {
     const v=visitor(sim,agent);
     if(!v) continue;
     const {a,u,t,l,cart}=v;
+    const p=profile(t,l), previous=l.connection?.last;
+    const prior=previous && room(s,u);
+    const ready=prior && inspect(prior.box,prior.plan).easy;
     const offer=(id,d=null)=>{
       const price=d?sim.askFor(d):l.rent;
       const key=[a.id,id,d?.id||0].join('-');
       const terms=JSON.stringify([key,s.t,u.num,t.sat,a.t0,a.wait,a.vt,u.id,u.size,u.env,u.access,u.f,t.id,t.accountId,
-        l.id,l.rent,l.nextBill,price,cart?.id,cart?.uses,d?.num]);
+        l.id,l.rent,l.nextBill,price,l.connection,cart?.id,cart?.uses,d?.num]);
       offers.push({key,terms,id,unit:u.num,size:u.size,floor:1+(+u.f||0),access:u.access,
         dest:d?.num,rent:l.rent,price,bill:l.nextBill,wait:a.wait,cart:cart?+cart.id:null,
-        box:manifest(a.id+l.id,id===6,u.size)});
+        p,name:t.name,previous:previous?.note,ready:!!ready,
+        box:loadFor(p,u.size,id===6)});
     };
     if(cart && a.needCart && u.access==='interior') offer(6);
     for(const d of destinations(sim,v)) offer(17,d);
@@ -96,10 +101,10 @@ export function forecast(sim,q,plan,escort=false) {
   if(!fit.trips) return fit;
   const terms=q.id===17?10:0;
   const minutes=(escort?5:0)+(q.id===6?10:q.id===17?35:20)+5*(q.floor-1)+
-    10*(fit.trips-1)+(fit.safe?5:0)+(fit.easy?5:0);
+    10*(fit.trips-1)+(fit.safe?5:0)+(fit.easy && !q.ready?5:0);
   const owner=crew(sim,'owner',minutes+terms), porter=crew(sim,'porter',minutes);
   const manager=terms && crew(sim,'manager',terms);
-  const gain=(fit.easy?1:0)+(fit.safe?1:0)+(q.id===17?1:0);
+  const gain=goodwill(q.p,fit)+(q.id===17?1:0);
   const wait=Math.max(1,q.wait+minutes-(q.id===6?40:0));
   return {...fit,minutes,terms,wait,gain,owner,porter,manager,delegate:!!(porter && (!terms || manager))};
 }
@@ -153,6 +158,7 @@ export function settleMove(sim,{token,plan,delegate=false,escort=false}) {
   if(escort) v.a.escortCart=true;
   v.a.movingDone=q.id;
   v.a.wait=f.wait;
+  remember(sim,v,q,plan,f,delegate);
   const old=v.t.sat;
   v.t.sat=Math.min(1,old+f.gain/100);
   claims.delete(sim);
