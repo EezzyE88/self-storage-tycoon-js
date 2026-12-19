@@ -1957,3 +1957,7 @@ body.premium-ui #hubfp .hm-panel[data-bay] summary:focus-visible {
   outline-offset:-2px;
 }
 body.premium-ui #hubfp .hm-panel[data-bay] details + .hm-row { margin-top:0; }
+/* Expanded report needs one extra row on the short phone. Longer reports scroll. */
+body.premium-ui #hubfp .hm-panel[data-bay="1007"]:has(details[open]) {
+  max-height:46dvh;
+}
