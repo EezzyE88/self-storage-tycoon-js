@@ -326,7 +326,14 @@ export class PremiumPresentation {
       F.b = {}; F.mesh.userData.f = F.f; this.group.add(F.mesh);
     }
   }
+  // The classic renderer masks work markers in the open bay by zeroing
+  // instance matrices. Its batch key does not change when the door lifts.
+  starterWorkHidden() {
+    const R=this.r;
+    return !!(R.fpCam && this.starterFront && R.fpOpen?.has(R.sim.s.unitRoles.mapleTurnover));
+  }
   buildRooms() {
+    this.workHidden=this.starterWorkHidden();
     const R = this.r, oh = R.openHouse, mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), col = new THREE.Color();
     for (const b of oh.batches.values()) {
       const B = this.floorBuilders(b.f), base = b.f * FLOOR_H;
@@ -374,6 +381,7 @@ export class PremiumPresentation {
             break;
           }
           case 'ohTool': { // red steel toolbox with a lid seam, carry handle and latches
+            if (this.workHidden && p.work && o.id===R.sim.s.unitRoles.mapleTurnover) break;
             B('paint').set({ tint: [0.5, 0.09, 0.07], base: y - h / 2, aoH: 0.08, aoMin: 0.6 }).box(x, y, z, w, h, d, 0.012);
             B('steel').set({ tint: [1, 1, 1], base: y }).box(x, y + h * 0.18, z, w * 1.01, h * 0.06, d * 1.01, 0.002);
             B('galv').set({ base: y }).bar(x - (w >= d ? w * 0.28 : 0), z - (w >= d ? 0 : d * 0.28), x + (w >= d ? w * 0.28 : 0), z + (w >= d ? 0 : d * 0.28), y + h / 2 + 0.035, 0.008, 6);
@@ -593,7 +601,7 @@ export class PremiumPresentation {
         part(Gt,steel,0.156,0.91,0.26,0.012,0.089,0.071);
         part(Gt,steel,0.54,1.165,0.26,0.85,0.018,0.018);
         part(B,ink,0.89,1.15,0.5,0.15,0.065,0.61);
-        part(L,[1,0.97,0.89],0.89,1.11,0.50,0.098,0.032,0.55);
+        part(L,[0.62,0.66,0.64],0.89,1.11,0.50,0.098,0.032,0.55);
         for(const z of [0.27,0.73]) part(Gt,steel,0.89,1.11,z,0.12,0.044,0.012);
       }
       // ceiling fixture: a vapor-proof batten near the back wall
@@ -1540,7 +1548,7 @@ export class PremiumPresentation {
     if ((this.r.quality ?? 2) !== this.qApplied) this.applyQuality(this.r.quality ?? 2);
     if ((this.contentsT = (this.contentsT || 0) + dt) > 1) { this.contentsT = 0; this.buildContents(false); }
     const R = this.r;
-    if (R.openHouse && R.openHouse.key !== this.ohKey) { this.ohKey = R.openHouse.key; this.rebuildRoomsOnly(); }
+    if (R.openHouse && (R.openHouse.key !== this.ohKey || this.workHidden!==this.starterWorkHidden())) { this.ohKey = R.openHouse.key; this.rebuildRoomsOnly(); }
     // Room and fence layers follow the classic floor rules exactly (the classic batches keep their visibility flags).
     const vis = new Map(); for (const ch of R.staticG.children) if (ch.userData.decoration === 'openHouse') vis.set(ch.userData.f, (vis.get(ch.userData.f) || false) || ch.visible);
     for (const F of this.floors.values()) F.mesh.visible = vis.has(F.f) ? vis.get(F.f) : this.floorVisible(F.f);
@@ -1579,10 +1587,10 @@ export class PremiumPresentation {
     this.indoor = !!on;
     const bay = on && this.starterFront && on.id===R.sim.s.unitRoles.mapleTurnover;
     this.lamp.color.setHex(bay ? 0xfff1d9 : 0xffe2b8);
-    const tgt = on ? (bay ? 1.28 : 1.85) : 0;
+    const tgt = on ? (bay ? 1.02 : 1.85) : 0;
     // Avoid the first few frames of dimness when entering a different room.
     this.lamp.intensity = tgt;
-    if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(bay ? on.x+0.89 : on.x + on.w / 2 - (on.dir?.[0]||0)*on.w*0.17, (on.f || 0) * FLOOR_H + H - 0.15, on.y + on.h / 2 - (on.dir?.[1]||0)*on.h*0.17); }
+    if (on) { const H = on.access === 'drive' ? 1.25 : 1.05; this.lamp.position.set(bay ? on.x+0.75 : on.x + on.w / 2 - (on.dir?.[0]||0)*on.w*0.17, (on.f || 0) * FLOOR_H + H - (bay ? 0.24 : 0.15), on.y + on.h / 2 - (on.dir?.[1]||0)*on.h*0.17); }
   }
   // VA-01R2 (Eddie, Dec 17 6:08 PM PT): the default overhead view faces the street, so a portrait phone sees the
   // frontage head-on (plate 01); the original 45° corner view stays available. Rotation keeps its 90° steps from

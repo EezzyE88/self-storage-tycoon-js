@@ -130,7 +130,7 @@ export function moveOutActivity(o) {
     const brace = new THREE.Mesh(geos.box, K.brace); brace.scale.set(0.05, 0.03, 0.02); brace.position.set(0, 0.07, 0); broom.add(brace);
     const br = new THREE.Mesh(geos.box, K.fiber); br.scale.set(0.235, 0.04, 0.044); br.position.y = 0.018; broom.add(br); tool.add(broom);
     const mop = new THREE.Group(); for (let i = 0; i < 9; i++) { const st = new THREE.Mesh(geos.cyl, K.mop); st.scale.set(0.012, 0.06, 0.012); st.position.set((i - 4) * 0.02, 0.025, (i % 3 - 1) * 0.015); st.rotation.z = (i - 4) * 0.08; mop.add(st); } tool.add(mop);
-    tool.userData = { broom, mop }; tool.visible = false; grp.add(tool);
+    tool.userData = { broom, mop, handle }; tool.visible = false; grp.add(tool);
     // dust puffs and droplets
     const pt = puffTex();
     for (let i = 0; i < 18; i++) { const sm = new THREE.SpriteMaterial({ map: pt, transparent: true, depthWrite: false, color: 0xb9a888, opacity: 0 }); mats.push(sm); const sp = new THREE.Sprite(sm); sp.scale.set(0.12, 0.12, 1); sp.visible = false; grp.add(sp); puffs.push({ sp, life: 0 }); }
@@ -464,7 +464,14 @@ export function moveOutActivity(o) {
         // push broom: walking with the stick sweeps (or mops) the strip just ahead of you
         if (!toolOn && lastP && Math.hypot(P.x - lastP.x, P.z - lastP.z) > 0.004) { const q = toLocal(at.x, at.z); if (q.a > -0.1 && q.a < 1.1 && q.d > -0.1 && q.d < 1.1 && brush(q.a, q.d)) progress(); }
         lastP = { x: P.x, z: P.z };
-        tool.position.set(at.x, f * ctx.FLOOR_H + 0.1, at.z); tool.rotation.set(0, P.yaw, 0); tool.rotateX(0.95 + (toolOn ? Math.sin(clock * 18) * 0.06 : 0)); // VA-01R1: the handle leans back toward your hands and out of frame instead of pointing at the lens
+        tool.position.set(at.x, f * ctx.FLOOR_H + (starterBay ? 0.012 : 0.1), at.z);
+        tool.rotation.set(0, P.yaw, 0);
+        const rake=0.95 + (toolOn ? Math.sin(clock * 18) * 0.06 : 0);
+        if(starterBay) {
+          // The head stays planted. Only the shaft rocks with the stroke.
+          tool.userData.handle.rotation.x=rake;
+          tool.userData.handle.position.set(0,0.053+Math.cos(rake)*0.31,Math.sin(rake)*0.31);
+        } else tool.rotateX(rake); // VA-01R1: the handle leans back toward your hands and out of frame instead of pointing at the lens
       }
       if (dirty && (!paused || stroke)) drawFloor();
       renderPanel();
