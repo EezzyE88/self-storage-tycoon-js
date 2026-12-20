@@ -2073,3 +2073,20 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 .move-panel .layouts button:focus-visible,.move-panel summary:focus-visible { outline:3px solid #904909 }
 .career-story progress { width:100%; accent-color:#127265 }
 .career-story .chapter button { min-height:44px; white-space:normal; margin-block:3px }
+
+#ui #rhythm:has(#desk:not([hidden])) {display:flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:16px}
+#rhythm #desk:not([hidden]) {display:grid;align-content:center;text-align:left;min-width:0;padding:3px 9px;border-right:1px solid #74928b}
+#desk b,#desk small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#desk small {color:#c9e3de;font-size:12px;font-weight:500}
+#desk b {color:#ffd991;font-size:15px}
+.desk-panel article {border-radius:14px;padding:10px;background:#f2e8d5;margin-bottom:6px}
+.desk-panel article h3,.desk-panel article p {margin:2px 0 6px}
+.desk-panel article button {padding:6px;margin-bottom:3px}
+.desk-panel .desk-record {background:#dcece6}
+.desk-panel article button:first-of-type {background:#145651;color:white}
+.desk-panel .move-body {overflow-wrap:anywhere}
+.desk-panel button {font-size:clamp(13px,.85rem,20px)}
+#ui .viewctl .floorseg button[data-v="0"] {font-size:12px;padding-inline:0;white-space:nowrap}
+.modal-bg:has(.desk-panel) {animation:none}
+#ui .desk-panel h3 {text-transform:none;letter-spacing:0;font-size:1rem}
+#ui .desk-panel article p,#ui .desk-panel article small {font-size:.875rem;line-height:1.3}

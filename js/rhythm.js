@@ -160,13 +160,14 @@ export class Rhythm {
     const u=this.ui,box=u.$('rhythm'),button=u.$('timeToggle');
     box.hidden=!!(u.title||u.modalOpen()||u.tab||u.tool||u.sel||u.hub||u.popupBlocks?.size||
       u.g.showcase?.photo||u.reserveWait?.active||u.reserveWait?.pending||!this.available());
-    if(box.hidden){this.menu=false;return;}
+    if(box.hidden){this.menu=false;u.paintDesk?.(true);return;}
     const result=u.$('timeResult');
     result.hidden=!this.result || this.menu || !!this.run || u.sim.s.speed!==0;
     if(!result.hidden && result.textContent!==this.result)result.textContent=this.result;
     u.$('timeReview').hidden=result.hidden;
     const choices=u.$('timeChoices');
     choices.hidden=!this.menu;
+    u.paintDesk?.(this.menu||!!this.run||!result.hidden);
     if(this.menu){
       choices.querySelector('[data-v=visit]').disabled=!u.careEnabled()||u.moveQuiet===u.sim.day;
       const watch=choices.querySelector('[data-v=watch]');

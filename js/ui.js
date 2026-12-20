@@ -263,6 +263,7 @@ export class UI {
           <button data-a="rhythm" data-v="week">Next review · up to 7 days</button>
         </div>
         <button hidden data-a="shiftReview" id="timeReview">Review shift</button>
+        <button id="desk" hidden data-a="desk" aria-haspopup="dialog"><b></b><small></small></button>
         <button data-a="rhythm" id="timeToggle" aria-controls="timeChoices">Advance</button>
       </div>`;
     this.$ = (id) => document.getElementById(id);
@@ -404,6 +405,7 @@ export class UI {
     this.g.audio.unlock();
     const a = el.dataset.a, v = el.dataset.v;
     if (this.g.saveStartup) return;
+    if(el.closest?.('.desk-panel') && ['cmd','staffHelp','mg01','hubWalk'].includes(a))this.closeModal();
     if(a==='rhythm')return v ? this.rhythm.start(v) : this.rhythm.toggle();
     this.rhythm?.stop();
     if (a.startsWith('designer')) { this.g.designer?.action(a, v); return; }
@@ -503,6 +505,25 @@ export class UI {
         this.rend.zoomBy(4/this.rend.zoom);
         this.rend.lookAt(agent.x-.5,agent.y-.5);
         this.toast((st.name||ROLES[st.role].name)+' · Floor '+(1+(agent.f||0))+' · paused');
+        break;
+      }
+      case 'desk':
+        if(this.lensVisit){
+          const w=this.lensVisit;this.lensVisit=null;
+          if(w.sim===this.sim){this.setView(w.view);this.rend.applyCamState(w.before);}
+          break;
+        }
+        this.openDesk(+v||0);break;
+      case 'deskLook': {
+        if(+el.dataset.ptk!==this.g.company.active)break;
+        const s=this.sim.s,person=el.dataset.person==='1';
+        const o=person?s.agents.find(a=>a.id===+v&&!a.hidden):s.objects[+v];
+        if(!o)break;
+        const before=this.rend.camState(),view=this.rend.view;
+        this.closeModal();this.setView(o.f||0);
+        this.rend.zoomBy(4/this.rend.zoom);
+        this.rend.lookAt(o.x-.5+(person?0:(o.w||1)/2),o.y-.5+(person?0:(o.h||1)/2));
+        this.lensVisit={sim:this.sim,before,view,actor:person?o:null,cam:this.rend.camState(),floor:this.rend.view};
         break;
       }
       case 'shiftReview': this.showShift();break;
@@ -731,7 +752,12 @@ export class UI {
       case 'tutWhy': this.tutWhy = !this.tutWhy; this.renderTut(true); break;
       case 'menu': this.showMenu(); break;
       case 'handbook': this.showHandbook(); this.sfx('click'); break;
-      case 'modalClose': this.closeModal(); break;
+      case 'modalClose': {
+        const desk=el.closest?.('.desk-panel');
+        this.closeModal();
+        if(desk){this.rhythm.paint();this.$('desk').focus();}
+        break;
+      }
       case 'tabFromModal': this.closeModal(); this.setTab(v); break;
       case 'secureMode': this.securePaint = v; this.secureArea = null; this.replan(); break;
       case 'secureShortcut': {
@@ -951,9 +977,13 @@ export class UI {
   syncFloorUi() {
     if (!this.root || !this.root.querySelectorAll) return;
     const v = this.rend.view, upper = Number.isInteger(v) && v > 0, proposed = upper && this.verticalQuote && this.verticalQuote.f === v;
-    const label = upper ? `F${v + 1}${proposed ? ' new' : ''} ▾` : 'Floors', key = String(v) + label;
+    const plain=this.sim?.s?.sb?.kind==='business';
+    const label = upper ? `F${v + 1}${proposed ? ' new' : ''} ▾` : 'Floors', key = String(v) + label + plain;
     if (this.hFloorKey === key) return; this.hFloorKey = key;
     for (const b of this.root.querySelectorAll('#floors button')) b.classList.toggle('on', b.dataset.a === 'floorChoose' ? upper : String(b.dataset.v) === String(v));
+    for(const b of this.root.querySelectorAll('#floors button')){
+      if(b.dataset.a==='view')b.textContent=b.dataset.v==='ext'?(plain?'Yard':'EXT'):(plain?'Floor 1':'F1');
+    }
     const fb = this.root.querySelector('[data-a="floorChoose"]'); if (fb) { fb.textContent = label; fb.setAttribute('aria-pressed', upper ? 'true' : 'false'); }
   }
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
@@ -961,6 +991,7 @@ export class UI {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
     this.featuredMove=null;
+    this.lensVisit=null;this.nextDeskPaint=0;
     this.rhythm?.propertyChanged();
     if(this.rhythm)this.rhythm.result=null;
     this.peopleMode='recent';this.peoplePage=0;this.passedVisit=null;
@@ -2735,6 +2766,93 @@ export class UI {
   feedbackCardHtml() {
     const s = this.sim.s, bad = s.thoughts.filter((t) => t.kind === 'bad').length, req = s.convos.filter((c) => !this.sim.reviewHeld(c)).length;
     return `<h3>Customer feedback</h3><section class="feedback-card"><p class="note">${bad} recent report${bad === 1 ? '' : 's'} · ${req} request${req === 1 ? '' : 's'}. Each report says what happened and where.</p><button class="btn" data-a="feedback">Feedback</button></section>`;
+  }
+  // Only disclose a visitor while physically present. The quiet alternative
+  // is a lease record, never an invitation attributed to an absent person.
+  deskScene() {
+    const s=this.sim.s;
+    const visible=a=>!a.hidden && Number.isFinite(a.x+a.y);
+    const guest=s.agents.find(a=>a.kind==='cust' && visible(a) && s.tenants[a.tenant] &&
+      s.leases[s.tenants[a.tenant].lease]?.unit===a.unit);
+    const job=s.tasks.find(t=>t.type==='makeready' && s.objects[t.obj]) ||
+      s.tasks.find(t=>t.assigned && s.agents.some(a=>visible(a)&&a.task===t.id)) || s.tasks[0];
+    const worker=job && s.staff.find(st=>st.id===job.assigned);
+    const person=guest || (worker && s.agents.find(a=>visible(a)&&a.sid===worker.id&&a.task===job.id));
+    const tenant=guest && s.tenants[guest.tenant];
+    const title=tenant?.name || worker?.name || job?.label || 'Tenant records';
+    const sub=guest ? (guest.cart?'With a cart':guest.carry?'Carrying a load':'On site')+' · '+s.objects[guest.unit]?.num :
+      worker ? job.label : job ? (job.assigned?'Review work':'Choose who handles it') : 'People & property';
+    return {job,guest,person,worker,title,sub};
+  }
+  paintDesk(hide) {
+    const button=this.$('desk');
+    if(!button)return;
+    if(button.hidden!==hide)button.hidden=hide;
+    const w=this.lensVisit,r=this.rend;
+    if(w && (hide||w.sim!==this.sim||r.view!==w.floor||w.cam.zoom!==r.zoom||
+      w.cam.x!==r.center.x||w.cam.z!==r.center.z||w.cam.rot!==r.rot))this.lensVisit=null;
+    if(hide)return;
+    const now=performance.now();
+    if(!this.lensVisit && this.lastDeskSim===this.sim && now<this.nextDeskPaint)return;
+    this.nextDeskPaint=now+160;this.lastDeskSim=this.sim;
+    let {title,sub}=this.deskScene();
+    if(this.lensVisit){
+      const a=w.actor,s=this.sim.s;
+      const present=a && s.agents.includes(a)&&!a.hidden&&(a.f||0)===r.view;
+      if(present && s.speed && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+        const dx=a.x-r.center.x,dz=a.y-r.center.z;
+        if(Math.hypot(dx,dz)>.35){
+          r.lookAt(r.center.x-.5+dx*.28,r.center.z-.5+dz*.28);
+          w.cam=r.camState();
+        }
+      }
+      title='Return to overview';
+      sub=present?s.tenants[a.tenant]?.name||s.staff.find(x=>x.id===a.sid)?.name||'On site':a?'Out of view':'Unit view';
+    }
+    button.setAttribute('aria-haspopup',this.lensVisit?'false':'dialog');
+    if(button.firstElementChild.textContent!==title)button.firstElementChild.textContent=title;
+    if(button.lastElementChild.textContent!==sub)button.lastElementChild.textContent=sub;
+  }
+  openDesk(offset=0) {
+    if(!this.rhythm.available())return;
+    const sim=this.sim,s=sim.s,C=this.g.company,k=C.active;
+    const {job,guest,person,worker}=this.deskScene();
+    const leases=Object.values(s.leases).filter(l=>s.objects[l.unit]?.lease===l.id && s.tenants[l.tenant]);
+    leases.sort((a,b)=>s.tenants[a.tenant].sat-s.tenants[b.tenant].sat || a.id-b.id);
+    const live=guest && leases.find(l=>l.tenant===guest.tenant);
+    const l=live||leases[offset%leases.length], t=l&&s.tenants[l.tenant],p=t&&profile(t,l);
+    const unit=job&&s.objects[job.obj],owner=s.staff.find(w=>w.role==='owner');
+    const act=(a,v,label)=>`<button data-a="${a}" data-v="${v}"${this.ptAttr(k)}>${esc(label)}</button>`;
+    let work='';
+    if(job && !guest){
+      const hours=sim.taskHours(job);
+      const own=!job.assigned&&owner&&sim.roleCan('owner',job)&&sim.workRemaining(owner)>=hours;
+      work=`<article><h3>${esc(job.label)}</h3>
+        ${job.assigned?`<p>${esc(worker?.name||'Vendor')} · ${pct(job.prog||0)} complete</p><small>${esc(this.jobWait(job))}</small>`:
+        `<p>${job.type==='makeready'?'Inspect and clean before renting. ':''}${hours}h of work${owner?' · '+sim.workRemaining(owner)+'h left for you':''}</p>
+        ${job.type==='makeready'?this.moveOutButton(job,''):''}
+        ${own?this.cmdBtn('Send owner · '+hours+'h',{type:'ownerTask',task:job.id,forceOwner:true}):''}
+        ${this.delegationHtml(job)}`}
+        </article>`;
+    }
+    const target=person||unit;
+    const help=live && this.careEnabled() && this.moveQuiet!==sim.day &&
+      movingOffers(sim).find(q=>q.lease===l.id&&!this.rhythm.declined(q));
+    const record=l?`<article class="desk-record"><small>${live?'On site':'Tenant record'} · Unit ${s.objects[l.unit].num} · ${pct(t.sat)} satisfied</small>
+      <h3>${esc(t.name)} · ${esc(p.life)}</h3><p>“${esc(p.voice)}”</p>
+      ${help?act('moving','list','Offer help'):''}
+      ${act('personCard',l.id,'Service & history')}
+      ${!live&&leases.length>1?act('desk',offset+1,'Next tenant'):''}</article>`:'';
+    this.pauseForPopup('modal');
+    const root=this.$('modal');
+    root.innerHTML=`<div class="modal-bg"><section class="modal move-panel desk-panel" role="dialog" aria-modal="true" aria-labelledby="desk-title">
+      <h2 id="desk-title" tabindex="-1">${esc(C.props[k].name)}</h2>
+      <div class="move-body">${work}${record}
+      <div class="move-row">${act('shiftReview',0,C.props.length>1?'All properties · '+C.props.length:'Shift review')}${act('careerStory',0,'Career Stories')}</div>
+      </div><footer>${act('modalClose',0,'Back')}${target?act('deskLook',target.id,person?'See '+(live?t.name:worker.name):'View location'):''}
+      ${this.hubEligible()?act('hubWalk',0,'Walk site'):''}</footer></section></div>`;
+    root.querySelector('h2').focus();
+    root.querySelector('[data-a="deskLook"]')?.setAttribute('data-person',person?'1':'0');
   }
   showShift(){
     const C=this.g.company;
@@ -5036,7 +5154,7 @@ export class UI {
   renderCoach() {
     const s = this.sim.s, el = this.$('coach');
     const hide = !!this.root.querySelector?.('.viewctl.open') || this.title || this.modalOpen() || (s.tut && s.tut.on && !s.tut.done) || !!s.lesson || !!s.lessonOffer || this.root.classList.contains('has-sheet') || !!this.toasts?.length;
-    const h = hide ? null : this.coachHint(); this.coachAct = h && h.act;
+    let h = hide ? null : this.coachHint(); if((/^(Nearly full:|Unit 1007 · Inspect)/.test(h?.text)) && this.$('desk')?.hidden===false && !this.$('rhythm')?.hidden)h=null; this.coachAct = h && h.act;
     if (!h) { if (!el.hidden) { el.hidden = true; this.root.classList.remove('has-coach'); } return; }
     if(h.kind==='ok' && !h.act) { el.hidden=true; this.root.classList.remove('has-coach'); return; }
     const key = h.text + '|' + h.kind + '|' + this.ownerStatus();
