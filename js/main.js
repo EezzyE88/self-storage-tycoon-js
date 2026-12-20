@@ -842,7 +842,13 @@ const mapTap = (e) => {
   if (game.ui.tool) {
     if (prev) clearTimeout(mapTapTimer);
     const tap = { t: now, x: e.clientX, y: e.clientY }; lastMapTap = tap;
-    mapTapTimer = setTimeout(() => { if (lastMapTap === tap) lastMapTap = null; mapTapTimer = null; }, DOUBLE_TAP_MS);
+    const lane=game.ui.drawnLane;
+    const cell=lane && game.rend.cellAt(tap.x,tap.y);
+    mapTapTimer = setTimeout(() => {
+      if(lastMapTap===tap && lane && mapOpen())game.ui.previewBank(lane,cell);
+      if (lastMapTap === tap) lastMapTap = null;
+      mapTapTimer = null;
+    }, DOUBLE_TAP_MS);
     return;
   }
   // Delay selection until a second tap is ruled out. A double-tap never opens an inspector.

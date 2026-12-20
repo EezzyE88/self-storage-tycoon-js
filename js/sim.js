@@ -883,8 +883,33 @@ export class Sim {
 
     if (T.shape === 'rect' && a.tool !== 'canopy' && !a.tool.startsWith('shell') && a.tool !== 'hall') {
       const target = { aisle: G.ASPHALT, loading: G.LOADING, parking: G.PARKING, walk: G.CONCRETE }[a.tool];
+      // A hand-drawn lane is one connected construction order. Revalidate
+      // every step here, including crossings, before the normal cost/access pass.
+      let cells;
+      if(a.trace!=null){
+        const path=a.trace;
+        if(s.mode!=='sandbox' || !['aisle','walk'].includes(a.tool) || f!==0 || s.tut?.on || s.lesson ||
+           s.orders.some(o=>o.st==='construction' && o.vertical) ||
+           !Array.isArray(path) || !path.length || path.length>s.W*s.H*2){
+          bad('Trace unavailable. Use a rectangular placement.');return R;
+        }
+        const unique=new Map();
+        let prev;
+        for(const c of path){
+          if(!Number.isInteger(c?.x)||!Number.isInteger(c?.y)||!this.inParcel(c.x,c.y)||
+             (prev && Math.abs(prev.x-c.x)+Math.abs(prev.y-c.y)!==1)){
+            bad('Keep one continuous path inside the property');return R;
+          }
+          unique.set(this.idx(c.x,c.y),{x:c.x,y:c.y});
+          prev=c;
+        }
+        if(path[0].x!==a.a.x||path[0].y!==a.a.y||prev.x!==a.b.x||prev.y!==a.b.y){
+          bad('Trace endpoints changed');return R;
+        }
+        cells=unique.values();
+      }else cells=rectCells();
       let n = 0;
-      for (const c of rectCells()) {
+      for (const c of cells) {
         const it = { ...c, f: 0, ok: true }; R.items.push(it);
         if (!needParcel(c)) { it.ok = false; continue; }
         const i = this.idx(c.x, c.y), g = this.groundAt(i);

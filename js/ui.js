@@ -1,4 +1,4 @@
-import {matchingOffer} from './flow.js';
+import {matchingOffer,traceTo,bankRow} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
 import {Rhythm} from './rhythm.js';
 import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
@@ -263,7 +263,9 @@ export class UI {
         <button data-a="tab" data-v="growth">${I.growth}Growth<span class="badge" id="growthBadge" hidden>0</span></button>
       </nav>
       <div id="modal"></div>
+      <button id="yardVisit" data-a="yardVisit" hidden></button>
       <div id="rhythm" hidden>
+        <div id="yardPrep" hidden></div>
         <div id="timeResult" role="status" hidden></div>
         <div id="timeChoices" hidden>
           <strong>1× · Four minutes per day</strong>
@@ -553,6 +555,29 @@ export class UI {
           break;
         }
         this.openDesk(+v||0,v?'people':null);break;
+      case 'yardVisit': {
+        const pin=this.yardPin;
+        if(pin && pin.sim===this.sim && pin.actor===el.yardActor &&
+           this.flowOffer(pin.actor)?.key===pin.key && !this.rhythm.run && !this.rhythm.blocked())
+          this.visitLens(pin.actor,true);
+        break;
+      }
+      case 'yardPrep': {
+        const w=this.lensVisit,t=el.yardTask;
+        if(!w || w.sim!==this.sim || !t || w.object!==this.sim.s.objects[t.obj] ||
+           this.rhythm.run || this.rhythm.blocked() || !moveOutCheck(this.sim,t).ok)return;
+        if(v==='clean'){this.openMoveOut(t.id);return;}
+        const result=this.do({type:'ownerTask',task:t.id,forceOwner:true},true);
+        if(!result.ok)return;
+        const worker=this.sim.s.agents.find(a=>a.sid===t.assigned && !a.hidden);
+        if(worker){
+          const {before,view}=w;
+          this.visitLens(worker,true);
+          Object.assign(this.lensVisit,{before,view,work:t,unit:w.object});
+        }
+        this.nextDeskPaint=0;this.rhythm.paint();
+        break;
+      }
       case 'liveLook': {
         const scene=this.liveTarget;
         if(!scene||scene.sim!==this.sim||this.rhythm.blocked()||this.rhythm.run||
@@ -684,6 +709,11 @@ export class UI {
       case 'cancelTool': this.pickTool(null); break;
       case 'placementPeek': this.placementPeek = !this.placementPeek; this.renderActionBar(); this.sfx('click'); break;
       case 'recoDetails': this.recoCompact = false; this.renderActionBar(); this.sfx('click'); break;
+      case 'traceLane':
+        if(this.canTrace()&&!this.plan&&!this.buildPlacing){
+          this.traceMode=!this.traceMode;this.renderActionBar();
+        }
+        break;
       case 'confirm': this.confirmPlan(); break;
       case 'returnGrowthProposal': this.returnGrowthProposal(); break;
       case 'shellFloors': this.shellFloors = (this.shellFloors ?? 2) === 5 ? 2 : (this.shellFloors ?? 2) + 1; this.replan(); break;
@@ -1055,6 +1085,7 @@ export class UI {
   }
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
   resetSession(view) {
+    this.drawnLane=null;this.traceMode=false;
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
     this.featuredMove=null;
@@ -1912,12 +1943,13 @@ export class UI {
       this.pauseForPopup('sandboxBuild'); this.notePause(0);
     }
     if (!k) this.resumePopup('sandboxBuild');
-    this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.tool = k; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]}; this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.flip = false; this.buildRotation = k === 'office' ? 2 : null; this.rend.setPreview(null);
+    this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.tool = k; this.drawnLane=null; this.traceMode=false; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]}; this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.flip = false; this.buildRotation = k === 'office' ? 2 : null; this.rend.setPreview(null);
     if (k === 'shell2') this.shellFloors = 2;
     if (k) { this.sel = null; this.rend.setSelection(null); this.sfx('click'); }
     this.renderSheet(true); this.renderActionBar();
   }
   rotateBuild(step = 1) {
+    if(this.planArgs?.trace)return;
     const T = TOOLS[this.tool];
     if (!T || !(T.unit || T.shape === 'rect' || this.tool === 'office')) return;
     const u = this.plan?.units?.[0], office = this.plan?.creates?.find(c=>c.type==='office');
@@ -1965,7 +1997,26 @@ export class UI {
     }
     return null;
   }
+  previewBank(lane,cell){
+    if(!lane||this.drawnLane!==lane||lane.sim!==this.sim||this.tool!=='aisle'||
+       !this.traceMode||this.plan||this.buildPlacing||!this.canTrace())return;
+    const row=bankRow(this.sim,lane.cells,cell);
+    if(!row){this.toast('Tap open ground beside two or more lane cells.');return;}
+    this.pickTool(row.tool);
+    if(this.tool!==row.tool)return;
+    this.buildRotation=row.rotation;
+    this.planArgs={a:row.a,b:row.b};
+    this.replan();
+  }
+  canTrace() {
+    const s=this.sim.s;
+    return s.mode==='sandbox' && (this.tool==='aisle'||this.tool==='walk') && !s.lesson && !s.tut?.on &&
+      !this.g.designer?.active && !this.currentBlueprintPlan() && !this.projectProposal &&
+      !this.reserveWait?.pending && !s.orders.some(o=>o.vertical&&o.st==='construction');
+  }
   rotationHtml() {
+    if(this.planArgs?.trace)return '';
+    if(!this.plan && this.canTrace())return `<button class="btn sm" data-a="traceLane" aria-pressed="${!!this.traceMode}">${this.traceMode?'Rectangle':'Draw path'}</button>`;
     if (this.tool === 'shell2') return `<button class="btn sm" data-a="shellFloors">Floors · ${this.shellFloors ?? 2}</button>`;
     const T=TOOLS[this.tool];
     if(!T || this.tool==='secure' || !(T.unit || T.shape==='rect' || this.tool==='office'))return '';
@@ -1994,6 +2045,7 @@ export class UI {
     this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]};
     this.buildPlacing = true; this.root?.classList.add('is-placing');
     this.planArgs = { a: { ...target }, b: { ...target }, dir: door?.dir };
+    if(this.traceMode&&this.canTrace())this.planArgs.trace=[{x:target.x,y:target.y}];
     this.replan(); this.sfx('place');
   }
   finishPlacement() { if (!this.buildPlacing) return; this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.renderActionBar(); }
@@ -2001,6 +2053,11 @@ export class UI {
   placeMove(cell) {
     if (!this.tool || !this.planArgs || !cell) return; const T = TOOLS[this.tool]; if (T.shape === 'tap') { const door = this.lessonDoorTarget(cell); this.planArgs.a = this.planArgs.b = { ...(door?.a || cell) }; this.planArgs.dir = door?.dir; this.replan(); return; }
     if (this.planArgs.b.x === cell.x && this.planArgs.b.y === cell.y) return;
+    if(this.planArgs.trace){
+      traceTo(this.planArgs.trace,cell);
+      this.planArgs.b={x:cell.x,y:cell.y};
+      this.replan();return;
+    }
     const hint=this.currentBlueprintPlan();
     if(hint?.tool===this.tool && Math.abs(cell.x-hint.b.x)<=1 && Math.abs(cell.y-hint.b.y)<=1 && Math.abs(this.planArgs.a.x-hint.a.x)<=1 && Math.abs(this.planArgs.a.y-hint.a.y)<=1) { this.planArgs.a={...hint.a}; this.planArgs.axis=hint.axis; this.planArgs.dir=hint.dir; cell=hint.b; }
     else { delete this.planArgs.axis; delete this.planArgs.dir; }
@@ -2022,6 +2079,7 @@ export class UI {
       a.officeFootprint = turn % 2 ? { w:h, h:w } : { w,h };
       a.dir = [[0,-1],[1,0],[0,1],[-1,0]][turn];
     }
+    if(this.planArgs.trace)a.trace=this.planArgs.trace.slice();
     Object.assign(a,this.upgradeOptions||{});
     this.plan = this.sim.plan(a); a.upgradeStamp=this.plan.upgradeStamp;
     if (this.tool === 'demolish' && this.plan.operation) { a.targetId = this.plan.target; a.quoteStamp = this.plan.operation?.stamp; a.removalTarget = this.plan.operation?.descriptor; }
@@ -2072,12 +2130,15 @@ export class UI {
     const guided = this.sim.s.lesson?.id === 'up' ? this.currentBlueprintPlan() : null;
     const lessonBuild = guided && guided.tool === this.tool && (guided.f || 0) === this.toolFloor()
       ? { sim: this.sim, lesson: this.sim.s.lesson, step: stepState(this.sim, this).cur, floor: this.toolFloor() } : null;
+    const submittedTrace=this.plan.args.trace;
     const r = this.sim.dispatch({ type: 'build', ...this.plan.args, ...(projectKey ? { projectKey } : {}) });
     if (r.ok) this.g.autosavePaused?.();
     if(r.ok&&finishesWait)this.reserveWait.stop('Selected investment confirmed.');
     if(r.ok&&(finishesWait||finishesResult)){this.reserveResult=null;this.reserveNotice=null;this.renderTut(true);}
     if (r.ok) { this.projectProposal = null; this.sfx('confirm'); this.toast(r.msg + (this.sim.instantOn() ? '' : ' - construction started'), 'good'); this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.growthProposal = null; this.growthPlanArgs = null; this.rend.setPreview(null); }
     else { this.sfx('refuse'); this.toast(r.msg || 'Cannot build here', 'bad'); this.replan(); }
+    if(r.ok && this.tool==='aisle' && submittedTrace)
+      this.drawnLane={sim:this.sim,cells:submittedTrace};
     if (r.ok && lessonBuild) {
       this.lessonBuild = lessonBuild;
       this.advanceLessonTool();
@@ -2198,7 +2259,7 @@ export class UI {
     const secureControls = this.secureControls();
     if (secureControls && !this.rend.overlay) { this.rend.setOverlay('access'); this.autoAccess = true; }
     const T = TOOLS[this.tool], R0 = this.plan;
-    const toolName = this.tool === 'shell2' && this.shellFloors > 2 ? `Building Shell (${this.shellFloors} floors)` : T.name; const rush = this.canRush() && this.rush && R0 && R0.dur;
+    const toolName = this.traceMode && this.canTrace() ? (this.tool==='walk'?'Walkway path':'Drive path') : this.tool === 'shell2' && this.shellFloors > 2 ? `Building Shell (${this.shellFloors} floors)` : T.name; const rush = this.canRush() && this.rush && R0 && R0.dur;
     // CT-01: the total comes from the simulation's own payable(), the same call Confirm charges through.
     const pay = R0 ? this.sim.payable(R0, { rush: !!rush }) : null;
     const R = R0 && pay.rush ? { ...R0, cost: pay.total, dur: R0.dur * 0.5, rushPremium: pay.premium } : R0;
@@ -2210,7 +2271,7 @@ export class UI {
       return;
     }
     const mm=curBeat(this.sim)?this.placementMismatch(curBeat(this.sim).steps[stepState(this.sim,this).cur]):null;
-    if(!R) { const step=this.tool==='office'&&!mm?openNeeds(this.sim).find(n=>n.key==='frontRow'):null; box.innerHTML=`<div class="actionbar ${secureControls?'fo-action':'idle-strip'}${mm?' mismatch':''}"><b>${toolName}</b><span>${step?`${esc(step.msg)}`:`${this.currentBlueprintPlan() ? '<button class="btn sm" data-a="suggestPlacement">Use suggested placement</button> ' : ''}${mm?`Hold places another ${toolName} on F${this.toolFloor()+1} · lesson needs ${TOOLS[mm.want.tool].name} on F${(mm.want.f||0)+1}`:`Hold to place · double-tap zooms${this.toolFloor()?` · F${this.toolFloor()+1}`:''}`}`}</span>${this.rotationHtml()}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button>${secureControls}</div>`; return; }
+    if(!R) { const step=this.tool==='office'&&!mm?openNeeds(this.sim).find(n=>n.key==='frontRow'):null; box.innerHTML=`<div class="actionbar ${secureControls?'fo-action':'idle-strip'}${mm?' mismatch':''}"><b>${toolName}</b><span>${step?`${esc(step.msg)}`:`${this.currentBlueprintPlan() ? '<button class="btn sm" data-a="suggestPlacement">Use suggested placement</button> ' : ''}${mm?`Hold places another ${toolName} on F${this.toolFloor()+1} · lesson needs ${TOOLS[mm.want.tool].name} on F${(mm.want.f||0)+1}`:`${this.traceMode&&this.canTrace()?(this.drawnLane?'Tap beside lane for a 10×10 row':'Hold & draw · retrace to undo'):'Hold to place · double-tap zooms'}${this.toolFloor()?` · F${this.toolFloor()+1}`:''}`}`}</span>${this.rotationHtml()}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button>${secureControls}</div>`; return; }
     let status = `<div class="status idle"><span class="ic">i</span><span>${T.shape === 'tap' ? 'Press and hold the map to place. Double-tap still zooms.' : 'Press and hold, then drag to size it. A quick drag pans. Double-tap still zooms. Two fingers also pan and zoom.'}${this.toolFloor() ? ` Placing on Floor ${this.toolFloor()+1}.` : ''}</span></div>`;
     let demandSummary = '';
     if (R) {
@@ -2270,7 +2331,8 @@ export class UI {
     const pinnedClimate = climateNeeded ? climateNote : '', bodyNotes = (climateNeeded ? '' : climateNote) + demandSummary + authorization;
     const commitment = `<div class="review-commitment">${pinnedClimate}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}</div>`;
     const wasOpen = !!box.firstChild;
-    const peek = isUnit && !!this.placementPeek;
+    const canPeek = isUnit || !!this.planArgs?.trace;
+    const peek = canPeek && !!this.placementPeek;
     const peekState = R.status === 'invalid' ? 'Needs changes' : (R.warn?.length ? 'Review warning' : 'Preview only');
     if (peek) {
       box.innerHTML = `<div class="actionbar unit-review peek-review${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${peekState} · show review to confirm</small></div><button class="btn sm peek-toggle" data-a="placementPeek">Show review</button><button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div></div>`;
@@ -2279,7 +2341,7 @@ export class UI {
     const reco = !!this.recoCompact;
     // CT-01: the payable total sits on the control that charges it (the same native total as the header and price table).
     const confirmLabel = R && R.cost > 0 && !designing && !this.sim.s.creative && this.tool !== 'demolish' ? `Confirm · ${money(R.cost)}` : 'Confirm';
-    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${isUnit?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${status.includes('<!--ct01-price-->') ? status.replace('<!--ct01-price-->', secureControls + priceTable) : secureControls + status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}${bodyNotes}</div>
+    box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${canPeek?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${status.includes('<!--ct01-price-->') ? status.replace('<!--ct01-price-->', secureControls + priceTable) : secureControls + status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}${bodyNotes}</div>
       ${commitment}<div class="bot">
       ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
       ${this.rotationHtml()}
@@ -2703,6 +2765,21 @@ export class UI {
     return R.cellAt(sx, sy);
   }
   tapMap(cell, sx, sy) {
+    // Pick the visible body, not a tenant record or a person on another floor.
+    if(!this.lensVisit && this.rhythm?.available?.() && !this.rhythm.run && !this.rhythm.blocked() &&
+       Number.isFinite(sx+sy) && this.rend.pool?.ppl){
+      let hit=null,nearest=17;
+      for(const a of this.sim.s.agents){
+        if(a.hidden || a.inElev || !['staff','cust'].includes(a.kind) ||
+           (a.f||0)!==this.toolFloor())continue;
+        const m=this.rend.pool.ppl.get(a.id);
+        if(!m || (!m.visible&&!this.rend.premium?.vehicles?.yard?.live?.get('person'+a.id)?.root.visible))continue;
+        const p=m.position,screen=this.rend.project(p.x,p.z,p.y+.45);
+        const d=Math.hypot(sx-screen.x,sy-screen.y);
+        if(screen.vis&&d<nearest){hit=a;nearest=d;}
+      }
+      if(hit){this.visitLens(hit,true);this.sfx('click');return;}
+    }
     if (Number.isFinite(sx) && Number.isFinite(sy)) cell = this.cellAtTap(sx, sy) || cell;
     const p = this.pickAt(cell);
     if (p == null) { if (this.sel != null) this.select(null); return; }
@@ -2881,8 +2958,53 @@ export class UI {
     this.setView(o.f||0);
     this.rend.zoomBy(4/this.rend.zoom);
     this.rend.lookAt(o.x-.5+(person?0:(o.w||1)/2),o.y-.5+(person?0:(o.h||1)/2));
+    // At the end of a corridor the entrance can hide the customer and cart.
+    // Look back along the open aisle once, without steering subsequent movement.
+    const r=this.rend;
+    if(person && o.kind==='cust' && o.st==='atunit'){
+      const dx=Math.round(Math.sin(r.azimuth)),dy=Math.round(Math.cos(r.azimuth));
+      const x=Math.floor(o.x),y=Math.floor(o.y),f=o.f||0;
+      if(dx*dx+dy*dy===1 && this.sim.objs('door').some(d=>
+          (d.f||0)===f && d.x===x+dx && d.y===y+dy) &&
+          this.sim.D.walk[f]?.[this.sim.idx(x-dx,y-dy)]){
+        r.applyCamState({...r.camState(),rot:(r.rot+2)%4});
+      }
+    }
     this.lensVisit={sim:this.sim,before,view,actor:person?o:null,object:person?null:o,cam:this.rend.camState(),floor:this.rend.view};
     this.nextDeskPaint=0;
+  }
+  // A pin belongs to one physical visitor. Replacing the node invalidates
+  // a touch held across a change of actor or offer.
+  yardEncounter(scene){
+    let pin=this.$('yardVisit');
+    if(!pin)return;
+    const actor=scene?.guest, q=scene?.offer,r=this.rend;
+    const m=q&&actor&&r.pool?.ppl?.get(actor.id);
+    const pt=q&&m&&!actor.hidden&&!actor.inElev&&(actor.f||0)===r.view&&this.selectionOnActiveFloor(actor.unit) &&
+      r.project(m.position.x,m.position.z,m.position.y+.82);
+    if(!pt?.vis || pt.y<195 || pt.y>innerHeight-160 || pt.x<52 || pt.x>innerWidth-52){
+      pin.hidden=true;this.yardPin=null;return;
+    }
+    if(this.yardPin?.actor!==actor || this.yardPin.key!==q.key){
+      const fresh=pin.cloneNode(false);pin.replaceWith(fresh);pin=fresh;
+      this.yardPin={actor,key:q.key,sim:this.sim};
+      pin.yardActor=actor;pin.textContent='Visit '+q.unit;
+      pin.setAttribute('aria-label','Visit '+q.name+' at unit '+q.unit);
+    }
+    pin.hidden=false;
+    pin.style.transform='translate('+Math.round(pt.x)+'px,'+Math.round(pt.y)+'px) translate(-50%,-100%)';
+  }
+  yardWork(unit){
+    const bar=this.$('yardPrep');
+    if(!bar)return;
+    const t=unit&&this.sim.s.tasks.find(x=>x.obj===unit.id&&x.type==='makeready');
+    if(!t || !moveOutCheck(this.sim,t).ok){bar.hidden=true;bar.yardTask=null;return;}
+    if(bar.yardTask!==t){
+      bar.yardTask=t;
+      bar.innerHTML=`<button data-a="yardPrep" data-v="clean">Clean it yourself</button><button data-a="yardPrep" data-v="owner">Send owner · ${fmtHours(this.sim.taskHours(t))}</button>`;
+      for(const b of bar.children)b.yardTask=t;
+    }
+    bar.hidden=false;
   }
   paintDesk(hide) {
     const button=this.$('desk');
@@ -2892,6 +3014,8 @@ export class UI {
     if(w && (hide||w.sim!==this.sim||r.view!==w.floor||w.cam.zoom!==r.zoom||
       w.cam.x!==r.center.x||w.cam.z!==r.center.z||w.cam.rot!==r.rot))this.lensVisit=null;
     const see=this.$('liveLook'),action=this.$('flowAction');
+    if(hide||!this.lensVisit){r.visitActor=null;this.yardWork(null);}
+    if(hide||this.lensVisit)this.yardEncounter(null);
     if(hide){this.flowActionTarget=null;action.hidden=true;if(!see.hidden)see.hidden=true;this.liveTarget=null;this.nextDeskPaint=0;return;}
     const now=performance.now();
     if(!this.lensVisit && this.lastDeskSim===this.sim && now<this.nextDeskPaint)return;
@@ -2907,6 +3031,8 @@ export class UI {
           w.cam=r.camState();
         }
       }
+      r.visitActor=present?a:null;
+      this.yardWork(!a?w.object:null);
       const offer=present&&this.flowOffer(a);
       const unit=present?s.objects[a.unit]:w.object;
       const inspect=unit?.type==='unit'&&s.objects[unit.id]===unit&&this.selectionOnActiveFloor(unit.id);
@@ -2920,8 +3046,14 @@ export class UI {
       this.liveTarget=null;
       title='Return to overview';
       sub=present?s.tenants[a.tenant]?.name||s.staff.find(x=>x.id===a.sid)?.name||'On site':a?'Out of view':'Unit view';
+      const task=w.work|| (present&&s.tasks.find(t=>t.id===a.task));
+      if(task && s.tasks.includes(task) && task.assigned===a.sid && (task.queued||a.task===task.id))sub=(task.unreachable!=null?'Route blocked':task.queued?'Queued':a.st==='work'?pct(task.prog||0)+' done':'On the way')+' · '+(s.objects[task.obj]?.num||task.label);
+      else if(w.unit && s.objects[w.unit.id]===w.unit && w.unit.commercial==='ready')sub='Unit '+w.unit.num+' ready';
+      else if(offer)sub=offer.name+' · '+(offer.id===6?'Cart load':offer.id===17?'Room change':'Unpacking');
+      else if(!a&&unit?.num)sub='Unit '+unit.num+' · '+(unit.commercial==='ready'?'Ready':unit.lease?'Leased':'Inspect');
     }else{
       const scene=this.deskScene(),{guest,worker,job,person}=scene;
+      this.yardEncounter(scene);
       title=scene.title;sub=scene.sub;
       const vacant=!job&&!person&&this.sim.objs('unit').find(o=>o.commercial==='ready'&&unitInService(this.sim.s,o));
       const object=person||this.sim.s.objects[job?.obj]||vacant;

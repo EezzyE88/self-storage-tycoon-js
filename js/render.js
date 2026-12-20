@@ -749,7 +749,20 @@ export class Renderer {
   }
 
   // ================================================================ GROUND TEXTURES
+  // Structure and view changes always repaint. On the hourly refresh only
+  // upload the canvases if a visible stain or a loading state changed.
+  groundActivity(){
+    const s=this.sim.s;
+    const parts=loadingStatus(this.sim).map(b=>b.i+':'+b.state);
+    for(const f of [0,this.view>0?this.view:1]){
+      const dirt=s.dirt[f];
+      if(!dirt)continue;
+      for(let i=0;i<dirt.length;i++)if(dirt[i]>=.18)parts.push(f+':'+i+':'+dirt[i]);
+    }
+    return parts.join('|');
+  }
   drawGround() {
+    this.paintedActivity=this.groundActivity();
     const sim = this.sim, s = sim.s, D = sim.D, g = this.groundCanvas.getContext('2d'), W = s.W, H = s.H, C = CELL;
     const p = s.parcel, K = sim.frontage(); const bays=new Map(loadingStatus(sim).map(b=>[b.i,b.state]));
     const offices=sim.objs('office').filter(o=>o.cstate!=='construction');
@@ -1548,7 +1561,30 @@ export class Renderer {
       else this.disposeTree(m);
       map.delete(id); }
   }
+  // Show the next few actual waypoints only while following someone.
+  // Depth-tested so the trail disappears behind doors, walls and vehicles.
+  visitTrail(){
+    const a=this.visitActor;
+    if(this.trail)this.trail.visible=false;
+    if(!a||a.hidden||this.fpCam||!this.sim.s.agents.includes(a)||!a.path?.length||
+       a.pi>=a.path.length||a.f!==this.view||a.inElev)return;
+    if(!this.trail){
+      this.trail=new THREE.InstancedMesh(new THREE.RingGeometry(.055,.105,16),
+        new THREE.MeshBasicMaterial({color:0xffce61,depthWrite:false}),10);
+      this.trail.frustumCulled=false;
+      this.trailStep=new THREE.Matrix4().makeRotationX(-Math.PI/2);
+      this.scene.add(this.trail);
+    }
+    let n=0;
+    for(let i=a.pi;i<a.path.length && n<10;i++){
+      const c=this.sim.unnode(a.path[i]);
+      if(c.f!==a.f)break;
+      this.trail.setMatrixAt(n++,this.trailStep.setPosition(c.x+.5,c.f*FLOOR_H+.065,c.y+.5));
+    }
+    this.trail.count=n;this.trail.visible=n>0;this.trail.instanceMatrix.needsUpdate=true;
+  }
   clearDynamic() {
+    this.visitActor=null;
     for (const map of Object.values(this.pool)) {
       for (const m of map.values()) { this.dynG.remove(m); this.disposeTree(m); }
       map.clear();
@@ -2011,13 +2047,17 @@ export class Renderer {
     const bays=s.vehicles.filter(v=>v.dest!=null && s.ground[v.dest]===G.LOADING)
       .map(v=>v.dest).sort((a,b)=>a-b).join(',');
     if (s.structV !== this.lastStruct) { this.lastStruct = s.structV; sim.ensure(); this.rebuildStatic(); if (this.fpCam) this.applyFpView(this.view); }
-    else if (s.t - this.lastGroundT >= 60 || this.baySignature !== bays) { this.lastGroundT = s.t; this.drawGround(); }
+    else if (s.t - this.lastGroundT >= 60 || this.baySignature !== bays) {
+      if(this.lastGroundT<0 || this.baySignature!==bays || this.paintedActivity!==this.groundActivity())this.drawGround();
+      this.lastGroundT=s.t;
+    }
     this.syncMiniView(); // VA-01
     if (this.overlay && (this.lastOv < 0 || this.time - this.lastOv > 0.5)) { this.lastOv = this.time; this.drawOverlay(); }
     const night = this.updateSky(dt);
     this.baySignature=bays;
     this.updateAnim(dt, night);
     this.updateDynamic(dt);
+    this.visitTrail();
     // focus ring
     const fc = this.focusT;
     if (fc && (fc.obj || fc.cell)) {
