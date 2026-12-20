@@ -405,7 +405,7 @@ export class UI {
     this.g.audio.unlock();
     const a = el.dataset.a, v = el.dataset.v;
     if (this.g.saveStartup) return;
-    if(el.closest?.('.desk-panel') && ['cmd','staffHelp','mg01','hubWalk'].includes(a))this.closeModal();
+    if(el.closest?.('.desk-panel') && ['cmd','staffHelp','mg01','hubWalk','pricesFor','rhythm'].includes(a))this.closeModal();
     if(a==='rhythm')return v ? this.rhythm.start(v) : this.rhythm.toggle();
     this.rhythm?.stop();
     if (a.startsWith('designer')) { this.g.designer?.action(a, v); return; }
@@ -2772,16 +2772,16 @@ export class UI {
   deskScene() {
     const s=this.sim.s;
     const visible=a=>!a.hidden && Number.isFinite(a.x+a.y);
-    const guest=s.agents.find(a=>a.kind==='cust' && visible(a) && s.tenants[a.tenant] &&
+    const guest=s.agents.find(a=>a.kind==='cust' && visible(a) && s.objects[a.unit] && s.tenants[a.tenant] &&
       s.leases[s.tenants[a.tenant].lease]?.unit===a.unit);
     const job=s.tasks.find(t=>t.type==='makeready' && s.objects[t.obj]) ||
       s.tasks.find(t=>t.assigned && s.agents.some(a=>visible(a)&&a.task===t.id)) || s.tasks[0];
     const worker=job && s.staff.find(st=>st.id===job.assigned);
     const person=guest || (worker && s.agents.find(a=>visible(a)&&a.sid===worker.id&&a.task===job.id));
     const tenant=guest && s.tenants[guest.tenant];
-    const title=tenant?.name || worker?.name || job?.label || 'Tenant records';
+    const title=tenant?.name || worker?.name || job?.label || 'Around the property';
     const sub=guest ? (guest.cart?'With a cart':guest.carry?'Carrying a load':'On site')+' · '+s.objects[guest.unit]?.num :
-      worker ? job.label : job ? (job.assigned?'Review work':'Choose who handles it') : 'People & property';
+      worker ? job.label : job ? (job.assigned?'Review work':'Choose who handles it') : 'Tenants & available space';
     return {job,guest,person,worker,title,sub};
   }
   paintDesk(hide) {
@@ -2809,7 +2809,8 @@ export class UI {
       title='Return to overview';
       sub=present?s.tenants[a.tenant]?.name||s.staff.find(x=>x.id===a.sid)?.name||'On site':a?'Out of view':'Unit view';
     }
-    button.setAttribute('aria-haspopup',this.lensVisit?'false':'dialog');
+    const popup=this.lensVisit?'false':'dialog';
+    if(button.getAttribute('aria-haspopup')!==popup)button.setAttribute('aria-haspopup',popup);
     if(button.firstElementChild.textContent!==title)button.firstElementChild.textContent=title;
     if(button.lastElementChild.textContent!==sub)button.lastElementChild.textContent=sub;
   }
@@ -2835,12 +2836,17 @@ export class UI {
         ${this.delegationHtml(job)}`}
         </article>`;
     }
-    const target=person||unit;
+    const ready=!job&&!guest && sim.objs('unit').find(u=>u.commercial==='ready' && unitInService(s,u));
+    if(ready)work=`<article><h3>Unit ${ready.num} · Rent-ready</h3>
+      <p>${money(sim.askFor(ready),true)}/month asking rent · vacant</p>
+      ${act('pricesFor',k,'Review asking rents')}</article>`;
+    const target=person||unit||ready;
     const help=live && this.careEnabled() && this.moveQuiet!==sim.day &&
       movingOffers(sim).find(q=>q.lease===l.id&&!this.rhythm.declined(q));
     const record=l?`<article class="desk-record"><small>${live?'On site':'Tenant record'} · Unit ${s.objects[l.unit].num} · ${pct(t.sat)} satisfied</small>
       <h3>${esc(t.name)} · ${esc(p.life)}</h3><p>“${esc(p.voice)}”</p>
-      ${help?act('moving','list','Offer help'):''}
+      ${l.connection?.last?.note?`<p>Last service · ${esc(l.connection.last.note)}</p>`:''}
+      ${help?act('moving',help.key,'Offer help'):''}
       ${act('personCard',l.id,'Service & history')}
       ${!live&&leases.length>1?act('desk',offset+1,'Next tenant'):''}</article>`:'';
     this.pauseForPopup('modal');
@@ -2848,6 +2854,8 @@ export class UI {
     root.innerHTML=`<div class="modal-bg"><section class="modal move-panel desk-panel" role="dialog" aria-modal="true" aria-labelledby="desk-title">
       <h2 id="desk-title" tabindex="-1">${esc(C.props[k].name)}</h2>
       <div class="move-body">${work}${record}
+      ${!job&&!guest&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
+        act('rhythm','watch',this.rhythm.watch?'Cancel visit alert':'Pause at the next moving request'):''}
       <div class="move-row">${act('shiftReview',0,C.props.length>1?'All properties · '+C.props.length:'Shift review')}${act('careerStory',0,'Career Stories')}</div>
       </div><footer>${act('modalClose',0,'Back')}${target?act('deskLook',target.id,person?'See '+(live?t.name:worker.name):'View location'):''}
       ${this.hubEligible()?act('hubWalk',0,'Walk site'):''}</footer></section></div>`;

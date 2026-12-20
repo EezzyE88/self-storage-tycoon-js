@@ -2090,3 +2090,5 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 .modal-bg:has(.desk-panel) {animation:none}
 #ui .desk-panel h3 {text-transform:none;letter-spacing:0;font-size:1rem}
 #ui .desk-panel article p,#ui .desk-panel article small {font-size:.875rem;line-height:1.3}
+#ui .desk-panel article h3,#ui .desk-panel article .note {color:#304d4d}
+#ui .desk-panel .move-body>button {width:100%}

@@ -1898,7 +1898,7 @@ export class PremiumPresentation {
     const width = f * c.aspect;
     const starter = R.sim?.s?.unitRoles?.mapleTurnover && R.sim.s.mode === 'sandbox' && !R.sim.s.scenario?.id;
     const shift = starter && this.angle === 'street' && c.aspect < 0.8
-      ? (this.starterFront ? 0.54 : 0.48) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
+      ? (this.starterFront ? 0.49 : 0.45) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
     if (shift > 0) {
       c.translateX(shift);
       c.setViewOffset(width, f, -shift, 0, width, f);
@@ -2029,7 +2029,7 @@ export function installPremium(R) {
     if (!office || !gate || office.x !== 4 || office.y !== 23 || gate.x !== 10 ||
         yard.x !== 8 || yard.y !== 16 || rect.bottom - rect.top < 240) return false;
     const width = this.premium.starterFront ? Math.max(13.85,14.1*this.canvas.clientWidth/(rect.bottom-rect.top)) : Math.max(14.35,14.8*this.canvas.clientWidth/(rect.bottom-rect.top));
-    this.center.set(gate.x-3.0,0,office.y-(this.premium.starterFront ? 5.7 : 6.4));
+    this.center.set(gate.x-4.15,0,office.y-(this.premium.starterFront ? 4.7 : 6.4));
     this.zoom = this.frustum*this.aspect/width;
     this.updateCamera();
     this.tapZoom = {sim:this.sim,step:0,base:this.zoom,rect:{...rect}};
