@@ -317,6 +317,7 @@ export function maintActivity(o) {
     },
     camera() {},
     pauseText: () => kind === 'elevator' ? 'The clock is held while you check the elevator. Nothing is booked until you choose.' : 'The clock is held while you do this repair. Leave returns the job to the work queue unchanged.',
+    unsaved:()=>!settled&&phase!=='arrive',
     leave() { if (!settled && o.onLeave) { settled = true; o.onLeave(); } },
     dispose() {
       if (ctx && ctx.rend.fpOpen) ctx.rend.fpOpen.delete(obj.id);

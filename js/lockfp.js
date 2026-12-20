@@ -40,6 +40,7 @@ export function lockActivity(o) {
   const sizeLabel = String(plan.size || '').replace('x', '×');
 
   let ctx = null, THREE = null, phase = 'arrive', settled = false, panel = null, cue = null, cueT = 0, panelKey = '', t0 = 0;
+  let guestRig=null,guestTime=0;
   let grp = null, lockMesh = null, person = null, sparks = [], fall = null;
   const geos = [], mats = [];
   // the service gauge
@@ -49,10 +50,27 @@ export function lockActivity(o) {
   const lockPos = () => ({ x: face.x + out.x * 0.035, z: face.z + out.z * 0.035, y: f * ctx.FLOOR_H + 0.16 });
 
   // ---------------------------------------------------------------- set dressing (this job's own; disposed on leave)
+  let guestPlaced=false;
+  function placeGuest(){
+    if(guestPlaced || !ctx.rend.premium?.vehicles?.yard?.ready)return;
+    guestPlaced=true;
+    // Service representation only. Do not add a simulation agent or a visit.
+    const nb = [[side.x,side.z],[-side.x,-side.z],[1,0],[-1,0],[0,1],[0,-1]];
+    for(const [dx,dz] of nb){
+      const x=front.x+Math.round(dx),z=front.y+Math.round(dz);
+      if(!walkable(x,z)||(x===front.x&&z===front.y))continue;
+      guestRig=ctx.rend.premium?.vehicles?.yard?.serviceGuest(ctx.sim.s,plan.lease);
+      if(!guestRig)break;
+      person=guestRig.root;
+      person.position.set(x+.5,f*ctx.FLOOR_H,z+.5);
+      person.rotation.y=Math.atan2(z-front.y,front.x-x);
+      grp.add(person);break;
+    }
+  }
   function build() {
     THREE = ctx.THREE; grp = new THREE.Group(); ctx.G.add(grp);
-    const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(1, 1, 1, 14), sph = new THREE.SphereGeometry(1, 14, 10), tor = new THREE.TorusGeometry(1, 0.22, 8, 18, Math.PI);
-    geos.push(box, cyl, sph, tor);
+    const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(1, 1, 1, 14), tor = new THREE.TorusGeometry(1, 0.22, 8, 18, Math.PI);
+    geos.push(box, cyl, tor);
     const M = (color, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra }); mats.push(m); return m; };
     // the tenant's old padlock on the door latch: a brass body and a steel shackle
     lockMesh = new THREE.Group();
@@ -60,20 +78,7 @@ export function lockActivity(o) {
     const shackle = new THREE.Mesh(tor, M(0xc8cdd2, { metalness: 0.8, roughness: 0.3 })); shackle.scale.set(0.017, 0.022, 0.02); shackle.position.y = 0.022; lockMesh.add(shackle);
     const hole = new THREE.Mesh(cyl, M(0x2a2a2a)); hole.scale.set(0.007, 0.004, 0.007); hole.rotation.x = Math.PI / 2; hole.position.set(0, -0.006, 0.011); lockMesh.add(hole);
     const p = lockPos(); lockMesh.position.set(p.x, p.y, p.z); lockMesh.rotation.y = yawOf({ x: -out.x, z: -out.z }) + Math.PI; grp.add(lockMesh);
-    // the tenant, waiting beside the door (a simple figure; the real visitor went home when they found the key missing)
-    const nb = [[side.x, side.z], [-side.x, -side.z], [1, 0], [-1, 0], [0, 1], [0, -1]];
-    let cell = null; for (const [ox, oy] of nb) { const x = front.x + Math.round(ox), y = front.y + Math.round(oy); if (walkable(x, y) && !(x === front.x && y === front.y)) { cell = { x, y }; break; } }
-    if (cell) {
-      let h = 0; for (const ch of String(plan.tenant)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      const shirt = [0x3f78b5, 0xb5523f, 0x4f8f5a, 0x8a5fb0, 0xc9963a][h % 5], skin = [0xf1c9a5, 0xd9a47a, 0xa8754f, 0x7a5236][(h >> 3) % 4];
-      person = new THREE.Group();
-      for (const z of [-0.035, 0.035]) { const leg = new THREE.Mesh(cyl, M(0x2c3440)); leg.scale.set(0.022, 0.2, 0.022); leg.position.set(0, 0.1, z); person.add(leg); }
-      const torso = new THREE.Mesh(cyl, M(shirt)); torso.scale.set(0.055, 0.2, 0.045); torso.position.y = 0.3; person.add(torso);
-      const head = new THREE.Mesh(sph, M(skin)); head.scale.setScalar(0.045); head.position.y = 0.45; person.add(head);
-      person.position.set(cell.x + 0.5 - side.x * 0.15, f * ctx.FLOOR_H, cell.y + 0.5 - side.z * 0.15);
-      person.rotation.y = yawOf({ x: front.x + 0.5 - (cell.x + 0.5), z: front.y + 0.5 - (cell.y + 0.5) }) + Math.PI / 2;
-      grp.add(person);
-    }
+    placeGuest();
     // shavings and sparks while the tool runs
     const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'), gr = x.createRadialGradient(8, 8, 0, 8, 8, 7); gr.addColorStop(0, 'rgba(255,240,180,1)'); gr.addColorStop(1, 'rgba(255,170,60,0)'); x.fillStyle = gr; x.fillRect(0, 0, 16, 16);
     const tex = new THREE.CanvasTexture(c); geos.push(tex);
@@ -240,6 +245,12 @@ export function lockActivity(o) {
     tap() { return phase !== 'arrive' && nearDoor(); }, // at the door, taps belong to the panel (no accidental walking off)
     frame(dt, paused) {
       hideNear();
+      if(paused)return;
+      if(!guestPlaced)placeGuest();
+      if(guestRig && !ctx.set.reduce){
+        guestTime+=dt;
+        guestRig.animate(dt,guestTime);
+      }
       if (cueT > 0 && (cueT -= dt) <= 0 && cue) cue.classList.remove('show');
       gaugeStep(dt, paused);
       for (const q of sparks) if (q.life > 0) { q.life -= dt; q.vy -= dt * 1.2; q.sp.position.x += q.vx * dt; q.sp.position.y += q.vy * dt; q.sp.position.z += q.vz * dt; q.sp.material.opacity = Math.max(0, q.life / 0.35); if (q.life <= 0) q.sp.visible = false; }
@@ -249,6 +260,7 @@ export function lockActivity(o) {
     },
     camera() {},
     pauseText: () => 'The clock is held while you do this lock service. Leave returns the job to the work queue unchanged.',
+    unsaved:()=>!settled&&['drill','handover'].includes(phase),
     leave() { if (!settled && o.onLeave) { settled = true; o.onLeave(); } },
     dispose() {
       shut(); if (ctx && ctx.rend.fpHide) for (const id of hid) ctx.rend.fpHide.delete(id); hid.clear(); if (panel) panel.remove(); if (cue) cue.remove();

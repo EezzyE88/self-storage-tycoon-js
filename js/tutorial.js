@@ -272,8 +272,8 @@ function expansionSteps(placement) {
 }
 const baselineExpansion = {
   cell:{x:13,y:21}, end:{x:13,y:28}, axis:'y',
-  place:'<b>Drag</b> a row down the grass beside the main aisle',
-  placeD:'Press on the grass touching the east edge of the main aisle, just below the cross aisle, and drag straight down about 8 cells. Doors must face the aisle - tap <b>Rotate</b> if they don\'t.'
+  place:'<b>Hold, then drag</b> along the marked row',
+  placeD:'Hold the marked start before dragging toward the marked end. A quick drag pans the map. Doors must face the aisle - tap <b>Rotate</b> if they don\'t.'
 };
 const publicExpansion = {
   cell:{x:4,y:10}, end:{x:7,y:10}, rotation:0,
@@ -321,7 +321,7 @@ export const BEATS = [
     focus: () => ({ tab: 'business' }),
     steps: [
       { t: 'Open <b>Business</b>', d: 'Tap <b>Business</b> in the bottom bar.', sel: TAB('business'), done: (sim, ui) => sim.s.tut.flags.businessOpened },
-      { t: 'Check <b>Monthly lease rent</b> and <b>Occupancy</b>', d: '<b>Monthly lease rent</b> is the rent from signed leases, not cash collected; <b>Occupancy</b> is the share of units leased. Tap <b>Got it</b> when ready.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => sim.s.tut.flags.moneyAck },
+      { t: 'Check <b>Monthly lease rent</b> (rent roll) and <b>Occupancy</b>', d: '<b>Monthly lease rent</b> is the rent from signed leases, not cash collected; <b>Occupancy</b> is the share of units leased. Tap <b>Got it</b> when ready.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => sim.s.tut.flags.moneyAck },
     ],
     button: 'Got it', buttonWhen: (sim) => sim.s.tut.flags.businessOpened, flag: 'moneyAck',
     check: (sim) => sim.s.tut.flags.businessOpened && sim.s.tut.flags.moneyAck },

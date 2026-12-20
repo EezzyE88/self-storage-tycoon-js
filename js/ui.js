@@ -229,7 +229,7 @@ export class UI {
         <button class="career-goal" id="careerGoal" data-a="careerGoal" hidden><span id="careerGoalTitle"></span><small id="careerGoalDetail"></small></button>
       </div>
       <div class="viewctl">
-        <div class="seg floorseg" id="floors"><button data-a="view" data-v="ext" class="on">EXT</button><button data-a="view" data-v="0">F1</button><button data-a="floorChoose" aria-label="Choose building and floor">Floors</button></div>
+        <div class="seg floorseg" id="floors"><button data-a="view" data-v="ext" class="on">Yard</button><button data-a="view" data-v="0">Floor 1</button><button data-a="floorChoose" aria-label="Choose building and floor">Floors</button></div>
         <button class="viewmore" data-a="viewMore" aria-label="More camera controls" aria-expanded="false">${I.view}</button>
         <button class="hubwalk" id="hubWalkBtn" data-a="hubWalk" aria-label="Walk the facility in first person" title="Walk the facility" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.2" r="2"/><path d="M10.5 21l2-6.5 3 3V21M8 12.5l2.6-4.2 3.6.4 2.4 3.3M12.6 14.5l-1.8-5"/></svg><i class="hubdot" hidden></i></button>
         <div class="viewextra">
@@ -1016,12 +1016,12 @@ export class UI {
   syncFloorUi() {
     if (!this.root || !this.root.querySelectorAll) return;
     const v = this.rend.view, upper = Number.isInteger(v) && v > 0, proposed = upper && this.verticalQuote && this.verticalQuote.f === v;
-    const plain=this.sim?.s?.sb?.kind==='business'||this.rhythm?.portfolioDesk();
-    const label = upper ? `F${v + 1}${proposed ? ' new' : ''} ▾` : 'Floors', key = String(v) + label + plain;
+
+    const label = upper ? `F${v + 1}${proposed ? ' new' : ''} ▾` : 'Floors', key = String(v) + label;
     if (this.hFloorKey === key) return; this.hFloorKey = key;
     for (const b of this.root.querySelectorAll('#floors button')) b.classList.toggle('on', b.dataset.a === 'floorChoose' ? upper : String(b.dataset.v) === String(v));
     for(const b of this.root.querySelectorAll('#floors button')){
-      if(b.dataset.a==='view')b.textContent=b.dataset.v==='ext'?(plain?'Yard':'EXT'):(plain?'Floor 1':'F1');
+      if(b.dataset.a==='view')b.textContent=b.dataset.v==='ext'?'Yard':'Floor 1';
     }
     const fb = this.root.querySelector('[data-a="floorChoose"]'); if (fb) { fb.textContent = label; fb.setAttribute('aria-pressed', upper ? 'true' : 'false'); }
   }
@@ -2992,7 +2992,7 @@ export class UI {
     root.innerHTML=`<div class="modal-bg"><section class="modal move-panel desk-panel" role="dialog" aria-modal="true" aria-labelledby="desk-title">
       <h2 id="desk-title" tabindex="-1">${esc(C.props[k].name)}</h2>
       <div class="move-body"><nav aria-label="Property desk">${nav}</nav>${panel}
-      </div><footer>${act('modalClose',0,'Back')}${target?act('deskLook',target.id,person?'See '+(page==='people'?t.name:worker.name):'View location'):''}
+      </div><footer>${act('modalClose',0,'Back')}${target?act('deskLook',target.id,person?(page==='people'?'See '+t.name:worker.role==='owner'?'Watch owner':'See '+worker.name):'View location'):''}
       ${this.hubEligible()?act('hubWalk',0,'Walk site'):''}</footer></section></div>`;
     root.querySelector(section?'[aria-pressed=true]':'h2').focus();
     root.querySelector('[data-a="deskLook"]')?.setAttribute('data-person',person?'1':'0');
@@ -4093,13 +4093,15 @@ export class UI {
     const f = oid ? { obj: oid } : cell ? { cell, f: bp?.f ?? step.f ?? 0 } : this.tutFocus();
     this.rend.setFocus(f);
     const n = b.steps.length, doneN = st.done.filter((x, i) => x || i < cur).length;
+    // Keep the authored tutorial and step selectors intact. Use the HUD names in visible copy.
+    const hudNames=text=>text.replace(/\bEXT\b/g,'Yard').replace(/\bF1\b/g,'Floor 1').replace(/right-hand rail/g,'view controls');
     const li = (x, i, cls) => `<li class="${cls}"><span class="ck">${cls === 'done' ? '&#10003;' : i + 1}</span><span class="tx">${x.t}${cls === 'cur' && x.d ? `<details class="step-help"><summary>Instructions</summary><span class="how">${x.d}</span></details><span class="how-line">${x.d}</span>` : ''}</span></li>`;
     let items = '';
     b.steps.forEach((x, i) => { if (i === cur) items += li(step, i, 'cur');  });
     box.innerHTML = `<div class="tut ${this.tutMin ? 'min' : ''} ${showBtn ? 'has-btn' : ''}${b.pause ? ' final' : ''}${b.brk ? ' break' : ''}${step?.redirect === 'switch' ? ' switching' : ''}"><div class="ch"><span>${isLesson ? 'Lesson' : beatHeader(tutBeatIndex(s))}</span>${b.pause ? '' : `<button class="mini" aria-expanded="${!this.tutMin}" aria-label="${this.tutMin ? 'Expand tutorial details' : 'Collapse tutorial details'}" data-a="tutMin">${this.tutMin ? 'Details' : 'Less'}</button>`}</div>
       <div class="tut-body"><h4>${b.title}</h4><p class="intro">${b.body}</p>
       <div class="prog"><i style="width:${Math.round(100 * doneN / n)}%"></i><span>Step ${Math.min(cur + 1, n)} of ${n}</span></div>
-      <ol class="steps">${items}</ol>
+      <ol class="steps">${hudNames(items)}</ol>
       ${heldN ? `<p class="note held-note">${heldN} owner request${heldN === 1 ? ' is' : 's are'} waiting. ${heldN === 1 ? 'It' : 'They'} will appear ${isLesson ? 'when this lesson ends' : b.brk ? 'after you tap Continue' : b.pause ? 'after you finish the tutorial' : 'at the next stopping point'}.</p>` : ''}
       ${b.why ? `<div class="why ${this.tutWhy ? 'open' : ''}"><button class="mini" data-a="tutWhy">${this.tutWhy ? 'Hide' : b.whyLabel || 'Why this matters'}</button>${this.tutWhy ? `<p>${b.why}</p>` : ''}</div>` : ''}
       </div><div class="row tut-actions">${(step?.blueprint || step?.placement) ? `<button class="btn sm${step.redirect === 'switch' ? ' pri' : ''}" data-a="suggestPlacement">Use suggested placement</button>` + '<button class="btn sm" data-a="showPlacement">Show me where</button>' + (b.id==='up' ? '<button class="skip" data-a="recheckLayout">Recheck my layout</button>' : '') : ''}${b.review === 'fin' ? `<button class="btn sm${s.tut.flags.finSeen ? '' : ' pri'}" data-a="finReview">Review the project</button>` : ''}${showBtn ? `<button class="btn pri${hold ? ' decision-prompt' : ''}" data-a="tutNext">${b.button}</button>` : (step?.placement||step?.blueprint ? '<span class="mini">Hold at Start, drag to End. Review, then Confirm.</span>' : '<span class="mini">Follow the steps - the ring shows where to tap</span>')}${isLesson ? '<button class="skip" data-a="lessonEnd">End lesson</button>' : b.pause ? '' : '<button class="skip" data-a="tutSkip">Skip tutorial</button>'}</div></div>`;

@@ -193,6 +193,17 @@ class Yard {
     }
     return rig;
   }
+  // Borrow the shared geometry and materials. Only the scene owns this
+  // group. A service pose is never registered in the live agent pool.
+  serviceGuest(s,id){
+    const l=s.leases[id],t=l&&s.tenants[l.tenant];
+    if(!this.ready||!t||s.objects[l.unit]?.lease!==l.id)return null;
+    const actor={id:t.id,tenant:t.id,kind:'cust',st:'office'};
+    const rig=this.rig('person',actor,s);
+    const animate=(dt,time)=>this.pose(rig,actor,false,time,false,dt,1);
+    animate(0,0);
+    return {root:rig.root,animate};
+  }
   pose(r,a,work,time,repair,dt,speed) {
     const load = r.box.visible = !!((a.carry&&!a.cart)||a.bought);
     const stride = r.travel*2*Math.PI/.58, swing = this.reduced?.matches?0:r.blend*Math.sin(stride);
@@ -380,7 +391,7 @@ class Yard {
       }
       let sound;
       if (kind==='person') {
-        if (!r.travel && (a.hx||a.hy)) h.rotation.y=Math.atan2(-a.hy,a.hx);
+        if (!r.travel && (a.hx||a.hy)) h.rotation.set(0,Math.atan2(-a.hy,a.hx),0);
         const lane=lanes.get(a.id);
         if(lane){
           const at=h.position[lane.axis], cell=Math.floor(at);
@@ -399,16 +410,16 @@ class Yard {
             const unit=s.objects[a.unit], door=a.st==='atunit' && unit?.dir;
             const side=door && door[alongX?1:0] ? -Math.sign(door[alongX?1:0]) : (lateral>0?1:-1);
             h.position[axis]=car.position[axis]+side*(w/2+.145);
-            if (door) h.rotation.y=Math.atan2(door[1],-door[0]);
+            if (door) h.rotation.set(0,Math.atan2(door[1],-door[0]),0);
           }
         }
         const job=r.brush && a.st==='work' && !a.cart && !a.carry && s.tasks.find(t=>t.id===a.task);
         const sweep=!!job && ['makeready','clean'].includes(job.type);
         const repair=!!job && ['pm','repair','lockout'].includes(job.type);
         const site=job&&s.objects[job.obj];
-        if(site && (sweep||repair))h.rotation.y=Math.atan2(a.y-site.y-(site.h||1)/2,site.x+(site.w||1)/2-a.x);
+        if(site && (sweep||repair))h.rotation.set(0,Math.atan2(a.y-site.y-(site.h||1)/2,site.x+(site.w||1)/2-a.x),0);
         const bay=a.st==='atunit' && s.objects[a.unit];
-        if(bay?.dir && !a.cart)h.rotation.y=Math.atan2(bay.dir[1],-bay.dir[0]);
+        if(bay?.dir && !a.cart)h.rotation.set(0,Math.atan2(bay.dir[1],-bay.dir[0]),0);
         if(ease){
           const angle=r.from.angleTo(h.quaternion);
           const rate=bay||sweep||repair?4.6:10;

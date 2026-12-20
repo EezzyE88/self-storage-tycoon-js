@@ -11,7 +11,12 @@ import { unitFace } from './unitface.js';
 import { noteRecord } from './hubprefs.js';
 
 const RES = 14; // floor coverage cells per world cell
-const CSS = `#hubfp .hm-panel{position:absolute;left:8px;right:8px;top:calc(62px + env(safe-area-inset-top));background:#13202aeb;border:1px solid #4e606b;border-radius:12px;padding:8px 11px;font-size:14px;line-height:1.32;max-height:48vh;overflow:auto;pointer-events:auto;color:#eef2ee}
+const CSS = `#hubfp:has(.hm-map) .hf-hint{display:none}
+#hubfp .hm-panel.compact.hm-map{width:178px;max-width:54vw;max-height:44vh;overflow:auto;pointer-events:auto}
+#hubfp .hm-map canvas{display:block;width:100%;height:88px;image-rendering:pixelated;touch-action:none;border:2px solid white;border-bottom:4px solid #85e9de}
+#hubfp .hm-map small{display:block;font-size:12px;line-height:1.35;color:white}
+#hubfp .hm-map button{width:100%;min-height:44px;padding:4px;font-size:14px}
+#hubfp .hm-panel{position:absolute;left:8px;right:8px;top:calc(62px + env(safe-area-inset-top));background:#13202aeb;border:1px solid #4e606b;border-radius:12px;padding:8px 11px;font-size:14px;line-height:1.32;max-height:48vh;overflow:auto;pointer-events:auto;color:#eef2ee}
 #hubfp .hm-panel.hide{display:none}#hubfp .hm-panel h4{margin:0 0 3px;font-size:15px}#hubfp .hm-panel p{margin:3px 0}#hubfp .hm-panel ul{margin:4px 0;padding-left:18px}#hubfp .hm-panel li{margin:2px 0}
 #hubfp .hm-basis{font-size:13px;color:#c8d6cf;border-left:3px solid #7fb59a;padding-left:7px}#hubfp .hm-note{font-size:13px;color:#b9c6c9}
 #hubfp .hm-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}#hubfp .hm-row button{flex:1 1 auto}#hubfp .hm-panel button.pri{background:#f2c94c;color:#1b1f22;border-color:#ffe39a;font-weight:760}
@@ -235,6 +240,7 @@ export function moveOutActivity(o) {
       } else noise(0.1, phase === 'mop' ? { gain: 0.03, freq: 420, q: 0.9 } : { gain: 0.03, freq: 1900, q: 0.5 }); }
     if (fresh && Math.random() < 0.45) puff(toolAt, phase === 'mop');
     progress();
+    if(stroke && panel)drawPlan();else toolOn=false;
   }
   let toolAt = null, lastP = null;
   // People standing in this unit (or right where you stand) are not drawn while you work in it: presentation only.
@@ -258,7 +264,7 @@ export function moveOutActivity(o) {
     if (phase === 'sweep' && sweptN >= DONE && sweptN < N) sweptN += finishPass(swept);
     if (phase === 'mop' && moppedN >= DONE && moppedN < N) moppedN += finishPass(mopped);
     if (phase === 'sweep' && sweptN >= N) { stroke = null; showCue('SWEPT · 100%'); ctx.sfx('confirm'); setPhase('mop'); ctx.hint('Now mop: drag to wash the grime away.', 3); }
-    else if (phase === 'mop' && moppedN >= N) { stroke = null; showCue('MOPPED · 100%'); ctx.sfx('confirm'); setPhase(scuffN ? 'restore' : 'final'); if (scuffN) ctx.hint('Tap each scuff on the walls to patch and paint it.', 3.4); }
+    else if (phase === 'mop' && moppedN >= N) { stroke = null; showCue('MOPPED · 100%'); ctx.sfx('confirm'); ctx.ui.hint.classList.remove('show'); setPhase(scuffN ? 'restore' : 'final'); if (scuffN) ctx.hint('Tap each scuff on the walls to patch and paint it.', 3.4); }
   }
 
   // ---------------------------------------------------------------- phases
@@ -317,8 +323,53 @@ export function moveOutActivity(o) {
 
   // ---------------------------------------------------------------- panel (inspection, progress, final check)
   function hoInfo() { const st = o.handoffStatus ? o.handoffStatus() : null; return st && st.status === 'available' ? { ok: true, label: `Hand to ${st.role === 'porter' ? 'Porter' : 'staff'}` } : { ok: false, msg: st ? st.message : '' }; }
+  // This is a second input surface for the same brush, not a second
+  // progress meter. Door edge at the bottom, back wall at the top.
+  function drawPlan(){
+    const map=panel.querySelector('canvas');
+    if(!map)return;
+    const data=phase==='sweep'?swept:mopped;
+    const g=map.getContext('2d');
+    g.fillStyle='#14545b';g.fillRect(0,0,NX,ND);
+    g.fillStyle='#ffcc62';
+    for(let i=0;i<N;i++)if(!data[i])g.fillRect(i%NX,ND-1-Math.floor(i/NX),1,1);
+    const count=phase==='sweep'?sweptN:moppedN;
+    panel.querySelector('b').textContent=(phase==='sweep'?'Sweep':'Mop')+' · '+pct(count)+'%';
+  }
+  function installPlan(){
+    const map=panel.querySelector('canvas');
+    let id=null;
+    const pass=e=>{
+      if(e.pointerId!==id||!stroke||!map.isConnected||ctx.ui.veil.classList.contains('show'))return;
+      const b=map.getBoundingClientRect();
+      paintTo(local(clamp((e.clientX-b.left)/b.width,0,1),clamp((b.bottom-e.clientY)/b.height,0,1)));
+      if(map.isConnected)drawPlan();
+    };
+    map.onpointerdown=e=>{
+      if(stroke||id!==null||e.isPrimary===false||ctx.ui.veil.classList.contains('show'))return;
+      map.setPointerCapture(e.pointerId);id=e.pointerId;
+      stroke={last:null};toolOn=true;ctx.stats.inputs++;pass(e);
+    };
+    map.onpointermove=pass;
+    map.onpointerup=map.onpointercancel=map.onlostpointercapture=e=>{
+      if(id===e.pointerId){stroke=null;id=null;toolOn=false;}
+    };
+    panel.querySelector('.hm-patch').onclick=()=>{
+      if(stroke||settled||ctx.ui.veil.classList.contains('show'))return;
+      const i=(phase==='sweep'?swept:mopped).indexOf(0);
+      if(i<0)return;
+      ctx.stats.inputs++;
+      paintTo(local((i%NX+.5)/NX,(Math.floor(i/NX)+.5)/ND));
+      if(map.isConnected)drawPlan();
+    };
+    drawPlan();
+  }
   function renderPanel() {
     if (!panel) return;
+    const cleaning=phase==='sweep'||phase==='mop';
+    if(cleaning && panel.dataset.pass===phase){if(dirty)drawPlan();return;}
+    panel.dataset.pass=phase;
+    panel.classList.toggle('hm-map',cleaning);
     const key = [phase, remaining().length, live().length, phase === 'sweep' ? pct(sweptN) : phase === 'mop' ? pct(moppedN) : 0, settled].join('|'); if (key === panelKey) return; panelKey = key;
     let h = '', compact = false;
     if (phase === 'inspect') {
@@ -336,11 +387,14 @@ export function moveOutActivity(o) {
         : condition + actions + note;
     } else if (phase === 'sweep' || phase === 'mop') {
       compact = true; const n = phase === 'sweep' ? sweptN : moppedN;
-      h = `<b>${phase === 'sweep' ? 'Broom' : 'Mop'} · ${pct(n)}%</b><div class="hm-meter"><i style="width:${(n / N * 100).toFixed(1)}%"></i></div>`;
+      h = `<b></b><small>Drag over gold · aim for 90%</small>
+        <canvas width="${NX}" height="${ND}" aria-label="Remaining floor, door at bottom"></canvas>
+        <small>Door edge ↓</small><button class="hm-patch">Clean next patch</button>`;
     } else if (phase === 'final') {
       h = `<h4>Rental-readiness inspection</h4><ul class="hm-check">${debrisN ? `<li>${debrisN} leftover item${debrisN === 1 ? '' : 's'} hauled to the dumpster</li>` : '<li>Nothing left behind</li>'}<li>Floor swept edge to edge</li><li>Floor mopped</li>${scuffN ? `<li>${scuffN} wall scuff${scuffN === 1 ? '' : 's'} patched</li>` : '<li>Walls clean</li>'}<li>Door rolls up and down freely</li></ul><p class="hm-note">Mark it rent-ready to put ${esc(plan.name)} back on the market.</p>`;
     } else h = '';
     panel.innerHTML = h; panel.classList.toggle('hide', !h); panel.classList.toggle('compact', compact);
+    if(cleaning)installPlan();
     const go = panel.querySelector('.hm-go'); if (go) go.onclick = () => { ctx.stats.inputs++; begin(); };
     const hb = panel.querySelector('.hm-ho'); if (hb) hb.onclick = () => { ctx.stats.inputs++; handoff(); };
     if (hoBtn) { const ho = hoInfo(); hoBtn.classList.toggle('hide', settled || !ho.ok); if (ho.ok) hoBtn.textContent = ho.label; }
@@ -401,8 +455,8 @@ export function moveOutActivity(o) {
         case 'clear': return { title: `Clear the leftovers ${debrisN - remaining().length}/${debrisN}`, detail: 'Tap an item to toss it onto the cart outside.' };
         case 'haul': return ctx.cart.held ? { title: 'Haul to the dumpster', detail: `${onCart.length} item${onCart.length === 1 ? '' : 's'} aboard. Gold shows the way.` } : { title: 'Haul: take the cart', detail: 'The loaded cart is by the door.' };
         case 'return': return { title: `Back to ${nm}`, detail: 'Walk back to the door to clean the floor.' };
-        case 'sweep': return { title: `Sweep ${nm}`, detail: 'Drag across the floor. Every corner counts.' };
-        case 'mop': return { title: `Mop ${nm}`, detail: 'Drag to wash the grime away.' };
+        case 'sweep': return { title: `Sweep ${nm}`, detail: 'Sweep the floor or drag over gold on the map.' };
+        case 'mop': return { title: `Mop ${nm}`, detail: 'Wash the floor. Gold marks what’s left.' };
         case 'restore': return { title: `Patch the walls ${scuffN - live().length}/${scuffN}`, detail: 'Tap a scuff to patch and paint it.' };
         case 'final': return { title: 'Final inspection', detail: `${nm} is ready to rent.` };
         default: return { title: nm, detail: '' };
@@ -430,7 +484,10 @@ export function moveOutActivity(o) {
       const p = floorHit(cx, cy); if (p) { const q = toLocal(p.x, p.z); if (q.a > -0.2 && q.a < 1.2 && q.d > -0.2 && q.d < 1.2) target = local(clamp(q.a, 0.14 / L, 1 - 0.14 / L), clamp(q.d, 0.08 / D, 1 - 0.14 / D)); }
       return true;
     },
+    painting:()=>phase==='sweep'||phase==='mop',
+    unsaved:()=>!settled&&(sweptN>0||moppedN>0||hauled>0||items.some(x=>x.gone)||tosses.length>0),
     down(e) {
+      if(stroke||e.isPrimary===false)return false;
       if (!insideFlag || (phase !== 'sweep' && phase !== 'mop') || settled) return false;
       const p = floorHit(e.clientX, e.clientY); if (!p) return false;
       const q = toLocal(p.x, p.z); if (q.a < -0.15 || q.a > 1.15 || q.d < -0.12 || q.d > 1.12) return false;
@@ -439,6 +496,7 @@ export function moveOutActivity(o) {
     move(e) { if (!stroke) return; const p = floorHit(e.clientX, e.clientY); if (p) paintTo(p); },
     up() { stroke = null; toolOn = false; },
     frame(dt, paused) {
+      if(paused){stroke=null;toolOn=false;return;}
       clock += dt; hideCrowd();
       if(reveal && !paused) reveal=phase==='inspect' ? Math.max(0,reveal-dt) : 0;
       if (cueT > 0 && (cueT -= dt) <= 0 && cue) cue.classList.remove('show');

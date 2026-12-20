@@ -47,7 +47,7 @@ const CSS = `body.hubfp-on>:not(#hubfp):not(canvas){visibility:hidden!important}
 #hubfp.right .hf-stick{left:16px}#hubfp.left .hf-stick{right:16px}#hubfp .hf-stick.hide{display:none}
 #hubfp .hf-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#ffffffcc;box-shadow:0 2px 8px #0006}
 #hubfp .hf-fade{position:absolute;inset:0;background:#0d161d;opacity:0;pointer-events:none;transition:opacity .25s}
-#hubfp .hf-veil{position:absolute;inset:0;background:#101820dd;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center}#hubfp .hf-veil.show{display:flex}
+#hubfp .hf-veil{position:absolute;inset:0;background:#101820dd;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center}#hubfp .hf-veil.show{display:flex;z-index:30}
 #hubfp .hf-veil strong{font-size:22px}#hubfp .hf-veil p{margin:0;color:#d3dcdc;font-size:13px;max-width:320px}#hubfp .hf-veil button{min-width:180px}#hubfp .hf-veil .pri{background:#f2c94c;color:#1b1f22;font-weight:760}
 #hubfp.hf-inside .hf-run,#hubfp.hf-inside .hf-guide,#hubfp.hf-inside .hf-floorbtn,#hubfp.hf-inside .hf-compass{display:none!important}
 #hubfp .hf-floor{position:absolute;right:10px;top:calc(64px + env(safe-area-inset-top));background:#13202ac7;border-radius:10px;padding:4px 8px;font-size:12px;font-weight:700;pointer-events:none}
@@ -484,13 +484,15 @@ export function enterFirstPerson(opts) {
   const stickRect = () => ui.stick.getBoundingClientRect();
   const inStickZone = (e) => {
     if (!set.stick) return false; const r = stickRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    return Math.hypot(e.clientX - cx, e.clientY - cy) < r.width * 0.75;
+    return Math.hypot(e.clientX - cx, e.clientY - cy) < r.width * (act?.painting?.()?0.50:0.75);
   };
   const onDown = (e) => {
     if (e.target.closest('button') || paused || closed) return;
     e.preventDefault(); g.lastInput = performance.now();
+    if(act?.painting?.() && (actPtr!=null || stick.id!=null || look.id!=null))return;
     if (stick.id == null && inStickZone(e)) { const r = stickRect(); stick.id = e.pointerId; stick.ox = r.left + r.width / 2; stick.oy = r.top + r.height / 2; moveStick(e); stats.inputs++; }
     else if (act && actPtr == null && act.down && act.down(e)) { actPtr = e.pointerId; stats.inputs++; }
+    else if(act?.painting?.())return;
     else if (look.id == null) { look.id = e.pointerId; look.sx = look.lx = e.clientX; look.sy = look.ly = e.clientY; look.t0 = performance.now(); look.moved = false; }
     try { host.setPointerCapture(e.pointerId); } catch {}
   };
@@ -515,10 +517,10 @@ export function enterFirstPerson(opts) {
   const onUp = (e) => {
     if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; ui.knob.style.transform = ''; }
     else if (actPtr != null && e.pointerId === actPtr) { actPtr = null; if (act && act.up) act.up(e); }
-    else if (e.pointerId === look.id) { look.id = null; if (!look.moved && performance.now() - look.t0 < 450) { stats.inputs++; tapTo(e.clientX, e.clientY); } }
+    else if (e.pointerId === look.id) { look.id = null; if (e.type==='pointerup' && !look.moved && performance.now() - look.t0 < 450) { stats.inputs++; tapTo(e.clientX, e.clientY); } }
   };
   host.addEventListener('pointerdown', onDown); host.addEventListener('pointermove', onMove);
-  host.addEventListener('pointerup', onUp); host.addEventListener('pointercancel', onUp);
+  host.addEventListener('pointerup', onUp); host.addEventListener('pointercancel', onUp); host.addEventListener('lostpointercapture',onUp);
   host.addEventListener('contextmenu', (e) => e.preventDefault());
   const onKey = (e) => {
     if (closed) return;
@@ -548,16 +550,31 @@ export function enterFirstPerson(opts) {
     ui.vt.textContent = title; ui.vp.textContent = text || (act ? act.pauseText() : mode === 'cart' ? 'The clock is held while you are walking. Leave returns this cart job to the queue unchanged.' : 'The clock is held while you are walking the facility.');
     ui.veil.classList.add('show'); ui.resume.focus();
   };
-  const resume = () => { paused = false; ui.veil.classList.remove('show'); };
+  let confirming=false;
+  const leaveLabel=ui.vleave.textContent;
+  const resume = () => { confirming=false; ui.vleave.textContent=leaveLabel;paused = false; ui.veil.classList.remove('show'); };
   ui.pause.addEventListener('click', () => pause('Paused'));
   ui.resume.addEventListener('click', resume);
   const leave = () => {
-    if (closed || busy) return; busy = true;
+    if (closed || busy) return;
+    if(!confirming && act?.unsaved?.()){
+      confirming=true;
+      pause('Discard this work?', 'Leaving clears your progress and returns the unfinished job to the queue. Resume to keep working.');
+      ui.vleave.textContent='Discard and leave';
+      return;
+    }
+    busy = true;
     if (mode === 'cart' && token != null && opts.onLeave) opts.onLeave(token);
     else if (act && act.leave) act.leave();
     finish(null);
   };
-  ui.leave.addEventListener('click', leave); ui.vleave.addEventListener('click', leave);
+  // A drag can suppress the following synthesized click. A touch release
+  // may open the prompt only. Discard requires the separate dialog button.
+  ui.leave.addEventListener('pointerup', e => {
+    if(e.pointerType!=='touch'||!e.isPrimary||paused||!act?.unsaved?.())return;
+    if(document.elementFromPoint(e.clientX,e.clientY)===ui.leave)leave();
+  });
+  ui.leave.addEventListener('click', () => { if(!paused)leave(); }); ui.vleave.addEventListener('click', leave);
   const onVis = () => { if (document.hidden && !paused && !closed) pause('Paused', 'Paused while the game was in the background.'); };
   document.addEventListener('visibilitychange', onVis);
 
