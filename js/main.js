@@ -691,7 +691,11 @@ function tick(now) {
   // battery saver caps drawing at ~30 fps. Simulation timing is unaffected.
   game.rdt += dt;
   const idle = (s.speed === 0 || game.ui.title || game.ui.modalOpen()) && now - game.lastInput > 1500 && Math.abs(game.rend.targetAz - game.rend.azimuth) < 1e-3 && game.rend.camV === game.drawCamV;
-  const minGap = idle ? 250 : game.battery ? 32 : 0;
+  // Let an untouched, paused record rest. The operating clock has
+  // already run above. Input and camera changes wake immediately.
+  const reading=idle && !s.speed && !game.ui.title && !game.rend.fpCam &&
+    game.ui.modalOpen() && game.ui.$('modal').querySelector('.move-panel');
+  const minGap = reading ? 1500 : idle ? 250 : game.battery ? 32 : 0;
   const mode = idle ? 'idle' : game.battery ? 'battery' : 'active';
   const transition = diagnosticMode !== mode;
   if (now - game.lastDraw < minGap) {

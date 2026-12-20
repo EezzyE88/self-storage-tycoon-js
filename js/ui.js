@@ -410,7 +410,8 @@ export class UI {
       const c=this.deskContext,C=this.g.company,s=this.sim.s;
       if(!c || c.s!==s || c.k!==C.active || C.props[c.k]!==c.sites[c.k] ||
         (c.l && s.leases[c.l.id]!==c.l) || (c.job&&!s.tasks.includes(c.job)) ||
-        (c.person&&!s.agents.includes(c.person)) || (a==='otherWork'&&C.props[+v]!==c.sites[+v]) ||
+        (c.person&&!s.agents.includes(c.person)) ||
+        (c.target&&!c.person&&s.objects[c.target.id]!==c.target) || (a==='otherWork'&&C.props[+v]!==c.sites[+v]) ||
         !this.$('modal').contains(el)){
         this.toast('The property changed. Reopen the desk.','bad');return;
       }
@@ -2787,8 +2788,18 @@ export class UI {
   deskScene() {
     const s=this.sim.s;
     const visible=a=>!a.hidden && Number.isFinite(a.x+a.y);
-    const guest=s.agents.find(a=>a.kind==='cust' && visible(a) && s.objects[a.unit] && s.tenants[a.tenant] &&
+    const guests=s.agents.filter(a=>a.kind==='cust' && visible(a) && s.objects[a.unit] && s.tenants[a.tenant] &&
       s.leases[s.tenants[a.tenant].lease]?.unit===a.unit);
+    const selected=this.deskMemory?.get(s)?.lease;
+    // A customer still walking back to the car must not eclipse someone
+    // at their unit. Use the existing account and visit, never a name.
+    const rank=a=>{
+      const t=s.tenants[a.tenant],l=s.leases[t.lease];
+      return (a.st==='atunit'?16:a.st==='back'?0:4)+(selected===l?3:0)+
+        (s.customerAccounts?.[t.accountId]?.bookmark?2:0)+(l.connection?.last?.visit===a.id?1:0);
+    };
+    guests.sort((a,b)=>rank(b)-rank(a));
+    const guest=guests[0];
     const job=s.tasks.find(t=>t.type==='makeready' && s.objects[t.obj]) ||
       s.tasks.find(t=>t.assigned && s.agents.some(a=>visible(a)&&a.task===t.id)) || s.tasks[0];
     const worker=job && s.staff.find(st=>st.id===job.assigned);
@@ -2797,7 +2808,7 @@ export class UI {
     const title=tenant?.name || worker?.name || job?.label || 'Around the property';
     const sub=guest ? (guest.cart?'With a cart':guest.carry?'Carrying a load':'On site')+' · '+s.objects[guest.unit]?.num :
       worker ? job.label : job ? (job.assigned?'Review work':'Choose who handles it') : 'Tenants & available space';
-    return {job,guest,person,worker,title,sub};
+    return {job,guest,guests,person,worker,title,sub};
   }
   paintDesk(hide) {
     const button=this.$('desk');
@@ -2832,10 +2843,10 @@ export class UI {
   openDesk(offset=0,section=null) {
     if(!this.rhythm.available())return;
     const sim=this.sim,s=sim.s,C=this.g.company,k=C.active;
-    const {job,guest,person,worker}=this.deskScene();
+    const {job,guests,worker}=this.deskScene();
     const leases=Object.values(s.leases).filter(l=>s.objects[l.unit]?.lease===l.id && s.tenants[l.tenant]);
     leases.sort((a,b)=>s.tenants[a.tenant].sat-s.tenants[b.tenant].sat || a.id-b.id);
-    const live=guest && leases.find(l=>l.tenant===guest.tenant);
+
     this.deskMemory ||= new WeakMap();
     const memory=this.deskMemory.get(s)||{};
     this.deskMemory.set(s,memory);
@@ -2844,9 +2855,16 @@ export class UI {
     const followed=leases.find(x=>accountFor(s,x.id)?.bookmark);
     const recent=leases.filter(x=>x.connection?.last).sort((a,b)=>b.connection.last.day-a.connection.last.day)[0];
     if(!leases.includes(memory.lease))memory.lease=followed||recent;
-    const chosen=leases.findIndex(x=>x===memory.lease);
-    const l=live||leases[(Math.max(0,chosen)+offset)%leases.length], t=l&&s.tenants[l.tenant],p=t&&profile(t,l);
-    if(!live||!memory.lease)memory.lease=l;
+    const byVisit=new Map(guests.map(a=>[s.tenants[a.tenant].lease,a]));
+    const order=[...new Set([...byVisit.keys()].map(id=>s.leases[id]).filter(l=>leases.includes(l)).concat(leases))];
+    const page=section||(guests.length?'people':job?'work':memory.page||'work');
+    const previous=section&&this.deskContext?.s===s?this.deskContext.l:null;
+    const chosen=order.indexOf(previous||(guests.length?order[0]:memory.lease));
+    const l=order[(Math.max(0,chosen)+offset)%order.length], t=l&&s.tenants[l.tenant],p=t&&profile(t,l);
+    const guest=l&&byVisit.get(l.id),live=!!guest;
+    if(page==='people')memory.lease=l;
+    const staff=worker&&s.agents.find(a=>!a.hidden&&a.sid===worker.id&&a.task===job.id);
+    const person=page==='people'?guest:page==='work'?staff:null;
     const unit=job&&s.objects[job.obj],owner=s.staff.find(w=>w.role==='owner');
     const act=(a,v,label)=>`<button data-a="${a}" data-v="${v}"${this.ptAttr(k)}>${esc(label)}</button>`;
     let work='';
@@ -2868,7 +2886,7 @@ export class UI {
     if(ready)work=`<article><h3>Unit ${ready.num} · ${done?'Preparation complete':'Rent-ready'}</h3>
       <p>${money(sim.askFor(ready),true)}/month asking rent · vacant · mint door stripe</p>
       ${act('pricesFor',k,'Review asking rents')}</article>`;
-    const target=person||unit||ready;
+    const target=page==='people'?(person||s.objects[l?.unit]):page==='work'?(person||unit||ready):null;
     const help=live && this.careEnabled() && this.moveQuiet!==sim.day &&
       movingOffers(sim).find(q=>q.lease===l.id&&!this.rhythm.declined(q));
     const last=l?.connection?.last;
@@ -2881,8 +2899,9 @@ export class UI {
       ${help?act('moving',help.key,'Offer help'):''}
       ${account&&!live&&this.careEnabled()?act('watchPerson',l.id,this.rhythm.watch===account?'Stop watching':'Pause for '+t.name+'’s next moving request'):''}
       ${act('personCard',l.id,'Service & history')}
-      ${!live&&leases.length>1?act('desk',1,'Next tenant'):''}</article>`:'';
-    const alert=!guest&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
+      ${order.length>1?act('desk',1,byVisit.has(order[(order.indexOf(l)+1)%order.length].id)?'Next visitor':'Next tenant'):''}
+      ${guests.length&&!live?act('desk',order.length-order.indexOf(l),'Back to visitors'):''}</article>`:'';
+    const alert=!guests.length&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
       act('rhythm','watch',this.rhythm.watch?'Cancel visit alert':'Pause at the next moving request'):'';
     const count=sim.objs('unit').filter(o=>unitInService(s,o)&&o.commercial==='ready').length;
     const exceptions=C.props.map((site,i)=>({site,i,n:site.sim.s.tasks.filter(x=>!x.assigned).length}))
@@ -2893,7 +2912,6 @@ export class UI {
       ${act('tabFromModal','build','Plan construction')}</article>
       ${exceptions.map(({site,i,n})=>`<article><h3>${esc(site.name)}</h3>${act('otherWork',i,n+' unassigned · View work')}</article>`).join('')}
       ${act('shiftReview',0,C.props.length>1?'All properties · '+C.props.length:'Shift review')}${act('careerStory',0,'Career Stories')}`;
-    const page=section||(live?'people':job?'work':memory.page||'work');
     memory.page=page;
     const nav=['work','people','plan'].map((v,i)=>act('deskPage',v,['Work','People','Plan'][i])
       .replace('<button','<button aria-pressed="'+(page===v)+'"')).join('');
@@ -2906,7 +2924,7 @@ export class UI {
     root.innerHTML=`<div class="modal-bg"><section class="modal move-panel desk-panel" role="dialog" aria-modal="true" aria-labelledby="desk-title">
       <h2 id="desk-title" tabindex="-1">${esc(C.props[k].name)}</h2>
       <div class="move-body"><nav aria-label="Property desk">${nav}</nav>${panel}
-      </div><footer>${act('modalClose',0,'Back')}${target?act('deskLook',target.id,person?'See '+(live?t.name:worker.name):'View location'):''}
+      </div><footer>${act('modalClose',0,'Back')}${target?act('deskLook',target.id,person?'See '+(page==='people'?t.name:worker.name):'View location'):''}
       ${this.hubEligible()?act('hubWalk',0,'Walk site'):''}</footer></section></div>`;
     root.querySelector(section?'[aria-pressed=true]':'h2').focus();
     root.querySelector('[data-a="deskLook"]')?.setAttribute('data-person',person?'1':'0');
@@ -3186,7 +3204,7 @@ export class UI {
     if(!l || !s.tenants[l.tenant] || s.objects[l.unit]?.lease!==l.id)return;
     const u=s.objects[l.unit],t=s.tenants[l.tenant],d=detail(s,l),p=d.p;
     this.deskMemory ||= new WeakMap();
-    this.deskMemory.set(s,{lease:l,page:'people'});
+    this.deskMemory.set(s,{...this.deskMemory.get(s),lease:l,page:'people'});
     const account=accountFor(s,id),story=account&&chapter(s,account);
     const last=l.connection?.last, events=(s.customerAccounts[t.accountId]?.events||[]).filter(e=>e.leaseId===id).slice(-4).reverse();
     const moves=this.moveQuiet===sim.day||!this.careEnabled()?[]:movingOffers(sim).filter(q=>q.unit===u.num);
