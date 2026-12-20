@@ -163,6 +163,9 @@ class Yard {
           ...[-1,1].map(sign=>['detail',bag,0,.212,.07*sign,.17,.035,.026]),
           ['detail',0xf0d9a3,-.164,.126,0,.012,.036,.045]]);
       }
+      // Brow, ear covers and cap tab share the existing face batch.
+      if(uniform)face.push(['detail',0xffcf79,.082,.086,0,.022,.032,.037]);
+      for(const side of [-1,1])face.push(['detail',dark,.08,.028,.034*side,.011,.007,.024]);
       this.attire(rig.head,'features'+cut+'-'+!!uniform,face);
       for (const side of [-1,1]) {
         const arm = part('Sleeve'+v,0,.603,side*.108);
@@ -194,16 +197,26 @@ class Yard {
     const stride = r.travel*2*Math.PI/.58, swing = r.blend*Math.sin(stride);
     const bob = .011*r.blend*Math.cos(stride*2), push = !!a.cart;
     const active=!!speed && speed<=2 && !this.reduced?.matches;
-    const beat=active?Math.sin(time*4.3):0;
+    const beat=active?Math.sin(time*4.3+a.id):0;
+    const stroke=work&&active?Math.sin(time*4.7+a.id):0;
+    const settle=active?1-Math.exp(-11*dt):1;
+    const working=r.working??0;
+    // Shift weight toward the working hand. Keep both hands locked
+    // to the brush and vary pressure on the return stroke.
+    r.working=working+(Number(work)-working)*settle;
+    const pressure=r.working*(.52+.48*stroke);
     if(speed)r.bend=((r.bend||0)+(+repair-(r.bend||0))*Math.min(1,dt*9));
     const crouch=r.bend||0;
     const talking=!load&&!push&&!work&&!repair && ['office','waitCart','atunit'].includes(a.st);
     r.head.rotation.y=talking&&active?.26*Math.sin(time*1.7+a.id):0;
     r.head.rotation.z=repair?-.26:talking?-.08+.06*beat:0;
     if(r.tool)r.tool.visible=!!repair;
-    const sweep = work && active ? .098*Math.sin(time*5):0;
+    const sweep = .096*stroke;
     r.chest.position.y = .398+bob-.095*crouch;
-    r.chest.rotation.z = repair?-.32-.05*beat:work?-.17:push?-.09:load ? .04:-.032*r.blend;
+    const pitch=repair?-.32-.05*beat:work?-.11-.124*pressure:push?-.09:load ? .04:-.032*r.blend;
+    r.pitch=(r.pitch??pitch)+(pitch-(r.pitch??pitch))*settle;
+    r.chest.rotation.z=r.pitch;
+    if(work)r.head.rotation.z=-.14-.09*pressure;
     if (r.brush) {
       r.brush.visible = work;
       r.brush.rotation.z = .17+sweep;
@@ -215,15 +228,16 @@ class Yard {
     r.place=active && load ? (r.place||0)+(target-(r.place||0))*(1-Math.exp(-5*dt)):target;
     r.box.position.y=.493+bob-.135*r.place;
     r.chest.rotation.z-=.19*r.place;
-    r.chest.rotation.y=load||push||work||repair ? 0 : swing*.105;
+    r.chest.rotation.y=work?.17*stroke:load||push||repair?0:swing*.105;
     if(talking && active)r.head.rotation.z+=.073*Math.sin(time*2.75+a.id);
-    const lean=r.place*.062;
+    const lean=r.place*.062+.03*pressure;
     r.chest.position.y-=lean;
     for (const {side,arm,leg,fore,shin} of r.limbs) {
       const bend = Math.max(0,side*Math.cos(stride))*.55*r.blend;
       leg.position.y = r.chest.position.y; leg.rotation.z = .39*side*swing+.48*bend+.72*crouch;
       shin.rotation.z = -bend-1.44*crouch-1.02*r.place;
-      leg.rotation.z+=.51*r.place;
+      leg.rotation.z+=.51*r.place+pressure*(.16+.135*side);
+      shin.rotation.z-=.31*pressure;
       arm.position.y = .597+bob-.095*crouch-lean;
       arm.rotation.z = -.29*side*swing;
       fore.rotation.z = .26;

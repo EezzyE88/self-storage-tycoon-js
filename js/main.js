@@ -613,10 +613,13 @@ function stepTicks(n) {
 }
 let last = performance.now(), weatherFxNext = performance.now() + 12000;
 game.rdt = 0; game.lastDraw = 0; game.lastInput = performance.now(); game.battery = false; game.autoQ = true;
-// adaptive graphics: if the device can't hold ~36 fps for a few seconds of active play, step quality down (never back up mid-session)
+// adaptive graphics: if the device can't hold ~36 fps for a few seconds of active play, step quality down after measuring active play
 // VA-01: a quality the player chose is remembered on this device; Auto keeps the adaptive step-down.
-{ const q = readPrefs().quality; if (q !== 'auto') { game.autoQ = false; game.rend.setQuality(q); } }
+{ const q = readPrefs().quality; if (q !== 'auto') { game.autoQ = false; game.rend.setQuality(q); }
+  else if(game.rend.mobile)game.rend.setQuality(1);
+}
 game.audio.onCaption = (text) => game.ui.soundCaption?.(text);
+let autoPromoted = false;
 let pwT = 0, pwN = 0, pwCool = performance.now() + 4000;
 function perfWatch(dt, throttled) {
   if (throttled || document.hidden || !game.autoQ) { pwT = 0; pwN = 0; return; }
@@ -624,6 +627,11 @@ function perfWatch(dt, throttled) {
   if (pwT < 3) return;
   const fps = pwN / pwT; pwT = 0; pwN = 0;
   const now = performance.now(); if (now < pwCool) return;
+  // Sample actual draw spacing, even below 4 fps. Give a fast phone
+  // one opportunity to step up after the startup workload settles.
+  if(!autoPromoted && fps>=55 && game.rend.mobile && game.rend.quality===1){
+    game.rend.setQuality(2);autoPromoted=true;pwCool=now+5000;
+  }
   if (fps < 36 && game.rend.quality > 0) { game.rend.setQuality(game.rend.quality - 1); pwCool = now + 5000; game.ui.toast(game.rend.quality === 1 ? 'Graphics lowered for smoother play' : 'Graphics set to low for smoother play'); }
 }
 for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) window.addEventListener(ev, () => { game.lastInput = performance.now(); }, { capture: true, passive: true });
@@ -706,7 +714,7 @@ function tick(now) {
       quality: game.rend.quality, dpr: game.rend.r.getPixelRatio(), throttled: minGap > 0 });
     if (now - diagnostics.updatedAt > 1000) { const panel = document.getElementById('fps'); if (panel) panel.textContent = diagnostics.text(); diagnostics.updatedAt = now; }
   }
-  perfWatch(rdt, idle || minGap > 0);
+  perfWatch(drawInterval/1000, transition || minGap > 0 || drawInterval<=0);
   const night = game.rend.ambient.intensity / 0.9;
   const sc = game.showcase, amode = game.ui.title ? 'title' : sc && sc.photo ? 'photo' : (s.speed === 0 || game.ui.modalOpen()) ? 'quiet' : game.ui.tool ? 'build' : night > 0.6 ? 'night' : 'day';
   // GP-07: rain sound for rain and storms; thunder and lightning only in storms; wind adds a little air.

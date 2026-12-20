@@ -191,7 +191,7 @@ class Look {
     }
     if (!this.P.indoor) {
       // Low amber light rakes the east-facing door reveals. Keep the fill cool.
-      R.sun.color.lerp(this.tmp.setRGB(1,0.73,0.49),golden*0.58*(1-over));
+      R.sun.color.lerp(this.tmp.setRGB(1,0.73,0.49),golden*0.72*(1-over));
     }
     // One shared exposure envelope for practicals instead of per-bay lights.
     if (this.P.m?.lamp) this.P.m.lamp.emissiveIntensity=0.46+night*1.35+over*0.21;
@@ -201,7 +201,7 @@ class Look {
     R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
     // VA-01R2: blue hour and night stay legible (benchmark: no aggressively dark exposure); indoors the sky fill is cut.
     // Lift the shaded side of the miniature; preserve the directional key.
-    R.hemi.intensity = 0.74 + night * 0.89 - golden*0.11;
+    R.hemi.intensity = 0.83 + night * 0.80 - golden*0.08;
     if(this.P.m){
       this.P.m.slat.roughness=.42-rain*.12;
       this.P.m.roofTop.roughness=.89-rain*.20;
@@ -218,7 +218,7 @@ class Look {
     this.dome.visible = !!R.fpCam; if (R.fpCam) this.dome.position.copy(R.fpCam.position);
     if (R.skyDome) R.skyDome.mesh.visible = false;
     // Environment map: regenerated only when the sky has changed perceptibly (or at most every 2 s).
-    const mobile = R.quality === 0;
+    const mobile = R.quality === 0 || (R.mobile && R.quality === 1);
     const key = mobile ? 'diffuse-' + Math.round(night*2) + '-' + Math.round(over) : [Math.round(night * 12), Math.round(golden * 6), Math.round(tw * 6), Math.round(over * 5)].join(':');
     const now = performance.now();
     if (key !== this.envKey && now - this.envAt > ((this.P.r.quality ?? 2) === 0 ? 8000 : 2000)) { // Low quality: sky relight at most every 8 s
@@ -1127,7 +1127,15 @@ export class PremiumPresentation {
             Rf.tri([x1, yt, z0], [x0, yt, z0], R0, [0, 0, -1]); Rf.tri([x0, yt, z1], [x1, yt, z1], R1, [0, 0, 1]); } }
         const mx=(x0+x1)/2, mz=(z0+z1)/2;
         Tr.set({tint:[0.29,0.46,0.45]}).box(mx,y+0.412,mz,d[0]?0.16:o.w,0.072,d[0]?o.h:0.16,0);
-      // A raised lantern on the first bay of a run. Stepped ridge
+        // Folded eaves, a copper drip edge and a deep fascia create a
+        // continuous shadow line along the service face of each run.
+        const run=d[0]?o.h:o.w, depth=d[0]?o.w:o.h;
+        const edge=(out,h,w,b,tint)=>Tr.set({tint}).box(mx+d[0]*(depth/2+out),y+h,
+          mz+d[1]*(depth/2+out),d[0]?w:run,b,d[0]?run:w,0);
+        edge(.113,-.01,.26,.057,[.024,.118,.13]);
+        edge(.239,.017,.025,.05,[.85,.44,.175]);
+        edge(.235,-.048,.033,.075,[.08,.25,.23]);
+        // A raised lantern on the first bay of a run. Stepped ridge
         // flashing and a recessed ribbon of glass break up long rooflines.
         if(!ends.has(d[0]?o.y:o.x)){
           const length=(d[0]?o.h:o.w)*.77;
@@ -1251,6 +1259,10 @@ export class PremiumPresentation {
       // Return the planting along the drive only on clear turf.
       if (!near && (at(x+1,y)===G.PARKING||at(x-1,y)===G.PARKING) && hash(x,y,4)<.55) near=true;
       if (this.starterFront && y===29 && x>=3 && x<=8) near=true;
+      // Repeat small drifts on the far side of the entrance planting,
+      // skipping every occupied or paved square, even after expansion.
+      if(!near && lane?.length && x===lane[0].x+lane.length+1 && y>lane[0].y &&
+          y<=lane[0].y+5 && hash(x,y,6)>.24)near=true;
       if (!near && !(lane?.length && x===lane[0].x+lane.length && y>lane[0].y && y<=lane[0].y+5)) continue;
       beds.push([x, y]); M.set({ tint: [0.36, 0.26, 0.19], base: 0, aoMin: 0.9 }).box(x + 0.5, 0.012, y + 0.5, 1, 0.024, 1, 0);
     }
@@ -1298,9 +1310,17 @@ export class PremiumPresentation {
         M.set({tint:[.68,.61,.48]}).box(x+.5+dx*.46,.057,y+.5+dz*.46,dx?.08:1,.114,dz?.08:1,0);
       }
       const u=hash(x,y,9);
+      // Ornamental grasses and paired lavender spikes on the sunny edge.
+      if(u<.67){
+        for(let i=0;i<3;i++){
+          const a=x+.16+i*.16,b=y+.73+hash(x,y,i)*.12,h=.16+.23*hash(x,y,i+22);
+          M.set({tint:[.29,.49,.125]}).cyl(a,b,.02,h,.099,.025,5,false);
+          M.set({tint:i===1?[.99,.55,.16]:[.65,.34,.77]}).cyl(a,b,h-.04,h+.106,.058,.015,5);
+        }
+      }
       // Small upright garden trees in clear beds. No footprint on paths.
-      if(u>.73 && !occ[y*W+x] && (y!==29 || !this.starterFront)){
-        const h=.62+.32*hash(x,y,11);
+      if(u>.62 && !occ[y*W+x] && (y!==29 || !this.starterFront)){
+        const h=.78+.49*hash(x,y,11);
         M.set({tint:[.28,.135,.08]}).cyl(x+.5,y+.5,.02,h,.059,.035,6);
         for(let k=0;k<3;k++){
           const a=x+.32+k*.18,z=y+.41+k%2*.17,t=h-.26+.16*(k%2);
@@ -1849,6 +1869,11 @@ export class PremiumPresentation {
       else if (o.type === 'shell') blot(o.x - 0.05, o.y - 0.05, o.w + 0.1, o.h + 0.1, 19, 0.78);
       else if (['hvac', 'power', 'restroom'].includes(o.type)) blot(o.x + 0.05, o.y + 0.05, 0.9, 0.9, 8, 0.5);
     }
+    // A soft apron below the gate and office remains visible on phones
+    // without shadow maps. Reuse the ground texture and its lifecycle.
+    for(const o of R.sim.objs('gate'))if(!o.f && o.cstate==='operating'){
+      blot(o.x-.24,o.y+.61,(o.w||1)+.48,.54,7,.46);
+    }
     const t = (this.aoTex ||= new THREE.CanvasTexture(c)); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
     const gm = R.ground.material; if (gm.aoMap !== t) { gm.aoMap = t; gm.aoMapIntensity = 1; gm.needsUpdate = true; }
   }
@@ -1861,14 +1886,19 @@ export class PremiumPresentation {
     const R = this.r, c = R.camera; if (!c || !c.isPerspectiveCamera) return;
     const f = R.frustum / (R.zoom || 1), el = R.camElev ?? 0.72, d = (f / 2) / Math.tan(THREE.MathUtils.degToRad(LENS_FOV) / 2);
     c.fov = LENS_FOV; c.aspect = R.aspect || 1; c.near = Math.max(0.5, d * 0.08); c.far = d * 3 + 300;
-    c.position.set(R.center.x + Math.sin(R.azimuth) * Math.cos(el) * d, Math.sin(el) * d, R.center.z + Math.cos(R.azimuth) * Math.cos(el) * d);
+    // At street scale let the viewer look down the aisle. Keep wide
+    // overviews, plan views and the corner lens at their saved elevation.
+    const close = this.angle==='street' && R.view==='ext' && c.aspect<.8
+      ? sm(5,11,f*c.aspect)*(1-sm(15,23,f*c.aspect)) : 0;
+    const pitch = el-.145*close;
+    c.position.set(R.center.x + Math.sin(R.azimuth) * Math.cos(pitch) * d, Math.sin(pitch) * d, R.center.z + Math.cos(R.azimuth) * Math.cos(pitch) * d);
     c.lookAt(R.center);
     // A shifted lens keeps frontage horizontal and reveals the side elevations.
     // Derive shift from saved quantities. Overview and corner remain symmetric.
     const width = f * c.aspect;
     const starter = R.sim?.s?.unitRoles?.mapleTurnover && R.sim.s.mode === 'sandbox' && !R.sim.s.scenario?.id;
     const shift = starter && this.angle === 'street' && c.aspect < 0.8
-      ? (this.starterFront ? 0.405 : 0.345) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
+      ? (this.starterFront ? 0.54 : 0.48) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
     if (shift > 0) {
       c.translateX(shift);
       c.setViewOffset(width, f, -shift, 0, width, f);
@@ -1999,13 +2029,9 @@ export function installPremium(R) {
     if (!office || !gate || office.x !== 4 || office.y !== 23 || gate.x !== 10 ||
         yard.x !== 8 || yard.y !== 16 || rect.bottom - rect.top < 240) return false;
     const width = this.premium.starterFront ? Math.max(13.85,14.1*this.canvas.clientWidth/(rect.bottom-rect.top)) : Math.max(14.35,14.8*this.canvas.clientWidth/(rect.bottom-rect.top));
-    this.center.set(gate.x-1.5,0,office.y-(this.premium.starterFront ? 4.1 : 6.3));
+    this.center.set(gate.x-3.0,0,office.y-(this.premium.starterFront ? 5.7 : 6.4));
     this.zoom = this.frustum*this.aspect/width;
     this.updateCamera();
-    for (let i=0;i<2;i++) {
-      const edge=this.project(office.x-0.14,office.y+office.h+0.3,2.38);
-      this.pan(rect.left+(this.premium.starterFront ? 14 : 10)-edge.x,0);
-    }
     this.tapZoom = {sim:this.sim,step:0,base:this.zoom,rect:{...rect}};
     return true;
   };

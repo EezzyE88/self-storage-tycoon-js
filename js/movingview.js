@@ -65,10 +65,10 @@ export function moveAction(ui,v,target,elapsed) {
     panel(ui,offers.length?`${escapeText(offers[0].name)} · ${offers[0].unit}`:'Moving requests',`
       ${offers.length?`<p>“${offers[0].p.voice} ${offers[0].p.ask}”</p>`:''}
       ${Number.isFinite(elapsed)?'<p><b>Paused · '+elapsed+' min advanced</b> · '+offers[0].wait+' game minutes left for this visit.</p>':''}
-      <p>Choose one way to help. Back keeps the offer open while they’re here. Pass skips the featured visit without penalty.</p>
+      <small>Back keeps this visit open. Pass skips it without penalty.</small>
       <div class="move-list">${rows||'No current requests.'}</div>
       ${offers.some(o=>o.id===17)?'<p>Transfer keeps size and climate at or below current rent.</p>':''}
-      <p>Only confirmed work is saved.</p>`,button('quiet','Quiet today'),null,!!offers.length);
+      <small>Only confirmed work is saved.</small>`,button('quiet','Quiet today'),null,!!offers.length);
     return;
   }
   if(v==='quiet') {ui.moveQuiet=sim.day;moveAction(ui,'close');return;}
@@ -163,11 +163,11 @@ export function moveAction(ui,v,target,elapsed) {
     <small>${q.weights}<br>${request}</small>
     <p>${coverage}${q.id===17?' · Manager approval uses 10 min':''}. Delegating preserves owner minutes.</p></details>
     <div class="move-row layouts">${option(false,'Quick layout')}${option(true,'Protect glass')}</div>
+    <div class="move-grid ${box.cart?'trolley':''}" style="grid-template-columns:repeat(${cols},1fr);max-width:${cols*59}px">${grid}</div>
+    <center>${box.cart?'Cart handle':'↓ Door'}</center>
     <div class="move-row">${items}</div>
     <div class="move-row">${trips}${button('turn',d.turn?'Vertical':'Rotate',selected.w===1?'disabled':'')}${button('undo','Undo',d.undo.length?'':'disabled')}${button('reset','Reset')}</div>
     <div role="status" class="move-note">${note||'Dotted spaces fit '+selected.name+' · '+(d.turn?'vertical':'across')}</div>
-    <div class="move-grid ${box.cart?'trolley':''}" style="grid-template-columns:repeat(${cols},1fr);max-width:${cols*59}px">${grid}</div>
-    <center>${box.cart?'Cart handle':'↓ Door'}</center>
     ${box.cart?`<div class="move-row">${button('escort',d.escort?'Escort if reachable · +5 min':'Tenant returns cart · Tap to escort (+5 min)',`aria-pressed="${!!d.escort}"`)}</div>`:''}
     <details><summary>Placement list and rules</summary><small>${d.plan.map((p,i)=>p?box.items[i].name+' · row '+(1+Math.floor(p.at/cols))+', column '+(1+p.at%cols)+(p.turn?' vertical':''):'').filter(Boolean).join(' / ')}</small>
     <small>Pass without penalty. Tap any item to move it. Staff use the same layout. Extra care takes time. Exposed glass earns less goodwill, never a damage fee.</small></details>`,
