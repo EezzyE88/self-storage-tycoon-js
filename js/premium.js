@@ -304,8 +304,18 @@ export class PremiumPresentation {
     for (const f of this.floors.values()) { this.group.remove(f.mesh); for (const m of f.meshes) { m.geometry.dispose(); } }
     this.floors.clear(); this.doors = []; this.ohKey = R.openHouse.key; this.qApplied = undefined;
     if (this.slats) { this.group.remove(this.slats); this.slats.dispose(); this.slats = null; }
-    if (this.bars) { this.group.remove(this.bars); this.bars.dispose(); this.bars = null; }
-    for (const g of this.extra || []) { this.group.remove(g); g.traverse((c) => c.geometry && c.geometry.dispose()); }
+    if (this.bars) { this.group.remove(this.bars); this.bars.dispose(); this.bars.geometry.dispose(); this.bars.material.dispose(); this.bars = null; }
+    // Dispose per-site GPU instance buffers separately from reusable meshes.
+    this.statusLamps?.material.dispose();
+    this.statusLamps=null;
+    this.lampAt=[];
+    for (const g of this.extra || []) {
+      this.group.remove(g);
+      g.traverse(c=>{
+        if(c.isInstancedMesh)c.dispose();
+        if(c.geometry && ![this.bollardGeo,this.treeGeo,this.shrubGeo].includes(c.geometry))c.geometry.dispose();
+      });
+    }
     this.extra = [];
     if (this.extRows) { this.group.remove(this.extRows); this.extRows.traverse((c) => c.geometry && c.geometry.dispose()); this.extRows = null; }
     // Hide the classic pieces the premium models replace (they keep updating on the hidden layer).
