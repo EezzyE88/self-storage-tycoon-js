@@ -150,7 +150,7 @@ class Look {
     // Eye-level sky dome (drawn only in first person / photo views; the overhead camera never sees the horizon).
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: vert, fragmentShader: frag + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
-    this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.visible = false; R.scene.add(this.dome);
+    this.dome.frustumCulled = false; this.dome.renderOrder = 103; this.dome.visible = false; R.scene.add(this.dome);
     // The same sky, without tone mapping, rendered into a prefiltered environment map for image-based lighting.
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false,
@@ -271,6 +271,10 @@ export class PremiumPresentation {
     // a deeper, less lime field green than the plan color (seasonal tint still drives om.color)
     om.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vec3(0.6, 0.74, 0.46);'); };
     om.customProgramCacheKey = () => 'premium-outer'; om.needsUpdate = true;
+    // Opaque foreground first. The sky writes far depth coordinates and
+    // passes only through uncovered samples. Blends remain in the transparent pass.
+    this.planOrder=[R.ground.renderOrder,R.outer.renderOrder];
+    R.ground.renderOrder=101;R.outer.renderOrder=102;
     this.restyleShared(); this.patchGround();
     { // VA-01R2: benchmark teal standing-seam roofs for the default palette (scenario palettes keep their own roofs)
       const M = R.mat, teal = new THREE.Color(0x3a7480), lb = (R._leafBase ||= { leaf: M.leaf.color.clone(), leaf2: M.leaf2.color.clone(), roof: M.roof.color.clone(), shellRoof: M.shellRoof.color.clone() });
@@ -432,6 +436,20 @@ export class PremiumPresentation {
               rail(0,.23,span,.28,.007,.016,trim);
               rail(0,.39,span,.041,.018,.03,[.86,.47,.14]);
               rail(0,h-.112,span,.087,.025,.055,trim);
+              if(office && span>.4){
+                // Inset panelling and framed abstract landscape inside the lobby.
+                const inside=-t-.012;
+                rail(0,.197,span,.37,inside,.018,trim);
+                rail(0,.388,span,.042,inside-.012,.032,[.71,.36,.16],'wood');
+                if(span>1 && h>1){
+                  rail(0,.744,.876,.53,inside,.025,[.33,.146,.058],'wood');
+                  rail(0,.744,.812,.466,inside-.018,.016,[.99,.81,.55]);
+                  rail(0,.744,.753,.409,inside-.031,.015,[.29,.64,.71]);
+                  rail(0,.653,.753,.216,inside-.043,.014,trim);
+                  rail(.195,.832,.133,.136,inside-.047,.014,[1,.467,.09]);
+                  for(let j=0;j<6;j++)rail(.052*j-.32,.664,.043,.164+.078*Math.sin(j),inside-.055,.012,[.105,.29,.22]);
+                }
+              }
               // Timber rainscreen pilasters, blue-grey transoms and raised sills.
               if(span>.76 && h>.94 && !office && (o.dir?.[0]!==nx||o.dir?.[1]!==nz)){
                 const count=Math.ceil(span/1.45);
@@ -455,6 +473,13 @@ export class PremiumPresentation {
             B('coping').set({ tint: [0.16, 0.42, 0.46], base: y - 0.1, aoH: 0.08, aoMin: 0.8 }).box(x, y + 0.005, z, w + 0.02, h + 0.01, d + 0.02, 0.012);
             break;
           case 'ohFloor':
+            if(office && w>1.6 && d>1.6){
+              const rug=(dx,dz,l,b,Y,tint)=>B('fabric').set({tint,base}).box(x+dx,y+h/2+Y,z+dz,l,.004,b,0);
+              rug(0,0,w*.72,d*.67,.004,this.palette());
+              rug(0,0,w*.68,d*.63,.009,[.87,.57,.24]);
+              rug(0,0,w*.66,d*.61,.014,[.49,.13,.057]);
+              for(let j=-2;j<=2;j++)rug(j*w*.115,0,.027,d*.55,.019,[.91,.65,.36]);
+            }
             B('slab').set({ tint: [0.95, 0.94, 0.9], base, aoH: 0.06, aoMin: 0.85 }).box(x, y, z, w, h, d, 0.01);
             break;
           case 'ohCrate': { // corrugated carton with taped seam and a printed handling mark
@@ -729,11 +754,12 @@ export class PremiumPresentation {
       }
       const index=slot++, moved=!D.vis || D.start!==start || index!==D.index;
       D.start=start; start+=D.n; D.index=index;
-      if (force || moved || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); const enamel=c.clone();
+      const band=o.commercial==='ready'?0x62d4a1:R.sim.s.leases[o.lease]?.connection?.last?.note?0x8fd8ff:0xffd59a;
+      if (force || moved || D.mat !== mat || D.band!==band) { D.band=band;D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); const enamel=c.clone();
         for (let j = 0; j < D.n; j++) {
           c.copy(enamel).multiplyScalar(.69+.31*j/D.n);
           if(j===1)c.setHex(0x294455);
-          if(j===2)c.setHex(0xffd59a);
+          if(j===2)c.setHex(band);
           this.slats.setColorAt(D.start+j,c);
         } this.bars.setColorAt(index, this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ?
         new THREE.Color(0xc4cbd0) : c.clone().multiplyScalar(0.7)); dirtyC = true; }
@@ -1443,6 +1469,13 @@ export class PremiumPresentation {
       const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.39,0.62),this.brand);
       sign.position.set(6.72,0.72,29.745); g.add(sign);
     }
+    // Layered evergreens restricted to existing planted beds.
+    for(const [x,z] of beds)if(hash(x,z,83)<.24){
+      const h=.9+hash(x,z,122)*.72;
+      Pt.set({tint:[.18,.079,.036]}).cyl(x+.5,z+.5,0,h*.51,.058,.048,6);
+      for(let i=0;i<3;i++)Pt.set({tint:[[.017,.105,.066],[.038,.195,.109],[.098,.302,.127]][i]})
+        .cyl(x+.5,z+.5,h*(.21+i*.21),h*(.69+i*.21),.314-i*.063,.011,7);
+    }
     if (!Pt.empty()) { const m = new THREE.Mesh(Pt.geometry(), this.m.paint); m.receiveShadow = true; g.add(m); }
     if (beds.length) {
       const n = beds.length * 3, mesh = new THREE.InstancedMesh(this.shrubGeo, this.plantMat ||= new THREE.MeshLambertMaterial({alphaTest:0.49,map:this.leaves}), n);
@@ -2073,6 +2106,7 @@ export class PremiumPresentation {
     this.spill?.map.dispose(); this.spill?.dispose();
     const R = this.r; this.look.dispose(); R.scene.remove(this.group); try { document.body.classList.remove('premium-ui'); } catch (e) { /* none */ } R.r.toneMapping = this.prev.toneMapping; R.r.toneMappingExposure = this.prev.exposure;
     R.scene.traverse((c) => { if (c.layers.mask === 1 << HIDDEN_LAYER) c.layers.set(0); });
+    [R.ground.renderOrder,R.outer.renderOrder]=this.planOrder;
     const gm = R.ground.material; Object.assign(gm, this.groundPrev); gm.needsUpdate = true;
     for (const [m, o] of this.prevMats || []) { Object.assign(m, o); m.needsUpdate = true; }
   }

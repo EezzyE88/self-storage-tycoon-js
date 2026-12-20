@@ -67,7 +67,7 @@ class Yard {
       this.enamel = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.23});
       this.parts.set('detail',new THREE.BoxGeometry());
       this.parts.set('coat',new THREE.LatheGeometry([[0,-.5],[.41,-.49],[.5,-.35],[.49,.28],[.39,.46],[0,.5]].map(([x,y])=>new THREE.Vector2(x,y)),10));
-      this.parts.set('crown',new THREE.SphereGeometry(.5,9,6));
+      this.parts.set('crown',new THREE.SphereGeometry(.5,8,5));
       this.trims=new Map();
       this.reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
       this.ready = true;
@@ -102,7 +102,7 @@ class Yard {
       this.parts.set(key,geo);
     }
     const mesh=new THREE.Mesh(this.parts.get(key),this.cloth);
-    parent.add(mesh);
+    mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);
   }
   rig(kind,a,s) {
     const root = new THREE.Group(), wheels = [], limbs = [];
@@ -342,7 +342,7 @@ class Yard {
       h.position.copy(m.position);
       if(kind==='person' && r.oriented && s.speed===1 && !a.cart && !this.reduced?.matches && delta<.5)
         h.quaternion.slerp(m.quaternion,1-Math.exp(-18*dt));
-      else h.quaternion.copy(m.quaternion);
+      else if(s.speed || !r.oriented || kind!=='person')h.quaternion.copy(m.quaternion);
       r.oriented=true;
       if (s.speed && delta<2.5) {
         r.travel += delta;

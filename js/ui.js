@@ -2858,14 +2858,14 @@ export class UI {
     }
     const ready=!job&&!guest && sim.objs('unit').find(u=>u.commercial==='ready' && unitInService(s,u));
     if(ready)work=`<article><h3>Unit ${ready.num} · Rent-ready</h3>
-      <p>${money(sim.askFor(ready),true)}/month asking rent · vacant</p>
+      <p>${money(sim.askFor(ready),true)}/month asking rent · vacant · mint door stripe</p>
       ${act('pricesFor',k,'Review asking rents')}</article>`;
     const target=person||unit||ready;
     const help=live && this.careEnabled() && this.moveQuiet!==sim.day &&
       movingOffers(sim).find(q=>q.lease===l.id&&!this.rhythm.declined(q));
     const record=l?`<article class="desk-record"><small>${live?'On site':'Tenant record'} · Unit ${s.objects[l.unit].num} · ${pct(t.sat)} satisfied</small>
       <h3>${esc(t.name)} · ${esc(p.life)}</h3><p>“${esc(p.voice)}”</p>
-      ${l.connection?.last?.note?`<p>Last service · ${esc(l.connection.last.note)}</p>`:''}
+      ${l.connection?.last?.note?`<p>Blue door stripe · Last service · ${esc(l.connection.last.note)}</p>`:''}
       ${help?act('moving',help.key,'Offer help'):''}
       ${act('personCard',l.id,'Service & history')}
       ${!live&&leases.length>1?act('desk',1,'Next tenant'):''}</article>`:'';
