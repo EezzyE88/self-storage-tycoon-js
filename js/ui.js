@@ -405,7 +405,22 @@ export class UI {
     this.g.audio.unlock();
     const a = el.dataset.a, v = el.dataset.v;
     if (this.g.saveStartup) return;
-    if(el.closest?.('.desk-panel') && ['cmd','staffHelp','mg01','hubWalk','pricesFor','rhythm'].includes(a))this.closeModal();
+    const desk=el.closest?.('.desk-panel');
+    if(desk){
+      const c=this.deskContext,C=this.g.company,s=this.sim.s;
+      if(!c || c.s!==s || c.k!==C.active || C.props[c.k]!==c.sites[c.k] ||
+        (c.l && s.leases[c.l.id]!==c.l) || (c.job&&!s.tasks.includes(c.job)) ||
+        (c.person&&!s.agents.includes(c.person)) || (a==='otherWork'&&C.props[+v]!==c.sites[+v]) ||
+        !this.$('modal').contains(el)){
+        this.toast('The property changed. Reopen the desk.','bad');return;
+      }
+      if(a==='deskPage'){this.openDesk(0,v);return;}
+      if(a==='otherWork'){
+        this.closeModal();this.g.switchProperty(+v);
+        this.select(null);this.setTab('operate',true);this.jumpSection('Work queue');return;
+      }
+    }
+    if(desk && ['portfolioJobs','cmd','staffHelp','mg01','hubWalk','pricesFor','rhythm'].includes(a))this.closeModal();
     if(a==='rhythm')return v ? this.rhythm.start(v) : this.rhythm.toggle();
     this.rhythm?.stop();
     if (a.startsWith('designer')) { this.g.designer?.action(a, v); return; }
@@ -513,7 +528,7 @@ export class UI {
           if(w.sim===this.sim){this.setView(w.view);this.rend.applyCamState(w.before);}
           break;
         }
-        this.openDesk(+v||0);break;
+        this.openDesk(+v||0,v?'people':null);break;
       case 'deskLook': {
         if(+el.dataset.ptk!==this.g.company.active)break;
         const s=this.sim.s,person=el.dataset.person==='1';
@@ -2814,18 +2829,23 @@ export class UI {
     if(button.firstElementChild.textContent!==title)button.firstElementChild.textContent=title;
     if(button.lastElementChild.textContent!==sub)button.lastElementChild.textContent=sub;
   }
-  openDesk(offset=0) {
+  openDesk(offset=0,section=null) {
     if(!this.rhythm.available())return;
     const sim=this.sim,s=sim.s,C=this.g.company,k=C.active;
     const {job,guest,person,worker}=this.deskScene();
     const leases=Object.values(s.leases).filter(l=>s.objects[l.unit]?.lease===l.id && s.tenants[l.tenant]);
     leases.sort((a,b)=>s.tenants[a.tenant].sat-s.tenants[b.tenant].sat || a.id-b.id);
     const live=guest && leases.find(l=>l.tenant===guest.tenant);
-    const l=live||leases[offset%leases.length], t=l&&s.tenants[l.tenant],p=t&&profile(t,l);
+    this.deskMemory ||= new WeakMap();
+    const memory=this.deskMemory.get(s)||{};
+    this.deskMemory.set(s,memory);
+    const chosen=leases.findIndex(x=>x===memory.lease);
+    const l=live||leases[(Math.max(0,chosen)+offset)%leases.length], t=l&&s.tenants[l.tenant],p=t&&profile(t,l);
+    if(!live||!memory.lease)memory.lease=l;
     const unit=job&&s.objects[job.obj],owner=s.staff.find(w=>w.role==='owner');
     const act=(a,v,label)=>`<button data-a="${a}" data-v="${v}"${this.ptAttr(k)}>${esc(label)}</button>`;
     let work='';
-    if(job && !guest){
+    if(job){
       const hours=sim.taskHours(job);
       const own=!job.assigned&&owner&&sim.roleCan('owner',job)&&sim.workRemaining(owner)>=hours;
       work=`<article><h3>${esc(job.label)}</h3>
@@ -2848,18 +2868,34 @@ export class UI {
       ${l.connection?.last?.note?`<p>Last service · ${esc(l.connection.last.note)}</p>`:''}
       ${help?act('moving',help.key,'Offer help'):''}
       ${act('personCard',l.id,'Service & history')}
-      ${!live&&leases.length>1?act('desk',offset+1,'Next tenant'):''}</article>`:'';
+      ${!live&&leases.length>1?act('desk',1,'Next tenant'):''}</article>`:'';
+    const alert=!guest&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
+      act('rhythm','watch',this.rhythm.watch?'Cancel visit alert':'Pause at the next moving request'):'';
+    const count=sim.objs('unit').filter(o=>unitInService(s,o)&&o.commercial==='ready').length;
+    const exceptions=C.props.map((site,i)=>({site,i,n:site.sim.s.tasks.filter(x=>!x.assigned).length}))
+      .filter(x=>x.n&&x.i!==k);
+    const plan=`<article><h3>${leases.length} leased · ${count} ready</h3>
+      <p>${s.staff.length} on staff · ${s.tasks.filter(x=>!x.assigned).length} unassigned jobs</p>
+      ${act('portfolioJobs',k,'Work & staffing')}${act('pricesFor',k,'Review asking rents')}
+      ${act('tabFromModal','build','Plan construction')}</article>
+      ${exceptions.map(({site,i,n})=>`<article><h3>${esc(site.name)}</h3>${act('otherWork',i,n+' unassigned · View work')}</article>`).join('')}
+      ${act('shiftReview',0,C.props.length>1?'All properties · '+C.props.length:'Shift review')}${act('careerStory',0,'Career Stories')}`;
+    const page=section||(live?'people':job?'work':memory.page||'work');
+    memory.page=page;
+    const nav=['work','people','plan'].map((v,i)=>act('deskPage',v,['Work','People','Plan'][i])
+      .replace('<button','<button aria-pressed="'+(page===v)+'"')).join('');
+    const summary=l?act('deskPage','people',(live?'Here now · ':'Record · ')+t.name+' · '+s.objects[l.unit].num):'';
+    const panel=page==='people'?(record||'<p>No current tenants</p>')+alert:
+      page==='plan'?plan:(work||'<p>No work queued. Review the property or meet a tenant.</p>')+summary+alert;
+    this.deskContext={s,k,job,l,person,target,sites:C.props.slice()};
     this.pauseForPopup('modal');
     const root=this.$('modal');
     root.innerHTML=`<div class="modal-bg"><section class="modal move-panel desk-panel" role="dialog" aria-modal="true" aria-labelledby="desk-title">
       <h2 id="desk-title" tabindex="-1">${esc(C.props[k].name)}</h2>
-      <div class="move-body">${work}${record}
-      ${!job&&!guest&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
-        act('rhythm','watch',this.rhythm.watch?'Cancel visit alert':'Pause at the next moving request'):''}
-      <div class="move-row">${act('shiftReview',0,C.props.length>1?'All properties · '+C.props.length:'Shift review')}${act('careerStory',0,'Career Stories')}</div>
+      <div class="move-body"><nav aria-label="Property desk">${nav}</nav>${panel}
       </div><footer>${act('modalClose',0,'Back')}${target?act('deskLook',target.id,person?'See '+(live?t.name:worker.name):'View location'):''}
       ${this.hubEligible()?act('hubWalk',0,'Walk site'):''}</footer></section></div>`;
-    root.querySelector('h2').focus();
+    root.querySelector(section?'[aria-pressed=true]':'h2').focus();
     root.querySelector('[data-a="deskLook"]')?.setAttribute('data-person',person?'1':'0');
   }
   showShift(){

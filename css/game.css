@@ -2092,3 +2092,11 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 #ui .desk-panel article p,#ui .desk-panel article small {font-size:.875rem;line-height:1.3}
 #ui .desk-panel article h3,#ui .desk-panel article .note {color:#304d4d}
 #ui .desk-panel .move-body>button {width:100%}
+#ui .desk-panel nav{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+#ui .desk-panel nav button{flex:1 1 4.8rem;color:#123a39;background:#e2ede8}
+#ui .desk-panel nav button[aria-pressed=true]{color:white;background:#154843;box-shadow:inset 0 -4px #ffbc61}
+#ui .desk-panel button{min-height:44px;white-space:normal;min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:.875rem;line-height:1.2}
+#ui .desk-panel button:focus-visible{outline:3px solid #123a39;outline-offset:2px;box-shadow:inset 0 0 0 3px #ffd280}
+#ui .desk-panel footer{flex-wrap:wrap}
+#ui .desk-panel .move-body>button{margin-bottom:5px}
+@media(max-height:740px){#ui .desk-panel footer button{padding:4px}}
