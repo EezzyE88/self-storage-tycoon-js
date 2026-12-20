@@ -241,7 +241,7 @@ export function finishMaintJob(sim, a) {
   const k = maintKind(sim, t), o = s.objects[t.obj], id = t.hubClaim.id, quick = sim.pressureOn();
   delete t.hubClaim;
   sim.recordLocalOwnerWork(toMin(t.workHours));
-  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id });
+  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id, handsOn:true });
   s.hub.done++;
   sim.emit('hub_done', { id, obj: o.id, kind: k });
   const name = k === 'door' ? o.name + '’s roll-up door' : sim.objName(o);

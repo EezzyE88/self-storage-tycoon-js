@@ -855,7 +855,10 @@ export class UI {
       case 'portfolioAttention': this.openPortfolioAttention(+v); break;
       case 'ownerWorkHere': {
         const result = this.g.workHere(+v);
-        if(result.ok&&+v!==this.g.company.active)this.g.switchProperty(+v);
+        if(result.ok&&+v!==this.g.company.active){
+          this.toast(result.msg+' Viewing '+this.g.company.props[this.g.company.active].name+'.','good');
+          this.renderSheet(true);break;
+        }
         this.toast(result.msg, result.ok ? 'good' : 'bad');
         this.renderSheet(true);
         break;
@@ -2777,9 +2780,12 @@ export class UI {
     const row = (it) => `<div class="item brief-item${it.rank === 0 || it.rank === 2 ? ' urgent' : ''}" data-brief="${esc(it.key)}"><div class="grow"><b>${esc(it.title)}</b><small>${esc(it.why)}</small></div><div class="row wrap">${this.briefActHtml(it)}</div></div>`;
     const ylin = Y ? `<p class="note brief-yesterday">Yesterday: ${Y.leases} move-in${Y.leases === 1 ? '' : 's'} · ${Y.moveouts} move-out${Y.moveouts === 1 ? '' : 's'} · ${Y.lost} shopper${Y.lost === 1 ? '' : 's'} turned away · ${money(Y.rent)} rent collected</p>` : '';
     const top = B.items.slice(0, 3), rest = B.items.slice(3);
+    const unassigned=sim.s.tasks.filter(t=>!t.assigned);
+    const queue=unassigned.length?'<p class="note">'+unassigned.length+' unassigned · '+esc(unassigned[0].label||unassigned[0].type)+'</p>':
+      sim.s.tasks.length?'<p class="note">All queued work has an assignment.</p>':'';
     const mgr = sim.hasManager() && roundOn(sim) ? `<p class="note">Your Manager runs a daily round at ${ROUND_HOURS.map((h) => h <= 12 ? `${h} AM` : `${h - 12} PM`).join(' and ')}: preparation that shoppers want goes first and worn gates, doors, elevators and HVAC get booked for service. Everything else stays with you.</p>` : '';
     const LV = leavingSummary(sim), left = LV.n ? `<p class="note brief-leaving">Move-outs in the last 30 days: ${esc(LV.text)}.</p>` : '';
-    return `<h3>Today's priorities</h3><section class="daily-brief" aria-label="Today's priorities">${ylin}${left}${top.length ? `<div class="list">${top.map(row).join('')}</div>` : '<p class="note brief-clear">No additional priorities. Check the work queue for assignments.</p>'}${rest.length ? `<details class="explanation" data-yard-detail="brief-more"><summary>${rest.length} more</summary><div class="list">${rest.map(row).join('')}</div></details>` : ''}${mgr}</section>`;
+    return `<h3>Today's priorities</h3><section class="daily-brief" aria-label="Today's priorities">${ylin}${left}${queue}${top.length ? `<div class="list">${top.map(row).join('')}</div>` : '<p class="note brief-clear">No additional alerts.</p>'}${rest.length ? `<details class="explanation" data-yard-detail="brief-more"><summary>${rest.length} more</summary><div class="list">${rest.map(row).join('')}</div></details>` : ''}${mgr}</section>`;
   }
   // GP-08 U2: measured work against paid hours, per role, from the existing work report.
   teamLoadHtml() {
@@ -2944,7 +2950,7 @@ export class UI {
     const record=memoryCard?`<article class="desk-record"><small>${live?'On site':'Tenant record'} · Unit ${s.objects[l.unit].num} · ${pct(t.sat)} satisfied</small>
       <h3>${esc(t.name)} · ${esc(p.life)}</h3><p>“${esc(t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice)}”</p><p><small>${esc(p.personality)} · ${esc(p.ask)}</small></p>
       ${arc?'<p><strong>'+esc(arc.title)+'</strong> · '+esc(arc.line)+'</p>':''}
-      <details><summary>${esc(p.kit)} · ${esc(memoryCard.location)}</summary>
+      <details><summary>Room · ${esc(p.kit)} · ${esc(memoryCard.location)}</summary>
       <p>${esc(memoryCard.visits)} · Priority: ${esc(p.preference)}</p>
       <p>${esc(memoryCard.items.join(' · '))}</p></details>
       ${l.connection?.last?.note?`<p>Day ${last.day} · ${esc(last.note)} · Blue door stripe</p>`:''}
@@ -2965,8 +2971,10 @@ export class UI {
       return '<p><b>'+esc(st.name)+'</b> · '+esc(ROLES[st.role]?.name||st.role)+'<br>'+
         (duty?esc(duty.label)+' · '+pct(duty.prog||0):'No assigned job')+'</p>';
     });
+    const recentJobs=(s.workReport?.days||[]).flatMap(d=>d.completed||[]).slice(-5).reverse();
     const plan=`<article><h3>${leases.length} leased · ${count} ready</h3>
       <p>${s.staff.length} on staff · ${s.tasks.filter(x=>!x.assigned).length} unassigned job${s.tasks.filter(x=>!x.assigned).length===1?'':'s'}</p>
+      ${recentJobs.length?'<details><summary>Recently completed</summary>'+recentJobs.map(j=>'<p>Day '+dayOf(j.minute)+' · '+fmtTime(j.minute)+' · '+esc(String(j.by))+'<br>'+esc(String(j.label))+'</p>').join('')+'</details>':''}
       ${crew.length?'<details><summary>Team assignments · '+crew.length+'</summary>'+crew.join('')+'</details>':''}
       ${act('portfolioJobs',k,'Work & staffing')}${act('pricesFor',k,'Review asking rents')}
       ${act('tabFromModal','build','Plan construction')}</article>
@@ -3266,7 +3274,11 @@ export class UI {
     this.deskMemory ||= new WeakMap();
     this.deskMemory.set(s,{...this.deskMemory.get(s),lease:l,page:'people'});
     const account=accountFor(s,id),story=account&&chapter(s,account);
-    const last=l.connection?.last, events=(s.customerAccounts[t.accountId]?.events||[]).filter(e=>e.leaseId===id).slice(-4).reverse();
+    const last=l.connection?.last;
+    const log=account?.events||[];
+    const events=log.concat(Object.values(account?.bookmark?.memory||{}).filter(m=>
+      !log.some(e=>e.kind===m.kind&&e.leaseId===m.leaseId&&e.day===m.day&&e.note===m.note)))
+      .filter(e=>e.leaseId===id).sort((a,b)=>b.day-a.day||(b.minute||0)-(a.minute||0));
     const moves=this.moveQuiet===sim.day||!this.careEnabled()?[]:movingOffers(sim).filter(q=>q.unit===u.num);
     const call=this.careEnabled()?tenantCalls(sim).find(q=>q.unit===u.num):null;
     const action=(a,v,text)=>`<button class="btn pri" data-a="${a}" data-v="${v}">${text}</button>`;
@@ -3288,12 +3300,12 @@ export class UI {
       ${ambitions(this,account,id,esc,back)}<button class="btn" data-a="careerStory">All stories</button></article>`:''}
       <h3>Who</h3><b>${p.personality} · ${p.life}</b><p>“${t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice}”</p>
       <p>${u.size} · $${l.rent}/mo · $${Math.round(sim.marketRent(u))} market · ${Math.max(0,sim.day-l.start)} days</p>
-      <p>Visits · ${d.visits}</p>
-      <h3>Belongings</h3><p>${d.items.join(' · ')}</p><p>Bulky ${d.items[0].toLowerCase()} · fragile glass · ${p.kit} ${d.location}</p>
+      <p>Unit work & visits · ${d.visits}</p>
+      <h3>Belongings</h3><p>${d.items.join(' · ')}</p><p>Room · ${esc(d.placement)} · ${p.kit} ${d.location}. Cart loading does not rearrange the room.</p>
       <h3>Satisfaction · ${pct(t.sat)}</h3><p>Extra weight · ${priorities(t,l)}</p>
-      ${explain(l).map(x=>`<p>${esc(x)}</p>`).join('')}${bars}<small>Latest observations · — means no reading. Protection describes glass placement.</small>
+      ${explain(l).map(x=>`<p>${esc(x)}</p>`).join('')}${bars}<small>Latest scored observations · — means unmeasured. Protection refers to room placement.</small>
       <h3>Memory</h3>${last?`<p>Day ${last.day} · ${esc(last.note)}${last.returned?' · Back day '+last.returned:''}</p>`:''}
-      ${events.filter(e=>e.kind!=='help'||e.note!==last?.note).map(e=>`<p>Day ${e.day} · ${esc(e.note)}</p>`).join('')||(!last?'No service recorded yet.':'')}
+      ${events.filter(e=>e.kind!=='help'||e.note!==last?.note).map(e=>`<p>Day ${e.day}${Number.isInteger(e.minute)?' · '+fmtTime(e.minute):''} · ${esc(e.note)}</p>`).join('')||(!last?'No recent entries for this rental.':'')}
       </div><footer><button data-a="${back?'careerStory':'modalClose'}">Back</button>${primary}</footer></section></div>`;
     box.querySelector('h2').focus({preventScroll:true});
   }
@@ -4848,7 +4860,7 @@ export class UI {
         ${k !== cur ? `<button class="btn sm" data-a="switchProp" data-v="${k}"${pt} aria-label="View ${esc(p.name)}">View</button>` : ''}
         ${D && f.operations.openJobs && !priority ? `<button class="btn sm" data-a="portfolioJobs" data-v="${k}"${pt}>Review jobs</button>` : ''}
         ${ppl ? `<button class="btn sm" data-a="pricesFor" data-v="${k}"${pt} aria-label="Pricing for ${esc(p.name)}">Pricing</button>` : ''}
-        ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}"${pt} aria-label="Work Here at ${esc(p.name)}">Work Here</button>` : ''}
+        ${k !== ownerSite ? `<button class="btn sm pri" data-a="ownerWorkHere" data-v="${k}"${pt} aria-label="Work Here at ${esc(p.name)}">Work Here · keep view</button>` : ''}
         ${multi ? `<button class="btn sm" data-a="propertyInvestment" data-v="${k}"${pt} aria-label="Investment &amp; Sale for ${esc(p.name)}">Investment &amp; Sale</button>` : ''}
         ${support > 0 ? `<button class="btn sm" data-a="transfer" data-m="reserve" data-from="${cur}" data-to="${k}" data-v="${support}"${pt}>Review ${money(support, true)} reserve support</button>` : ''}
         ${surplus > 0 ? `<button class="btn sm" data-a="transferSurplus" data-from="${cur}" data-to="${k}"${pt} aria-label="Move surplus cash to ${esc(p.name)}">Move surplus cash</button>` : ''}
@@ -5593,7 +5605,9 @@ export class UI {
   renderDate(d) {
     const sim = this.sim, c = sim.calendar(d), kind = sim.weatherNow(), W = sim.weatherToday(d), X = WEATHER[kind];
     this.hWx = kind;
-    this.$('date').textContent = `Day ${d} · ${c.label}`; this.$('wxicon').textContent = X.icon;
+    this.$('date').textContent = `Day ${d} · ${c.label}`; const icon=this.$('wxicon');
+    icon.textContent=kind==='fog'?'Fog':kind==='clear'&&(sim.hour<6||sim.hour>=19)?'☾':X.icon;
+    icon.setAttribute('aria-label',X.label);
     this.$('date').title = `Day ${d} · ${DOW[(d - 1) % 7]} · ${c.long} · ${c.seasonLabel} · ${X.label}, ${W.lo}–${W.hi}°F`;
     this.$('date').dataset.season = c.season; this.$('date').dataset.weather = kind;
   }

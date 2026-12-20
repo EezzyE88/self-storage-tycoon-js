@@ -10,8 +10,8 @@ export function customerHistory(account, day, kind, note, leaseId = null, extra 
   // completed personal objective even after the rolling log expires.
   const b=account.bookmark;
   if(b?.v===1){
-    const event={day,kind,note,leaseId};
-    if(['help','return','request','tenant_call','deferred','lease_opened','unfilled','transfer','lease_closed'].includes(kind)){
+    const event={day,kind,note,leaseId,...extra};
+    if(['lock_service','consultation','help','return','request','tenant_call','deferred','lease_opened','unfilled','transfer','lease_closed'].includes(kind)){
       (b.memory ||= {})[kind]=event;
       if(kind===b.goal?.kind && !b.goal.result)b.goal.result=event;
     }

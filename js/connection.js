@@ -40,8 +40,12 @@ export function profile(t,l) {
 }
 export function loadFor(p,size,cart=false) {
   const box=manifest(p.id,cart,size);
+  // Keep weight, slot order and footprint. The descriptors are consistent
+  // across cart, current room and rental record, including after reload.
+  const tags=['Oak','Pine','Walnut','Painted'];
+  box.items[0].name=tags[(p.id>>>18)%4]+' '+box.items[0].name;
   box.items[2].name=p.kit;
-  box.items[3].name=p.bins;
+  box.items[3].name=['Lidded','Stacking','Labelled','Tied'][(p.id>>>24)%4]+' '+p.bins;
   return box;
 }
 export function room(s,u) {
@@ -81,13 +85,13 @@ export function remember(sim,v,q,plan,f,delegate) {
   const {l,t,a}=v, worker=delegate?f.porter:f.owner;
   const by=delegate?'Porter '+(worker.name||worker.id)+(f.terms?' + Manager '+(f.manager.name||f.manager.id):''):'Owner';
   const action=q.id===6?'Cart loaded':q.id===17?'Transferred':'Organized';
-  const note=by+' · '+action+' · '+q.p.kit+(f.easy?' handy':' tucked away')+' · glass '+(f.safe?'separate':'alongside');
+  const note=by+' · '+action+(q.id===6?' on cart':' in room')+' · '+q.p.kit+(f.easy?' handy':' tucked away')+' · glass '+(f.safe?'separate':'alongside');
   if(q.id!==17) returnVisit(sim,a,sim.s.objects[l.unit]);
   const c=l.connection ||= {};
   if(q.id!==6) c.room=plan.map(({at,turn})=>({at,turn,trip:0}));
   c.last={day:sim.day,visit:a.id,worker:worker.id,by,job:q.id,note,
     ...(delegate && f.manager?{manager:f.manager.id}:{})};
-  customerHistory(sim.s.customerAccounts?.[t.accountId],sim.day,'help',note,l.id);
+  customerHistory(sim.s.customerAccounts?.[t.accountId],sim.day,'help',note,l.id,{unitId:l.unit,minute:sim.s.t,workerId:worker.id});
 }
 
 export function returnVisit(sim,a,u) {
@@ -184,7 +188,7 @@ export function explain(l) {
     lines.push('Strongest pull · '+label(r.driver)+' '+pct(r.value)+(r.change==null?'':' ('+delta(r.change)+' vs prior visit)'));
     if(r.low<.72) lines.push('Weakest · '+label(r.lowest)+' '+pct(r.low)+'. '+advice[r.lowest]?.[1]);
     lines.push('At review · $'+r.rent+'/mo against $'+r.market+' market.');
-  } else lines.push('Waiting for a visit or rent review. No assumed visit score.');
+  } else lines.push('No scored visit or rent review yet. No assumed visit score.');
   if(o) lines.push('Day '+o.day+' · '+o.reason+' · '+pct(o.before)+' → '+pct(o.after));
   return lines;
 }
@@ -228,6 +232,7 @@ export function detail(s,l) {
     ['Security',dims.security],['Space',t.cramped?0:null],['Price',dims.value],['Service',dims.service]];
   const location=u.commercial==='reserved'?'Move-in pending':fit.easy?'near the door':'further back';
   return {p:r.p,items:r.box.items.map(i=>i.name),location,
-    visits:v?v.count+' completed · last on day '+v.day:'No tracked visits yet',
+    visits:v?v.count+' completed at unit · last on day '+v.day:'No recorded unit completions',
+    placement:c?.room?'Last room arrangement':'Starting layout',
     measurements,weak:l.reading?label(l.reading.lowest):t.cramped?'space':'awaiting review'};
 }

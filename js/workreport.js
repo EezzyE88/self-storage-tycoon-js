@@ -39,6 +39,16 @@ export function recordWork(sim, task, actor) {
   const hours = role === 'vendor' || role === 'unattributed' ? 0 : task.resumeRemainder ? task.workHours : sim.taskHours(task);
   const d = bucket(sim.s), x = d.roles[role] ||= { jobs: 0, hours: 0 };
   if (hours && task.need !== 'retail') recordTaskMinutes(sim, task, role, toMin(hours));
+  // Keep property work in its existing daily bucket. A unit number alone
+  // cannot identify a customer, especially after turnover.
+  if(sim.s.tenantExperience===2 && ['makeready','pm','repair','clean','cleanroom','lockout','carts'].includes(task.type)){
+    const worker=sim.s.staff.find(w=>w.id===actor?.sid),unit=sim.s.objects[task.obj];
+    const by=actor?.handsOn?'You':role==='owner'?'Owner':worker?.name||(role==='vendor'?'Vendor':'Team');
+    const work=d.completed ||= [];
+    work.push({task:task.id,minute:sim.s.t,by,worker:worker?.id,
+      label:task.label||task.type,object:task.obj,number:unit?.num});
+    if(work.length>12)work.shift();
+  }
   x.jobs++; x.hours = Math.round((x.hours + hours) * 2) / 2;
 }
 export function recordPayroll(s, amount) { const d = bucket(s); d.payroll = Math.round((d.payroll + amount) * 100) / 100; }

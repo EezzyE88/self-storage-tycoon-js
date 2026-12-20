@@ -132,6 +132,12 @@ export function finishLeaseConsult(sim, a) {
   delete ag.leaseClaim;
   const L = sim.settleCounterLease(ag, { unit: chk.unit.id, rent: C.quote.rent, settling: !!fit.settling, benefit: consultationBenefit(fit) });
   const num = chk.snapshot.num;
+  if(L && sim.s.tenantExperience===2){
+    const s=sim.s,t=s.tenants[L.tenant];
+    customerHistory(s.customerAccounts?.[t.accountId],sim.day,'consultation',
+      'You · Counter tour · Signed Unit '+num+' at '+money(L.rent)+'/mo'+(fit.cramped?' · Tight fit':''),L.id,
+      {minute:s.t,unitId:L.unit});
+  }
   return { ok: true, signed: !!L, lease: L ? L.id : null, unit: chk.snapshot, fit,
     msg: L ? 'Signed: unit ' + num + ' at ' + money(L.rent) + '/mo.' + (fit.cramped ? ' It is a tight fit for them.' : '') : 'They decided not to sign today.' };
 }
@@ -142,3 +148,5 @@ export function leaveLeaseConsult(sim, a) {
 }
 // A consultation never survives a reload: the customer returns to the normal counter service.
 export function recoverLeasing(sim) { for (const a of sim.s.agents || []) if (a.leaseClaim) delete a.leaseClaim; }
+
+import {customerHistory} from './customeraccounts.js';

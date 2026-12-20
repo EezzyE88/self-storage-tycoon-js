@@ -131,6 +131,7 @@ export function lostKeyDay(sim, day) {
   }
 }
 // finishTask for a 'lockout' job (any worker): the tenant is back in and fits a new lock. False when the request changed.
+import {customerHistory} from './customeraccounts.js';
 export function finishLockout(sim, t, ag) {
   const s = sim.s, r = lostKeyValid(sim, t);
   if (!r) { const q = lostKeyFor(s, t.obj); if (q) closeRequest(sim, q, null); return false; }
@@ -138,6 +139,13 @@ export function finishLockout(sim, t, ag) {
   s.lk.req = s.lk.req.filter((x) => x !== r); s.lk.done++;
   sim.dropConvo('lk' + r.unit);
   if (s.shop) retailTenantEvent(sim, { kind: 'lock', tenant: tn.id, unit: u.id }, s.t); // the replacement lock, bought at the shop (A2)
+  if(s.tenantExperience===2){
+    const worker=s.staff.find(w=>w.id===ag?.sid);
+    const actor=ag?.handsOn?'You':ag?.role==='owner'?'Owner':worker?.name||'Technician';
+    customerHistory(s.customerAccounts?.[tn.accountId],sim.day,'lock_service',
+      actor+' · Unit '+u.num+' · Lock removed and access restored',r.lease,
+      {minute:s.t,unitId:u.id,workerId:ag?.sid,taskId:t.id});
+  }
   sim.emit('lock_service', { unit: u.id, x: u.x, y: u.y, f: u.f || 0, who: tn.name, by: ag && ag.role || null });
   return true;
 }

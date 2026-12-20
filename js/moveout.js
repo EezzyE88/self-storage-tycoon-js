@@ -119,7 +119,7 @@ export function finishMoveOut(sim, a) {
   delete t.mg01Claim;
   sim.recordLocalOwnerWork(toMin(t.workHours));
   // The Owner did the work: credit it to the Owner role without disturbing the Owner's current walk or queue.
-  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id });
+  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id, handsOn:true });
   state(s).done++;
   const reward = applyMoveOutReward(sim, basis);
   sim.emit('mg01_done', { unit: u.id });

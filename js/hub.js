@@ -205,7 +205,7 @@ export function finishLockJob(sim, a) {
   }
   delete t.hubClaim;
   sim.recordLocalOwnerWork(toMin(t.workHours));
-  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id });
+  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id, handsOn:true });
   state(s).done++;
   sim.emit('hub_done', { id: 'MG-02', unit: plan.unit });
   return { ok: true, unit: plan.unit, msg: plan.tenant.split(' ')[0] + ' is back into ' + plan.name + ' with a new lock.' };
