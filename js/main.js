@@ -632,13 +632,30 @@ const diagnostics = new PerformanceStats();
 game.performanceSnapshot = () => diagnostics.snapshot();
 game.performanceText = () => diagnostics.text();
 let diagnosticMode = null;
+// Foreground play has its own accumulator. RAF animation may clamp its
+// delta, but a slow draw must still pay each operating minute in order.
+let clockState, clockSpeed, fraction = 0;
+function operatingMinutes(state, speed, ms) {
+  if (state !== clockState) { clockState = state; clockSpeed = 0; fraction = 0; }
+  const previous = clockSpeed;
+  clockSpeed = speed;
+  // No time inherited from a hold, another site, or a suspended browser.
+  if (!previous || !speed || ms <= 0 || ms > 10000) return 0;
+  fraction += ms * TICKS_PER_SEC_1X * Math.min(previous, speed) / 1000;
+  const whole = Math.floor(fraction + 1e-9);
+  fraction -= whole;
+  return whole;
+}
 function tick(now) {
-  if (window.__qaHold) { last = now; return; } // test hook: automated screenshots drive frames manually
+  if (window.__qaHold) { clockSpeed = 0; last = now; return; } // test hook: automated screenshots drive frames manually
   const frameStart = game.showFps ? performance.now() : 0;
   if (diagnostics.enabled !== game.showFps) { diagnostics.enabled = game.showFps; diagnostics.reset(); }
   const rafMs = now - last;
-  const dt = Math.min(0.1, rafMs / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.1, rafMs / 1000)); last = now;
   const s = game.sim.s;
+  const running = !document.hidden && !game.ui.title && !game.ui.modalOpen() &&
+    !game.ui.rhythm?.run && !game.ui.reserveWait?.active;
+  const minutes = operatingMinutes(s, running ? s.speed : 0, rafMs);
   if(game.ui.rhythm?.run){
     if(document.hidden)game.ui.rhythm.stop();
     else game.ui.rhythm.batch(()=>stepTicks(1));
@@ -647,9 +664,8 @@ function tick(now) {
       game.acc = 0;
       game.ui.reserveWait.advance(game.sim, () => stepTicks(1));
     } else {
-    game.acc += dt * TICKS_PER_SEC_1X * s.speed;
-    const n = Math.min(Math.floor(game.acc), 240); game.acc -= n; if (game.acc > 20) game.acc = 0;
-    if (n) stepTicks(n);
+      if (minutes) stepTicks(minutes);
+      if (!s.speed || game.ui.modalOpen()) clockSpeed = 0;
     }
   } else if (game.ui.title && game.sim === game.demo && !document.hidden) { // living title screen: the demo property keeps operating
     game.acc += dt * TICKS_PER_SEC_1X; const n = Math.min(Math.floor(game.acc), 40); game.acc -= n; if (n) stepTicks(n);
@@ -906,7 +922,7 @@ window.addEventListener('blur', () => { game.ui.rhythm?.stop(); game.ui.reserveW
 window.addEventListener('focus', () => { if (!document.hidden) game.audio.setBackground(false); });
 document.addEventListener('visibilitychange', () => {
   cancelMapTap(); cancelBuildHold(); ptrs.clear(); drag = null; pinch = null; game.ui.pointerBusy = false;
-  if (document.hidden) { game.ui.rhythm?.stop(); game.ui.reserveWait?.interrupt('App backgrounded.'); game.wasSpeed = game.sim.s.speed; game.sim.s.speed = 0; game.audio.setBackground(true); game.autosave(true); }
+  if (document.hidden) { clockSpeed = 0; game.ui.rhythm?.stop(); game.ui.reserveWait?.interrupt('App backgrounded.'); game.wasSpeed = game.sim.s.speed; game.sim.s.speed = 0; game.audio.setBackground(true); game.autosave(true); }
   else { game.audio.setBackground(false); if (game.wasSpeed != null && game.sim.s.speed === 0 && game.designer?.mode !== 'build') game.sim.s.speed = game.wasSpeed; game.wasSpeed = null; last = performance.now(); game.lastDraw = last; diagnostics.reset(); diagnosticMode = null; if (game.ui) game.ui.update && game.ui.update(true); }
 });
 // iOS can drop the WebGL context under memory pressure; rebuild the scene when it comes back

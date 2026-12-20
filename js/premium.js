@@ -207,11 +207,29 @@ class Look {
     this.dome.visible = !!R.fpCam; if (R.fpCam) this.dome.position.copy(R.fpCam.position);
     if (R.skyDome) R.skyDome.mesh.visible = false;
     // Environment map: regenerated only when the sky has changed perceptibly (or at most every 2 s).
-    const key = [Math.round(night * 12), Math.round(golden * 6), Math.round(tw * 6), Math.round(over * 5)].join(':');
+    const mobile = R.quality === 0;
+    const key = mobile ? 'diffuse-' + Math.round(night*2) + '-' + Math.round(over) : [Math.round(night * 12), Math.round(golden * 6), Math.round(tw * 6), Math.round(over * 5)].join(':');
     const now = performance.now();
     if (key !== this.envKey && now - this.envAt > ((this.P.r.quality ?? 2) === 0 ? 8000 : 2000)) { // Low quality: sky relight at most every 8 s
       this.envKey = key; this.envAt = now;
-      const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
+      // A soft horizon probe for low quality. Avoid the fixed 256px
+      // cube capture and specular convolution on every small sky change.
+      let rt;
+      if (mobile) {
+        const data = new Uint8Array(128*64*4), col = new THREE.Color();
+        for (let row=0;row<64;row++) {
+          const h = row/63*2-1;
+          col.copy(U.hor.value).lerp(h<0 ? R.hemi.groundColor : U.zen.value, Math.sqrt(Math.abs(h)));
+          for (let i=row*512;i<(row+1)*512;i+=4) {
+            data[i]=Math.min(255,255*col.r); data[i+1]=Math.min(255,255*col.g);
+            data[i+2]=Math.min(255,255*col.b); data[i+3]=255;
+          }
+        }
+        const probe = new THREE.DataTexture(data,128,64);
+        probe.needsUpdate = true;
+        rt = this.pmrem.fromEquirectangular(probe);
+        probe.dispose();
+      } else rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
       if (this.envRT) this.envRT.dispose(); this.envRT = rt; R.scene.environment = rt.texture;
     }
   }
@@ -529,13 +547,28 @@ export class PremiumPresentation {
   syncDoors(force) {
     if (!this.slats) return;
     const R = this.r, m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
-    let dirtyM = false, dirtyC = false;
+    let dirtyM = false, dirtyC = false, slot = 0, start = 0;
+    // Keep all casters for shadow maps. With no shadows use the active lens.
+    const camera = R.fpCam || R.camera, clip = !R.r.shadowMap.enabled && camera?.isCamera;
+    if (clip) {
+      camera.updateMatrixWorld();
+      (this.doorClip ||= new THREE.Frustum()).setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
     for (let k = 0; k < this.doors.length; k++) {
       const D = this.doors[k], A = D.A, o = D.o, raw = Math.max(0, Math.min(1, A.mesh.scale.y / D.hd)), open = raw < 0.16 ? 0 : raw, mat = A.mesh.material; // a raised door rolls fully into its drum hood
-      if (force || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); for (let j = 0; j < D.n; j++) this.slats.setColorAt(D.start + j, c); this.bars.setColorAt(k, this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ?
+      if (!A.mesh.visible || !this.floorVisible(D.f) || !open) { D.vis=false; continue; }
+      if (clip) {
+        D.bounds ||= new THREE.Sphere(new THREE.Vector3(
+          o.x+o.w/2+o.dir[0]*o.w/2,D.f*FLOOR_H+D.hd/2,o.y+o.h/2+o.dir[1]*o.h/2),
+          Math.hypot(D.w,D.hd)/2+.18);
+        if (!this.doorClip.intersectsSphere(D.bounds)) { D.vis=false; continue; }
+      }
+      const index=slot++, moved=!D.vis || D.start!==start || index!==D.index;
+      D.start=start; start+=D.n; D.index=index;
+      if (force || moved || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); for (let j = 0; j < D.n; j++) this.slats.setColorAt(D.start + j, c); this.bars.setColorAt(index, this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ?
         new THREE.Color(0xc4cbd0) : c.clone().multiplyScalar(0.7)); dirtyC = true; }
-      const vis = A.mesh.visible && this.floorVisible(D.f);
-      if (!force && Math.abs(open - D.open) < 1e-4 && vis === D.vis) continue;
+      const vis = true;
+      if (!force && !moved && Math.abs(open - D.open) < 1e-4 && vis === D.vis) continue;
       D.open = open; D.vis = vis; dirtyM = true;
       const d = o.dir, base = (o.f || 0) * FLOOR_H, top = base + D.hd, bottom = top - open * D.hd;
       const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.012), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.012);
@@ -545,8 +578,10 @@ export class PremiumPresentation {
         p.set(fx, y, fz); s.set(show ? D.w : 0, show ? D.s / 0.085 : 0, show ? 1 : 0); m.compose(p, q, s); this.slats.setMatrixAt(D.start + j, m);
       }
       p.set(fx + d[0] * 0.012, bottom + 0.017, fz + d[1] * 0.012); s.set(vis && open > 0.02 ? D.w * 1.02 : 0,
-        this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ? Math.min(1,open*D.hd/0.43) : 1, 1); m.compose(p, q, s); this.bars.setMatrixAt(k, m);
+        this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ? Math.min(1,open*D.hd/0.43) : 1, 1); m.compose(p, q, s); this.bars.setMatrixAt(index, m);
     }
+    this.slats.count=start;
+    this.bars.count=slot;
     if (dirtyM) { this.slats.instanceMatrix.needsUpdate = true; this.bars.instanceMatrix.needsUpdate = true; }
     if (dirtyC) { if (this.slats.instanceColor) this.slats.instanceColor.needsUpdate = true; if (this.bars.instanceColor) this.bars.instanceColor.needsUpdate = true; }
   }
