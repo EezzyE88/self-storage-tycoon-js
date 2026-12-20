@@ -509,6 +509,13 @@ export class UI {
         if(site!==this.g.company.active)this.g.switchProperty(site);
         this.select(null);
         if(v==='decision' && this.sim.s.convos.length){this.renderFeed(true);this.showRequests();}
+        else if(v==='office'){
+          const o=this.sim.objs('office')[0];
+          if(o?.cstate!=='operating'){this.toast('Office unavailable');break;}
+          this.setTab(null);this.setView(0);this.rend.zoomBy(3/this.rend.zoom);
+          this.rend.lookAt(o.x+o.w/2-.5,o.y+o.h/2-.5);
+          this.toast('Office · Floor 1 · paused');
+        }
         else if(v==='money'){(this.panelViews ||= {}).business='Money';this.setTab('business',true);}
         else if(v==='visit' && this.careEnabled() && movingOffers(this.sim).length)moveAction(this,'list');
         else {this.setTab('operate',true);this.jumpSection('Work queue');}
@@ -2755,7 +2762,9 @@ export class UI {
         ${visits.length?go('visit','Visit · '+esc(visits[0].name)):''}
         ${go('jobs',s.tasks.length+' jobs · '+held.length+' to review')}
         ${risk.length?`<button class="btn" data-a="peopleSite" data-v="${k}"${this.ptAttr(k)}>${risk.length} below 72% satisfaction</button>`:''}
-        <details><summary>Team · ${s.staff.length} listed</summary>${team}</details>
+        <details><summary>Team · ${s.staff.length} listed</summary>${team}
+        ${sim.objs('office')[0]?.cstate==='operating'&&s.agents.some(a=>a.kind==='staff'&&a.hidden&&a.st==='office')?
+          go('office','View office · team inside'):''}</details>
         </article>`};
     }).sort((a,b)=>b.rank-a.rank);
     const root=this.$('modal');
