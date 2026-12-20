@@ -2006,12 +2006,13 @@ export class Renderer {
     const sim = this.sim, s = sim.s; this.time += dt;
     if (this.onFrame) this.onFrame(dt);
     if (Math.abs(this.targetAz - this.azimuth) > 1e-3) { this.azimuth += (this.targetAz - this.azimuth) * Math.min(1, dt * 8); this.updateCamera(); }
+    const bays=s.vehicles.map(v=>v.dest).join(',');
     if (s.structV !== this.lastStruct) { this.lastStruct = s.structV; sim.ensure(); this.rebuildStatic(); if (this.fpCam) this.applyFpView(this.view); }
-    else if (s.t - this.lastGroundT >= 60 || this.baySignature !== s.vehicles.map(v=>v.dest).join(',')) { this.lastGroundT = s.t; this.drawGround(); }
+    else if (s.t - this.lastGroundT >= 60 || this.baySignature !== bays) { this.lastGroundT = s.t; this.drawGround(); }
     this.syncMiniView(); // VA-01
     if (this.overlay && (this.lastOv < 0 || this.time - this.lastOv > 0.5)) { this.lastOv = this.time; this.drawOverlay(); }
     const night = this.updateSky(dt);
-    this.baySignature=s.vehicles.map(v=>v.dest).join(',');
+    this.baySignature=bays;
     this.updateAnim(dt, night);
     this.updateDynamic(dt);
     // focus ring

@@ -150,7 +150,7 @@ class Look {
     // Eye-level sky dome (drawn only in first person / photo views; the overhead camera never sees the horizon).
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: vert, fragmentShader: frag + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
-    this.dome.frustumCulled = false; this.dome.renderOrder = 30; this.dome.visible = false; R.scene.add(this.dome);
+    this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.visible = false; R.scene.add(this.dome);
     // The same sky, without tone mapping, rendered into a prefiltered environment map for image-based lighting.
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false,
@@ -264,11 +264,6 @@ export class PremiumPresentation {
     this.prev = { toneMapping: R.r.toneMapping, exposure: R.r.toneMappingExposure };
     R.r.toneMapping = THREE.NeutralToneMapping; // keeps the art-direction palette's hues (ACES shifts oranges to yellow)
     // Ground: painted plan keeps every gameplay marking; aggregate relief, contact occlusion and roughness come on top.
-    // Draw opaque architecture before the normal-mapped terrain and sky.
-    // Early depth rejection avoids shading covered land three times.
-    this.terrainOrder=[R.ground.renderOrder,R.outer.renderOrder];
-    R.ground.renderOrder=10;
-    R.outer.renderOrder=20;
     const gm = R.ground.material; this.groundPrev = { normalMap: gm.normalMap, roughnessMap: gm.roughnessMap, aoMap: gm.aoMap };
     gm.normalMap = this.S.asphalt.normal.clone(); gm.normalMap.repeat.set(R.sim.s.W / 2.5, R.sim.s.H / 2.5); gm.normalScale = new THREE.Vector2(0.55, 0.55);
     gm.roughnessMap = this.S.asphalt.rough.clone(); gm.roughnessMap.repeat.copy(gm.normalMap.repeat); gm.needsUpdate = true;
@@ -621,8 +616,47 @@ export class PremiumPresentation {
     this.bars = new THREE.InstancedMesh(barGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.6 }), list.length); this.bars.frustumCulled = false; this.bars.castShadow = true;
     this.group.add(this.slats, this.bars); this.doors = list; this.syncDoors(true);
   }
+  // Large static world-space batches keep one draw per material. Bucket
+  // triangles once by their centre and test the full bounds (including
+  // long faces that span cells). Only rewrite indices when visibility changes.
+  clipBatch(geo, frustum) {
+    const index=geo.index;
+    if(!index || index.count<1800)return;
+    if(!geo.cells){
+      if(!frustum)return;
+      const positions=geo.attributes.position.array, a=index.array;
+      const cells=new Map(), point=new THREE.Vector3();
+      for(let i=0;i<a.length;i+=3){
+        const u=3*a[i],v=3*a[i+1],w=3*a[i+2];
+        const x=Math.floor((positions[u]+positions[v]+positions[w])/12);
+        const z=Math.floor((positions[u+2]+positions[v+2]+positions[w+2])/12);
+        const key=x+z*1024;
+        let cell=cells.get(key);
+        if(!cell)cells.set(key,cell={box:new THREE.Box3(),list:[]});
+        for(let k=i;k<i+3;k++){
+          cell.list.push(a[k]);
+          cell.box.expandByPoint(point.fromArray(positions,3*a[k]));
+        }
+      }
+      geo.cells=Array.from(cells.values());
+      for(const cell of geo.cells)cell.list=new a.constructor(cell.list);
+      index.setUsage(THREE.DynamicDrawUsage);
+    }
+    let changed=false;
+    for(const cell of geo.cells){
+      const on=!frustum || frustum.intersectsBox(cell.box);
+      if(cell.on!==on){cell.on=on;changed=true;}
+    }
+    if(!changed)return;
+    let n=0;
+    for(const cell of geo.cells)if(cell.on){
+      index.array.set(cell.list,n);
+      n+=cell.list.length;
+    }
+    geo.setDrawRange(0,n);
+    index.needsUpdate=true;
+  }
   syncDoors(force) {
-    if (!this.slats) return;
     const R = this.r, m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
     let dirtyM = false, dirtyC = false, slot = 0, start = 0;
     // Keep all casters for shadow maps. With no shadows use the active lens.
@@ -631,6 +665,15 @@ export class PremiumPresentation {
       camera.updateMatrixWorld();
       (this.doorClip ||= new THREE.Frustum()).setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     }
+    const volume=clip?this.doorClip:null;
+    for(const floor of this.floors.values())if(floor.mesh.visible){
+      for(const mesh of floor.meshes)this.clipBatch(mesh.geometry,volume);
+    }
+    for(const group of this.extra)if(group.visible && (group.userData.fpOnly || group.userData.roofs || group.userData.garden)){
+      for(const mesh of group.children)if(mesh.geometry && !mesh.isInstancedMesh && mesh.position.lengthSq()===0)
+        this.clipBatch(mesh.geometry,volume);
+    }
+    if(!this.slats)return;
     for (let k = 0; k < this.doors.length; k++) {
       const D = this.doors[k], A = D.A, o = D.o, raw = Math.max(0, Math.min(1, A.mesh.scale.y / D.hd)), open = raw < 0.16 ? 0 : raw, mat = A.mesh.material; // a raised door rolls fully into its drum hood
       if (!A.mesh.visible || !this.floorVisible(D.f) || !open) { D.vis=false; continue; }
@@ -1911,7 +1954,6 @@ export class PremiumPresentation {
     this.spill?.map.dispose(); this.spill?.dispose();
     const R = this.r; this.look.dispose(); R.scene.remove(this.group); try { document.body.classList.remove('premium-ui'); } catch (e) { /* none */ } R.r.toneMapping = this.prev.toneMapping; R.r.toneMappingExposure = this.prev.exposure;
     R.scene.traverse((c) => { if (c.layers.mask === 1 << HIDDEN_LAYER) c.layers.set(0); });
-    [R.ground.renderOrder,R.outer.renderOrder]=this.terrainOrder;
     const gm = R.ground.material; Object.assign(gm, this.groundPrev); gm.needsUpdate = true;
     for (const [m, o] of this.prevMats || []) { Object.assign(m, o); m.needsUpdate = true; }
   }
