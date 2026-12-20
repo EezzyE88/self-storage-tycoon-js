@@ -121,12 +121,17 @@ export class Audio {
   yardSound({sound,distance}) {
     if (!this.ctx || this.background || document.hidden || this.ctx.state!=="running" || !this.throttle("yard",270)) return;
     const gain=.021*(1-distance/6)**2;
-    if(sound==='arrival'){
+    if(sound==='return'){
+      // Familiar two-note greeting on a verified return after service.
+      this.tone(392,.09,{gain:gain*.26});
+      this.tone(494,.14,{gain:gain*.21,delay:.09});
+    }else if(sound==='arrival'){
       // Paper shifts as the carrier slows at the bay.
       this.noise(.13,{gain:gain*.54,freq:960,q:.32,sweep:-420});
       this.noise(.08,{gain:gain*.36,freq:730,q:.3,delay:.102});
     }else if(sound==='setdown'){
       this.noise(.16,{gain,freq:310,q:.44,sweep:-150});
+      this.noise(.075,{gain:gain*.29,freq:610,q:.48,delay:.085});
       this.tone(103,.11,{gain:gain*.32,slide:-30});
     }else if(sound==='key'){
       this.tone(1250,.044,{gain:gain*.19,slide:-106});

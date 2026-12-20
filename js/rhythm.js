@@ -13,6 +13,8 @@ export class Rhythm {
   }
   propertyChanged(){
     this.watch=false;
+    this.result=null;
+    this.queue=null;
     this.passed=this.declines.get(this.ui.sim)||new Set();
     this.declines.set(this.ui.sim,this.passed);
   }
@@ -67,7 +69,7 @@ export class Rhythm {
   }
   available(){
     const u=this.ui,s=u.sim.s;
-    return s.sb?.kind==='business' && !s.scenario && !s.lesson && !s.tut?.on &&
+    return (s.sb?.kind==='business'||this.portfolioDesk()) && !s.scenario && !s.lesson && !s.tut?.on &&
       !u.g.designer?.active && u.g.company?.props.every(p=>p.sim && !p.sim.s.scenario);
   }
   toggle(){
@@ -81,6 +83,7 @@ export class Rhythm {
   background(p){
     if(!this.run)return;
     const issue=this.guard.problem(p.sim,p.sim.events);
+    if(issue?.startsWith('Uncovered'))this.queue=p.sim;
     if(issue || p.sim.events.some(e=>e.type==='complete'))
       this.stop(p.name+' · '+(issue||'Construction complete'));
   }
@@ -101,6 +104,7 @@ export class Rhythm {
     const start=sim.s.t;
     const limit=target==='morning' ? (420-start%1440+1440)%1440 :
       ['week','follow'].includes(target) ? 7*1440 : 1440;
+    this.queue=null;
     this.run={sim,start,target,limit};
     for(const p of u.g.company.props)if(p.sim!==sim)this.background(p);
     this.check([]);
@@ -127,6 +131,7 @@ export class Rhythm {
     const u=this.ui,{sim,start,target,limit}=this.run;
     if(sim!==u.sim||sim.s.speed!==0)return this.stop('Clock or property changed');
     const problem=this.guard.problem(sim,events)||this.blocked();
+    if(problem?.startsWith('Uncovered'))this.queue=sim;
     if(problem)return this.stop(problem.startsWith('Uncovered')?(sim.hour<8?'Use 1× until 8 AM or assign work in Operate':'Review unassigned work in Operate'):problem);
     if(events.some(e=>e.type==='complete'))return this.stop('Construction complete · review the site');
     if(!this.wantsVisit()){
@@ -157,14 +162,17 @@ export class Rhythm {
     }
   }
   // A purchased facility may not carry the originating sandbox options.
-  // It can still show its own work. Keep Advance and visit watches behind
-  // their original, stricter availability check.
+  // Borrow only eligibility, never the starting property's demand or costs.
   portfolioDesk(){
     const u=this.ui,C=u.g.company,s=u.sim.s;
     return !!(C?.props.length>1 && s.mode==='sandbox' && !s.creative &&
       !s.lesson && !s.tut?.on && !u.g.designer?.active &&
       C.props.some(p=>p.sim?.s.sb?.kind==='business') &&
-      C.props.every(p=>p.sim&&!p.sim.s.scenario));
+      C.props.every(p=>{
+        const site=p.sim?.s;
+        return site?.mode==='sandbox' && !site.creative && !site.scenario &&
+          !site.tut?.on && !site.lesson && site.t===s.t;
+      }));
   }
   paint(){
     const u=this.ui,box=u.$('rhythm'),button=u.$('timeToggle');
@@ -182,7 +190,12 @@ export class Rhythm {
     const result=u.$('timeResult');
     result.hidden=!this.result || this.menu || !!this.run || u.sim.s.speed!==0;
     if(!result.hidden && result.textContent!==this.result)result.textContent=this.result;
-    u.$('timeReview').hidden=result.hidden;
+    const review=u.$('timeReview');
+    review.hidden=result.hidden;
+    const reviewLabel=this.queue?'View work':'Review shift';
+    if(review.textContent!==reviewLabel)review.textContent=reviewLabel;
+    const action=this.queue?'stoppedWork':'shiftReview';
+    if(review.dataset&&review.dataset.a!==action)review.dataset.a=action;
     const choices=u.$('timeChoices');
     choices.hidden=!this.menu;
     u.paintDesk?.(this.menu||!!this.run||!result.hidden);

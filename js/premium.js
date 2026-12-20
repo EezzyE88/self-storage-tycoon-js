@@ -177,7 +177,7 @@ class Look {
     U.sunDir.value.copy(this.sunDir); U.sunK.value = Math.max(0, 1 - night * 1.5) * (1 - over * 0.85);
     // Key light: sun by day (warm at the golden hours), a cool moon after dark. Shadows stay on for depth.
     R.sun.color.copy(U.sunCol.value);
-    R.sun.intensity = (0.5 + day * 2.8 + golden * 2.05) * (1 - over * 0.55) * (1 - rain * 0.1);
+    R.sun.intensity = (0.5 + day * 2.95 + golden * 2.19) * (1 - over * 0.55) * (1 - rain * 0.1);
     if (night > 0.6) R.sun.position.copy(R.sun.target.position).addScaledVector(this.sunDir, 60);
     else { // Maintain a consistent key direction through the walk-in transition.
       const raw = this.tmpV ||= new THREE.Vector3(); raw.subVectors(R.sun.position, R.sun.target.position);
@@ -201,7 +201,7 @@ class Look {
     R.hemi.color.copy(mix5('hemiS', this.tmp)); R.hemi.groundColor.copy(mix5('hemiG', this.fogC));
     // VA-01R2: blue hour and night stay legible (benchmark: no aggressively dark exposure); indoors the sky fill is cut.
     // Lift the shaded side of the miniature; preserve the directional key.
-    R.hemi.intensity = 0.83 + night * 0.80 - golden*0.08;
+    R.hemi.intensity = 0.91 + night * 0.72 - golden*0.18;
     if(this.P.m){
       this.P.m.slat.roughness=.42-rain*.12;
       this.P.m.roofTop.roughness=.89-rain*.20;
@@ -570,6 +570,18 @@ export class PremiumPresentation {
       beam(x,.076,.102,.084,.204,.122,bronze);
       beam(x,.085,y-.03,.079,.058,.143,sand);
     }
+    // Recessed arcade. Warm timber soffits and slim metal brackets
+    // outside, floor-coded ceramic piers and ribbon lights inside.
+    if(outside){
+      bx(0,.22,y+.064,along-.025,.025,.255,'wood',[.76,.51,.31],0);
+      for(const sign of [-1,1]){
+        beam(sign*(along/2-.055),.18,y-.028,.043,.063,.29,iron);
+        beam(sign*(along/2-.055),.292,y+.018,.043,.055,.05,bronze);
+      }
+    }else{
+      beam(0,.127,y+.051,along*.72,.023,.074,[1,.85,.5]);
+      beam(0,.34,.012,along,.01,.058,port);
+    }
     // Inlaid floor lanes make the aisle legible from eye level and above.
     beam(0,.139,.009,along,.012,.267,iron);
     beam(0,.257,.018,along-.04,.007,.045,port);
@@ -697,8 +709,8 @@ export class PremiumPresentation {
       const cells=new Map(), point=new THREE.Vector3();
       for(let i=0;i<a.length;i+=3){
         const u=3*a[i],v=3*a[i+1],w=3*a[i+2];
-        const x=Math.floor((positions[u]+positions[v]+positions[w])/12);
-        const z=Math.floor((positions[u+2]+positions[v+2]+positions[w+2])/12);
+        const x=Math.floor((positions[u]+positions[v]+positions[w])/6);
+        const z=Math.floor((positions[u+2]+positions[v+2]+positions[w+2])/6);
         const key=x+z*1024;
         let cell=cells.get(key);
         if(!cell)cells.set(key,cell={box:new THREE.Box3(),list:[]});
@@ -711,6 +723,10 @@ export class PremiumPresentation {
       for(const cell of geo.cells)cell.list=new a.constructor(cell.list);
       index.setUsage(THREE.DynamicDrawUsage);
     }
+    // A fixed viewpoint reuses the previous visibility list, even
+    // while doors or staff animate. Each batch tracks its own last lens.
+    if(geo.clipEpoch===this.clipEpoch)return;
+    geo.clipEpoch=this.clipEpoch;
     let changed=false;
     for(const cell of geo.cells){
       const on=!frustum || frustum.intersectsBox(cell.box);
@@ -726,13 +742,23 @@ export class PremiumPresentation {
     index.needsUpdate=true;
   }
   syncDoors(force) {
-    const R = this.r, m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
+    const R=this.r;
+    const {m,q,p,s,e,c}=this.doorMath ||= {m:new THREE.Matrix4(),q:new THREE.Quaternion(),
+      p:new THREE.Vector3(),s:new THREE.Vector3(),e:new THREE.Euler(),c:new THREE.Color()};
     let dirtyM = false, dirtyC = false, slot = 0, start = 0;
     // Keep all casters for shadow maps. With no shadows use the active lens.
     const camera = R.fpCam || R.camera, clip = !R.sun.castShadow && camera?.isCamera;
     if (clip) {
       camera.updateMatrixWorld();
-      (this.doorClip ||= new THREE.Frustum()).setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      if(!this.lastClip?.equals(m)){
+        (this.lastClip ||= new THREE.Matrix4()).copy(m);
+        (this.doorClip ||= new THREE.Frustum()).setFromProjectionMatrix(m);
+        this.clipEpoch=(this.clipEpoch||0)+1;
+      }
+    }else if(this.lastClip){
+      this.lastClip=null;
+      this.clipEpoch++;
     }
     const volume=clip?this.doorClip:null;
     for(const floor of this.floors.values())if(floor.mesh.visible){
@@ -757,7 +783,10 @@ export class PremiumPresentation {
       const band=o.commercial==='ready'?0x62d4a1:R.sim.s.leases[o.lease]?.connection?.last?.note?0x8fd8ff:0xffd59a;
       if (force || moved || D.mat !== mat || D.band!==band) { D.band=band;D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); const enamel=c.clone();
         for (let j = 0; j < D.n; j++) {
-          c.copy(enamel).multiplyScalar(.69+.31*j/D.n);
+          // Edge occlusion below the hood and a double enamel racing stripe.
+          const t=j/D.n;
+          c.copy(enamel).multiplyScalar(.68+.36*Math.sin(t*Math.PI));
+          if(j===3 || j===D.n-2)c.fromArray(this.palette(D.f));
           if(j===1)c.setHex(0x294455);
           if(j===2)c.setHex(band);
           this.slats.setColorAt(D.start+j,c);
@@ -800,7 +829,7 @@ export class PremiumPresentation {
           // Fine aggregate gives way to broad, sun-bleached repairs in the distance.
           float wear = texture2D(pgGrass,vMiniP.zx * vec2(0.18,0.075)).r;
           c *= 0.91 + 0.15*drift + cool*(wear - 0.7)*0.53;
-          c = mix(c, mix(c,vec3(l),0.48) * blade * vec3(0.66,0.80,0.41) * (0.48 + 0.078 * stripe + 0.46*drift + 0.28*wear), g);
+          c = mix(c, mix(c,vec3(l),0.48) * blade * vec3(0.52,0.75,0.54) * (0.48 + 0.078 * stripe + 0.46*drift + 0.28*wear), g);
           diffuseColor.rgb = c; }`);
     };
     gm.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|premium-ground'; gm.needsUpdate = true;
@@ -1143,12 +1172,12 @@ export class PremiumPresentation {
     }
     const g = new THREE.BufferGeometry(), xyz = [], uv = [], normals = [];
     const ico = new THREE.IcosahedronGeometry(1,0), points = ico.attributes.position;
-    const lobes = size > 2 ? [[0,0,0,0.37],[0.21,0.14,0.09,0.26],[-0.19,0.11,0.12,0.25],[0.04,0.17,-0.21,0.27]] : [[0,0,0,0.5]];
+    const lobes = size > 2 ? [[0,.19,0,.29],[.236,-.018,.081,.237],[-.19,.069,.157,.24],[-.068,-.04,-.201,.267]] : [[0,0,0,0.5]];
     for (const [x,y,z,r] of lobes) {
       for (let i=0;i<points.count;i++) {
         const p = new THREE.Vector3().fromBufferAttribute(points,i);
         const radius = r * (1 + 0.12*Math.sin(p.x*18 + p.z*11 + x*20));
-        xyz.push(size*(x+p.x*radius),size*(y+p.y*radius),size*(z+p.z*radius));
+        xyz.push(size*(x+p.x*radius),size*(y+p.y*radius)*(size>2?1.23:.84),size*(z+p.z*radius));
         normals.push(...p.clone().add(new THREE.Vector3(x,0.34,z)).normalize().toArray());
         // Avoid squeezing the leaf pattern into stripes on edge-on facets.
         const angle = (i % 3) * Math.PI * 2 / 3 + Math.floor(i/3)*0.77;
@@ -1156,7 +1185,7 @@ export class PremiumPresentation {
       }
     }
     // Tangent sprays around the closed core. Buffered as part of the same instance.
-    const sprays=size>2?14:4;
+    const sprays=size>2?10:4;
     for(let j=0;j<sprays;j++){
       const a=j*2.39996, y=(j+0.5)/sprays*1.73-0.73, r=Math.sqrt(1-y*y);
       const n=new THREE.Vector3(r*Math.cos(a),y,r*Math.sin(a));
@@ -1981,6 +2010,10 @@ export class PremiumPresentation {
     const blot = (x, y, w, h, blur, a) => { g.save(); g.shadowColor = `rgba(0,0,0,${a})`; g.shadowBlur = blur; g.shadowOffsetX = 10000; g.fillStyle = '#000'; g.fillRect(x * K - 10000, y * K, w * K, h * K); g.restore(); };
     for (const o of Object.values(s.objects)) {
       if (o.cstate === 'construction' || (o.f || 0) > 0) continue;
+      if(o.type==='unit'&&o.dir&&o.access==='drive'){
+        const [dx,dz]=o.dir;
+        blot(o.x+dx*.42,o.y+dz*.42,o.w,o.h,3,.37);
+      }
       if (o.type === 'unit' || o.type === 'office') blot(o.x-0.1,o.y-0.1,o.w+0.2,o.h+0.2,4,0.72);
       if (o.type === 'unit' || o.type === 'office') blot(o.x - 0.02, o.y - 0.02, o.w + 0.04, o.h + 0.04, 15, 0.77);
       else if (o.type === 'shell') blot(o.x - 0.05, o.y - 0.05, o.w + 0.1, o.h + 0.1, 19, 0.78);
@@ -2007,7 +2040,7 @@ export class PremiumPresentation {
     // overviews, plan views and the corner lens at their saved elevation.
     const close = this.angle==='street' && R.view==='ext' && c.aspect<.8
       ? sm(5,11,f*c.aspect)*(1-sm(15,23,f*c.aspect)) : 0;
-    const pitch = el-.185*close;
+    const pitch = el-Math.min(.318,Math.max(0,el-.36))*close;
     c.position.set(R.center.x + Math.sin(R.azimuth) * Math.cos(pitch) * d, Math.sin(pitch) * d, R.center.z + Math.cos(R.azimuth) * Math.cos(pitch) * d);
     c.lookAt(R.center);
     // A shifted lens keeps frontage horizontal and reveals the side elevations.
@@ -2015,7 +2048,7 @@ export class PremiumPresentation {
     const width = f * c.aspect;
     const starter = R.sim?.s?.unitRoles?.mapleTurnover && R.sim.s.mode === 'sandbox' && !R.sim.s.scenario?.id;
     const shift = starter && this.angle === 'street' && c.aspect < 0.8
-      ? (this.starterFront ? 0.49 : 0.45) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
+      ? (this.starterFront ? 0.42 : 0.39) * d * (1 - sm(15,21,width)) * sm(6,11,width) * Math.pow(Math.max(0,Math.cos(R.azimuth)),4) : 0;
     if (shift > 0) {
       c.translateX(shift);
       c.setViewOffset(width, f, -shift, 0, width, f);

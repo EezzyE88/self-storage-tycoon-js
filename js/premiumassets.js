@@ -134,7 +134,8 @@ class Yard {
       };
       const accent=(parent,color,x,y,z,w,h,d)=>this.attire(parent,'tool'+color,[['detail',color,x,y,z,w,h,d]]);
       const uniform={owner:0x20467a,porter:0x207453,tech:0xcf5125,clerk:0x70429a,manager:0x465869}[a.role];
-      const hue=uniform||[0xeb922f,0x397daa,0xb63638,0x277675,0x753e80,0xd45027][cut%6];
+      const wardrobe=(seed>>>12)%6;
+      const hue=uniform||[0xeb922f,0x397daa,0xb63638,0x277675,0x753e80,0xd45027][wardrobe];
       rig.chest=joint(root,0,.398,0);
       rig.head=joint(rig.chest,0,.322,0);
       const ball=(...args)=>['crown',...args],box=(...args)=>['detail',...args];
@@ -154,6 +155,15 @@ class Yard {
         if(v===0)face.push(ball(hair,-.126,.095,0,.12,.126,.119));
         if(v===1)face.push(ball(hair,-.082,-.014,0,.129,.211,.257));
         if(v===2)face.push(ball(hair,.063,.076,.049,.141,.103,.166));
+      }
+      // Spectacles join the portrait batch. No per-frame draw or texture.
+      if(cut===2||cut===7||cut===10){
+        for(const z of [-.043,.043]){
+          face.push(box(dark,.116,.029,z,.009,.008,.071),box(dark,.116,-.015,z,.009,.006,.071));
+          for(const edge of [-.034,.034])face.push(box(dark,.116,.007,z+edge,.008,.045,.006));
+          face.push(box(dark,.049,.018,z*2,.139,.008,.008));
+        }
+        face.push(box(dark,.116,.012,0,.009,.008,.022));
       }
       this.attire(rig.head,'portrait'+cut+'-'+(uniform||0),face);
       const coat=[['coat',hue,0,.111,0,.185,.252,.227],ball(cream,0,.215,0,.19,.059,.21),
@@ -188,6 +198,8 @@ class Yard {
     const stride = r.travel*2*Math.PI/.58, swing = this.reduced?.matches?0:r.blend*Math.sin(stride);
     const bob = .011*r.blend*Math.cos(stride*2), push = !!a.cart;
     const active=!!speed && speed<=2 && !this.reduced?.matches;
+    const breath=active && !load && !work && !repair && !push ?
+      .005*(1-r.blend)*Math.sin(time*2.2+a.id):0;
     const beat=active?Math.sin(time*4.3+a.id):0;
     const stroke=work&&active?Math.sin(time*4.7+a.id):0;
     const settle=active?1-Math.exp(-11*dt):1;
@@ -203,7 +215,7 @@ class Yard {
     r.head.rotation.z=repair?-.26:talking?-.08+.06*beat:0;
     if(r.tool)r.tool.visible=!!repair;
     const sweep = .096*stroke;
-    r.chest.position.y = .398+bob-.095*crouch;
+    r.chest.position.y = .398+bob+breath-.095*crouch;
     const pitch=repair?-.32-.05*beat:work?-.11-.124*pressure:push?-.09:load ? .04:-.032*r.blend;
     r.pitch=(r.pitch??pitch)+(pitch-(r.pitch??pitch))*settle;
     r.chest.rotation.z=r.pitch;
@@ -220,12 +232,12 @@ class Yard {
     const target=load && a.st==='atunit' ? 1-THREE.MathUtils.smoothstep(a.wait||0,1,7):0;
     r.place=active && load ? (r.place||0)+(target-(r.place||0))*(1-Math.exp(-5*dt)):target;
     const lift=r.place*r.place*(3-2*r.place);
-    r.box.position.y=.493+bob-.153*lift;
+    r.box.position.y=.493+bob-.214*lift;
     r.box.position.x=.195+.059*lift;
     r.chest.rotation.z-=.19*r.place;
     r.chest.rotation.y=work?.17*stroke:load||push||repair?0:swing*.105;
     if(talking && active)r.head.rotation.z+=.073*Math.sin(time*2.75+a.id);
-    const lean=r.place*.062+.03*pressure;
+    const lean=r.place*.102+.03*pressure;
     if(a.st==='atunit'&&!push){
       r.head.rotation.z-=.21*lift+.11;
       if(r.returning && active)r.head.rotation.y+=.24*Math.sin(r.elapsed*3)*Math.max(0,1-r.elapsed/1.3);
@@ -239,9 +251,9 @@ class Yard {
       const bend = this.reduced?.matches?0:Math.max(0,side*Math.cos(stride))*.55*r.blend;
       leg.position.y = r.chest.position.y; leg.rotation.z = .39*side*swing+.48*bend+.72*crouch;
       shin.rotation.z = -bend-1.44*crouch-1.02*r.place;
-      leg.rotation.z+=.51*r.place+pressure*(.16+.135*side);
+      leg.rotation.z+=.65*r.place+pressure*(.16+.135*side);
       shin.rotation.z-=.31*pressure;
-      arm.position.y = .597+bob-.095*crouch-lean;
+      arm.position.y = .597+bob+breath-.095*crouch-lean;
       arm.rotation.z = -.29*side*swing;
       fore.rotation.z = .26;
       arm.rotation.x = 0;
@@ -355,13 +367,16 @@ class Yard {
       (r.previous ||= new THREE.Vector3()).copy(m.position);
       m.visible = false;
       h.position.copy(m.position);
-      if(kind==='person' && r.oriented && s.speed===1 && !a.cart && !this.reduced?.matches && delta<.5)
-        h.quaternion.slerp(m.quaternion,1-Math.exp(-18*dt));
-      else if(s.speed || !r.oriented || kind!=='person')h.quaternion.copy(m.quaternion);
+      // Resolve the task, vehicle and unit heading first. Smooth only the
+      // final rotation, or arrival snaps back to the walking heading.
+      const ease=kind==='person' && r.oriented && s.speed===1 && !a.cart &&
+        !this.reduced?.matches && delta<.5;
+      if(ease)(r.from ||= new THREE.Quaternion()).copy(h.quaternion);
+      if(s.speed || !r.oriented || kind!=='person')h.quaternion.copy(m.quaternion);
       r.oriented=true;
       if (s.speed && delta<2.5) {
         r.travel += delta;
-        r.blend += ((delta>.0005?1:0)-r.blend)*Math.min(1,dt*16);
+        r.blend += ((delta>.0005?1:0)-r.blend)*(1-Math.exp(-dt*(delta>.0005?12:8)));
       }
       let sound;
       if (kind==='person') {
@@ -394,6 +409,11 @@ class Yard {
         if(site && (sweep||repair))h.rotation.y=Math.atan2(a.y-site.y-(site.h||1)/2,site.x+(site.w||1)/2-a.x);
         const bay=a.st==='atunit' && s.objects[a.unit];
         if(bay?.dir && !a.cart)h.rotation.y=Math.atan2(bay.dir[1],-bay.dir[0]);
+        if(ease){
+          const angle=r.from.angleTo(h.quaternion);
+          const rate=bay||sweep||repair?4.6:10;
+          h.quaternion.slerp(r.from,Math.max(0,1-rate*dt/Math.max(.001,angle)));
+        }
         if(a.st!==r.lastState)r.elapsed=0;
         else if(s.speed)r.elapsed=(r.elapsed||0)+dt;
         const history=bay && s.leases[bay.lease]?.connection?.last;
@@ -404,7 +424,7 @@ class Yard {
         }
         const pulse=Math.floor((R.lifeTime||0)*(repair?1.5:1.1));
         if(r.loaded&&!r.box.visible&&!a.cart&&r.lastState==='atunit'&&!a.failed)sound='setdown';
-        else if(r.lastState==='walk' && a.st==='atunit' && a.carry)sound='arrival';
+        else if(r.lastState==='walk' && a.st==='atunit' && a.carry)sound=r.returning?'return':'arrival';
         else if ((sweep||repair)&&pulse!==r.pulse) sound=job.type==='lockout'?'key':repair?'tool':'brush';
         else if (Math.floor(old/.29)!==Math.floor(r.travel/.29)) sound=a.cart?'caster':a.f||R.sim.D.shellAt[Math.floor(a.y)*s.W+Math.floor(a.x)]?'slab':'sole';
         r.lastState=a.st;r.loaded=r.box.visible;r.pulse=pulse;

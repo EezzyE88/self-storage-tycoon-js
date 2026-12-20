@@ -263,6 +263,7 @@ export class UI {
           <button data-a="rhythm" data-v="week">Next review · up to 7 days</button>
         </div>
         <button hidden data-a="shiftReview" id="timeReview">Review shift</button>
+        <button id="liveLook" hidden data-a="liveLook">See</button>
         <button id="desk" hidden data-a="desk" aria-haspopup="dialog"><b></b><small></small></button>
         <button data-a="rhythm" id="timeToggle" aria-controls="timeChoices">Advance</button>
       </div>`;
@@ -415,6 +416,15 @@ export class UI {
         !this.$('modal').contains(el)){
         this.toast('The property changed. Reopen the desk.','bad');return;
       }
+      if(a==='deskFollow'){
+        if(!c.l||c.l.id!==+v)return;
+        const account=accountFor(s,+v);
+        if(account&&follow(this.sim,+v,!account.bookmark)){
+          this.g.autosavePaused?.();
+          this.openDesk(0,'people');
+        }
+        return;
+      }
       if(a==='deskPage'){this.openDesk(0,v);return;}
       if(a==='otherWork'){
         this.closeModal();this.g.switchProperty(+v);
@@ -530,17 +540,26 @@ export class UI {
           break;
         }
         this.openDesk(+v||0,v?'people':null);break;
+      case 'liveLook': {
+        const scene=this.liveTarget;
+        if(!scene||scene.sim!==this.sim||this.rhythm.blocked()||this.rhythm.run||
+            this.deskScene().person!==scene.actor)break;
+        this.visitLens(scene.actor,true);
+        break;
+      }
       case 'deskLook': {
         if(+el.dataset.ptk!==this.g.company.active)break;
         const s=this.sim.s,person=el.dataset.person==='1';
         const o=person?s.agents.find(a=>a.id===+v&&!a.hidden):s.objects[+v];
         if(!o)break;
-        const before=this.rend.camState(),view=this.rend.view;
-        this.closeModal();this.setView(o.f||0);
-        this.rend.zoomBy(4/this.rend.zoom);
-        this.rend.lookAt(o.x-.5+(person?0:(o.w||1)/2),o.y-.5+(person?0:(o.h||1)/2));
-        this.lensVisit={sim:this.sim,before,view,actor:person?o:null,cam:this.rend.camState(),floor:this.rend.view};
+        this.closeModal();this.visitLens(o,person);
         break;
+      }
+      case 'stoppedWork': {
+        const site=this.g.company.props.findIndex(p=>p.sim===this.rhythm.queue);
+        if(site<0 || this.sim.s.speed!==0 || this.rhythm.blocked())return;
+        if(site!==this.g.company.active)this.g.switchProperty(site);
+        this.setTab('operate',true);this.jumpSection('Work queue');break;
       }
       case 'shiftReview': this.showShift();break;
       case 'shiftGo': {
@@ -836,6 +855,7 @@ export class UI {
       case 'portfolioAttention': this.openPortfolioAttention(+v); break;
       case 'ownerWorkHere': {
         const result = this.g.workHere(+v);
+        if(result.ok&&+v!==this.g.company.active)this.g.switchProperty(+v);
         this.toast(result.msg, result.ok ? 'good' : 'bad');
         this.renderSheet(true);
         break;
@@ -993,7 +1013,7 @@ export class UI {
   syncFloorUi() {
     if (!this.root || !this.root.querySelectorAll) return;
     const v = this.rend.view, upper = Number.isInteger(v) && v > 0, proposed = upper && this.verticalQuote && this.verticalQuote.f === v;
-    const plain=this.sim?.s?.sb?.kind==='business';
+    const plain=this.sim?.s?.sb?.kind==='business'||this.rhythm?.portfolioDesk();
     const label = upper ? `F${v + 1}${proposed ? ' new' : ''} ▾` : 'Floors', key = String(v) + label + plain;
     if (this.hFloorKey === key) return; this.hFloorKey = key;
     for (const b of this.root.querySelectorAll('#floors button')) b.classList.toggle('on', b.dataset.a === 'floorChoose' ? upper : String(b.dataset.v) === String(v));
@@ -2759,7 +2779,7 @@ export class UI {
     const top = B.items.slice(0, 3), rest = B.items.slice(3);
     const mgr = sim.hasManager() && roundOn(sim) ? `<p class="note">Your Manager runs a daily round at ${ROUND_HOURS.map((h) => h <= 12 ? `${h} AM` : `${h - 12} PM`).join(' and ')}: preparation that shoppers want goes first and worn gates, doors, elevators and HVAC get booked for service. Everything else stays with you.</p>` : '';
     const LV = leavingSummary(sim), left = LV.n ? `<p class="note brief-leaving">Move-outs in the last 30 days: ${esc(LV.text)}.</p>` : '';
-    return `<h3>Today's priorities</h3><section class="daily-brief" aria-label="Today's priorities">${ylin}${left}${top.length ? `<div class="list">${top.map(row).join('')}</div>` : '<p class="note brief-clear"><b>All clear.</b> Nothing needs you today. Jobs, accounts and requests are being handled.</p>'}${rest.length ? `<details class="explanation" data-yard-detail="brief-more"><summary>${rest.length} more</summary><div class="list">${rest.map(row).join('')}</div></details>` : ''}${mgr}</section>`;
+    return `<h3>Today's priorities</h3><section class="daily-brief" aria-label="Today's priorities">${ylin}${left}${top.length ? `<div class="list">${top.map(row).join('')}</div>` : '<p class="note brief-clear">No additional priorities. Check the work queue for assignments.</p>'}${rest.length ? `<details class="explanation" data-yard-detail="brief-more"><summary>${rest.length} more</summary><div class="list">${rest.map(row).join('')}</div></details>` : ''}${mgr}</section>`;
   }
   // GP-08 U2: measured work against paid hours, per role, from the existing work report.
   teamLoadHtml() {
@@ -2810,6 +2830,14 @@ export class UI {
       worker ? job.label : job ? (job.assigned?'Review work':'Choose who handles it') : 'Tenants & available space';
     return {job,guest,guests,person,worker,title,sub};
   }
+  visitLens(o,person) {
+    const before=this.rend.camState(),view=this.rend.view;
+    this.setView(o.f||0);
+    this.rend.zoomBy(4/this.rend.zoom);
+    this.rend.lookAt(o.x-.5+(person?0:(o.w||1)/2),o.y-.5+(person?0:(o.h||1)/2));
+    this.lensVisit={sim:this.sim,before,view,actor:person?o:null,cam:this.rend.camState(),floor:this.rend.view};
+    this.nextDeskPaint=0;
+  }
   paintDesk(hide) {
     const button=this.$('desk');
     if(!button)return;
@@ -2817,11 +2845,29 @@ export class UI {
     const w=this.lensVisit,r=this.rend;
     if(w && (hide||w.sim!==this.sim||r.view!==w.floor||w.cam.zoom!==r.zoom||
       w.cam.x!==r.center.x||w.cam.z!==r.center.z||w.cam.rot!==r.rot))this.lensVisit=null;
-    if(hide)return;
+    const see=this.$('liveLook');
+    if(hide){if(!see.hidden)see.hidden=true;this.liveTarget=null;this.nextDeskPaint=0;return;}
     const now=performance.now();
     if(!this.lensVisit && this.lastDeskSim===this.sim && now<this.nextDeskPaint)return;
     this.nextDeskPaint=now+160;this.lastDeskSim=this.sim;
-    let {title,sub}=this.deskScene();
+    let {title,sub,guest,worker,job,person}=this.deskScene();
+    const canSee=!!person&&!this.lensVisit;
+    if(see.hidden===canSee)see.hidden=!canSee;
+    if(canSee){
+      if(this.liveTarget?.actor!==person){
+        this.liveTarget={sim:this.sim,actor:person};
+        see.setAttribute('aria-label','See '+title+' on site');
+      }
+    }else this.liveTarget=null;
+    if(guest){
+      const tenant=this.sim.s.tenants[guest.tenant],lease=this.sim.s.leases[tenant.lease];
+      const last=lease?.connection?.last;
+      if(last && last.visit!==guest.id)sub='Back after service · '+this.sim.s.objects[guest.unit].num;
+    }else if(worker&&job)sub=job.label+' · '+pct(job.prog||0);
+    else if(!job){
+      const vacant=this.sim.objs('unit').find(o=>o.commercial==='ready'&&unitInService(this.sim.s,o));
+      if(vacant){title='Unit '+vacant.num+' ready';sub=money(this.sim.askFor(vacant),true)+'/mo · Review rent';}
+    }
     if(this.lensVisit){
       const a=w.actor,s=this.sim.s;
       const present=a && s.agents.includes(a)&&!a.hidden&&(a.f||0)===r.view;
@@ -2858,7 +2904,7 @@ export class UI {
     if(!leases.includes(memory.lease))memory.lease=followed||recent;
     const byVisit=new Map(guests.map(a=>[s.tenants[a.tenant].lease,a]));
     const order=[...new Set([...byVisit.keys()].map(id=>s.leases[id]).filter(l=>leases.includes(l)).concat(leases))];
-    const page=section||(guests.length?'people':job?'work':memory.page||'work');
+    const page=section||(guests.length?'people':job||sim.objs('unit').some(o=>o.commercial==='ready'&&unitInService(s,o))?'work':memory.page||'work');
     const previous=section&&this.deskContext?.s===s?this.deskContext.l:null;
     const chosen=order.indexOf(previous||(guests.length?order[0]:memory.lease));
     const l=order[(Math.max(0,chosen)+offset)%order.length], t=l&&s.tenants[l.tenant],p=t&&profile(t,l);
@@ -2874,7 +2920,7 @@ export class UI {
       const own=!job.assigned&&owner&&sim.roleCan('owner',job)&&sim.workRemaining(owner)>=hours;
       work=`<article><h3>${esc(job.label)}</h3>
         ${job.assigned?`<p>${esc(worker?.name||'Vendor')} · ${pct(job.prog||0)} complete</p><small>${esc(this.jobWait(job))}</small>`:
-        `<p>${job.type==='makeready'?'Inspect and clean before renting. ':''}${hours}h of work${owner?' · '+sim.workRemaining(owner)+'h left for you':''}</p>
+        `<p>${job.type==='makeready'?'Clean it yourself to play the inspection. Send the owner to work while you manage. ':''}${hours}h of work${owner?' · '+sim.workRemaining(owner)+'h left for you':''}</p>
         ${job.type==='makeready'?this.moveOutButton(job,''):''}
         ${own?this.cmdBtn('Send owner · '+hours+'h',{type:'ownerTask',task:job.id,forceOwner:true}):''}
         ${this.delegationHtml(job)}`}
@@ -2893,12 +2939,19 @@ export class UI {
     const last=l?.connection?.last;
     const account=l&&accountFor(s,l.id);
     const history=last?.returned?'Returned on day '+last.returned:live&&last&&guest.id!==last.visit?'Back on site':'';
-    const record=l?`<article class="desk-record"><small>${live?'On site':'Tenant record'} · Unit ${s.objects[l.unit].num} · ${pct(t.sat)} satisfied</small>
-      <h3>${esc(t.name)} · ${esc(p.life)}</h3><p>“${esc(p.voice)}”</p>
+    const memoryCard=page==='people'&&l&&detail(s,l);
+    const arc=memoryCard&&account&&chapter(s,account);
+    const record=memoryCard?`<article class="desk-record"><small>${live?'On site':'Tenant record'} · Unit ${s.objects[l.unit].num} · ${pct(t.sat)} satisfied</small>
+      <h3>${esc(t.name)} · ${esc(p.life)}</h3><p>“${esc(t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice)}”</p><p><small>${esc(p.personality)} · ${esc(p.ask)}</small></p>
+      ${arc?'<p><strong>'+esc(arc.title)+'</strong> · '+esc(arc.line)+'</p>':''}
+      <details><summary>${esc(p.kit)} · ${esc(memoryCard.location)}</summary>
+      <p>${esc(memoryCard.visits)} · Priority: ${esc(p.preference)}</p>
+      <p>${esc(memoryCard.items.join(' · '))}</p></details>
       ${l.connection?.last?.note?`<p>Day ${last.day} · ${esc(last.note)} · Blue door stripe</p>`:''}
       ${history?'<p>'+esc(history)+'</p>':''}
       ${help?act('moving',help.key,'Offer help'):''}
       ${advance&&account&&!live&&this.careEnabled()?act('watchPerson',l.id,this.rhythm.watch===account?'Stop watching':'Pause for '+t.name+'’s next moving request'):''}
+      ${account?act('deskFollow',l.id,account.bookmark?'Stop following':'Follow in Career Stories'):''}
       ${act('personCard',l.id,'Service & history')}
       ${order.length>1?act('desk',1,byVisit.has(order[(order.indexOf(l)+1)%order.length].id)?'Next visitor':'Next tenant'):''}
       ${guests.length&&!live?act('desk',order.length-order.indexOf(l),'Back to visitors'):''}</article>`:'';
@@ -2907,8 +2960,14 @@ export class UI {
     const count=sim.objs('unit').filter(o=>unitInService(s,o)&&o.commercial==='ready').length;
     const exceptions=C.props.map((site,i)=>({site,i,n:site.sim.s.tasks.filter(x=>!x.assigned).length}))
       .filter(x=>x.n&&x.i!==k);
+    const crew=s.staff.filter(st=>st.role!=='owner').map(st=>{
+      const duty=s.tasks.find(t=>t.assigned===st.id);
+      return '<p><b>'+esc(st.name)+'</b> · '+esc(ROLES[st.role]?.name||st.role)+'<br>'+
+        (duty?esc(duty.label)+' · '+pct(duty.prog||0):'No assigned job')+'</p>';
+    });
     const plan=`<article><h3>${leases.length} leased · ${count} ready</h3>
-      <p>${s.staff.length} on staff · ${s.tasks.filter(x=>!x.assigned).length} unassigned jobs</p>
+      <p>${s.staff.length} on staff · ${s.tasks.filter(x=>!x.assigned).length} unassigned job${s.tasks.filter(x=>!x.assigned).length===1?'':'s'}</p>
+      ${crew.length?'<details><summary>Team assignments · '+crew.length+'</summary>'+crew.join('')+'</details>':''}
       ${act('portfolioJobs',k,'Work & staffing')}${act('pricesFor',k,'Review asking rents')}
       ${act('tabFromModal','build','Plan construction')}</article>
       ${exceptions.map(({site,i,n})=>`<article><h3>${esc(site.name)}</h3>${act('otherWork',i,n+' unassigned · View work')}</article>`).join('')}
@@ -2916,9 +2975,9 @@ export class UI {
     memory.page=page;
     const nav=['work','people','plan'].map((v,i)=>act('deskPage',v,['Work','People','Plan'][i])
       .replace('<button','<button aria-pressed="'+(page===v)+'"')).join('');
-    const summary=l?act('deskPage','people',(live?'Here now · ':'Record · ')+t.name+' · '+s.objects[l.unit].num):'';
+    const summary=l?act('deskPage','people',(live?'Here now · ':'Record · ')+t.name+' · '+s.objects[l.unit].num+' · '+p.life):'';
     const panel=page==='people'?(record||'<p>No current tenants</p>')+alert:
-      page==='plan'?plan:(work||'<p>No work queued. Review the property or meet a tenant.</p>')+summary+alert;
+      page==='plan'?plan:(work||'<p>No jobs waiting. Explore the site or choose a tenant to watch.</p>')+summary+alert;
     this.deskContext={s,k,job,l,person,target,sites:C.props.slice()};
     this.pauseForPopup('modal');
     const root=this.$('modal');
@@ -4530,15 +4589,15 @@ export class UI {
         <h3>Instant construction</h3><div class="row wrap">${opt('instant', false, 'Off')}${opt('instant', true, 'On')}</div><p class="note">On: valid builds finish the moment you confirm. Costs are still charged and recorded. Shown on the HUD while on.</p>
       </div>` : '';
     this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal sb-setup"><div class="row"><h2 style="flex:1">Sandbox</h2><button class="x" data-a="${this.title ? 'showTitleBack' : 'modalClose'}" aria-label="Close">${I.x}</button></div>
-      <p class="note">Build and run a facility on your own terms. No campaign steps. The same rules as the main game.</p>
-      <div class="sb-cards">${card('kind', 'business', 'Business sandbox', 'Limited cash. Building costs money and takes time. The business has to pay its way.')}${card('kind', 'free', 'Free Build', 'Unlimited funds, optional instant building. Every cost and rent payment is still recorded, so you can see if the design works as a business.')}</div>
-      <h3>Property</h3><div class="sb-cards">${card('start', 'empty', 'Empty lot', 'Bare land with a street entrance. Build everything yourself.')}${card('start', 'starter', 'Starter facility', 'The Maple Street layout: 23 units, 22 leased, an office, and some worn equipment.')}</div>
+      <p class="note">Choose your rules and property. Scroll for staff, difficulty and goals.</p>
+      <div class="sb-cards">${card('kind', 'business', 'Business sandbox', 'Run a company with Desk and Advance. Pay for construction and staff.')}${card('kind', 'free', 'Free Build', 'Unlimited funds, optional instant building. Costs and rent are tracked.')}</div>
+      <h3>Property</h3><div class="sb-cards">${card('start', 'empty', 'Empty lot', 'Bare land with a street entrance. Build everything yourself.')}${card('start', 'starter', 'Starter facility', 'Maple Street · 22 of 23 leased. Prepare the vacant unit.')}</div>
       ${free ? `<h3>Maintenance</h3><div class="row wrap">${opt('wear', 0, 'Off')}${opt('wear', 1, 'Normal')}</div><p class="note">${wearTxt}</p>` : `<h3>Difficulty</h3><div class="row wrap">${Object.entries(SB_PRESETS).map(([k, P]) => opt('preset', k, P.label)).join('')}</div>
       <p class="note">${b.preset === 'custom' ? `Custom: ${money(b.cash)} to start, demand ×${b.demand}, costs ×${b.costs}, wear ×${b.wear}.` : esc(SB_PRESETS[b.preset].blurb)}</p>`}
       <h3>Optional goal</h3><div class="row wrap">${opt('goal', null, 'None')}${opt('goal', 'occ', '90% leased')}${opt('goal', 'profit', '$3k in 30 days')}${opt('goal', 'units', '40 units')}${opt('goal', 'backlog', 'No backlog')}</div>
       <p class="note">${b.goal ? esc(goals[b.goal]) + ' After the goal is met, keep playing.' : 'Play for whatever you want. You can set a goal later in Business.'}</p>
       <button class="btn sm" data-a="sbAdv" style="margin-top:6px">${this.sbAdv ? 'Hide' : 'Show'} advanced settings</button>${adv}
-      <div class="row" style="margin-top:14px;align-items:center"><button class="btn pri" data-a="sbStart">Start ${free ? 'Free Build' : 'Business sandbox'}</button><span class="note" style="margin:0 0 0 10px">Starts paused. Press 1x when you are ready.</span></div>
+      <div class="row sb-launch"><button class="btn pri" data-a="sbStart">Start ${free ? 'Free Build' : 'Business sandbox'}</button><span class="note" style="margin:0 0 0 10px">${b.start==='starter'?'Starter facility':'Empty lot'} · Paused until 1×</span></div>
       <details class="fo-demos"><summary>Demonstration facilities (finished layouts to try)</summary>
       <button class="btn" data-a="new" data-v="fo:maple">Maple Street tutorial</button>
       <button class="btn" data-a="new" data-v="fo:ratereset">Harborview Rate Reset</button>
@@ -4777,7 +4836,7 @@ export class UI {
     if (D && f.available < 0) h += `<small class="neg">${money(-f.available, true)} below cushion after bills</small>`;
     if (D && f.op.days === 30 && f.op.afterPrincipal < 0 && f.op.amt >= 0) h += '<small class="neg">Operating result did not cover principal repayments</small>';
     if (D && (f.operations.openJobs || f.operations.waitingForFreight)) {
-      h += `<small>${f.operations.openJobs} unassigned jobs · ${f.operations.waitingForFreight} waiting for freight</small>`;
+      h += `<small>${f.operations.openJobs} unassigned job${f.operations.openJobs===1?'':'s'} · ${f.operations.waitingForFreight} waiting for freight</small>`;
     }
     if (waiting) h += `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>`;
     if (priority) h += `<small class="portfolio-attention">Needs Attention · ${esc(priority.cause)}</small>`;

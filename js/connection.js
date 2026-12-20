@@ -15,6 +15,14 @@ const styles = [
   ['Thrifty','value','Can we keep this to one trip?'],
   ['Particular','service','Please protect the glass.']
 ];
+// Keep manifest keys and service preferences stable. Vary the voice by account,
+// independently of the lease seed and the simulation's random stream.
+const voices=[
+  ['I weigh everything at my stall. Keep the scales handy.', 'Market day starts early. Scales first, please.', 'My scales go out with the first load.', 'Could I reach the scales without moving the stock?'],
+  ['Those glasses are coming with us, even to a smaller place.', 'We kept the glassware when we downsized.', 'Please go easy on the glass from our old place.', 'Less space now, but I couldn’t part with the glass.'],
+  ['Please keep my prints away from the dust.', 'Could the art kit go where I can reach it?', 'I need a clean surface for the next print run.', 'I’m setting up a studio. Clean storage matters.'],
+  ['Please leave my day kit near the front.', 'That kit is my wardrobe until the move.', 'I’ll be in and out for the essentials.', 'Between places right now. I need easy access.']
+];
 function seed(key) {
   let h=2166136261;
   for(const c of key) h=Math.imul(h^c.charCodeAt(0),16777619);
@@ -24,7 +32,9 @@ export function profile(t,l) {
   const account=t.accountId || 'customer-'+t.id;
   const id=seed(account+'/'+l.id), style=(seed(account)>>>8)%styles.length;
   const [personality,focus,ask]=styles[style];
-  const [life,kit,bins,voice,need]=lives[(id>>>12)%lives.length];
+  const [life,kit,bins,original,need]=lives[(id>>>12)%lives.length];
+  const options=voices[(id>>>12)%lives.length];
+  const voice=options[seed('voice/'+account)%(options.length+1)]||original;
   const preference=['security','service','convenience','value','cleanliness','access'][seed('priority/'+account)%6];
   return {id,personality,focus,ask,life,kit,bins,voice,need,preference};
 }
