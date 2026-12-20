@@ -62,7 +62,7 @@ export function moveAction(ui,v,target,elapsed) {
     }).join('');
     panel(ui,offers.length?`${escapeText(offers[0].name)} · ${offers[0].unit}`:'Moving requests',`
       ${offers.length?`<p>“${offers[0].p.voice} ${offers[0].p.ask}”</p>`:''}
-      ${target?'<p><b>Paused · '+elapsed+' min advanced</b> · '+offers[0].wait+' game minutes left for this visit.</p>':''}
+      ${Number.isFinite(elapsed)?'<p><b>Paused · '+elapsed+' min advanced</b> · '+offers[0].wait+' game minutes left for this visit.</p>':''}
       <p>Choose one way to help. Back keeps the offer open while they’re here. Pass skips the featured visit without penalty.</p>
       <div class="move-list">${rows||'No current requests.'}</div>
       ${offers.some(o=>o.id===17)?'<p>Transfer keeps size and climate at or below current rent.</p>':''}

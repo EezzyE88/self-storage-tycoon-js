@@ -12,6 +12,7 @@ export class Rhythm {
     this.propertyChanged();
   }
   propertyChanged(){
+    this.watch=false;
     this.passed=this.declines.get(this.ui.sim)||new Set();
     this.declines.set(this.ui.sim,this.passed);
   }
@@ -81,6 +82,11 @@ export class Rhythm {
     u.requestSpeed(0);
     if(sim.s.speed!==0)return;
     u.g.acc=0;
+    if(target==='watch'){
+      this.watch=!this.watch;
+      return u.toast(this.watch?'Choose a speed. Play will pause at the next available moving visit.':'Visit watch off');
+    }
+    this.watch=false;
     const start=sim.s.t;
     const limit=target==='morning' ? (420-start%1440+1440)%1440 :
       ['week','follow'].includes(target) ? 7*1440 : 1440;
@@ -89,6 +95,18 @@ export class Rhythm {
     this.check([]);
   }
   check(events){
+    if(this.watch&&!this.run){
+      const u=this.ui,s=u.sim.s;
+      if(s.speed<=0||this.blocked()||!u.careEnabled()||u.moveQuiet===u.sim.day||s.convos.length)return;
+      const q=movingOffers(u.sim).find(v=>!this.declined(v));
+      if(!q)return;
+      this.watch=false;
+      u.requestSpeed(0);
+      u.g.acc=0;
+      s.peopleIntro=true;
+      u.renderFeed(true);
+      return moveAction(u,'list',q.key);
+    }
     if(!this.run)return;
     const u=this.ui,{sim,start,target,limit}=this.run;
     if(sim!==u.sim||sim.s.speed!==0)return this.stop('Clock or property changed');
@@ -135,6 +153,10 @@ export class Rhythm {
     choices.hidden=!this.menu;
     if(this.menu){
       choices.querySelector('[data-v=visit]').disabled=!u.careEnabled()||u.moveQuiet===u.sim.day;
+      const watch=choices.querySelector('[data-v=watch]');
+      watch.disabled=!this.watch&&choices.querySelector('[data-v=visit]').disabled;
+      const text=this.watch?'Cancel visit watch':'Pause at next moving visit during play';
+      if(watch.textContent!==text)watch.textContent=text;
       const followed=choices.querySelector('[data-v=follow]');
       followed.disabled=choices.querySelector('[data-v=visit]').disabled||!this.hasFollow();
       const label=this.hasFollow()?'Followed tenants · up to 7 days':'Follow tenants in Business first';
@@ -142,7 +164,7 @@ export class Rhythm {
       choices.querySelector('[data-v=morning]').disabled=u.sim.hour>=7 && u.sim.hour<18;
     }
     const label=this.run?'Stop · '+(u.sim.s.t-this.run.start)+' / '+this.run.limit+' min':
-      this.menu?'Close · stay paused':this.result?'Advance':'Advance';
+      this.menu?'Close · stay paused':this.watch?'Watching · Advance':'Advance';
     if(button.textContent!==label)button.textContent=label;
     button.setAttribute('aria-expanded',String(!!this.menu));
   }

@@ -12,7 +12,7 @@
 //  * Lighting is image based: a procedural sky is rendered into a prefiltered environment map that lights and
 //    reflects every material, under a time-of-day grade (dawn, day, golden hour, dusk, night, overcast).
 //  * Every model is built from chamfered solids with baked contact occlusion, using procedural albedo + normal maps
-//    (premiumtex.js). No downloaded assets, fonts or models; $0.
+//    (premiumtex.js). Local CC0 grain, see vendor/surfaces; $0.
 import * as THREE from 'three';
 import { FLOOR_H, G } from './data.js';
 import { makeSurfaces, fbm } from './premiumtex.js';

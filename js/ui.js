@@ -259,6 +259,7 @@ export class UI {
           <strong>1× · Four minutes per day</strong>
           <p>Advance pauses for decisions, trouble or completed construction. Choose a visit to stop for moving help at this property. Other visits may pass.</p>
           <button data-a="rhythm" data-v="visit">Moving help · up to one day</button>
+          <button data-a="rhythm" data-v="watch">Pause on next visit during play</button>
           <button data-a="rhythm" data-v="morning">Overnight · 6 PM to 7 AM</button>
           <button data-a="rhythm" data-v="follow">Followed tenant · up to 7 days</button>
           <button data-a="rhythm" data-v="week">Next review · up to 7 days</button>
@@ -475,7 +476,7 @@ export class UI {
         if(site!==this.g.company.active)this.g.switchProperty(site);
         this.select(null);
         if(v==='decision' && this.sim.s.convos.length){this.renderFeed(true);this.showRequests();}
-        else if(v==='money'){this.panelViews.business='Money';this.setTab('business',true);}
+        else if(v==='money'){(this.panelViews ||= {}).business='Money';this.setTab('business',true);}
         else if(v==='visit' && this.careEnabled() && movingOffers(this.sim).length)moveAction(this,'list');
         else {this.setTab('operate',true);this.jumpSection('Work queue');}
         break;
@@ -656,7 +657,7 @@ export class UI {
       case 'peopleSite': {
         if(this.modalOpen()){this.requestSpeed(0);this.closeModal();}
         this.g.switchProperty(+v);
-        this.panelViews.business='Tenants';
+        (this.panelViews ||= {}).business='Tenants';
         this.peopleMode='risk';
         this.setTab('business',true);
         break;

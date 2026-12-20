@@ -57,7 +57,7 @@ export function journal(ui,esc){
   return '<h3>People along the way</h3><p class="note">Follow a tenant from Business → Tenants. Their story stays with the property. Following never changes their rent or how often they visit.</p>'+
     rows.map(({a,k,p,c})=>`<article class="chapter"><small>${esc(p.name)} · ${a.bookmark?'Following since day '+esc(String(a.bookmark.day)):'Recently active'}</small>
     <h3>${esc(a.name)} · ${esc(c.title)}</h3><p>${esc(c.line)}</p>
-    <details><summary>Read the chapters</summary>${pages(p.sim.s,a).map(r=>`<p><b>Day ${esc(r.date)} · ${esc(r.name)}</b><br>${esc(r.text)}</p>`).join('')}</details>
+    <details><summary>Read the chapters</summary>${pages(p.sim.s,a).map(r=>`<p><b>${r.date<1?'At opening':'Day '+esc(r.date)} · ${esc(r.name)}</b><br>${esc(r.text)}</p>`).join('')}</details>
     <details><summary>Rental history</summary>${a.events.slice(-8).reverse().map(e=>'<p>Day '+esc(String(e.day))+' · '+esc(e.note)+'</p>').join('')||'No recorded changes yet.'}</details>
     ${c.leases.map(l=>`<button class="btn" data-a="storyLease" data-v="${l.id}"${ui.ptAttr(k)}>Unit ${esc(String(p.sim.s.objects[l.unit].num))} · ${esc(a.name)}</button>`).join('')}
     ${!c.leases.length&&a.bookmark?`<button class="btn" data-a="storyArchive" data-v="${esc(a.id)}"${ui.ptAttr(k)}>Stop following</button>`:''}</article>`).join('')+past;
@@ -113,7 +113,7 @@ export function pages(s,a){
   return rows.sort((x,y)=>x.date-y.date);
 }
 export function progressInfo(ti){
-  if(!ti?.next||!ti.n)return null;
+  if(!ti?.next||!ti.n||!ti.eligible)return null;
   const gap=Math.max(0,Math.round((ti.next.roll-ti.roll)*100)), sites=Math.max(0,ti.next.props-ti.n);
   const rows=ti.eligible.map(({sim,name})=>{
     const ready=sim.objs('unit').filter(o=>o.cstate==='operating'&&!o.blocked&&o.commercial==='ready'&&!o.lease);

@@ -1,5 +1,5 @@
 // VA-01R1 Premium Miniature: procedural surface textures. Every map is generated at startup from deterministic
-// noise (no downloads, no files, no licenses) and shared across the whole facility. Each surface comes as an
+// noise with local CC0 grain (vendor/surfaces/ASSET-REGISTER.csv) and shared across the whole facility. Each surface comes as an
 // albedo map plus a tangent-space normal map derived from the same height field, so light catches real relief:
 // split-face block courses, corrugated liner ribs, standing roof seams, concrete pores, asphalt aggregate.
 import * as THREE from 'three';
@@ -91,6 +91,25 @@ export function makeSurfaces() {
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.repeat.setScalar(1 / SPANS.mesh);
     S.mesh = { map: t };
   }
+  // Composite once into the original canvases. The painted ground keeps
+  // its zoning colors. Its roughness and the slab and timber albedos get grain.
+  function grain(texture, file, opacity) {
+    if (typeof Image === 'undefined') return;
+    const image = new Image();
+    image.onload = () => {
+      const canvas = texture.image, ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      texture.needsUpdate = true;
+    };
+    image.src = 'vendor/surfaces/' + file + '.png';
+  }
+  grain(S.concrete.map, 'concrete_floor_02', 0.68);
+  grain(S.plank.map, 'weathered_brown_planks', 0.85);
+  grain(S.asphalt.rough, 'asphalt_02', 0.76);
   return S;
 }
 
