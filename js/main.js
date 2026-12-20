@@ -67,6 +67,7 @@ const game = {
   metaName() { const C = this.company; if (!C) return null; const p = C.props[C.active]; return p.name + (C.props.length > 1 ? ` (${C.active + 1}/${C.props.length})` : ''); },
   switchProperty(k) {
     const C = this.company; if (!C || !C.props[k] || k === C.active) return;
+    this.ui?.rhythm?.stop();
     this.ui?.reserveWait?.stop('Property changed.');
     const speed = this.sim.s.speed; C.active = k; const sim = C.props[k].sim; sim.s.speed = speed;
     this.attach(sim, 'switch');
@@ -255,6 +256,7 @@ const game = {
   note(k, msg) { const C = this.company; const p = C.props[k]; C.feed.unshift({ k, prop: p.name, msg, t: p.sim.s.t }); C.feed.length = Math.min(C.feed.length, 30); },
   attach(sim, kind, opts = {}) {
     for (const p of this.company?.props || []) p.sim.joinCompany();
+    this.ui?.rhythm?.stop();
     this.ui?.reserveWait?.stop('Session changed.');
     this.sim = sim; this.acc = 0; installTutorial(sim); // tutorial beats (Maple) + optional lessons (any non-scenario property)
     if (this.rend) { this.rend.siteName = this.company?.props?.[this.company.active]?.name || null; this.rend.setSim(sim); } // GP-10: name-led signs and setting
@@ -583,7 +585,7 @@ function stepTicks(n) {
   for (let i = 0; i < n; i++) {
     // Review between minutes, not just between frames: 4x can batch many ticks.
     if (!game.ui.title && sim.s.convos.length) game.ui.renderFeed();
-    if (!game.ui.title && sim.s.speed === 0) break;
+    if (!game.ui.title && sim.s.speed === 0 && !game.ui.rhythm?.run) break;
     if (C?.ownerSite != null) for (const { sim: property } of C.props) property.flushAdminWork();
     const eventStart=sim.events.length;
     sim.step(); const minuteEvents=sim.events.slice(eventStart);
@@ -591,6 +593,7 @@ function stepTicks(n) {
     let goalsChanged = minuteEvents.some(e => ['lease','complete','access_restored','repaired'].includes(e.type));
     for (const { p, k } of others) {
       p.sim.step();
+      game.ui.rhythm?.background(p);
       if(game.ui.reserveWait?.active&&p.sim.events.some(e=>['access_lost','power_shed'].includes(e.type)||e.type==='fault'&&e.sev==='critical'))game.ui.reserveWait.interrupt('Another property needs attention.');
       for (const e of p.sim.events) { const f = BG_EVENTS[e.type]; const msg = f && f(e, p.sim); if (msg) { game.note(k, msg); if (e.type !== 'lease' && e.type !== 'moveout') game.ui.toast(`${p.name}: ${msg}`, 'bad'); } }
       goalsChanged ||= p.sim.events.some(e => ['lease','complete','access_restored','repaired'].includes(e.type));
@@ -600,7 +603,8 @@ function stepTicks(n) {
     if (goalsChanged && !game.ui.title) game.refreshCompanyGoals?.();
     if (!game.ui.title && sim.s.convos.length) game.ui.renderFeed();
     game.ui.reserveWait?.check(sim,minuteEvents);
-    if (!game.ui.title && sim.s.speed === 0) break;
+    game.ui.rhythm?.check(minuteEvents);
+    if (!game.ui.title && sim.s.speed === 0 && !game.ui.rhythm?.run) break;
   }
   game.drain();
 }
@@ -621,7 +625,7 @@ function perfWatch(dt, throttled) {
 }
 for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) window.addEventListener(ev, () => { game.lastInput = performance.now(); }, { capture: true, passive: true });
 function loop(now) {
-  try { tick(now); } catch (e) { console.error('loop', e && e.stack || e); }
+  try { tick(now); } catch (e) { game.ui?.rhythm?.stop(); console.error('loop', e && e.stack || e); }
   requestAnimationFrame(loop);
 }
 const diagnostics = new PerformanceStats();
@@ -635,7 +639,10 @@ function tick(now) {
   const rafMs = now - last;
   const dt = Math.min(0.1, rafMs / 1000); last = now;
   const s = game.sim.s;
-  if (s.speed > 0 && !game.ui.title && !game.ui.modalOpen()) {
+  if(game.ui.rhythm?.run){
+    if(document.hidden)game.ui.rhythm.stop();
+    else game.ui.rhythm.batch(()=>stepTicks(1));
+  } else if (s.speed > 0 && !game.ui.title && !game.ui.modalOpen()) {
     if (game.ui.reserveWait?.active && !document.hidden) {
       game.acc = 0;
       game.ui.reserveWait.advance(game.sim, () => stepTicks(1));
@@ -647,6 +654,7 @@ function tick(now) {
   } else if (game.ui.title && game.sim === game.demo && !document.hidden) { // living title screen: the demo property keeps operating
     game.acc += dt * TICKS_PER_SEC_1X; const n = Math.min(Math.floor(game.acc), 40); game.acc -= n; if (n) stepTicks(n);
   } else { game.sim.poll(); game.drain(); }
+  game.ui.rhythm?.paint();
   if (!game.ui.title) { // autosave each in-game day and at least once a minute of play
     if (game.lastAutoDay == null) { game.lastAutoDay = game.sim.day; game.lastAuto = now; }
     else if (!game.saving && (game.sim.day !== game.lastAutoDay || (now - game.lastAuto > 60000 && s.speed > 0))) game.autosave();
@@ -698,7 +706,7 @@ function tick(now) {
 }
 requestAnimationFrame(loop);
 window.addEventListener('resize', () => game.rend.resize());
-window.addEventListener('pagehide', () => { game.ui.reserveWait?.interrupt('Page left active play.'); if (!document.hidden) game.autosave(true); });
+window.addEventListener('pagehide', () => { game.ui.rhythm?.stop(); game.ui.reserveWait?.interrupt('Page left active play.'); if (!document.hidden) game.autosave(true); });
 // Offer Continue after checking this build's durable and browser checkpoints.
 game.localsave = localsave; game.BUILD = BUILD;
 game.saveStartup = true; game.ui.showTitle();
@@ -894,11 +902,11 @@ for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) {
 // iOS only unlocks WebAudio from touchend/click, and suspends ("interrupted") it when the app is backgrounded
 for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, () => game.audio.unlock(), { capture: true, passive: true });
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* Safari 17+ only */ }
-window.addEventListener('blur', () => { game.ui.reserveWait?.interrupt('App lost focus.'); game.audio.setBackground(true); });
+window.addEventListener('blur', () => { game.ui.rhythm?.stop(); game.ui.reserveWait?.interrupt('App lost focus.'); game.audio.setBackground(true); });
 window.addEventListener('focus', () => { if (!document.hidden) game.audio.setBackground(false); });
 document.addEventListener('visibilitychange', () => {
   cancelMapTap(); cancelBuildHold(); ptrs.clear(); drag = null; pinch = null; game.ui.pointerBusy = false;
-  if (document.hidden) { game.ui.reserveWait?.interrupt('App backgrounded.'); game.wasSpeed = game.sim.s.speed; game.sim.s.speed = 0; game.audio.setBackground(true); game.autosave(true); }
+  if (document.hidden) { game.ui.rhythm?.stop(); game.ui.reserveWait?.interrupt('App backgrounded.'); game.wasSpeed = game.sim.s.speed; game.sim.s.speed = 0; game.audio.setBackground(true); game.autosave(true); }
   else { game.audio.setBackground(false); if (game.wasSpeed != null && game.sim.s.speed === 0 && game.designer?.mode !== 'build') game.sim.s.speed = game.wasSpeed; game.wasSpeed = null; last = performance.now(); game.lastDraw = last; diagnostics.reset(); diagnosticMode = null; if (game.ui) game.ui.update && game.ui.update(true); }
 });
 // iOS can drop the WebGL context under memory pressure; rebuild the scene when it comes back
@@ -906,6 +914,8 @@ canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
 canvas.addEventListener('webglcontextrestored', () => { const r = game.rend; r.lastStruct = -1; r.lastGroundT = -1e9; r.scene.traverse((o) => { const m = o.material; if (m) for (const mm of [].concat(m)) if (mm.map) mm.map.needsUpdate = true; }); });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); game.rend.zoomBy(e.deltaY < 0 ? 1.1 : 0.9); }, { passive: false });
 window.addEventListener('keydown', (e) => {
+  if (e.target.closest?.('#rhythm') && e.key === ' ' && !game.ui.rhythm?.run) return;
+  if (e.key === 'Escape' && (game.ui.rhythm?.menu || game.ui.rhythm?.run)) return game.ui.rhythm.stop('Stopped');
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
   const ui = game.ui;
   const runSpeed = (v) => ui.requestSpeed(v); // keyboard obeys exactly the same rules as the buttons

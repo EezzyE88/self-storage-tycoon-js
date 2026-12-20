@@ -3,7 +3,7 @@ export { vehicleDimensions } from './vehiclegeometry.js';
 // Numbers are tuning values (GDD §61): they are deliberately centralized here.
 
 export const MIN_PER_DAY = 1440;
-export const TICKS_PER_SEC_1X = 60;          // One tick = one game minute; 1x = one game hour per real second (24-second day)
+export const TICKS_PER_SEC_1X = 6; // One authoritative minute per tick, four minutes per day.
 export const BILLING_CYCLE_DAYS = 30;
 export const OFFICE_HOURS = [8, 18];
 export const ACCESS_HOURS = [6, 22];

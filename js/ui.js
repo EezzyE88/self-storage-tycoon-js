@@ -1,3 +1,4 @@
+import {Rhythm} from './rhythm.js';
 import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
 import { nextWelcome } from './welcome.js';
 import { welcomeEntry, welcomeAction, cancelWelcome } from './welcomeview.js';
@@ -222,7 +223,7 @@ export class UI {
         <div class="chip cash-chip" data-a="finances" role="button" aria-label="Open finances"><div class="cash-context"><span class="active-property" id="activeProperty"></span><div class="cash num" id="cash">$0<small>Cash</small></div></div><i id="goalbar" class="goalbar" hidden aria-hidden="true"><b></b></i></div>
         <div class="chip clock" data-a="calendar" role="button" aria-label="Open calendar"><b class="num" id="clock">7:00 AM</b><span id="date">Day 1</span><span class="sbflag" id="sbflag" hidden></span><i class="wxicon" id="wxicon" aria-hidden="true"></i></div>
         <div class="spacer"></div>
-        <div class="chip speed" id="speed"><button data-a="speed" data-v="0" aria-label="Pause">${I.pause}</button><button data-a="speed" data-v="1" aria-label="1×: 24-second day" title="1×: 24-second day">1x</button><button data-a="speed" data-v="2" aria-label="2×: 12-second day" title="2×: 12-second day">2x</button><button data-a="speed" data-v="4" aria-label="4×: 6-second day" title="4×: 6-second day">4x</button></div>
+        <div class="chip speed" id="speed"><button data-a="speed" data-v="0" aria-label="Pause">${I.pause}</button><button data-a="speed" data-v="1" aria-label="1×: 240-second day" title="1×: 240-second day">1x</button><button data-a="speed" data-v="2" aria-label="2×: 120-second day" title="2×: 120-second day">2x</button><button data-a="speed" data-v="4" aria-label="4×: 60-second day" title="4×: 60-second day">4x</button></div>
         <button class="iconbtn" data-a="menu" aria-label="Menu">${I.menu}</button>
         <button class="career-goal" id="careerGoal" data-a="careerGoal" hidden><span id="careerGoalTitle"></span><small id="careerGoalDetail"></small></button>
       </div>
@@ -250,6 +251,19 @@ export class UI {
       </nav>
       <div id="modal"></div>`;
     this.$ = (id) => document.getElementById(id);
+    this.root.insertAdjacentHTML('beforeend', `
+      <div id="rhythm" hidden>
+        <div id="timeResult" role="status" hidden></div>
+        <div id="timeChoices" hidden>
+          <strong>1× · Four minutes per day</strong>
+          <p>Advance pauses for decisions, trouble or completed construction. Optional visits may pass unless you choose Moving help.</p>
+          <button data-a="rhythm" data-v="visit">Moving help · up to one day</button>
+          <button data-a="rhythm" data-v="morning">Overnight · 6 PM to 7 AM</button>
+          <button data-a="rhythm" data-v="week">Next review · up to 7 days</button>
+        </div>
+        <button data-a="rhythm" id="timeToggle" aria-controls="timeChoices">Advance</button>
+      </div>`);
+    this.rhythm = new Rhythm(this);
     this.root.addEventListener('click', (e) => this.onClick(e));
     // Let native button activation handle Enter/Space without invoking the game clock/build shortcuts.
     this.$('careerGoal').addEventListener('keydown', e => this.careerGoalKeydown(e));
@@ -314,6 +328,7 @@ export class UI {
   // Temporary UI pauses (panels, dialogs, reviews, requests, banners, rotation) remember the speed in force when the
   // first one opened and restore exactly that when the last one closes. A manual Pause is never overridden.
   pauseForPopup(kind) {
+    this.rhythm?.stop();
     this.reserveWait?.interrupt('Paused for '+kind+'.');
     this.syncPopupProperty();
     if (this.title) return;
@@ -336,6 +351,7 @@ export class UI {
   // One path for every explicit speed request (buttons and number keys). Run speeds stay inert while a blocking
   // pause holds time; with only the tutorial/scenario card open, a run speed closes the card and is applied.
   requestSpeed(v) {
+    this.rhythm?.stop();
     this.reserveWait?.stop('You changed the clock.');
     v = +v;
     // An explicit run choice ends the Sandbox building pause; Confirm never does.
@@ -373,6 +389,7 @@ export class UI {
   // Space: during any temporary pause it always records a manual Pause (never a scheduled resume);
   // otherwise it is the ordinary Pause/1x toggle.
   spaceKey() {
+    if(this.rhythm?.run || this.rhythm?.menu){ this.rhythm.stop('Stopped'); return 'pause'; }
     if(this.reserveWait?.stop('You paused waiting.'))return 'pause';
     if (this.popupBlocks?.size && !this.title) { this.popupResume = 0; return 'pause'; }
     this.do({ type: 'speed', v: this.sim.s.speed ? 0 : 1 }); return 'toggle';
@@ -384,6 +401,8 @@ export class UI {
     this.g.audio.unlock();
     const a = el.dataset.a, v = el.dataset.v;
     if (this.g.saveStartup) return;
+    if(a==='rhythm')return v ? this.rhythm.start(v) : this.rhythm.toggle();
+    this.rhythm?.stop();
     if (a.startsWith('designer')) { this.g.designer?.action(a, v); return; }
     if (this.g.designer?.active && ['new','replaceYes','sandboxSetup','scenarios','loadOpen','restoreKept','archiveOpen','saveCode','saveFile','continue','acquire','switchProp','propertySale','ownerWorkHere'].includes(a)) { this.toast('Return to the title before changing your regular game.', 'bad'); return; }
     // PX-02D2: a property button acts only on the property it was rendered for (a sale can shift the list).
@@ -854,6 +873,8 @@ export class UI {
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
+    this.rhythm?.passed.clear();
+    if(this.rhythm)this.rhythm.result=null;
     this.peopleMode='recent';this.peoplePage=0;this.passedVisit=null;
     this.moveQuiet = null; this.hWalkKey = null; this.leaseOQ = null;
     this.leaveCare();

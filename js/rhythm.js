@@ -1,0 +1,123 @@
+// Session-only advancement. A held clock permits exactly one audited minute at a time.
+import {ReserveWait} from './reservewait.js';
+import {movingOffers} from './moving.js';
+import {moveAction} from './movingview.js';
+
+export class Rhythm {
+  constructor(ui){
+    this.ui=ui;
+    this.guard=new ReserveWait();
+    this.passed=new Set();
+  }
+  stop(reason){
+    this.menu=false;
+    this.result=null;
+    if(!this.run)return;
+    const {sim,start}=this.run;
+    this.run=null;
+    this.ui.g.acc=0;
+    this.ui.notePause(0);
+    if(reason){
+      this.result=reason+' · '+(sim.s.t-start)+' min';
+      if(this.ui.popupBlocks?.size)this.ui.toast(this.result);
+    }
+  }
+  blocked(){
+    const u=this.ui;
+    if(!this.available())
+      return 'Available in Business sandbox.';
+    if(u.title||u.modalOpen()||u.popupBlocks?.size||u.tab||u.tool||u.sel||u.moving||u.hub||
+       u.reserveWait?.active||u.reserveWait?.pending||u.g.showcase?.photo||u.g.saveStartup||
+       u.acquisitionReview||u.creditReview||u.termLoanReview||u.transferReview||u.developmentFundingReview)
+      return 'Finish or close the current activity or review.';
+    if(this.run?.target==='visit' && (!u.careEnabled()||u.moveQuiet===u.sim.day))return 'Moving offers are off or quiet today.';
+    return '';
+  }
+  available(){
+    const u=this.ui,s=u.sim.s;
+    return s.sb?.kind==='business' && !s.scenario && !s.lesson && !s.tut?.on &&
+      !u.g.designer?.active && u.g.company?.props.every(p=>p.sim && !p.sim.s.scenario);
+  }
+  toggle(){
+    if(this.run || this.menu)return this.stop('Stopped');
+    const why=this.blocked();
+    if(why)return this.ui.toast(why);
+    this.ui.requestSpeed(0);
+    this.menu=true;
+    this.paint();
+  }
+  background(p){
+    if(!this.run)return;
+    const issue=this.guard.problem(p.sim,p.sim.events);
+    if(issue || p.sim.events.some(e=>e.type==='complete'))
+      this.stop(p.name+' · '+(issue||'Construction complete'));
+  }
+  start(target='visit'){
+    this.menu=false;
+    if(this.run)return this.stop('Stopped');
+    const u=this.ui,sim=u.sim;
+    const why=this.blocked();
+    if(why)return u.toast(why);
+    u.requestSpeed(0);
+    if(sim.s.speed!==0)return;
+    u.g.acc=0;
+    const start=sim.s.t;
+    const limit=target==='morning' ? (420-start%1440+1440)%1440 :
+      target==='week' ? 7*1440 : 1440;
+    this.run={sim,start,target,limit};
+    for(const p of u.g.company.props)if(p.sim!==sim)this.background(p);
+    this.check([]);
+  }
+  check(events){
+    if(!this.run)return;
+    const u=this.ui,{sim,start,target,limit}=this.run;
+    if(sim!==u.sim||sim.s.speed!==0)return this.stop('Clock or property changed');
+    const problem=this.guard.problem(sim,events)||this.blocked();
+    if(problem)return this.stop(problem.startsWith('Uncovered')?(sim.hour<8?'Use 1× until 8 AM or assign work in Operate':'Review unassigned work in Operate'):problem);
+    if(events.some(e=>e.type==='complete'))return this.stop('Construction complete · review the site');
+    if(target!=='visit'){
+      if(sim.s.t-start>=limit)this.stop(target==='morning'?'7 AM · paused':'One week elapsed · paused');
+      return;
+    }
+    const offers=movingOffers(sim);
+    const ids=new Set(offers.map(q=>q.key.split('-')[0]));
+    if(ids.has(u.passedVisit))this.passed.add(u.passedVisit);
+    for(const id of this.passed)if(!ids.has(id))this.passed.delete(id);
+    const next=offers.find(q=>!this.passed.has(q.key.split('-')[0]));
+    if(next){
+      this.stop();
+      sim.s.peopleIntro=true;
+      moveAction(u,'list',next.key,sim.s.t-start);
+    }else if(sim.s.t-start>=limit)this.stop('One day elapsed without a new moving request');
+  }
+  batch(step){
+    if(!this.run)return;
+    this.check([]);
+    const end=performance.now()+6;
+    for(let i=0;i<240&&this.run;i++){
+      const t=this.run.sim.s.t;
+      step();
+      if(this.run&&this.run.sim.s.t===t)this.stop('Time held');
+      if(performance.now()>=end)break;
+    }
+  }
+  paint(){
+    const u=this.ui,box=u.$('rhythm'),button=u.$('timeToggle');
+    box.hidden=!!(u.title||u.modalOpen()||u.tab||u.tool||u.sel||u.hub||u.popupBlocks?.size||
+      u.g.showcase?.photo||u.reserveWait?.active||u.reserveWait?.pending||!this.available());
+    if(box.hidden){this.menu=false;return;}
+    const result=u.$('timeResult');
+    result.hidden=!this.result || this.menu || !!this.run || u.sim.s.speed!==0;
+    if(!result.hidden && result.textContent!==this.result)result.textContent=this.result;
+    const choices=u.$('timeChoices');
+    choices.hidden=!this.menu;
+    if(this.menu){
+      choices.querySelector('[data-v=visit]').disabled=!u.careEnabled()||u.moveQuiet===u.sim.day;
+      choices.querySelector('[data-v=morning]').disabled=u.sim.hour>=7 && u.sim.hour<18;
+    }
+    const label=this.run?'Stop · '+(u.sim.s.t-this.run.start)+' / '+this.run.limit+' min':
+      this.menu?'Close · stay paused':this.result?'Advance again':'Advance';
+    if(button.textContent!==label)button.textContent=label;
+    button.setAttribute('aria-expanded',String(!!this.menu));
+  }
+}

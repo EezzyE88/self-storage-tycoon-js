@@ -337,7 +337,7 @@
           "@node",
           "tests/headless/tclock24.mjs"
         ],
-        "completion": "PASS\\ 24/12/6\\-second\\ days,\\ unchanged\\ one\\-minute\\ simulation\\ ticks,\\ and\\ speed\\ guidance",
+        "completion": "PASS\\ 240/120/60\\-second\\ days,\\ unchanged\\ one\\-minute\\ simulation\\ ticks,\\ and\\ speed\\ guidance",
         "minimum_pass_lines": 1,
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"

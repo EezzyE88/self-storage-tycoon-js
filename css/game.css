@@ -2007,3 +2007,17 @@ body.premium-ui #hubfp .hm-panel[data-bay="1007"]:has(details[open]) {
 .handoff {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 4px}
 .handoff-art {width:100%; max-height:100px; display:block}
 @media(prefers-reduced-motion:no-preference){.handoff-art .passing {animation:parcel 1.2s ease-in-out 1} @keyframes parcel{from{transform:translateX(-14px)}to{transform:translateX(14px)}}}
+
+#rhythm:not([hidden]) {
+  position:absolute; bottom:calc(var(--safe-b) + 82px); left:50%; transform:translateX(-50%);
+  z-index:9; pointer-events:auto; min-height:44px; width:max-content; max-width:90vw;
+  padding:0 16px; background:var(--ink); color:var(--yellow); border-radius:22px;
+  border:1px solid currentColor; font-size:14px; font-weight:700;
+}
+#rhythm {text-align:center}
+#rhythm button {min-height:44px; background:transparent; color:inherit; font:inherit; border:0; cursor:pointer}
+#rhythm button:disabled {opacity:.55}
+#timeChoices {width:min(300px,78vw); max-height:48vh; overflow:auto; padding:12px 0}
+#timeChoices p {color:white;font-weight:400;line-height:1.35}
+#timeChoices button {width:100%;border-top:1px solid #ffffff40}
+#timeResult {max-width:min(280px,72vw);padding-top:10px;color:white;line-height:1.35;overflow-wrap:anywhere}

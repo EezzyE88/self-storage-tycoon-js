@@ -74,7 +74,9 @@ function fixture(){
  const f=fixture(),advance=f.wait.advance.bind(f.wait);f.wait.advance=(sim,minute)=>advance(sim,minute,()=>0);
  const t=f.sim.s.t;vm.runInNewContext(frameBody,{game:f.game,document:{hidden:false},dt:1/60,TICKS_PER_SEC_1X,stepTicks:f.tick});assert.equal(f.sim.s.t,t+240);
  f.wait.stop('done');f.ui.requestSpeed(4);const normal=f.sim.s.t;f.game.acc=0;
- vm.runInNewContext(frameBody,{game:f.game,document:{hidden:false},dt:1/60,TICKS_PER_SEC_1X,stepTicks:f.tick});assert.equal(f.sim.s.t,normal+4);
+ const frame=()=>vm.runInNewContext(frameBody,{game:f.game,document:{hidden:false},dt:1/60,TICKS_PER_SEC_1X,stepTicks:f.tick});
+ frame();assert.equal(f.sim.s.t,normal);assert.equal(f.game.acc,0.4);
+ for(let i=1;i<10;i++)frame();assert.equal(f.sim.s.t,normal+4);
  f.ui.requestSpeed(0);const paused=JSON.stringify(f.sim.s);vm.runInNewContext(frameBody,{game:f.game,document:{hidden:false},dt:1/60,TICKS_PER_SEC_1X,stepTicks:f.tick});
  // Polling is the existing paused-frame behavior; it must not run clock minutes.
  assert.equal(f.sim.s.t,normal+4);assert.equal(f.sim.s.speed,0);
