@@ -82,6 +82,27 @@ class Yard {
     for(const mat of this.trims?.values()||[])mat.dispose();
     this.cloth?.dispose(); this.enamel?.dispose();
   }
+  // Bake rigid wardrobe pieces once per style into one coloured draw.
+  attire(parent,key,items) {
+    if(!this.parts.has(key)){
+      const positions=[],normals=[],colors=[];
+      for(const [shape,tint,x,y,z,w,h,d] of items){
+        const g=this.parts.get(shape).toNonIndexed();
+        g.scale(w,h,d);g.translate(x,y,z);
+        positions.push(...g.attributes.position.array);
+        normals.push(...g.attributes.normal.array);
+        const c=new THREE.Color(tint);
+        for(let i=0;i<g.attributes.position.count;i++)colors.push(c.r,c.g,c.b);
+        g.dispose();
+      }
+      const geo=new THREE.BufferGeometry();
+      for(const [name,data] of [['position',positions],['normal',normals],['color',colors]])
+        geo.setAttribute(name,new THREE.Float32BufferAttribute(data,3));
+      this.parts.set(key,geo);
+    }
+    const mesh=new THREE.Mesh(this.parts.get(key),this.cloth);
+    parent.add(mesh);
+  }
   rig(kind,a) {
     const root = new THREE.Group(), wheels = [], limbs = [];
     const part = (name,x=0,y=0,z=0,parent=root) => {
@@ -122,6 +143,27 @@ class Yard {
         if((look&3)===0)accent(rig.head,hue,-.078,.034,0,.096,.101,.095,true);
         if((look&3)===1)accent(rig.head,hue,-.025,.079,0,.163,.062,.156,true);
       }
+      const cut=((a.look||a.id)>>>2)%6, dark=0x29313c;
+      const hue=[0xf9ae39,0x6c9eb7,0xc24945,0x3c8176,0x734b84,0xdd7143][cut];
+      const face=[];
+      for(const side of [-1,1]){
+        face.push(['detail',dark,.083,.004,side*.034,.012,.017,.011]);
+        if(cut%3===1)face.push(['detail',0x343947,.084,.009,side*.04,.013,.035,.066]);
+      }
+      if(cut%3===1)face.push(['detail',dark,.091,.012,0,.009,.007,.033]);
+      if(!uniform){
+        if(cut%2)face.push(['crown',hue,-.009,.071,0,.197,.11,.189],['detail',hue,0,.049,0,.184,.028,.184]);
+        else face.push(['crown',0x422b26,-.074,.064,0,.114,.129,.18],['crown',0x422b26,-.121,.038,0,.087,.108,.077]);
+        const bag=cut%2?dark:hue;
+        this.attire(rig.chest,'vest'+cut,[
+          ['crown',hue,0,.115,0,.19,.22,.235],
+          ['detail',0xffeed1,.092,.112,0,.014,.172,.023],
+          ['detail',bag,-.101,.135,0,.082,.174,.171],
+          ['detail',0x97532f,-.145,.102,0,.03,.072,.145],
+          ...[-1,1].map(sign=>['detail',bag,0,.212,.07*sign,.17,.035,.026]),
+          ['detail',0xf0d9a3,-.164,.126,0,.012,.036,.045]]);
+      }
+      this.attire(rig.head,'features'+cut+'-'+!!uniform,face);
       for (const side of [-1,1]) {
         const arm = part('Sleeve'+v,0,.603,side*.108);
         const leg = part('Thigh',0,.405,side*.048);
@@ -167,12 +209,22 @@ class Yard {
       r.brush.rotation.z = .17+sweep;
       r.brush.position.x = .19+sweep;
     }
-    r.box.position.y = .493+bob;
+    // Lower a real parcel when reaching the unit. Both wrists follow
+    // the same easing curve. Leave immediately on authoritative release.
+    const target=load && a.st==='atunit' ? 1:0;
+    r.place=active && load ? (r.place||0)+(target-(r.place||0))*(1-Math.exp(-5*dt)):target;
+    r.box.position.y=.493+bob-.135*r.place;
+    r.chest.rotation.z-=.19*r.place;
+    r.chest.rotation.y=load||push||work||repair ? 0 : swing*.105;
+    if(talking && active)r.head.rotation.z+=.073*Math.sin(time*2.75+a.id);
+    const lean=r.place*.062;
+    r.chest.position.y-=lean;
     for (const {side,arm,leg,fore,shin} of r.limbs) {
       const bend = Math.max(0,side*Math.cos(stride))*.55*r.blend;
       leg.position.y = r.chest.position.y; leg.rotation.z = .39*side*swing+.48*bend+.72*crouch;
-      shin.rotation.z = -bend-1.44*crouch;
-      arm.position.y = .597+bob-.095*crouch;
+      shin.rotation.z = -bend-1.44*crouch-1.02*r.place;
+      leg.rotation.z+=.51*r.place;
+      arm.position.y = .597+bob-.095*crouch-lean;
       arm.rotation.z = -.29*side*swing;
       fore.rotation.z = .26;
       arm.rotation.x = 0;
@@ -210,6 +262,31 @@ class Yard {
       return;
     }
     const s = R.sim.s, seen = new Set();
+    // Nearest neighbours only, bucketed by floor and cell. Both rigs
+    // choose the same passing axis, even as one reaches its destination.
+    const lanes=new Map(), nearPeople=new Map();
+    if(enabled)for(const a of s.agents){
+      const m=R.pool.ppl.get(a.id);
+      if(!m?.visible || a.hidden || !['cust','staff'].includes(a.kind))continue;
+      if(m.position.distanceToSquared(R.fpCam?.position||R.center)>22**2)continue;
+      const {x,z}=m.position, i=Math.floor(x), j=Math.floor(z);
+      const cell=(u,v)=>((a.f||0)*1024+u)*1024+v;
+      for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
+        for(const b of nearPeople.get(cell(u,v))||[]){
+          const other=R.pool.ppl.get(b.id).position, dx=x-other.x,dz=z-other.z;
+          const distance=Math.hypot(dx,dz);
+          if(distance>=1.28)continue;
+          const axis=Math.abs(dx)>Math.abs(dz)?'z':'x';
+          const weight=THREE.MathUtils.smoothstep(1.28-distance,0,.85);
+          const shift=(a.id<b.id?-1:1)*.211*weight;
+          for(const [id,offset] of [[a.id,shift],[b.id,-shift]])
+            if(!lanes.has(id)||lanes.get(id).distance>distance)lanes.set(id,{axis,offset,distance});
+        }
+      }
+      const key=cell(i,j);
+      if(!nearPeople.has(key))nearPeople.set(key,[]);
+      nearPeople.get(key).push(a);
+    }
     const show = (kind,a,m,owner) => {
       if (!m?.visible || m.userData.lensHidden || m.userData.umb?.visible || m.userData.inspection) return;
       const key = kind+a.id;
@@ -262,6 +339,11 @@ class Yard {
       let sound;
       if (kind==='person') {
         if (!r.travel && (a.hx||a.hy)) h.rotation.y=Math.atan2(-a.hy,a.hx);
+        const lane=lanes.get(a.id);
+        if(lane){
+          const at=h.position[lane.axis], cell=Math.floor(at);
+          h.position[lane.axis]=at+THREE.MathUtils.clamp(lane.offset,Math.min(0,cell+.21-at),Math.max(0,cell+.79-at));
+        }
         // Drive-up service and disembarking can share a cell with the vehicle.
         // Stand beside the parked body, never draw a head through the cabin.
         if (a.veh && !a.f && !a.cart && !a.hidden) {
@@ -289,9 +371,10 @@ class Yard {
         }
         const pulse=Math.floor((R.lifeTime||0)*(repair?1.5:1.1));
         if(r.loaded&&!r.box.visible&&!a.cart&&a.st==='atunit')sound='setdown';
+        else if(r.lastState==='walk' && a.st==='atunit' && a.carry)sound='arrival';
         else if ((sweep||repair)&&pulse!==r.pulse) sound=repair?'tool':'brush';
         else if (Math.floor(old/.29)!==Math.floor(r.travel/.29)) sound=a.cart?'caster':a.f||R.sim.D.shellAt[Math.floor(a.y)*s.W+Math.floor(a.x)]?'slab':'sole';
-        r.loaded=r.box.visible;r.pulse=pulse;
+        r.lastState=a.st;r.loaded=r.box.visible;r.pulse=pulse;
       } else {
         if (owner) {
           const p=(seen.has("person"+owner.id) && this.live.get("person"+owner.id)?.root) || R.pool.ppl.get(owner.id);

@@ -26,7 +26,7 @@ const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 // ------------------------------------------------------------------ geometry builder
 // Accumulates flat-shaded triangles with world-space UVs and baked vertex color (tint x contact occlusion).
 export class Builder {
-  constructor() { this.p = []; this.n = []; this.c = []; this.ctx = { tint: [1, 1, 1], base: 0, aoH: 0.35, aoMin: 0.62 }; }
+  constructor(indexed=false) { this.indices=indexed?[]:null; this.p = []; this.n = []; this.c = []; this.ctx = { tint: [1, 1, 1], base: 0, aoH: 0.35, aoMin: 0.62 }; }
   set(ctx) { this.ctx = { tint: [1, 1, 1], base: 0, aoH: 0.35, aoMin: 0.62, ...ctx }; return this; }
   vert(v, n) {
     const { tint, base, aoH, aoMin } = this.ctx; const ao = aoMin + (1 - aoMin) * sm(0, aoH, v[1] - base) * (n[1] < -0.5 ? 0.75 : 1);
@@ -35,9 +35,19 @@ export class Builder {
   tri(a, b, c, n) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) { const t = b; b = c; c = t; }
+    const i=this.p.length/3;
+    if(this.indices)this.indices.push(i,i+1,i+2);
     this.vert(a, n); this.vert(b, n); this.vert(c, n);
+    return b;
   }
-  quad(a, b, c, d, n) { this.tri(a, b, c, n); this.tri(a, c, d, n); }
+  quad(a, b, c, d, n) {
+    // Share only the diagonal of a planar face. Hard edges retain split normals.
+    const i=this.p.length/3, forward=this.tri(a,b,c,n)===b;
+    if(!this.indices){ this.tri(a,c,d,n); return; }
+    this.vert(d,n);
+    if(forward)this.indices.push(i,i+2,i+3);
+    else this.indices.push(i,i+3,i+1);
+  }
   // Axis-aligned box centered at (x,y,z), size (w,h,d), every edge chamfered by ch. bottom=false skips the base.
   box(x, y, z, w, h, d, ch = 0.01, bottom = false) {
     const H = [w / 2, h / 2, d / 2], C = [x, y, z]; ch = ch === 0 || (ch <= 0.006 && Math.min(w,h,d)<0.055) ? 0 : Math.max(0.0005, Math.min(ch, H[0] * 0.45, H[1] * 0.45, H[2] * 0.45));
@@ -90,6 +100,7 @@ export class Builder {
     }
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if(this.indices)g.setIndex(this.indices);
     g.computeBoundingSphere(); return g;
   }
 }
@@ -97,7 +108,7 @@ export class Builder {
 // One roll-up slat (unit width along x, 0.085 tall, centered): a curled corrugated profile with a hemmed edge.
 function slatGeometry() {
   // Profile (y fraction, z depth): a shallow flat face, a crisp interlock groove at the top and a hemmed lip below.
-  const b = new Builder(), H = 0.085, prof = [[-0.5, 0.0], [-0.42, 0.007], [-0.3, 0.008], [0.28, 0.008], [0.36, 0.005], [0.4, -0.002], [0.46, -0.002], [0.5, 0.003]];
+  const b = new Builder(true), H = 0.085, prof = [[-0.5, 0.0], [-0.42, 0.007], [-0.3, 0.008], [0.28, 0.008], [0.36, 0.005], [0.4, -0.002], [0.46, -0.002], [0.5, 0.003]];
   for (let i = 0; i < prof.length - 1; i++) {
     const [y0, z0] = prof[i], [y1, z1] = prof[i + 1], ny = -(z1 - z0), nz = (y1 - y0) * H, l = Math.hypot(ny, nz);
     const light=[0.58,0.87,1,0.79,0.42,0.29,0.82][i];
@@ -376,7 +387,7 @@ export class PremiumPresentation {
   }
   floorBuilders(f) {
     if (!this.floors.has(f)) this.floors.set(f, { f, b: {}, meshes: [], mesh: new THREE.Group() });
-    const F = this.floors.get(f); return (k) => (F.b[k] ||= new Builder());
+    const F = this.floors.get(f); return (k) => (F.b[k] ||= new Builder(true));
   }
   finishFloors() {
     for (const F of this.floors.values()) {
@@ -411,6 +422,28 @@ export class PremiumPresentation {
             // A darker split-face base course on the outside face, where rain splash and wheels mark the wall.
             const t = nx ? w : d, ox = x + nx * (t / 2 + 0.004), oz = z + nz * (t / 2 + 0.004);
             B('block').set({ tint: tint.map((c) => c * 0.82), base, aoH: 0.12, aoMin: 0.7 }).box(ox, base + 0.065, oz, nx ? 0.012 : w, 0.13, nz ? 0.012 : d, 0.004);
+            if(!sill && h>.69 && (nx||nz)){
+              const span=nx?d:w;
+              const rail=(at,dy,l,b,out,depth,tint,mat='paint')=>{
+                B(mat).set({tint,base}).box(ox+nx*out+nz*at,base+dy,oz+nz*out+nx*at,nx?depth:l,b,nz?depth:l,0);
+              };
+              const trim=this.palette(o.f||0);
+              rail(0,.23,span,.28,.007,.016,trim);
+              rail(0,.39,span,.041,.018,.03,[.86,.47,.14]);
+              rail(0,h-.112,span,.087,.025,.055,trim);
+              // Timber rainscreen pilasters, blue-grey transoms and raised sills.
+              if(span>.76 && h>.94 && !office && (o.dir?.[0]!==nx||o.dir?.[1]!==nz)){
+                const count=Math.ceil(span/1.45);
+                for(let j=0;j<count;j++){
+                  const width=span/count, u=(j+.5)*width-span/2;
+                  rail(u,h-.282,width-.085,.242,.012,.029,[.042,.086,.092]);
+                  rail(u,h-.271,width-.15,.171,.032,.019,[.26,.51,.63],'gloss');
+                  rail(u,h-.218,width-.15,.052,.044,.008,[.68,.84,.91]);
+                  rail(u-width/2+.036,h/2,.063,h,.042,.061,[.95,.65,.42],'wood');
+                  rail(u,h-.41,width,.038,.031,.088,[.81,.74,.52]);
+                }
+              }
+            }
             if (!sill && !office) { // corrugated steel liner on the inside face
               const ix = x - nx * (t / 2 + 0.003), iz = z - nz * (t / 2 + 0.003), top = base + h - 0.02, bot = base + 0.1;
               B('liner').set({ tint: [0.94, 0.95, 0.95], base: base + 0.1, aoH: 0.3, aoMin: 0.7 }).box(ix, (top + bot) / 2, iz, nx ? 0.006 : w - 0.02, top - bot, nz ? 0.006 : d - 0.02, 0.002);
@@ -450,6 +483,13 @@ export class PremiumPresentation {
             break;
           }
           case 'ohCounter': { // laminate counter: dark plinth, wood-grain body, solid top with overhang
+            // Fluted oak counter, brass edging and inset shadow gap.
+            const count=Math.floor(Math.max(w,d)/.093);
+            for(let i=0;i<count;i++){
+              const a=(i+.5-count/2)*.093;
+              B('wood').set({tint:[.73,.54,.36]}).box(x+(w>d?a:0),y,z+(w>d?0:a),w>d?.043:w+.017,h*.79,w>d?d+.017:.043,0);
+            }
+            B('paint').set({tint:[.92,.58,.13]}).box(x,y+h*.37,z,w+.028,.027,d+.028,0);
             const by = y - h / 2; B('steel').set({ base: by }).box(x, by + 0.03, z, w * 0.96, 0.06, d * 0.96, 0.005);
             B('wood').set({ tint: [0.95, 0.9, 0.85], base: by, aoH: 0.2, aoMin: 0.65 }).box(x, by + h * 0.5, z, w * 0.98, h * 0.9, d * 0.98, 0.01);
             B('gloss').set({ tint: [0.9, 0.9, 0.88], base: by }).box(x, by + h - 0.012, z, w + 0.04, 0.024, d + 0.04, 0.006);
@@ -479,6 +519,12 @@ export class PremiumPresentation {
     }
     return { list, total };
   }
+  palette(f=0) {
+    const s=this.r.sim.s;
+    let seed=s.W*7+s.H*3;
+    for(const c of String(this.r.siteName||''))seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
+    return [[.034,.21,.23],[.066,.15,.34],[.38,.095,.038],[.11,.24,.12]][(seed+f)%4];
+  }
   buildDoorFrames() {
     for (const { A, o, hd, w, along } of this.doorList().list) {
       hideMesh(A.mesh);
@@ -486,6 +532,26 @@ export class PremiumPresentation {
       const cx = o.x + o.w / 2 + d[0] * (o.w / 2), cz = o.y + o.h / 2 + d[1] * (o.h / 2);
       const P = (a, out) => [cx + side[0] * a + d[0] * out, cz + side[1] * a + d[1] * out];
       const bx = (a, out, y, la, ho, de, mat, tint, ch = 0.006) => { const [px, pz] = P(a, out); const wx = Math.abs(side[0]) * la + Math.abs(d[0]) * de, wz = Math.abs(side[1]) * la + Math.abs(d[1]) * de; B(mat).set({ tint, base, aoH: 0.3, aoMin: 0.62 }).box(px, base + y, pz, wx, ho, wz, ch); };
+      // Projecting enamel address blade. The digits are flat ink quads
+      // in the existing paint batch, readable from either approach.
+      const color=this.palette(o.f||0), letters=String(o.num);
+      if(/^\d+$/.test(letters)){
+        const face=B('paint'), height=hd+.155, half=.048*letters.length;
+        bx(0,.153,height,2*half+.077,.168,.068,'paint',color,0);
+        bx(0,.19,height-.078,2*half+.077,.013,.015,'paint',[1,.48,.075],0);
+        face.set({tint:[1.35,1.26,.89],aoMin:1});
+        const ink=(x,y,w,h)=>{
+          const pt=(u,v)=>{const [a,b]=P(-u,.189);return [a,base+v,b]};
+          face.quad(pt(x,y),pt(x+w,y),pt(x+w,y+h),pt(x,y+h),[d[0],0,d[1]]);
+        };
+        for(let i=0;i<letters.length;i++){
+          const mask=[63,6,91,79,102,109,125,7,127,111][+letters[i]], x=i*.096-half+.014;
+          for(const [bit,dx,dy] of [[1,0,.046],[2,.052,0],[4,.052,-.047],[8,0,-.06],[16,0,-.047],[32,0,0],[64,0,-.007]]){
+            const flat=bit===1||bit===8||bit===64;
+            if(mask&bit)ink(x+dx,height+dy,flat?.067:.015,flat?.014:.047);
+          }
+        }
+      }
       // Steel jambs (guide channels) and header, set into the opening
       for (const s of [-1, 1]) bx(s * (w / 2 + 0.022), 0.018, hd / 2, 0.04, hd, 0.05, 'steel', [1, 1, 1]);
       bx(0, 0.02, hd + 0.03, w + 0.09, 0.06, 0.06, 'steel', [1, 1, 1]);
@@ -514,7 +580,13 @@ export class PremiumPresentation {
       }
       // Folded jamb shoes, gasket and aisle bump rails. All offsets are
       // relative to the actual opening, so rotated runs share a profile.
-      const band = [[.06,.19,.19],[.12,.23,.34],[.43,.19,.09]][(o.f||0)%3];
+      const band = color;
+      // Painted apron edge and paired threshold ticks leave the aisle clear.
+      bx(0,.218,.017,w+.13,.008,.046,'paint',band,0);
+      for(const side of [-1,1]){
+        bx(side*w*.5,.285,.017,.061,.008,.162,'paint',[.98,.58,.11],0);
+        bx(side*(w*.5-.087),.124,hd+.114,.032,.096,.09,'paint',band,0);
+      }
       bx(0,.085,hd+.134,w+.105,.045,.085,'paint',band,0);
       for(const sign of [-1,1]){
         const u=sign*(w/2+.016);
@@ -535,7 +607,7 @@ export class PremiumPresentation {
     const { list, total } = this.doorList(); if (!total) return;
     this.slats = new THREE.InstancedMesh(this.slatGeo, this.m.slat, total); this.slats.castShadow = true; this.slats.receiveShadow = true; this.slats.frustumCulled = false;
     this.slats.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const barGeo = new Builder().box(0, 0, 0, 1, 0.035, 0.03, 0.006)
+    const barGeo = new Builder(true).box(0, 0, 0, 1, 0.035, 0.03, 0.006)
       .box(-0.075,0.06,0.036,0.025,0.1,0.06,0)
       .box(0.075,0.06,0.036,0.025,0.1,0.06,0)
       .box(0,0.105,0.064,0.182,0.021,0.025,0.004)
@@ -549,7 +621,7 @@ export class PremiumPresentation {
     const R = this.r, m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
     let dirtyM = false, dirtyC = false, slot = 0, start = 0;
     // Keep all casters for shadow maps. With no shadows use the active lens.
-    const camera = R.fpCam || R.camera, clip = !R.r.shadowMap.enabled && camera?.isCamera;
+    const camera = R.fpCam || R.camera, clip = !R.sun.castShadow && camera?.isCamera;
     if (clip) {
       camera.updateMatrixWorld();
       (this.doorClip ||= new THREE.Frustum()).setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -612,7 +684,7 @@ export class PremiumPresentation {
   // First person only: the unit rows are real buildings with standing-seam roofs, eaves, fascia, gutters and a
   // ceiling fixture in each unit. The overhead view keeps the accepted open-topped rooms.
   buildFpRoofs() {
-    const R = this.r, s = R.sim.s, D = R.sim.D, B = new Builder(), L = new Builder(), Gt = new Builder(), Rf = new Builder(), So = new Builder();
+    const R = this.r, s = R.sim.s, D = R.sim.D, B = new Builder(true), L = new Builder(true), Gt = new Builder(true), Rf = new Builder(true), So = new Builder(true);
     for (const o of Object.values(s.objects)) {
       if (o.type !== 'unit' || o.cstate === 'construction' || D.shellAt[o.y * s.W + o.x]) continue;
       const f = o.f || 0, base = f * FLOOR_H, H = o.access === 'drive' ? 1.25 : 1.05, y = base + H + 0.075, d = o.dir;
@@ -784,7 +856,7 @@ export class PremiumPresentation {
     const front = new THREE.Group();
     front.position.set(o.x + o.w/2 + dx*depth/2, 0, o.y + o.h/2 + dz*depth/2);
     front.rotation.y = Math.atan2(dx,dz);
-    const b = new Builder();
+    const b = new Builder(true);
     const cream = [0.91,0.79,0.59], ink = [0.035,0.066,0.073], brick = [0.42,0.29,0.19];
     const block = (color,x,y,z,a,h,d) => b.set({tint:color}).box(x,y,z,a,h,d,0);
     const span = Math.min(w-0.35,3.25);
@@ -981,7 +1053,7 @@ export class PremiumPresentation {
     }
     const g = new THREE.Group(); g.userData.extRows = true; g.visible = false; this.rowMeshes = [];
     for (const units of rows.values()) {
-      const Sh = new Builder(), Rf = new Builder(), Tr = new Builder(), Gt = new Builder();
+      const Sh = new Builder(true), Rf = new Builder(true), Tr = new Builder(true), Gt = new Builder(true);
       const starts=new Set(), ends=new Set();
       for(const u of units) {
         starts.add(u.dir[0]?u.y:u.x);
@@ -1007,6 +1079,16 @@ export class PremiumPresentation {
             Rf.tri([x1, yt, z0], [x0, yt, z0], R0, [0, 0, -1]); Rf.tri([x0, yt, z1], [x1, yt, z1], R1, [0, 0, 1]); } }
         const mx=(x0+x1)/2, mz=(z0+z1)/2;
         Tr.set({tint:[0.29,0.46,0.45]}).box(mx,y+0.412,mz,d[0]?0.16:o.w,0.072,d[0]?o.h:0.16,0);
+      // A raised lantern on the first bay of a run. Stepped ridge
+        // flashing and a recessed ribbon of glass break up long rooflines.
+        if(!ends.has(d[0]?o.y:o.x)){
+          const length=(d[0]?o.h:o.w)*.77;
+          const cap=(h,l,w,b,tint)=>Tr.set({tint}).box(mx,y+h,mz,d[0]?w:l,b,d[0]?l:w,0);
+          cap(.466,length,.38,.236,[.054,.105,.099]);
+          cap(.51,length-.09,.392,.112,[.45,.74,.81]);
+          cap(.602,length+.09,.51,.064,this.palette(f));
+          cap(.636,length+.04,.43,.026,[.76,.51,.22]);
+        }
         // End-wall masonry returns, projecting coping and recessed louvres.
         for(const sign of [-1,1]){
           const tx=d[0]?0:sign, tz=d[0]?sign:0;
@@ -1032,7 +1114,7 @@ export class PremiumPresentation {
     // away like a storage row, so the shop floor stays inspectable. The front overhang stays short to keep the sign clear.
     for (const o of R.sim.objs('office')) {
       if (o.cstate === 'construction') continue;
-      const Rf=new Builder(), Tr=new Builder(), x=o.x+o.w/2, span=o.w/2+0.16;
+      const Rf=new Builder(true), Tr=new Builder(true), x=o.x+o.w/2, span=o.w/2+0.16;
       const back=o.y-0.16, street=o.y+o.h+0.31;
       for(const side of [-1,1]){
         const end=x+side*span, len=Math.hypot(span,1.18);
@@ -1080,7 +1162,7 @@ export class PremiumPresentation {
   // float above the roofline at eye level).
   buildStatusLamps() {
     const R = this.r, list = R.anim.filter((a) => a.k === 'unitStatus'); this.statusList = list; if (!list.length) return;
-    const geo = new Builder().box(0, 0, 0, 0.06, 0.035, 0.02, 0.006).geometry(); geo.deleteAttribute('color');
+    const geo = new Builder(true).box(0, 0, 0, 0.06, 0.035, 0.02, 0.006).geometry(); geo.deleteAttribute('color');
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), list.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     list.forEach((A, i) => {
@@ -1114,7 +1196,7 @@ export class PremiumPresentation {
     const hash = (x, y, k) => { let h = Math.imul(x * 73856093 ^ y * 19349663 ^ k * 83492791, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
     const entrance = R.sim.objs('gate').find(o=>o.axis==='h' && o.out?.[1]===1 && o.cstate==='operating');
     const lane = entrance && R.sim.D.security.gateLanes.get(entrance.id)?.[0]?.row;
-    const beds = [], M = new Builder(), Pt = new Builder();
+    const beds = [], M = new Builder(true), Pt = new Builder(true);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (at(x, y) !== G.GRASS || occ[y * W + x]) continue;
       let near = false; for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && bld[yy * W + xx]) { near = true; break; } }
@@ -1168,6 +1250,15 @@ export class PremiumPresentation {
         M.set({tint:[.68,.61,.48]}).box(x+.5+dx*.46,.057,y+.5+dz*.46,dx?.08:1,.114,dz?.08:1,0);
       }
       const u=hash(x,y,9);
+      // Small upright garden trees in clear beds. No footprint on paths.
+      if(u>.73 && !occ[y*W+x] && (y!==29 || !this.starterFront)){
+        const h=.62+.32*hash(x,y,11);
+        M.set({tint:[.28,.135,.08]}).cyl(x+.5,y+.5,.02,h,.059,.035,6);
+        for(let k=0;k<3;k++){
+          const a=x+.32+k*.18,z=y+.41+k%2*.17,t=h-.26+.16*(k%2);
+          M.set({tint:k===1?[.54,.64,.106]:[.14,.38,.083]}).cyl(a,z,t,t+.28,.155,.27,6,false).cyl(a,z,t+.28,t+.56,.27,.095,6);
+        }
+      }
       const px=x+.31+.38*u,pz=y+.34+.32*hash(x,y,8);
       M.set({tint:[.05+.08*u,.19+.15*u,.085],aoMin:.48})
         .cyl(px,pz,.025,.18+.19*u,.26,.14,7);
@@ -1236,7 +1327,7 @@ export class PremiumPresentation {
     this.contents = [];
     const byFloor = new Map();
     for (const o of units) {
-      const f = o.f || 0; if (!byFloor.has(f)) byFloor.set(f, new Builder()); const B = byFloor.get(f), base = f * FLOOR_H + 0.02, d = o.dir;
+      const f = o.f || 0; if (!byFloor.has(f)) byFloor.set(f, new Builder(true)); const B = byFloor.get(f), base = f * FLOOR_H + 0.02, d = o.dir;
       // local frame: u runs along the door wall, v runs from the back wall (0) toward the door (depth)
       const along = d[0] ? o.h : o.w, depth = d[0] ? o.w : o.h, cx = o.x + o.w / 2, cz = o.y + o.h / 2;
       const at = (u, v) => { const lu = u - along / 2, lv = -depth / 2 + v; return d[0] ? [cx + lv * d[0], cz + lu * -d[0]] : [cx + lu * d[1], cz + lv * d[1]]; };
@@ -1266,7 +1357,7 @@ export class PremiumPresentation {
   // Concrete curbs wherever a drive surface meets a walk or planted edge (street to sidewalk, lot to grass),
   // and a granite-gray kerb at the street. Purely visual edges along the existing plan; no new collision.
   buildCurbs() {
-    const R = this.r, s = R.sim.s, W = s.W, H = s.H, gr = s.ground, B = new Builder(), drive = new Set([G.ASPHALT, G.STREET, G.LOADING, G.PARKING]);
+    const R = this.r, s = R.sim.s, W = s.W, H = s.H, gr = s.ground, B = new Builder(true), drive = new Set([G.ASPHALT, G.STREET, G.LOADING, G.PARKING]);
     const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : gr[y * W + x]);
     const bevel=this.starterFront ? 0 : 0.012;
     const curb = (x0, z0, x1, z1, street) => { const h = street ? 0.05 : 0.04, t = 0.07; B.set({ tint: street ? [0.78, 0.78, 0.76] : [0.88, 0.86, 0.82], base: 0, aoH: 0.05, aoMin: 0.7 }).box((x0 + x1) / 2, h / 2, (z0 + z1) / 2, Math.max(t, Math.abs(x1 - x0)), h, Math.max(t, Math.abs(z1 - z0)), bevel); };
@@ -1355,11 +1446,32 @@ export class PremiumPresentation {
     this.group.add(mesh);this.extra.push(mesh);
   }
   buildRooftops() {
-    const R = this.r, B = new Builder(), C2 = new Builder(), K = new Builder();
+    const R = this.r, B = new Builder(true), C2 = new Builder(true), K = new Builder(true);
     for (const o of R.sim.objs('shell')) {
       if (o.cstate === 'construction') continue; const H = o.floors * FLOOR_H + 0.14, cx = o.x + o.w / 2, cz = o.y + o.h / 2;
       for (const [w, d, x, z] of [[o.w + 0.24, 0.1, cx, o.y - 0.07], [o.w + 0.24, 0.1, cx, o.y + o.h + 0.07], [0.1, o.h + 0.24, o.x - 0.07, cz], [0.1, o.h + 0.24, o.x + o.w + 0.07, cz]])
         C2.set({ tint: [0.17, 0.33, 0.38], base: H - 0.2, aoMin: 1 }).box(x, H + 0.08, z, w, 0.16, d, 0.015);
+      // Recessed ribbon windows follow solid ground-floor shell panels.
+      // Exclude every portal including doors still under construction.
+      const openings=R.sim.objs('door').filter(d=>d.dir);
+      for(const sign of [-1,1])for(const across of [false,true]){
+        const span=across?o.w:o.h;
+        for(let i=0;i<span;i++){
+          const x=across?o.x+i+.5:cx+sign*o.w/2;
+          const z=across?cz+sign*o.h/2:o.y+i+.5;
+          if(openings.some(d=>Math.hypot(d.x+.5+d.dir[0]*.5-x,d.y+.5+d.dir[1]*.5-z)<1.35))continue;
+          const panel=(b,off,y,w,h,d,tint,u=0)=>b.set({tint}).box(
+            x+(across?u:off*sign),y,z+(across?off*sign:u),across?w:d,h,across?d:w,0);
+          panel(B,.018,.27,1,.54,.044,this.palette());
+          panel(B,.048,.56,1,.047,.071,[.84,.41,.11]);
+          panel(C2,.041,1.18,.965,.74,.056,[.04,.085,.098]);
+          panel(K,.081,1.18,.879,.641,.024,[.099,.28,.36]);
+          panel(K,.095,1.35,.879,.253,.009,[.37,.56,.64]);
+          panel(C2,.113,1.18,.04,.72,.038,[.79,.71,.56]);
+          panel(B,.105,1.59,1,.073,.28,this.palette());
+          panel(B,.061,.99,.075,1.68,.118,[.84,.61,.33],-.46);
+        }
+      }
       // Glazed bands on upper storeys only. The ground-floor door and
       // loading clearances always come from the actual property.
       const bronze=[0.055,0.091,0.103], rim=[0.59,0.53,0.39];
@@ -1384,6 +1496,15 @@ export class PremiumPresentation {
             strip(a,0.755,0.124,w-0.19,0.065,0.245,bronze);
           }
         }
+      }
+      // Deep vertical fins, copper shadow lines and a raised roof monitor.
+      if(o.w>=3 && o.h>=3){
+        for(const sign of [-1,1]){
+          for(let i=0;i<=o.w;i+=2) B.set({tint:this.palette(0)}).box(o.x+i,H/2+.64,cz+sign*(o.h/2+.174),.092,H-1.2,.192,0);
+          C2.set({tint:[.84,.45,.16]}).box(cx,H+.16,cz+sign*(o.h/2+.101),o.w+.2,.056,.12,0);
+        }
+        K.set({tint:[.14,.39,.51]}).box(cx,H+.19,cz,o.w*.61,.35,.92,0);
+        B.set({tint:this.palette(0)}).box(cx,H+.39,cz,o.w*.61+.18,.095,1.09,0);
       }
       // Standing seams and contrasting clerestory trim, drawn in the existing batches.
       C2.set({tint:[0.095,0.19,0.23],base:H-1});
@@ -1451,7 +1572,7 @@ export class PremiumPresentation {
       for(const m of g.children) if(m.material===body.material && Math.abs(m.scale.x-0.055)<1e-5) hideMesh(m);
       this.coaches ||= new Map();
       if(!this.coaches.has(v.type)){
-        const b=new Builder(), dark=[0.025,0.041,0.05], steel=[0.51,0.55,0.56];
+        const b=new Builder(true), dark=[0.025,0.041,0.05], steel=[0.51,0.55,0.56];
         const belt=0.12+H*0.55, rear=(box?0.19:-0.085)*L, nose=(box?0.488:0.331)*L;
         const A=rear+0.024, B=nose-L*(box?0.062:0.116), h=y-belt, rake=Math.hypot(h,nose-B);
         const glass=[0.045,0.105,0.144];
@@ -1514,8 +1635,8 @@ export class PremiumPresentation {
       this.torsoGeo = new THREE.LatheGeometry(pts, 14); this.headGeo = new THREE.SphereGeometry(0.5, 16, 12); this.headGeo.scale(0.92, 1.06, 0.96);
       this.limbGeo = new THREE.LatheGeometry([[0,-0.5],[0.42,-0.5],[0.39,-0.4],[0.46,-0.22],[0.43,-0.08],[0.5,0.21],[0.53,0.49],[0,0.5]].map(p=>new THREE.Vector2(...p)),10);
       this.sleeveGeo = new THREE.LatheGeometry([[0,-0.05],[0.52,-0.05],[0.57,0.32],[0.48,0.45],[0.25,0.51],[0,0.52]].map(p=>new THREE.Vector2(...p)),10);
-      this.bootGeo = new Builder().box(0,0,0,1,1,1,0.19,true).geometry();
-      this.forearmGeo = new Builder().cyl(0,0,-0.46,-0.048,0.36,0.48,9)
+      this.bootGeo = new Builder(true).box(0,0,0,1,1,1,0.19,true).geometry();
+      this.forearmGeo = new Builder(true).cyl(0,0,-0.46,-0.048,0.36,0.48,9)
         .box(0.05,-0.52,0,0.89,0.224,0.8,0.1,true).geometry();
     }
     for (const m of R.pool.ppl.values()) {
@@ -1541,7 +1662,7 @@ export class PremiumPresentation {
       }
       // Tailored seams, collar, pockets and belt follow the animated torso.
       if(!this.workwear) {
-        const b=new Builder();
+        const b=new Builder(true);
         b.set({tint:[0.036,0.043,0.056]}).cyl(0,0,-0.47,-0.38,0.456,0.46,12)
           .cyl(0,0,0.44,0.52,0.34,0.265,10);
         b.set({tint:[0.49,0.48,0.41]}).box(0.46,-0.425,0,0.04,0.075,0.17,0);
@@ -1550,7 +1671,7 @@ export class PremiumPresentation {
         this.workwear=b.geometry();
       }
       u.body.add(new THREE.Mesh(this.workwear,this.m.paint));
-      const detail = new Builder();
+      const detail = new Builder(true);
       detail.set({tint:u.head.material.color.toArray()}).cyl(0,0,-1.02,-0.28,0.32,0.27,8)
         .box(0.445,-0.035,0,0.12,0.16,0.13,0.025);
       for(const side of [-1,1]) detail.box(-0.04,0,0.45*side,0.164,0.203,0.12,0.047);
@@ -1601,7 +1722,7 @@ export class PremiumPresentation {
   }
   // Chain-link fence: galvanized line posts with caps, top rail, and a real diamond mesh that casts a lattice shadow.
   buildFence() {
-    const R = this.r, B = new Builder(), runs = [];
+    const R = this.r, B = new Builder(true), runs = [];
     for (const ch of R.staticG.children) if (ch.material === R.mat.mesh) runs.push(ch);
     if (!runs.length) return;
     const chain = new THREE.Group();
@@ -1623,7 +1744,7 @@ export class PremiumPresentation {
     const R = this.r;
     if (!this.treeGeo) {
       this.treeGeo = this.foliage(2.35);
-      const tr = new Builder().set({ tint: [1, 1, 1], base: -0.5, aoH: 0.25, aoMin: 0.55 }); tr.cyl(0, 0, -0.5, 0.5, 0.15, 0.07, 7, false); tr.cyl(0, 0, -0.5, -0.38, 0.22, 0.15, 7, false);
+      const tr = new Builder(true).set({ tint: [1, 1, 1], base: -0.5, aoH: 0.25, aoMin: 0.55 }); tr.cyl(0, 0, -0.5, 0.5, 0.15, 0.07, 7, false); tr.cyl(0, 0, -0.5, -0.38, 0.22, 0.15, 7, false);
       this.trunkGeo = tr.geometry(); this.trunkGeo.deleteAttribute('uv');
       this.shrubGeo = this.foliage(1.35);
     }
@@ -1652,7 +1773,7 @@ export class PremiumPresentation {
     const m=new THREE.Matrix4(), pos=new THREE.Vector3(), q=new THREE.Quaternion(), sc=new THREE.Vector3();
     leaves.getMatrixAt(leaves.count-1,m);
     const edge=m.elements[14]+3.8, count=Math.ceil(R.sim.s.W/2.6);
-    const g=new THREE.Group(), b=new Builder();
+    const g=new THREE.Group(), b=new Builder(true);
     const crowns=new THREE.InstancedMesh(this.treeGeo,leaves.material,count*3);
     for(let i=0;i<count;i++){
       const x=i*2.6+0.5, z=edge+Math.sin(i*24)*0.8, h=1.9+Math.sin(i*19.7)*0.56;

@@ -107,6 +107,7 @@ export function makeSurfaces() {
     };
     image.src = 'vendor/surfaces/' + file + '.png';
   }
+  grain(S.block.map, 'brick_wall_001', .67);
   grain(S.concrete.map, 'concrete_floor_02', 0.68);
   grain(S.plank.map, 'weathered_brown_planks', 0.85);
   grain(S.asphalt.rough, 'asphalt_02', 0.76);
