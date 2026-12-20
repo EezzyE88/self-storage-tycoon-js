@@ -47,7 +47,7 @@ import {
 import { financeState, FINANCIAL_MINUTE, cents, committed, position, reserve, outlook, recordCash, cashWindow, firstFinancialDay, financialTime, termInstallment, termBalanceFloor } from './finance.js';
 import { operations, diagnostics, staffingEvidence, investment, growthReadiness, planDailyCost } from './economics.js';
 import { rollingShopperPeriod, lossesInPeriod } from './reporting.js';
-import {room,returnVisit,visitMean,enroll,experience,outcome} from './connection.js';
+import {room,returnVisit,visitMean,enroll,experience,outcome,dress,noteArrival} from './connection.js';
 import { ensureCustomerAccounts, customerHistory, returningAccount } from './customeraccounts.js';
 import { normalizeSupplies, sellAtCounter } from './supplies.js';
 import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, recordRetailWork, shopAction, RETAIL_TASKS, RETAIL, retailRand, retailRoleCan } from './retail.js';
@@ -3453,6 +3453,7 @@ export class Sim {
     const needCart = u && u.access === 'interior' ? (v.kind === 'movein' || v.kind === 'moveout' ? true : v.kind === 'bigaccess' ? this.rnd() < 0.8 : this.rnd() < 0.25) : false;
     const ag = { id: this.id(), kind: 'cust', vt: v.kind, tenant: v.tenant, unit: v.unit, size: v.size, climate: v.climate, keen: v.keen, ad: v.ad || null, veh: veh.id, gateId, st: 'arrive', hidden: true, f: 0, x: veh.x, y: veh.y, path: null, pi: 0, wait: 0, needCart, cart: null, carry: false,
       exp: { gate: 0, cart: 0, elev: 0, office: 0, walk: 0, dirt: 0, dirtN: 0, dark: false, noCart: false, door: 0 }, t0: s.t, look: Math.floor(R() * 1e6) };
+    if(s.tenantExperience===2)dress(s,ag);
     if (shopTrip) Object.assign(ag, { retail: true, ev: v.ev || null, need: v.need || {}, stops: v.stops, stop: 0, forUnit: v.forUnit ?? null, recorded: true }); // A2: no rating or satisfaction effect (D16)
     s.vehicles.push(veh); s.agents.push(ag);
     if(publicVisit){ ag.publicVisit=true; ag.st='drive'; veh.dest=publicDest; veh.moving=true; }
@@ -4065,12 +4066,8 @@ export class Sim {
   joinCompany() { enroll(this.s); }
   tenantBelongings(u) { return room(this.s,u); }
   finishAtUnit(ag, u) {
-    // One transient receipt, not a scheduled visitor or a service claim.
-    if(this.s.tenantExperience===2 && !ag.failed && ['access','bigaccess','movein'].includes(ag.vt)) {
-      const l=this.s.leases[u.lease], last=l?.connection?.last;
-      if(l && l.tenant===ag.tenant) this.lastEncounter={id:ag.id,unit:u.id,lease:l.id,
-        tenant:l.tenant,at:this.s.t,back:!!(last && !last.returned && last.visit!==ag.id)};
-    }
+    if(this.s.tenantExperience===2 && !ag.failed && ['access','bigaccess','movein'].includes(ag.vt))
+      noteArrival(this,ag,u);
     returnVisit(this,ag,u);
     const s = this.s;
     u.doorOpen = false; this.emit('rollup', { x: u.x, y: u.y, f: u.f || 0, open: false });

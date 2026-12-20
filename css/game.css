@@ -1994,3 +1994,16 @@ body.premium-ui #hubfp .hm-panel[data-bay="1007"]:has(details[open]) {
 .tenant-focus,.tenant-story { overflow-wrap:anywhere; line-height:1.4; }
 .tenant-story p { margin:6px 0; }
 .tenant-story { padding:10px 0; }
+#ui .person-row { display:grid; width:100%; text-align:left; padding:12px 8px; gap:4px; color:inherit; background:none; border:0; border-bottom:1px solid #8f999b; font-size:15px; line-height:1.4; white-space:normal; overflow-wrap:anywhere }
+#ui .person-row small { font-size:14px }
+#ui .tenant-card { line-height:1.4; overflow-wrap:anywhere }
+.measure { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; gap:4px; padding:4px 0 }
+.measure meter { width:100%; min-width:0; accent-color:#236864 }
+.measure b { text-align:right }
+#ui .tabs button[data-v="operate"] {position:relative}
+#ui #peopleBadge:not([hidden]) { position:absolute; top:-8px; border-radius:7px; font-size:12px; font-weight:bold; padding:2px 6px; background:#ffe09c; color:#2a3033 }
+.pin.reunion { background:#165a50; color:white; font-size:20px }
+@media(prefers-reduced-motion:no-preference){.pin.reunion { animation:reunion 1s ease-out 1 } @keyframes reunion { 50% {box-shadow:0 0 0 9px #ffc251aa} }}
+.handoff {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 4px}
+.handoff-art {width:100%; max-height:100px; display:block}
+@media(prefers-reduced-motion:no-preference){.handoff-art .passing {animation:parcel 1.2s ease-in-out 1} @keyframes parcel{from{transform:translateX(-14px)}to{transform:translateX(14px)}}}

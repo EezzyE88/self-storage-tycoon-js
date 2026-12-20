@@ -25,7 +25,8 @@ export function profile(t,l) {
   const id=seed(account+'/'+l.id), style=(seed(account)>>>8)%styles.length;
   const [personality,focus,ask]=styles[style];
   const [life,kit,bins,voice,need]=lives[(id>>>12)%lives.length];
-  return {id,personality,focus,ask,life,kit,bins,voice,need};
+  const preference=['security','service','convenience','value','cleanliness','access'][seed('priority/'+account)%6];
+  return {id,personality,focus,ask,life,kit,bins,voice,need,preference};
 }
 export function loadFor(p,size,cart=false) {
   const box=manifest(p.id,cart,size);
@@ -74,7 +75,8 @@ export function remember(sim,v,q,plan,f,delegate) {
   if(q.id!==17) returnVisit(sim,a,sim.s.objects[l.unit]);
   const c=l.connection ||= {};
   if(q.id!==6) c.room=plan.map(({at,turn})=>({at,turn,trip:0}));
-  c.last={day:sim.day,visit:a.id,worker:worker.id,by,job:q.id,note};
+  c.last={day:sim.day,visit:a.id,worker:worker.id,by,job:q.id,note,
+    ...(delegate && f.manager?{manager:f.manager.id}:{})};
   customerHistory(sim.s.customerAccounts?.[t.accountId],sim.day,'help',note,l.id);
 }
 
@@ -85,6 +87,7 @@ export function returnVisit(sim,a,u) {
   const {p,box,plan}=room(s,u), fit=inspect(box,plan);
   const line=fit.easy?'My '+p.kit+' is right by the door.':'My '+p.kit+' is still further back.';
   last.returned=sim.day;
+  if(s.tenantExperience===2)l.connection.lastReturn=sim.day;
   const note='Back at '+u.num+' after '+last.by+' helped. '+line;
   customerHistory(s.customerAccounts?.[s.tenants[l.tenant].accountId],sim.day,'return',note,l.id);
   sim.thought(a,s.tenants[l.tenant].name+' · '+line,'info');
@@ -106,7 +109,11 @@ export function rentalSummary(s,l) {
 // HC-02. Attach the experience policy to the entire playable company, including
 // background properties. Historical standalone scenarios retain their original
 // rules until adopted into a company. Saved companies carry their own version.
-export function enroll(s) { s.tenantExperience=2; }
+export function enroll(s) {
+  if(s.tenantExperience===2)return;
+  s.tenantExperience=2;
+  for(const a of s.agents)dress(s,a);
+}
 
 const advice={
   access:['gate access','Check gate delays and blocked routes before adding lanes.'],
@@ -120,11 +127,15 @@ const advice={
 };
 const label=k=>advice[k]?.[0]||k;
 function weight(p,t,k) {
-  return 1+Number(p.focus===k)+Number(p.need===k)+Number(k==='value' && !!t.cramped);
+  const style={Cautious:'cleanliness',Thrifty:'convenience',Practical:'convenience',Particular:'security'};
+  const situation={'market trader':'access','studio move':'security','between homes':'security',downsizing:'value'};
+  return 1+Number(p.focus===k)+Number(p.need===k)+Number(k==='value' && !!t.cramped)+
+    .5*(Number(style[p.personality]===k)+Number(situation[p.life]===k)+Number(p.preference===k));
 }
 export function priorities(t,l) {
   const p=profile(t,l);
-  return [...new Set([p.focus,p.need,...(t.cramped?['value']:[])])]
+  return Object.keys(advice).filter(k=>weight(p,t,k)>1)
+    .sort((a,b)=>weight(p,t,b)-weight(p,t,a))
     .map(k=>label(k)+' ×'+weight(p,t,k)).join(' · ');
 }
 
@@ -146,7 +157,7 @@ export function experience(sim,t,l,dims,kind,rate) {
   const previous=kind==='Visit'?t.last:null;
   l.reading={day:sim.day,kind,before,after:t.sat,driver,value:dims[driver],lowest,low,
     change:Number.isFinite(previous?.[driver])?dims[driver]-previous[driver]:null,
-    rent:l.rent,market:Math.round(sim.marketRent(sim.s.objects[l.unit]))};
+    observations:kind==='Visit'?null:dims,rent:l.rent,market:Math.round(sim.marketRent(sim.s.objects[l.unit]))};
 }
 export function outcome(sim,l,before,reason) {
   const t=sim.s.tenants[l?.tenant];
@@ -173,9 +184,40 @@ export function present(s) {
     ['access','bigaccess','movein'].includes(a.vt) && a.wait>0 &&
     s.leases[s.objects[a.unit]?.lease]?.tenant===a.tenant && s.tenants[a.tenant]);
 }
-export function encounter(s,a) {
-  const t=s.tenants[a.tenant],u=s.objects[a.unit],l=s.leases[u.lease],p=profile(t,l);
-  const last=l.connection?.last;
-  const back=a.back ?? (last && !last.returned && last.visit!==a.id);
-  return t.name+' · '+u.num+' · '+(back?'Return visit':p.life);
+// Different salts keep clothing and personal priorities independent of the
+// lease load, living situation and disposition. No extra traffic or RNG.
+export function appearance(t) {
+  return (seed('wardrobe/'+(t.accountId||t.id))%999999)+1;
+}
+export function dress(s,a) {
+  const t=s.tenants[a.tenant],l=t&&s.leases[t.lease];
+  if(a.kind!=='cust'||!l||l.tenant!==t.id)return;
+  a.look=appearance(t);
+  a.parcel=profile(t,l).kit;
+}
+export function noteArrival(sim,a,u) {
+  const s=sim.s,l=s.leases[u.lease];
+  if(!l||l.tenant!==a.tenant)return;
+  const c=l.connection ||= {};
+  if(c.visit?.id===a.id)return;
+  c.visit={id:a.id,day:sim.day,count:(c.visit?.count||0)+1,kind:a.vt};
+  const last=c.last;
+  if(last && !last.returned && last.visit!==a.id && ['access','bigaccess'].includes(a.vt)){
+    const r=room(s,u);
+    sim.returnReceipt={unit:u.id,id:a.id,lease:l.id,at:s.t,
+      text:s.tenants[l.tenant].name+' returned · '+r.p.kit+(inspect(r.box,r.plan).easy?' by the door':' further back')};
+  }
+}
+
+export function detail(s,l) {
+  const t=s.tenants[l.tenant],u=s.objects[l.unit],r=room(s,u),c=l.connection;
+  const fit=inspect(r.box,r.plan),v=c?.visit;
+  const dims={...t.last,...l.reading?.observations};
+  const measurements=[['Access',dims.access],['Handling',dims.convenience],
+    ['Protection',c?.room?Number(fit.safe):null],['Cleanliness',dims.cleanliness],
+    ['Security',dims.security],['Space',t.cramped?0:null],['Price',dims.value],['Service',dims.service]];
+  const location=u.commercial==='reserved'?'Move-in pending':fit.easy?'near the door':'further back';
+  return {p:r.p,items:r.box.items.map(i=>i.name),location,
+    visits:v?v.count+' completed · last on day '+v.day:'No tracked visits yet',
+    measurements,weak:l.reading?label(l.reading.lowest):t.cramped?'space':'awaiting review'};
 }

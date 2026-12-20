@@ -73,6 +73,8 @@ class Yard {
     for (const r of this.live.values()) r.root.removeFromParent();
     this.live.clear();
     for (const g of this.parts.values()) g.dispose();
+    for(const mat of this.kits?.values()||[])mat.dispose();
+    for(const mat of this.fabricTones||[])mat.dispose();
     this.cloth?.dispose(); this.enamel?.dispose();
   }
   rig(kind,a) {
@@ -93,13 +95,21 @@ class Yard {
         wheels.push(wheel);
       }
     } else {
-      const v = a.kind==='staff'?1:a.id%4<2?0:2;
+      const v = a.kind==='staff'?1:(a.look||a.id)%4<2?0:2;
       rig.chest = part('Chest'+v,0,.405);
       part('Head'+v,0,.31,0,rig.chest);
       for (const side of [-1,1]) {
         const arm = part('Sleeve'+v,0,.603,side*.108);
         const leg = part('Thigh',0,.405,side*.048);
         limbs.push({side,arm,leg,fore:part('Hand'+v,0,-.15,0,arm),shin:part('Boot',0,-.195,0,leg)});
+      }
+      if(a.parcel && a.kind==='cust'){
+        this.fabricTones ||= [0xffffff,0xcad9ed,0xe9c5a4,0xb4dac2].map(color=>{
+          const m=this.cloth.clone();m.color.set(color);return m;
+        });
+        const top=this.fabricTones[(a.look>>>6)%4];
+        rig.chest.material=top;
+        for(const limb of limbs)limb.arm.material=top;
       }
       rig.box = part('Parcel',.195,.49);
       if (a.role==='porter') rig.brush = part('Brush',.22,.507);
@@ -171,6 +181,20 @@ class Yard {
           light.position.set(end===1?.777:-.797,.315,side*.238);
           r.root.add(light);
         }
+      }
+      // Reuse the parcel and hand grips only on a real carry. Mark the
+      // customer's load by kit family without inventing a deposit.
+      if(r.box){
+        const kit=(owner||a).parcel;
+        if(kit){
+          this.kits ||= new Map();
+          if(!this.kits.has(kit)){
+            const mat=this.cloth.clone();
+            mat.color.set({'Blue kit':0x79bfff,'Key kit':0xffbc74,'Art kit':0xe6acff,'Day kit':0x82e8b8}[kit]||0xffffff);
+            this.kits.set(kit,mat);
+          }
+          r.box.material=this.kits.get(kit);
+        } else r.box.material=this.cloth;
       }
       const h = r.root, old = r.travel;
       // Travel is measured on the simulation path. Never count a visual sidestep as a footfall.

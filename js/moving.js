@@ -1,6 +1,6 @@
 // The visit holds the cart and expires on its ordinary clock. Only a completed
 // service marks the visitor. Drafts, quotes and claims never enter a save.
-import {profile,loadFor,remember,goodwill,room,outcome} from './connection.js';
+import {profile,loadFor,remember,goodwill,room,outcome,priorities} from './connection.js';
 import {inspect} from './packing.js';
 import {chargeStaffMinutes} from './delegation.js';
 import {recordWorkCategory} from "./workreport.js";
@@ -73,7 +73,7 @@ export function movingOffers(sim) {
         l.id,l.rent,l.nextBill,price,l.connection,cart?.id,cart?.uses,d?.num]);
       offers.push({key,terms,id,unit:u.num,size:u.size,floor:1+(+u.f||0),access:u.access,
         dest:d?.num,rent:l.rent,price,bill:l.nextBill,wait:a.wait,cart:cart?+cart.id:null,
-        p,name:t.name,previous:previous?.note,ready:!!ready,
+        p,lease:l.id,name:t.name,weights:priorities(t,l),lastWorker:previous?.worker,previous:previous?.note,ready:!!ready,
         box:loadFor(p,u.size,id===6)});
     };
     if(cart && a.needCart && u.access==='interior') offer(6);

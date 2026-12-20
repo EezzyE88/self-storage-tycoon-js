@@ -20,7 +20,7 @@ import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
 import { shopSummary, fmtC } from './retail.js';
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
 import { EVIDENCE_MIN, demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
-import {rentalSummary,profile,priorities,explain,present,encounter} from './connection.js';
+import {rentalSummary,profile,priorities,explain,present,detail} from './connection.js';
 import { rescuePricing, rescueVacancies, rescueResults } from './rescueoperations.js';
 import { ReserveWait, sandboxReserveQuote, reserveQuote } from './reservewait.js';
 import { yardProgress, yardChoices, yardInventory, yardQuote } from './yardloop.js';
@@ -115,6 +115,7 @@ export function storeFailText(r, what) {
 const dropText = (list, ui) => (list && list.length ? ` To make room, ${list.length === 1 ? 'the oldest archived game' : `the ${list.length} oldest archived games`} (${list.map((r) => ui.metaLine(r.meta)).join('; ')}) will be removed.` : '');
 
 const PIN = {
+  reunion:'<span aria-label="Tenant returned">↩</span>',
   repair: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5a4 4 0 0 0 4.9 4.9l-8.3 8.3a2 2 0 0 1-2.8-2.8l8.3-8.3"/><path d="M14.5 5.5 17 3"/></svg>',
   makeready: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9"/><path d="M6 21l2-9h8l2 9"/><path d="M9 16v5M12 16v5M15 16v5"/></svg>',
   clean: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>',
@@ -243,7 +244,7 @@ export class UI {
       <div id="abar"></div>
       <nav class="tabs" id="tabs">
         <button data-a="tab" data-v="build">${I.build}Build</button>
-        <button data-a="tab" data-v="operate">${I.operate}Operate<span class="badge" id="taskBadge" hidden>0</span></button>
+        <button data-a="tab" data-v="operate">${I.operate}Operate<span id="peopleBadge" hidden>People</span><span class="badge" id="taskBadge" hidden>0</span></button>
         <button data-a="tab" data-v="business">${I.business}Business<span class="badge" id="businessBadge" hidden>0</span></button>
         <button data-a="tab" data-v="growth">${I.growth}Growth<span class="badge" id="growthBadge" hidden>0</span></button>
       </nav>
@@ -601,6 +602,7 @@ export class UI {
         this.setTab('business',true);
         break;
       }
+      case 'personCard': this.personCard(+v);break;
       case 'peopleMode': this.peopleMode=v;this.peoplePage=0;this.renderSheet(true);break;
       case 'peoplePage': this.peoplePage=+v;this.renderSheet(true);break;
       case 'accountList': this.accountListAll = !this.accountListAll; this.renderSheet(true); break;
@@ -724,6 +726,7 @@ export class UI {
       case 'reserveStop': this.reserveWait?.stop('You stopped waiting.'); break;
       case 'careerDrivePreview': this.previewCareerDriveOpportunity(); break;
       case 'yardOpportunity': this.previewYardOpportunity(v); break;
+      case 'peopleInspect': this.closeModal();this.setTab(null);this.select(+v);break;
       case 'yardUnit': { const u=this.sim.s.objects[+v]; if(u?.type==='unit'){this.setTab(null);this.select(null);this.setView(u.access==='drive'?'ext':u.f||0);this.rend.lookAt(u.x+u.w/2,u.y+u.h/2);this.select(u.id);}break; }
       case 'yardPrices': this.setTab('business',true); this.jumpSection('New-tenant rents'); break;
       case 'rescuePricingReview': this.showRescuePricing(v); break;
@@ -851,7 +854,7 @@ export class UI {
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
-    this.peopleMode='recent';this.peoplePage=0;
+    this.peopleMode='recent';this.peoplePage=0;this.passedVisit=null;
     this.moveQuiet = null; this.hWalkKey = null; this.leaseOQ = null;
     this.leaveCare();
     this.developmentFundingReview = null;
@@ -2631,6 +2634,11 @@ export class UI {
     const owner = s.staff.find((x) => x.role === 'owner'), ownerLeft = owner ? sim.workRemaining(owner) : 0;
     // MI R2 Operate: Today (yard status, work queue, requests, feedback), Team (staff, hire, manager), Property (overlays, carts, policies).
     const C = []; const chunk = (view, html) => { if (html) C.push({ view, html }); };
+    if(s.tenantExperience===2 && this.careEnabled()) {
+      const help=this.moveQuiet===sim.day?'':movingEntry(movingOffers(sim));
+      const care=this.careButton();
+      if(help||care)chunk('Today','<h3>People</h3>'+help+care);
+    }
     chunk('Today', this.dailyBriefHtml() + this.yardStatusHtml() + this.diagnosticLinkHtml());
     let h = this.hubCardHtml() + `<h3>Work queue (${tasks.length})</h3>${this.statusLegendHtml()}<div class="list">`;
     if (!tasks.length) h += `<p class="note">Nothing waiting. Equipment wear, move-outs, dirt and stranded carts create work here.</p>`;
@@ -2840,6 +2848,36 @@ export class UI {
       ${notes.map(x=>`<p>${esc(x)}</p>`).join('')}
       ${links?`<button class="btn sm" data-a="yardUnit" data-v="${u.id}">Inspect unit ${u.num}</button>`:''}</div>`;
   }
+  personCard(id) {
+    const sim=this.sim,s=sim.s,l=s.leases[id];
+    if(!l || !s.tenants[l.tenant] || s.objects[l.unit]?.lease!==l.id)return;
+    const u=s.objects[l.unit],t=s.tenants[l.tenant],d=detail(s,l),p=d.p;
+    const last=l.connection?.last, events=(s.customerAccounts[t.accountId]?.events||[]).filter(e=>e.leaseId===id).slice(-4).reverse();
+    const moves=this.moveQuiet===sim.day||!this.careEnabled()?[]:movingOffers(sim).filter(q=>q.unit===u.num);
+    const call=this.careEnabled()?tenantCalls(sim).find(q=>q.unit===u.num):null;
+    const action=(a,v,text)=>`<button class="btn pri" data-a="${a}" data-v="${v}">${text}</button>`;
+    const primary=call?action('careOpen',call.id,'Review call'):moves.length?action('moving',moves.length===1?moves[0].key:'list','Offer help'):
+      t.sat<.72||l.reading?.low<.72||l.rentNotice?action('peopleInspect',u.id,'Inspect unit'):'<small>No action needed</small>';
+    const bars=d.measurements.map(([k,v])=>{
+      const measured=Number.isFinite(v), flag=k==='Space'||k==='Protection';
+      const text=!measured?'—':k==='Space'?'Tight fit':k==='Protection'?(v?'Separated':'Together'):pct(v);
+      return `<div class="measure"><span>${k}</span>${measured&&!flag?`<meter aria-label="${k}" min="0" max="1" value="${v}"></meter>`:'<span></span>'}<b>${text}</b></div>`;
+    }).join('');
+    this.pauseForPopup('modal');
+    const box=this.$('modal');
+    box.innerHTML=`<div class="modal-bg"><section class="modal move-panel tenant-card" role="dialog" aria-modal="true" aria-label="Tenant record">
+      <h2 tabindex="-1">${esc(t.name)} · ${u.num}</h2><div class="move-body">
+      <h3>Who</h3><b>${p.personality} · ${p.life}</b><p>“${t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice}”</p>
+      <p>${u.size} · $${l.rent}/mo · $${Math.round(sim.marketRent(u))} market · ${Math.max(0,sim.day-l.start)} days</p>
+      <p>Visits · ${d.visits}</p>
+      <h3>Belongings</h3><p>${d.items.join(' · ')}</p><p>Bulky ${d.items[0].toLowerCase()} · fragile glass · ${p.kit} ${d.location}</p>
+      <h3>Satisfaction · ${pct(t.sat)}</h3><p>Extra weight · ${priorities(t,l)}</p>
+      ${explain(l).map(x=>`<p>${esc(x)}</p>`).join('')}${bars}<small>Latest observations · — means no reading. Protection describes glass placement.</small>
+      <h3>Memory</h3>${last?`<p>Day ${last.day} · ${esc(last.note)}${last.returned?' · Back day '+last.returned:''}</p>`:''}
+      ${events.filter(e=>e.kind!=='help'||e.note!==last?.note).map(e=>`<p>Day ${e.day} · ${esc(e.note)}</p>`).join('')||(!last?'No service recorded yet.':'')}
+      </div><footer><button data-a="modalClose">Back</button>${primary}</footer></section></div>`;
+    box.querySelector('h2').focus({preventScroll:true});
+  }
   peopleHtml() {
     const s=this.sim.s, mode=this.peopleMode||'recent';
     const active=Object.values(s.leases).filter(l=>s.tenants[l.tenant] && s.objects[l.unit]);
@@ -2849,16 +2887,22 @@ export class UI {
     const here=new Set(present(s).map(a=>a.tenant));
     const moves=this.moveQuiet===this.sim.day || !this.careEnabled()?[]:movingOffers(this.sim);
     const groups=[
-      ['recent','Latest',active],
+      ['recent','Attention',active],
       ['risk','Below 72%',active.filter(risk)],
       ['here','On site',active.filter(l=>here.has(l.tenant))],
       ['back','Returned',active.filter(l=>l.connection?.last?.returned)],
       ['cost','Rent value',active.filter(l=>l.reading?.lowest==='value'||l.rentNotice)],
       ['site','Facility',active.filter(l=>l.reading?.low<.72 && l.reading.lowest!=='value')]
     ];
+    const decisions=new Set((this.careEnabled()?tenantCalls(this.sim):[]).map(x=>x.unit));
+    const service=new Set(moves.map(x=>x.unit));
+    const rank=l=>decisions.has(s.objects[l.unit].num)||l.status!=='current'||l.rentNotice?0:
+      l.connection?.last?.returned>=this.sim.day-6?1:risk(l)?2:service.has(s.objects[l.unit].num)?3:4;
+    const counts=new Map();
+    for(const l of active)if(l.reading)counts.set(l.reading.lowest,1+(counts.get(l.reading.lowest)||0));
     const list=(groups.find(g=>g[0]===mode)||groups[0])[2];
     const recent=l=>Math.max(l.reading?.day||0,l.outcome?.day||0,l.connection?.last?.returned||0);
-    list.sort((a,b)=>mode==='risk'?sat(a)-sat(b):mode==='back'?b.connection.last.returned-a.connection.last.returned:recent(b)-recent(a)||sat(a)-sat(b));
+    list.sort((a,b)=>mode==='risk'?sat(a)-sat(b):mode==='back'?b.connection.last.returned-a.connection.last.returned:rank(a)-rank(b)||(rank(a)===2?sat(a)-sat(b):recent(b)-recent(a))||sat(a)-sat(b));
     const start=Math.min(this.peoplePage||0,Math.floor(Math.max(0,list.length-1)/5)*5);
     const nav=(k,label)=>`<button class="btn sm" data-a="peoplePage" data-v="${k}">${label}</button>`;
     const sites=(this.g.company?.props||[]).map(({name,sim},i)=>{
@@ -2868,11 +2912,19 @@ export class UI {
     }).join('');
     return `<section class="tenant-focus"><h3>People behind the doors</h3>
       <p class="note">Below 72% satisfaction, moving out becomes more likely. A visit counts for 18%, a monthly rent and security check for 4%. Priorities give a reading extra weight.</p>
+      <details data-yard-detail="people-trends"><summary>Property trends · ${active.length} rentals</summary>
+      <p>Below 72% · ${groups[1][2].length} / 72–89% · ${active.filter(l=>sat(l)>=.72&&sat(l)<.90).length} / 90%+ · ${active.filter(l=>sat(l)>=.9).length}</p>
+      <p>Weakest readings · ${[...counts].map(([k,n])=>k+' '+n).join(' · ')||'None yet'}</p>
+      <p>Active rentals with a recorded service return in 30 days · ${active.filter(l=>(l.connection?.lastReturn||l.connection?.last?.returned)>this.sim.day-30).length}</p></details>
       ${movingEntry(moves)}
       <div class="row wrap">${groups.map(([id,label,rows])=>`<button class="btn sm ${mode===id?'pri':''}" aria-pressed="${mode===id}" data-a="peopleMode" data-v="${id}">${label} · ${rows.length}</button>`).join('')}</div>
       ${list.slice(start,start+5).map(l=>{
         const t=s.tenants[l.tenant],p=profile(t,l);
-        return `<details data-yard-detail="tenant-${l.id}"><summary>${esc(t.name)} · ${s.objects[l.unit].num} · ${pct(t.sat)}<br>${p.life} · ${p.kit}</summary>${this.personHtml(l)}</details>`;
+        const d=detail(s,l),m=l.connection?.last;
+        const mark=decisions.has(s.objects[l.unit].num)?'Call · ':service.has(s.objects[l.unit].num)?'Moving help · ':l.rentNotice?'Rate notice · ':'';
+        return `<button class="person-row" data-a="personCard" data-v="${l.id}"><b>${mark}${esc(t.name)} · ${s.objects[l.unit].num} · ${pct(t.sat)}</b>
+          <span>${p.life} · ${d.weak==='awaiting review'?d.weak:'Weakest · '+d.weak}</span>
+          <small>${m?'Day '+m.day+' · '+esc(m.note)+(m.returned?' · Back day '+m.returned:''):p.kit+' · '+d.location}</small></button>`;
       }).join('')||'<p>No matching rentals here.</p>'}
       <div class="row wrap">${start?nav(start-5,'Previous'):''}${start+5<list.length?nav(start+5,'Next rentals'):''}</div>
       ${sites?`<details data-yard-detail="people-sites"><summary>Other properties needing attention</summary>${sites}</details>`:''}</section>`;
@@ -2915,22 +2967,22 @@ export class UI {
       const effects = [d >= 30 && ['pastdue', 'delinquent', 'lien'].includes(L.status) ? 'Lien notice: sends the legal notice for unpaid rent; the account then shows its auction-eligible day.' : '', ['pastdue', 'delinquent', 'lien', 'notice'].includes(L.status) && !L.planTried ? 'Offer plan: sets a balance-due day; regular rent still bills during the plan.' : '', L.status === 'auction' ? 'Pull from auction: removes the lot from the next auction.' : ''].filter(Boolean);
       rows.push(`<div class="item stack" data-account-lease="${L.id}"><div class="grow"><div class="acct"><b>${esc(u.name)} · ${esc(tn ? tn.name : 'Tenant')}</b>${this.stagePill(L)}${u.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : ''}</div><small>${d} days late · owes ${money(sim.owed(L))}${when}</small>${accountLine}${planDetails}${effects.length ? `<small class="effects">${effects.map(esc).join(' ')}</small>` : ''}${history(accountOf.get(L.id))}</div><div class="row wrap acts">${acts.join('')}<button class="btn sm" data-a="sel" data-v="${u.id}">View</button></div></div>`);
     }
-    if(late.length && people)rows.push(people);
+    if(late.length && people)h=people+h;
     const behindN = (a) => (a.leaseIds || []).filter((id) => lateIds.has(id)).length; // accounts with a late rental first (action needed)
     accounts.sort((a,b) => behindN(b) - behindN(a) || (b.events?.at(-1)?.day ?? 0) - (a.events?.at(-1)?.day ?? 0) || (b.leaseIds?.length || 0) - (a.leaseIds?.length || 0) || String(a.id).localeCompare(String(b.id)));
     // Every account is listed with all of its rentals, including accounts with a late rental (the late row above carries the actions).
     const totalRows=rows.length+accounts.length;
     for (const a of accounts) {
-      if(!this.accountListAll && rows.length>=Math.max(8,late.length+(people?1:0)))break;
+      if(!this.accountListAll && rows.length>=Math.max(8,late.length))break;
       const active = (a.leaseIds || []).map(id => s.leases[id]).filter(Boolean), behind = active.filter((L) => lateIds.has(L.id)).length;
       const units = active.map(L => `${s.objects[L.unit]?.num ?? L.unit}${lateIds.has(L.id) ? ` (${sim.stageOf(L).toLowerCase()})` : ''}`).join(', ');
       const events = (a.events || []).slice(-5).reverse();
       rows.push(`<details class="item customer-account" data-account="${esc(String(a.id))}"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}${behind ? ` · ${behind} behind` : ''}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${active.map(L=>`<p class="note">${esc(rentalSummary(s,L))}</p>`).join('')}${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`);
     }
     if (accounts.length) h += `<p class="note">${accounts.length} property-specific customer accounts. Each rental has separate billing and collections. Most recent history is factual, not a loyalty score.</p>`;
-    const cap = Math.max(8,late.length+(people?1:0));
+    const cap = Math.max(8,late.length);
     if (rows.length) h += `<div class="list tenant-list">${(this.accountListAll ? rows : rows.slice(0, Math.max(cap, late.length))).join('')}</div>`;
-    if (totalRows > Math.max(cap, late.length)) h += `<button class="btn sm" data-a="accountList">${this.accountListAll ? 'Show fewer' : `Show all ${totalRows-(late.length && people?1:0)} tenants and accounts`}</button>`;
+    if (totalRows > Math.max(cap, late.length)) h += `<button class="btn sm" data-a="accountList">${this.accountListAll ? 'Show fewer' : `Show all ${totalRows} tenants and accounts`}</button>`;
     const A = s.auction; const res = A && (A.result || A.prev);
     if (A && !A.done) h += `<p class="note"><b>Next auction:</b> Day ${A.day}, 10 AM at the office · ${late.filter((L) => L.status === 'auction').length} lot(s)</p>`;
     if (res && res.sold && res.sold.length) h += `<p class="note">Last ${res.mode === 'auction' ? 'auction' : 'clean-out'}: ${res.sold.map((x) => `Unit ${x.num}${res.mode === 'auction' ? ' ' + money(x.price) : ''}`).join(', ')}${res.mode === 'auction' ? ` · total ${money(res.total)}` : ''}</p>`;
@@ -3235,7 +3287,10 @@ export class UI {
   renderFeed(force = false) {
     const s = this.sim.s; this.sim.syncRequestHandling();
     const officeOpen = this.sim.hour >= OFFICE_HOURS[0] && this.sim.hour < OFFICE_HOURS[1];
-    const moves = this.moveQuiet!==this.sim.day && this.careEnabled() ? movingOffers(this.sim) : [];
+    const moves = this.moveQuiet!==this.sim.day && this.careEnabled()
+      ? movingOffers(this.sim).filter(q=>q.key.split('-')[0]!==this.passedVisit) : [];
+    const badge=this.$('peopleBadge');
+    if(badge)badge.hidden=!(moves.length || this.careEnabled() && tenantCalls(this.sim).length);
     const pending = !moves.length && this.welcomeQuiet!==this.sim.day && this.careEnabled() ? nextWelcome(this.sim) : null;
     // One featured reservation per property/day. The Hub keeps later arrivals available.
     this.welcomeSpotlights ||= new WeakMap();
@@ -3424,7 +3479,19 @@ export class UI {
       case 'refuse': break;
       case 'gate': this.sfx('gate'); break;
       case 'keypad': this.sfx('keypad'); break;
-      case 'rollup': if (this.rend.view !== 'ext' || !(e.f > 0)) this.sfx('rollup'); break;
+      case 'rollup': {
+        if (this.rend.view !== 'ext' || !(e.f > 0)) this.sfx('rollup');
+        // The first genuine offer may be shorter than a regular HUD interval.
+        // Only open on a running, unobstructed yard. Pass resumes normal time.
+        if(e.open && s.tenantExperience===2 && !s.peopleIntro && s.speed>0 && !this.title &&
+            !this.tab && !this.tool && !this.sel && !this.modalOpen() && !s.convos.length &&
+            this.moveQuiet!==this.sim.day && this.careEnabled() && movingOffers(this.sim).length) {
+          s.peopleIntro=true;
+          this.renderFeed(true);
+          moveAction(this,'list');
+        }
+        break;
+      }
       case 'cart_take': case 'cart_return': this.sfx('cart'); break;
       case 'elevator': this.sfx('chime'); break;
       case 'work_start': case 'work_tick': this.sfx('work'); break;
@@ -4759,23 +4826,6 @@ export class UI {
     const open = s.tasks.filter((t) => !t.assigned);
     const rep = open.filter((t) => (t.type === 'repair') && s.objects[t.obj]).sort((a, b) => b.pri - a.pri)[0];
     if (rep) { const d = sim.taskDelegation(rep); return T(`${sim.objName(s.objects[rep.obj])} needs repair. ${d && d.status === 'missing' ? 'A Tech can handle repairs for you.' : d ? d.message : 'Review repair options.'}`, { sel: rep.obj }); }
-    // Short visits can fit between two HUD updates at 4x. Show a factual
-    // receipt in the existing coach. Never hold the visitor or the work offer.
-    if(s.tenantExperience===2 && hubSettings().offers && s.open && s.cash>=0 && !s.convos.length && this.moveQuiet!==sim.day) {
-      this.met ||= new WeakMap();
-      const now=performance.now(), seen=this.met.get(sim), receipt=sim.lastEncounter;
-      const current=present(s)[0];
-      const fresh=receipt && s.t-receipt.at<=1440 && s.objects[receipt.unit]?.lease===receipt.lease;
-      const person=current || (fresh?receipt:null);
-      if(person && (!seen || (seen.id!==person.id && now-seen.start>=30000 && seen.day!==sim.day))) {
-        const unit=s.objects[person.unit];
-        this.met.set(sim,{day:sim.day,id:person.id,start:now,lease:unit.lease,unit:unit.id,
-          text:encounter(s,person)});
-      }
-      const card=this.met.get(sim);
-      if(card && now-card.start<5500 && s.objects[card.unit]?.lease===card.lease)
-        return T(card.text,{sel:card.unit,person:card.id},'ok');
-    }
     const mr = open.find((t) => t.type === 'makeready' && s.objects[t.obj]);
     if (mr && this.g?.rend?.premium?.starterFront && mr.obj===s.unitRoles.mapleTurnover)
       return T('Unit 1007 · Inspect & clean to rent again', { sel: mr.obj });
@@ -4819,11 +4869,6 @@ export class UI {
   issueBtn(label, tool) { return `<button class="btn sm" data-a="goTool" data-v="${tool}">${label}</button>`; }
   runCoach() {
     const a = this.coachAct; if (!a) return; this.sfx('click');
-    if (a.person) {
-      const card=this.met?.get(this.sim);
-      if(!card || card.id!==a.person || this.sim.s.objects[card.unit]?.lease!==card.lease)return;
-      card.start=performance.now()-5500;
-    }
     if (a.project) { this.viewProject(a.project); return; }
     if (a.tab) { if (a.cat) this.cat = a.cat; this.select(null); this.setTab(a.tab); if (a.section) this.jumpSection(a.section); return; }
     const sel = a.sel ?? a.dirt;
@@ -4854,6 +4899,16 @@ export class UI {
       }
       if (o.unpowered) add('power', o);
     }
+    const r=sim.returnReceipt;
+    if(r && s.objects[r.unit]?.lease===r.lease && s.t-r.at<1440 && !this.title && !this.modalOpen() &&
+        !this.toasts?.length && !s.convos.length && hubSettings().offers && !this.$('feed')?.querySelector?.('.inbox-chip')) {
+      sim.returnReceipt=null;
+      this.reunion={sim,r,end:performance.now()+2500};
+      this.toast(r.text,'good');
+    }
+    const pulse=this.reunion;
+    if(pulse?.sim===sim && performance.now()<pulse.end && s.objects[pulse.r.unit]?.lease===pulse.r.lease)
+      add('reunion',s.objects[pulse.r.unit],{key:pulse.r.id});
     this.pinList = pins.slice(0, 40);
   }
   // PX-02A: roof height of a pin's object (in EXT view a unit under a building roof uses that roof).
@@ -5476,11 +5531,14 @@ export class UI {
     this.care.choice = selected ? choice : null;
     const button = (a,label,v='',primary=false) => `<button class="btn ${primary?'pri':''}" data-a="${a}" data-v="${v}">${esc(label)}</button>`;
     const facts = `<div class="care-prices"><span>Current/mo<b>${money(q.rent)}</b></span><span>Market/mo<b>${money(q.market)}</b></span><span>New ask/mo<b>${money(q.ask)}</b></span></div>`;
+    const lease=Object.values(this.sim.s.leases).find(l=>this.sim.s.objects[l.unit]?.num===q.unit);
+    const tenant=lease && this.sim.s.tenants[lease.tenant], persona=tenant && profile(tenant,lease);
+    const bio=persona?`<small>${persona.life} · ${persona.kit} · ${priorities(tenant,lease)}</small>`:'';
     const record = q.history.map(t=>`<small>${esc(t)}</small>`).join('');
     const box = this.$('modal');
     box.innerHTML = `<div class="modal-bg"><div class="modal care" role="dialog" aria-modal="true" aria-label="${q.kind}">
       <div class="row"><h2 style="flex:1">${q.kind}</h2><button class="x" data-a="modalClose" aria-label="Return to normal handling">${I.x}</button></div>
-      <div class="care-site">${esc(this.g.metaName() || 'Property')} · Unit ${esc(String(q.unit))}<br><b>${esc(q.name)}</b> · ${q.days} days here</div>
+      <div class="care-site">${esc(this.g.metaName() || 'Property')} · Unit ${esc(String(q.unit))}<br><b>${esc(q.name)}</b> · ${q.days} days here${bio}</div>
       ${selected ? `<h3>Confirm with tenant</h3><b>${esc(selected[0])}</b><p>${esc(selected[1])}</p>${facts}
         ${button('careConfirm','Confirm response','',true)}${button('careListen','Compare options')}` :
         listen ? `${facts}<p>${esc(q.insight)}</p><small>A month vacant costs about ${money(q.ask)} in missed asking rent. A replacement may take longer.</small>

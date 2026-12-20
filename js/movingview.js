@@ -6,7 +6,7 @@ const title={6:'Load cart',17:'Transfer',22:'Organize'};
 const button=(value,text,attr='')=>`<button data-a="moving" data-v="${value}" ${attr}>${text}</button>`;
 export function movingEntry(offers) {
   if(!offers.length) return '';
-  return `<button class="btn pri move-entry" data-a="moving" data-v="list">Moving help · ${escapeText(offers[0].name)} · ${offers[0].unit} · ${offers.length} option${offers.length===1?'':'s'}</button>`;
+  return `<button class="btn pri move-entry" data-a="moving" data-v="list">${escapeText(offers[0].name)} · ${offers[0].unit} · Help with glass</button>`;
 }
 export function cancelMoving(ui) {
   if(ui.moving) leaveMove(ui.moving.sim,ui.moving.token);
@@ -16,14 +16,17 @@ function panel(ui,name,body,actions='',focus) {
   const root=ui.$('modal'), top=root.querySelector('.move-body')?.scrollTop||0;
   root.innerHTML=`<div class="modal-bg"><section class="modal move-panel" role="dialog" aria-modal="true" aria-label="${name}">
     <h2 tabindex="-1">${name}</h2><div class="move-body">${body}</div>
-    <footer>${button('close',actions?'Cancel':'Done')}${actions}</footer></section></div>`;
+    <footer>${button('close',actions?'Pass':'Done')}${actions}</footer></section></div>`;
   if(focus) root.querySelector('.move-body').scrollTop=top;
   (root.querySelector('[data-v="'+focus+'"]')||root.querySelector('h2')).focus({preventScroll:true});
 }
 
 export function moveAction(ui,v) {
   const sim=ui.sim;
-  if(v==='close') {ui.closeModal();ui.renderFeed(true);return;}
+  if(v==='close') {
+    const key=ui.moving?.q?.key || ui.$('modal').querySelector('.move-list button')?.dataset.v;
+    if(key)ui.passedVisit=key.split('-')[0];
+    ui.closeModal();ui.renderFeed(true);return;}
   if(v==='list') {
     cancelMoving(ui);
     ui.requestPanel=false;
@@ -31,9 +34,11 @@ export function moveAction(ui,v) {
     const offers=movingOffers(sim);
     const rows=offers.map(q=>button(q.key,`<b>${title[q.id]} · ${q.unit}</b> ${escapeText(q.name)} ${q.id===17?
       '→ '+q.dest+' · drive-up · $'+q.price+'/mo':q.id===6?'· Cart '+q.cart:'· Clear my aisle'}`)).join('');
-    panel(ui,'Moving requests',`<p>Paused · One service per visit. Tenants continue on their own if you pass.</p>
+    panel(ui,offers.length?`${escapeText(offers[0].name)} · ${offers[0].unit}`:'Moving requests',`
+      ${offers.length?`<p>“${offers[0].p.voice} ${offers[0].p.ask}”</p>`:''}
+      <p>Operate · People · One service per visit. Pass without penalty. Tenants continue on their own.</p>
       <div class="move-list">${rows||'No current requests.'}</div>
-      <p>Transfers need a bulky cart visit and a ready drive-up of the same size and climate at or below current rent. Otherwise the tenant stays.</p>
+      ${offers.some(o=>o.id===17)?'<p>Transfer keeps size and climate at or below current rent.</p>':''}
       <p>Drafts reset on close or reload. Confirmed work stays in your save.</p>`,button('quiet','Quiet today'));
     return;
   }
@@ -50,7 +55,20 @@ export function moveAction(ui,v) {
   if(v==='owner'||v==='staff') {
     const r=sim.dispatch({type:'moving',token:d.token,plan,delegate:v==='staff',escort:d.escort});
     cancelMoving(ui);
-    panel(ui,r.ok?'Work confirmed':'Plan released',`<p>${r.msg}</p>`);
+    const service=r.ok && sim.s.leases[q.lease]?.connection?.last;
+    // Illustrate the confirmed handoff in the receipt. This is not a
+    // second yard actor, a movement instruction or a claim about travel.
+    const handoff=`<svg class="handoff-art" viewBox="0 0 230 76" aria-hidden="true">
+      <rect x="65" y="2" width="100" height="68" rx="3" fill="#e1c6a8"/>
+      <path stroke="#bd7747" stroke-width="5" d="M70 13h90M70 21h90M70 29h90M70 37h90"/>
+      <rect x="70" y="42" width="90" height="27" fill="#473d36"/>
+      <path stroke="#616155" stroke-width="3" d="M8 70h214"/>
+      <g fill="#466284"><circle cx="55" cy="19" r="10"/><rect x="43" y="30" width="25" height="38" rx="6"/></g>
+      <g fill="#236a5b"><circle cx="175" cy="19" r="10"/><rect x="162" y="30" width="25" height="38" rx="6"/></g>
+      <path stroke="#466284" stroke-width="8" d="M60 35l25 10"/><path stroke="#236a5b" stroke-width="8" d="M170 35l-25 10"/>
+      <g class="passing"><rect x="94" y="27" width="42" height="30" rx="2" fill="#eca950" stroke="#784721"/><path stroke="#fff0c8" stroke-width="5" d="M115 27v14"/><g fill="#ebbb93"><circle cx="94" cy="46" r="5"/><circle cx="136" cy="46" r="5"/></g></g></svg>`;
+    const receipt=service?`${handoff}<div class="handoff"><b>${escapeText(q.name)}</b><b>${escapeText(service.by)}</b></div><p>${escapeText(service.note)}</p>`:'';
+    panel(ui,r.ok?'Work confirmed':'Plan released',`${receipt}<p>${r.msg}</p>`);
     return;
   }
   let note='';
@@ -94,12 +112,20 @@ export function moveAction(ui,v) {
     ${q.wait} → ${f.wait} visit min · up to +${f.gain} satisfaction pts<br>
     ${f.owner?'Owner '+(f.minutes+f.terms)+' min':'Owner unavailable'} · Porter ${f.porter?escapeText(f.porter.name)+' '+f.minutes+'m':'out'}${f.terms?' · Manager '+(f.manager?'10m':'out'):''}`:'Place all four groups. No loose stacks.';
   const trips=box.cart?[0,1].map(i=>button('trip:'+i,`Trip ${i+1} · ${f.weights[i]}/8`,`aria-pressed="${d.trip===i}"`)).join(''):`<b>Load ${f.weights[0]}/10</b>`;
-  panel(ui,`${title[q.id]} · ${q.unit}`,`
-    <b>${q.size} · ${q.access} F${q.floor} ${q.cart?'· Cart '+q.cart:''}</b>
-    ${quote}<p><b>${escapeText(q.name)}</b> · ${q.p.personality} · ${q.p.life}<br>“${q.p.voice} ${q.p.ask}”</p>
+  const option=(care,label)=>{
+    const fit=forecast(sim,q,arrange(box,care),d.escort);
+    return button('assist:'+Number(care),`${label}<br>${fit.minutes+fit.terms} min · +${fit.gain} pts max<br>${fit.trips} trip${fit.trips===1?'':'s'} · ${fit.safe?'glass apart':'glass exposed'}`);
+  };
+  const available=f.trips?f:forecast(sim,q,arrange(box,false),d.escort);
+  const porter=available.porter;
+  const coverage=porter?`Porter ${escapeText(porter.name)} · ${Math.round(60*sim.workRemaining(porter))} work min left${q.lastWorker===porter.id?' · helped last time':''}`:'No free porter for this plan';
+  panel(ui,`${escapeText(q.name)} · ${q.unit}`,`
+    <b>${title[q.id]} · ${q.size} · ${q.access} F${q.floor} ${q.cart?'· Cart '+q.cart:''}</b>
+    ${quote}<p>${q.p.personality} · ${q.p.life}<br>“${q.p.voice} ${q.p.ask}”</p>
     ${q.previous?`<p>Last time · ${escapeText(q.previous)}${q.ready?' · Kit already handy saves 5 min on a handy layout.':''}</p>`:''}
-    <small>${request}</small>
-    <div class="move-row">${button('assist:0','Quick layout')}${button('assist:1','Protect glass')}</div>
+    <small>${q.weights}<br>${request}</small>
+    <p>${coverage}${q.id===17?' · Manager approval uses 10 min':''}. Delegating preserves owner minutes.</p>
+    <div class="move-row">${option(false,'Quick layout')}${option(true,'Protect glass')}</div>
     <div class="move-row">${items}</div>
     <div class="move-row">${trips}${button('turn',d.turn?'Vertical':'Rotate',selected.w===1?'disabled':'')}${button('undo','Undo',d.undo.length?'':'disabled')}${button('reset','Reset')}</div>
     <div role="status" class="move-note">${note||'Tap a space for '+selected.name+' · '+(d.turn?'vertical':'across')}</div>
@@ -107,6 +133,6 @@ export function moveAction(ui,v) {
     <center>${box.cart?'Cart handle':'↓ Door'}</center>
     ${box.cart?`<div class="move-row">${button('escort',d.escort?'Escort if reachable · +5 min':'Tenant returns cart · Tap to escort (+5 min)',`aria-pressed="${!!d.escort}"`)}</div>`:''}
     <small>${d.plan.map((p,i)=>p?box.items[i].name+' · row '+(1+Math.floor(p.at/cols))+', column '+(1+p.at%cols)+(p.turn?' vertical':''):'').filter(Boolean).join(' / ')}</small>
-    <small>Tap any item to move it. Staff use the same layout. Extra care takes time. Exposed glass earns less goodwill, never a damage fee.</small>`,
+    <small>Pass without penalty. Tap any item to move it. Staff use the same layout. Extra care takes time. Exposed glass earns less goodwill, never a damage fee.</small>`,
     `<div class="move-totals" aria-live="polite">${status}</div>${button('staff','Delegate',f.delegate?'':'disabled')}${button('owner','Confirm',f.owner?'':'disabled')}`,v==='open'?null:v);
 }
