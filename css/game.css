@@ -2007,3 +2007,10 @@ body.premium-ui #hubfp .hm-panel[data-bay="1007"]:has(details[open]) {
 .handoff {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 4px}
 .handoff-art {width:100%; max-height:100px; display:block}
 @media(prefers-reduced-motion:no-preference){.handoff-art .passing {animation:parcel 1.2s ease-in-out 1} @keyframes parcel{from{transform:translateX(-14px)}to{transform:translateX(14px)}}}
+
+#catchDecision:not([hidden]) {
+  position:absolute; bottom:calc(var(--safe-b) + 82px); left:50%; transform:translateX(-50%);
+  z-index:9; pointer-events:auto; min-height:44px; width:max-content; max-width:90vw;
+  padding:8px 16px; background:var(--ink); color:var(--yellow); border-radius:22px;
+  border:1px solid currentColor; font-size:14px; font-weight:700;
+}

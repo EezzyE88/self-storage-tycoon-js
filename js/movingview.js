@@ -21,7 +21,7 @@ function panel(ui,name,body,actions='',focus) {
   (root.querySelector('[data-v="'+focus+'"]')||root.querySelector('h2')).focus({preventScroll:true});
 }
 
-export function moveAction(ui,v) {
+export function moveAction(ui,v,target,elapsed) {
   const sim=ui.sim;
   if(v==='close') {
     const key=ui.moving?.q?.key || ui.$('modal').querySelector('.move-list button')?.dataset.v;
@@ -32,10 +32,12 @@ export function moveAction(ui,v) {
     ui.requestPanel=false;
     ui.pauseForPopup('modal');
     const offers=movingOffers(sim);
+    if(target)offers.sort((a,b)=>Number(b.key===target)-Number(a.key===target));
     const rows=offers.map(q=>button(q.key,`<b>${title[q.id]} · ${q.unit}</b> ${escapeText(q.name)} ${q.id===17?
       '→ '+q.dest+' · drive-up · $'+q.price+'/mo':q.id===6?'· Cart '+q.cart:'· Clear my aisle'}`)).join('');
     panel(ui,offers.length?`${escapeText(offers[0].name)} · ${offers[0].unit}`:'Moving requests',`
       ${offers.length?`<p>“${offers[0].p.voice} ${offers[0].p.ask}”</p>`:''}
+      ${target?'<p><b>Paused · '+elapsed+' min advanced</b> · '+offers[0].wait+' game minutes left for this visit.</p>':''}
       <p>Operate · People · One service per visit. Pass without penalty. Tenants continue on their own.</p>
       <div class="move-list">${rows||'No current requests.'}</div>
       ${offers.some(o=>o.id===17)?'<p>Transfer keeps size and climate at or below current rent.</p>':''}

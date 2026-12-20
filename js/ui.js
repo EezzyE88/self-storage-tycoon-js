@@ -1,3 +1,4 @@
+import {CatchDecision} from './catch.js';
 import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
 import { nextWelcome } from './welcome.js';
 import { welcomeEntry, welcomeAction, cancelWelcome } from './welcomeview.js';
@@ -250,6 +251,10 @@ export class UI {
       </nav>
       <div id="modal"></div>`;
     this.$ = (id) => document.getElementById(id);
+    if(typeof location!=='undefined' && new URLSearchParams(location.search).get('catch')==='1'){
+      this.root.insertAdjacentHTML('beforeend','<button hidden id="catchDecision" data-a="catchDecision" title="Next moving request within one day"></button>');
+      this.catchDecision=new CatchDecision(this);
+    }
     this.root.addEventListener('click', (e) => this.onClick(e));
     // Let native button activation handle Enter/Space without invoking the game clock/build shortcuts.
     this.$('careerGoal').addEventListener('keydown', e => this.careerGoalKeydown(e));
@@ -314,6 +319,7 @@ export class UI {
   // Temporary UI pauses (panels, dialogs, reviews, requests, banners, rotation) remember the speed in force when the
   // first one opened and restore exactly that when the last one closes. A manual Pause is never overridden.
   pauseForPopup(kind) {
+    this.catchDecision?.stop();
     this.reserveWait?.interrupt('Paused for '+kind+'.');
     this.syncPopupProperty();
     if (this.title) return;
@@ -336,6 +342,7 @@ export class UI {
   // One path for every explicit speed request (buttons and number keys). Run speeds stay inert while a blocking
   // pause holds time; with only the tutorial/scenario card open, a run speed closes the card and is applied.
   requestSpeed(v) {
+    this.catchDecision?.stop();
     this.reserveWait?.stop('You changed the clock.');
     v = +v;
     // An explicit run choice ends the Sandbox building pause; Confirm never does.
@@ -373,6 +380,7 @@ export class UI {
   // Space: during any temporary pause it always records a manual Pause (never a scheduled resume);
   // otherwise it is the ordinary Pause/1x toggle.
   spaceKey() {
+    if(this.catchDecision?.run){ this.catchDecision.stop('Stopped'); return 'pause'; }
     if(this.reserveWait?.stop('You paused waiting.'))return 'pause';
     if (this.popupBlocks?.size && !this.title) { this.popupResume = 0; return 'pause'; }
     this.do({ type: 'speed', v: this.sim.s.speed ? 0 : 1 }); return 'toggle';
@@ -384,6 +392,8 @@ export class UI {
     this.g.audio.unlock();
     const a = el.dataset.a, v = el.dataset.v;
     if (this.g.saveStartup) return;
+    if(a==='catchDecision')return this.catchDecision?.start();
+    this.catchDecision?.stop();
     if (a.startsWith('designer')) { this.g.designer?.action(a, v); return; }
     if (this.g.designer?.active && ['new','replaceYes','sandboxSetup','scenarios','loadOpen','restoreKept','archiveOpen','saveCode','saveFile','continue','acquire','switchProp','propertySale','ownerWorkHere'].includes(a)) { this.toast('Return to the title before changing your regular game.', 'bad'); return; }
     // PX-02D2: a property button acts only on the property it was rendered for (a sale can shift the list).
@@ -854,6 +864,7 @@ export class UI {
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
+    this.catchDecision?.passed.clear();
     this.peopleMode='recent';this.peoplePage=0;this.passedVisit=null;
     this.moveQuiet = null; this.hWalkKey = null; this.leaseOQ = null;
     this.leaveCare();
