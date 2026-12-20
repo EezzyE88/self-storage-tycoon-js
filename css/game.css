@@ -2064,3 +2064,12 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 #ui .move-grid .cargo.fits {outline:2px dashed currentColor;outline-offset:-4px}
 #ui .move-body>.btn {margin-block:4px;white-space:normal;min-height:44px;overflow-wrap:anywhere}
 #ui .chapter details button {min-height:44px;white-space:normal}
+
+/* Put the tenant's request and both costed choices above the plan. */
+.move-panel .spoken { border-left:4px solid #bb682a; padding:4px 9px; background:#fff2d9; color:#442c17 }
+.move-panel summary,.career-story summary { min-height:44px; padding:11px 3px; cursor:pointer; color:#155454; font-weight:700 }
+.move-panel .layouts button { border-top:4px solid #ac632e; background:#fff8ed }
+.move-panel .layouts button:last-child { border-color:#197366; background:#e2f3ed }
+.move-panel .layouts button:focus-visible,.move-panel summary:focus-visible { outline:3px solid #904909 }
+.career-story progress { width:100%; accent-color:#127265 }
+.career-story .chapter button { min-height:44px; white-space:normal; margin-block:3px }

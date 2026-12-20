@@ -478,6 +478,9 @@ export class UI {
         }
         break;
       }
+      case 'watchPerson':
+        if(+el.dataset.ptk===this.g.company.active)this.rhythm.watchPerson(+v);
+        break;
       case 'followAccount': {
         if(+el.dataset.ptk!==this.g.company.active)break;
         if(follow(this.sim,+v,el.dataset.on==='1')){
@@ -509,6 +512,9 @@ export class UI {
         if(site!==this.g.company.active)this.g.switchProperty(site);
         this.select(null);
         if(v==='decision' && this.sim.s.convos.length){this.renderFeed(true);this.showRequests();}
+        else if(v==='capacity'){
+          this.setTab('business',true);
+        }
         else if(v==='office'){
           const o=this.sim.objs('office')[0];
           if(o?.cstate!=='operating'){this.toast('Office unavailable');break;}
@@ -2737,8 +2743,8 @@ export class UI {
       const s=sim.s, requests=s.convos.filter(c=>!c.staffHandling);
       const held=s.tasks.filter(t=>t.unreachable||(!t.assigned&&!t.vendor&&!t.queued));
       const shortage=sim.financialPosition().netLiquid<0;
-      const visits=k===C.active&&this.careEnabled()&&this.moveQuiet!==sim.day?
-        movingOffers(sim).filter(q=>!this.rhythm?.declined(q)):[];
+      const visits=hubSettings().offers && (k!==C.active||this.moveQuiet!==sim.day) && s.tenantExperience===2?
+        movingOffers(sim).filter(q=>k!==C.active||!this.rhythm?.declined(q)):[];
       const leases=Object.values(s.leases), risk=leases.filter(l=>s.tenants[l.tenant]?.sat<.72);
       const go=(v,label)=>`<button class="btn" data-a="shiftGo" data-v="${v}"${this.ptAttr(k)}>${label}</button>`;
       const team=s.staff.map(st=>{
@@ -2753,23 +2759,28 @@ export class UI {
           ${book.used}m used · ${book.reserved}m reserved · ${book.available}m free
           ${book.afterHours?' · '+book.afterHours+'m after hours':''}</p>${locate}`;
       }).join('');
-      return {rank:100*Number(shortage)+50*Number(!!requests.length)+20*Number(!!held.length)+Number(!!risk.length),
+      const free=s.staff.filter(st=>st.role==='porter').reduce((n,st)=>n+staffLedger(sim,st).available,0);
+      const urgent=shortage||requests.length||visits.length||held.length||risk.length;
+      const folded=!urgent && k!==C.active;
+      return {urgent,rank:100*Number(shortage)+30*Number(!!visits.length)+50*Number(!!requests.length)+20*Number(!!held.length)+Number(!!risk.length),
         html:`<article class="chapter">
+        ${folded?`<details><summary>${esc(name)} · ${leases.length} rentals · ${money(s.cash)}</summary>`:''}
         <small>${k===C.active?'Viewing · ':''}${money(s.cash)} · ${leases.length} rentals</small><h3>${esc(name)}</h3>
         ${shortage?go('money','Review uncovered obligations'):''}
         ${requests.length?go('decision',requests.length+' waiting for you'):''}
         ${held.length?'<p>'+esc(held[0].label)+(held[0].unreachable?' · No route':' · Needs review')+'</p>':''}
-        ${visits.length?go('visit','Visit · '+esc(visits[0].name)):''}
+        ${visits.length?go('visit',esc(visits[0].name)+' · '+visits[0].wait+' min left'):''}
+        ${free&&visits.length?'<small>Porter capacity · '+free+' min before new assignments</small>':''}
         ${go('jobs',s.tasks.length+' jobs · '+held.length+' to review')}
         ${risk.length?`<button class="btn" data-a="peopleSite" data-v="${k}"${this.ptAttr(k)}>${risk.length} below 72% satisfaction</button>`:''}
         <details><summary>Team · ${s.staff.length} listed</summary>${team}
         ${sim.objs('office')[0]?.cstate==='operating'&&s.agents.some(a=>a.kind==='staff'&&a.hidden&&a.st==='office')?
           go('office','View office · team inside'):''}</details>
-        </article>`};
+        ${folded?'</details>':''}</article>`};
     }).sort((a,b)=>b.rank-a.rank);
     const root=this.$('modal');
     root.innerHTML=`<div class="modal-bg"><section class="modal move-panel" role="dialog" aria-modal="true" aria-label="Shift review">
-      <h2 tabindex="-1">Shift review</h2><div class="move-body">Day ${this.sim.day} · Paused for review. Opening a property keeps time paused.
+      <h2 tabindex="-1">Shift review</h2><div class="move-body">Day ${this.sim.day} · Paused · ${cards.filter(x=>x.urgent).length} of ${cards.length} properties to review
       ${cards.map(x=>x.html).join('')}</div><footer><button data-a="modalClose">Back</button><button data-a="careerStory">Career Stories</button></footer></section></div>`;
     root.querySelector('h2').focus();
   }
@@ -3018,6 +3029,7 @@ export class UI {
       ${story?`<article class="chapter"><small>${esc(this.g.company.props[this.g.company.active].name)} · F${1+(u.f||0)}</small>
       <h3>${esc(story.title)}</h3><p>${esc(story.line)}</p>
       <button class="btn" data-a="followAccount" data-on="${account.bookmark?0:1}" data-back="${+back}" data-v="${id}"${this.ptAttr(this.g.company.active)}>${account.bookmark?'Stop following':'Follow in Career Stories'}</button>
+      ${this.rhythm?.available()&&this.careEnabled()&&!moves.length?`<button class="btn" data-a="watchPerson" data-v="${id}"${this.ptAttr(this.g.company.active)}>${this.rhythm.watch===account?'Stop watching this tenant':'Pause at their next moving offer here'}</button>`:''}
       ${ambitions(this,account,id,esc,back)}<button class="btn" data-a="careerStory">All stories</button></article>`:''}
       <h3>Who</h3><b>${p.personality} · ${p.life}</b><p>“${t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice}”</p>
       <p>${u.size} · $${l.rent}/mo · $${Math.round(sim.marketRent(u))} market · ${Math.max(0,sim.day-l.start)} days</p>
@@ -3635,7 +3647,7 @@ export class UI {
         if (this.rend.view !== 'ext' || !(e.f > 0)) this.sfx('rollup');
         // The first genuine offer may be shorter than a regular HUD interval.
         // Only open on a running, unobstructed yard. Pass resumes normal time.
-        if(e.open && s.tenantExperience===2 && !s.peopleIntro && s.speed>0 && !this.title &&
+        if(e.open && !this.rhythm?.watch && s.tenantExperience===2 && !s.peopleIntro && s.speed>0 && !this.title &&
             !this.tab && !this.tool && !this.sel && !this.modalOpen() && !s.convos.length &&
             this.moveQuiet!==this.sim.day && this.careEnabled() && movingOffers(this.sim).length) {
           s.peopleIntro=true;
@@ -4748,9 +4760,10 @@ export class UI {
       if(step){
         const {gap,sites,rows,total}=step;
         h+=`<article class="chapter"><h3>Paths to ${esc(ti.next.name)}</h3>
+          <progress aria-label="Monthly rent target" max="${ti.next.roll}" value="${Math.min(ti.roll,ti.next.roll)}"></progress>
           <p>${gap?money(gap/100)+'/mo more in lease rent':'Rent target met'} · ${sites?sites+' more eligible sites':'Property target met'}</p>
           <p>${gap>total?'Filling every ready space at today’s asking rents would still leave '+money((gap-total)/100)+'/mo to go. Consider preparing idle units before building.':gap?'The ready spaces could cover the rent gap at current asking rents. Check demand before expanding.':'Keep an eye on renewals as you grow.'}</p>
-          <details><summary>Ready space by property</summary>${rows.map(p=>'<p>'+esc(p.name)+' · '+p.ready+' ready · '+money(p.potential/100)+'/mo asking</p>').join('')}
+          <details><summary>Ready space by property</summary>${rows.map((p,i)=>`<button class="btn" data-a="shiftGo" data-v="capacity"${this.ptAttr(company.props.findIndex(site=>site.sim===ti.eligible[i].sim))}>${esc(p.name)} · ${p.ready} ready · ${money(p.potential/100)}/mo asking · Business</button>`).join('')}
           Capacity only. Leasing and collection are not guaranteed.</details></article>`;
       }
       h+=journal(this,esc);

@@ -23,6 +23,17 @@ export class Rhythm {
     if(!q)return;
     this.passed.add(q.key.split('-')[0]);
   }
+  watchPerson(id){
+    const u=this.ui, account=accountFor(u.sim.s,id);
+    if(!account || !this.available() || !u.careEnabled())return;
+    const cancel=this.watch===account;
+    u.requestSpeed(0);
+    this.watch=cancel?false:account;
+    u.closeModal();
+    u.setTab(null);
+    u.select(null);
+    u.toast(cancel?'Visit watch off':'Choose a speed. Pause for '+account.name+' at this property.');
+  }
   hasFollow(){
     const s=this.ui.sim.s;
     return Object.values(s.leases).some(l=>accountFor(s,l.id)?.bookmark);
@@ -98,7 +109,12 @@ export class Rhythm {
     if(this.watch&&!this.run){
       const u=this.ui,s=u.sim.s;
       if(s.speed<=0||this.blocked()||!u.careEnabled()||u.moveQuiet===u.sim.day||s.convos.length)return;
-      const q=movingOffers(u.sim).find(v=>!this.declined(v));
+      const person=this.watch===true?null:this.watch;
+      if(person&&!person.leaseIds.some(id=>accountFor(s,id)===person)){
+        this.watch=false;
+        return u.toast('Visit watch ended · rental closed');
+      }
+      const q=movingOffers(u.sim).find(v=>!this.declined(v)&&(!person||accountFor(s,v.lease)===person));
       if(!q)return;
       this.watch=false;
       u.requestSpeed(0);
@@ -155,7 +171,7 @@ export class Rhythm {
       choices.querySelector('[data-v=visit]').disabled=!u.careEnabled()||u.moveQuiet===u.sim.day;
       const watch=choices.querySelector('[data-v=watch]');
       watch.disabled=!this.watch&&choices.querySelector('[data-v=visit]').disabled;
-      const text=this.watch?'Cancel visit watch':'Pause at next moving visit during play';
+      const text=this.watch?'Cancel visit watch'+(this.watch.name?' · '+this.watch.name:''):'Pause at next moving visit during play';
       if(watch.textContent!==text)watch.textContent=text;
       const followed=choices.querySelector('[data-v=follow]');
       followed.disabled=choices.querySelector('[data-v=visit]').disabled||!this.hasFollow();
@@ -166,6 +182,7 @@ export class Rhythm {
     const label=this.run?'Stop · '+(u.sim.s.t-this.run.start)+' / '+this.run.limit+' min':
       this.menu?'Close · stay paused':this.watch?'Watching · Advance':'Advance';
     if(button.textContent!==label)button.textContent=label;
-    button.setAttribute('aria-expanded',String(!!this.menu));
+    const expanded=String(!!this.menu);
+    if(button.getAttribute?.('aria-expanded')!==expanded)button.setAttribute('aria-expanded',expanded);
   }
 }

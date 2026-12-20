@@ -150,7 +150,7 @@ class Look {
     // Eye-level sky dome (drawn only in first person / photo views; the overhead camera never sees the horizon).
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: vert, fragmentShader: frag + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
-    this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.visible = false; R.scene.add(this.dome);
+    this.dome.frustumCulled = false; this.dome.renderOrder = 30; this.dome.visible = false; R.scene.add(this.dome);
     // The same sky, without tone mapping, rendered into a prefiltered environment map for image-based lighting.
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false,
@@ -264,6 +264,11 @@ export class PremiumPresentation {
     this.prev = { toneMapping: R.r.toneMapping, exposure: R.r.toneMappingExposure };
     R.r.toneMapping = THREE.NeutralToneMapping; // keeps the art-direction palette's hues (ACES shifts oranges to yellow)
     // Ground: painted plan keeps every gameplay marking; aggregate relief, contact occlusion and roughness come on top.
+    // Draw opaque architecture before the normal-mapped terrain and sky.
+    // Early depth rejection avoids shading covered land three times.
+    this.terrainOrder=[R.ground.renderOrder,R.outer.renderOrder];
+    R.ground.renderOrder=10;
+    R.outer.renderOrder=20;
     const gm = R.ground.material; this.groundPrev = { normalMap: gm.normalMap, roughnessMap: gm.roughnessMap, aoMap: gm.aoMap };
     gm.normalMap = this.S.asphalt.normal.clone(); gm.normalMap.repeat.set(R.sim.s.W / 2.5, R.sim.s.H / 2.5); gm.normalScale = new THREE.Vector2(0.55, 0.55);
     gm.roughnessMap = this.S.asphalt.rough.clone(); gm.roughnessMap.repeat.copy(gm.normalMap.repeat); gm.needsUpdate = true;
@@ -1906,6 +1911,7 @@ export class PremiumPresentation {
     this.spill?.map.dispose(); this.spill?.dispose();
     const R = this.r; this.look.dispose(); R.scene.remove(this.group); try { document.body.classList.remove('premium-ui'); } catch (e) { /* none */ } R.r.toneMapping = this.prev.toneMapping; R.r.toneMappingExposure = this.prev.exposure;
     R.scene.traverse((c) => { if (c.layers.mask === 1 << HIDDEN_LAYER) c.layers.set(0); });
+    [R.ground.renderOrder,R.outer.renderOrder]=this.terrainOrder;
     const gm = R.ground.material; Object.assign(gm, this.groundPrev); gm.needsUpdate = true;
     for (const [m, o] of this.prevMats || []) { Object.assign(m, o); m.needsUpdate = true; }
   }

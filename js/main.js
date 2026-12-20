@@ -604,6 +604,9 @@ function stepTicks(n) {
     if (!game.ui.title && sim.s.convos.length) game.ui.renderFeed();
     game.ui.reserveWait?.check(sim,minuteEvents);
     game.ui.rhythm?.check(minuteEvents);
+    // A short first offer can finish within one slow 4x draw.
+    if(!game.ui.title && !sim.s.peopleIntro && sim.s.speed>0 &&
+       minuteEvents.some(e=>e.type==='rollup'&&e.open))game.drain();
     if (!game.ui.title && sim.s.speed === 0 && !game.ui.rhythm?.run) break;
   }
   game.drain();

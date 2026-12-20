@@ -15,11 +15,13 @@ export function cancelMoving(ui) {
 }
 function panel(ui,name,body,actions='',focus,pass=false) {
   const root=ui.$('modal'), top=root.querySelector('.move-body')?.scrollTop||0;
+  const expanded=focus && root.querySelector('.move-brief')?.open;
   root.innerHTML=`<div class="modal-bg"><section class="modal move-panel" role="dialog" aria-modal="true" aria-label="${name}">
     <h2 tabindex="-1">${name}</h2><div class="move-body">${body}</div>
     <footer>${button('close',actions?'Back':'Done')}${pass?button('pass','Pass'):''}${actions}</footer></section></div>`;
   if(ui.moving && !pass)root.querySelector('footer').insertAdjacentHTML('afterbegin',button('pass','Pass'));
-  if(focus) root.querySelector('.move-body').scrollTop=top;
+  if(expanded && root.querySelector('.move-brief'))root.querySelector('.move-brief').open=true;
+  if(focus)root.querySelector('.move-body').scrollTop=top;
   (root.querySelector('[data-v="'+focus+'"]')||root.querySelector('h2')).focus({preventScroll:true});
 }
 
@@ -154,18 +156,20 @@ export function moveAction(ui,v,target,elapsed) {
   const coverage=porter?`Porter ${escapeText(porter.name)} · ${Math.round(60*sim.workRemaining(porter))} work min left${q.lastWorker===porter.id?' · helped last time':''}`:'No free porter for this plan';
   panel(ui,`${escapeText(q.name)} · ${q.unit}`,`
     <b>${title[q.id]} · ${q.size} · ${q.access} F${q.floor} ${q.cart?'· Cart '+q.cart:''}</b>
-    ${quote}<p>${q.p.personality} · ${q.p.life}<br>“${q.p.voice} ${q.p.ask}”</p>
+    ${quote}<p class="spoken">“${q.p.ask}”</p>
+    <details class="move-brief"><summary>${q.p.life} · ${porter?escapeText(porter.name)+' available':'Check staffing'} · Details</summary>
+    <p>${q.p.personality} · “${q.p.voice}”</p>
     ${q.previous?`<p>Last time · ${escapeText(q.previous)}${q.ready?' · Kit already handy saves 5 min on a handy layout.':''}</p>`:''}
     <small>${q.weights}<br>${request}</small>
-    <p>${coverage}${q.id===17?' · Manager approval uses 10 min':''}. Delegating preserves owner minutes.</p>
-    <div class="move-row">${option(false,'Quick layout')}${option(true,'Protect glass')}</div>
+    <p>${coverage}${q.id===17?' · Manager approval uses 10 min':''}. Delegating preserves owner minutes.</p></details>
+    <div class="move-row layouts">${option(false,'Quick layout')}${option(true,'Protect glass')}</div>
     <div class="move-row">${items}</div>
     <div class="move-row">${trips}${button('turn',d.turn?'Vertical':'Rotate',selected.w===1?'disabled':'')}${button('undo','Undo',d.undo.length?'':'disabled')}${button('reset','Reset')}</div>
     <div role="status" class="move-note">${note||'Dotted spaces fit '+selected.name+' · '+(d.turn?'vertical':'across')}</div>
     <div class="move-grid ${box.cart?'trolley':''}" style="grid-template-columns:repeat(${cols},1fr);max-width:${cols*59}px">${grid}</div>
     <center>${box.cart?'Cart handle':'↓ Door'}</center>
     ${box.cart?`<div class="move-row">${button('escort',d.escort?'Escort if reachable · +5 min':'Tenant returns cart · Tap to escort (+5 min)',`aria-pressed="${!!d.escort}"`)}</div>`:''}
-    <small>${d.plan.map((p,i)=>p?box.items[i].name+' · row '+(1+Math.floor(p.at/cols))+', column '+(1+p.at%cols)+(p.turn?' vertical':''):'').filter(Boolean).join(' / ')}</small>
-    <small>Pass without penalty. Tap any item to move it. Staff use the same layout. Extra care takes time. Exposed glass earns less goodwill, never a damage fee.</small>`,
+    <details><summary>Placement list and rules</summary><small>${d.plan.map((p,i)=>p?box.items[i].name+' · row '+(1+Math.floor(p.at/cols))+', column '+(1+p.at%cols)+(p.turn?' vertical':''):'').filter(Boolean).join(' / ')}</small>
+    <small>Pass without penalty. Tap any item to move it. Staff use the same layout. Extra care takes time. Exposed glass earns less goodwill, never a damage fee.</small></details>`,
     `<div class="move-totals" aria-live="polite">${status}</div>${button('staff','Delegate',f.delegate?'':'disabled')}${button('owner','Confirm',f.owner?'':'disabled')}`,v==='open'?null:v);
 }
