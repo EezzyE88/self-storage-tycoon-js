@@ -272,13 +272,13 @@ function expansionSteps(placement) {
 }
 const baselineExpansion = {
   cell:{x:13,y:21}, end:{x:13,y:28}, axis:'y',
-  place:'<b>Hold, then drag</b> along the marked row',
+  place:'<b>Drag</b> a row down the grass beside the main aisle',
   placeD:'Hold the marked start before dragging toward the marked end. A quick drag pans the map. Doors must face the aisle - tap <b>Rotate</b> if they don\'t.'
 };
 const publicExpansion = {
   cell:{x:4,y:10}, end:{x:7,y:10}, rotation:0,
   place:'Place <b>two north-facing Drive-Up 10x10 units</b> in the inner yard',
-  placeD:'Drag east along the highlighted grass row inside the yard. The two doors face the aisle to the north.'
+  placeD:'Press and hold the first highlighted cell, then drag east across the four marked cells for two units. A quick drag pans. The two doors face the aisle to the north.'
 };
 const publicExpansionSteps = expansionSteps(publicExpansion).concat([
   waitBuild('Let construction finish and the units open', sim => !!sim.s.milestones.first_expansion)

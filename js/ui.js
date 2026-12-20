@@ -4094,7 +4094,7 @@ export class UI {
     this.rend.setFocus(f);
     const n = b.steps.length, doneN = st.done.filter((x, i) => x || i < cur).length;
     // Keep the authored tutorial and step selectors intact. Use the HUD names in visible copy.
-    const hudNames=text=>text.replace(/\bEXT\b/g,'Yard').replace(/\bF1\b/g,'Floor 1').replace(/right-hand rail/g,'view controls');
+    const hudNames=text=>text.replace(/\bEXT\b/g,'EXT (Yard)').replace(/\bF1\b/g,'Floor 1').replace(/right-hand rail/g,'view controls');
     const li = (x, i, cls) => `<li class="${cls}"><span class="ck">${cls === 'done' ? '&#10003;' : i + 1}</span><span class="tx">${x.t}${cls === 'cur' && x.d ? `<details class="step-help"><summary>Instructions</summary><span class="how">${x.d}</span></details><span class="how-line">${x.d}</span>` : ''}</span></li>`;
     let items = '';
     b.steps.forEach((x, i) => { if (i === cur) items += li(step, i, 'cur');  });

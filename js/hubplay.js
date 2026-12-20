@@ -536,6 +536,12 @@ export function enterFirstPerson(opts) {
     } else keys.delete(k);
   };
   window.addEventListener('keydown', onKey, true); window.addEventListener('keyup', onKey, true);
+  // A completed floor pass can suppress the next touch click. Limit
+  // release activation to the terminal action, which settles exactly once.
+  ui.act.addEventListener('pointerup', e => {
+    if(actionKind==='ready' && e.pointerType==='touch' && e.isPrimary &&
+      document.elementFromPoint(e.clientX,e.clientY)===ui.act)doAction();
+  });
   ui.act.addEventListener('click', doAction);
   ui.guide.addEventListener('click', () => { stats.inputs++; guideMe(); });
   ui.floors.forEach((b) => b.addEventListener('click', () => { stats.inputs++; goFloor(+b.dataset.f); }));
