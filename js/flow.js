@@ -1,3 +1,4 @@
+import { SIZES } from './data.js';
 // Presentation only: all opportunities come from current authoritative state.
 export function matchingOffer(offers, actor, declined = () => false) {
   return actor && offers.find(q => q.key.split('-')[0] === String(actor.id) && !declined(q));
@@ -49,7 +50,9 @@ export function traceTo(path, cell) {
 // A tap on either bank of the last drawn lane proposes a row, never buys it.
 // Start at the chosen door and grow only along that straight stretch. Ask
 // the regular unit planner about each footprint, including pending ground.
-export function bankRow(sim, trace, cell) {
+export function bankRow(sim, trace, cell, size='10x10', limit=6) {
+  if(!Object.hasOwn(SIZES,size)||!Number.isInteger(limit)||limit<1||limit>6)return null;
+  const width=SIZES[size].w;
   if(!cell || !trace?.length)return null;
   const lane=new Set(trace.map(c=>c.x+','+c.y));
   if(lane.has(cell.x+','+cell.y))return null;
@@ -61,18 +64,18 @@ export function bankRow(sim, trace, cell) {
       return lane.has((c.x+dx)+','+(c.y+dy));
     };
     if(!faces(0))continue;
-    for(const direction of [1,-1]){
-      if(!faces(direction))continue;
-      let lo=direction>0?0:-1,hi=lo+1;
-      const proposal=()=>({tool:'du10x10',a:at(lo),b:at(hi),rotation,f:0});
+    for(const direction of (width===1?[1]:[1,-1])){
+      if(width>1&&!faces(direction))continue;
+      let lo=direction>0?0:-1,hi=lo+width-1;
+      const proposal=()=>({tool:'du'+size,a:at(lo),b:at(hi),rotation,f:0});
       if(sim.plan(proposal()).status!=='valid')continue;
       for(const sign of [-1,1]){
-        while(hi-lo<11){
+        while(hi-lo+1<limit*width){
           const next=sign<0?lo-1:hi+1;
-          if(!faces(next)||!faces(next+sign))break;
-          if(sign<0)lo-=2;else hi+=2;
+          if(!faces(next)||(width>1&&!faces(next+sign)))break;
+          if(sign<0)lo-=width;else hi+=width;
           if(sim.plan(proposal()).status!=='valid'){
-            if(sign<0)lo+=2;else hi-=2;
+            if(sign<0)lo+=width;else hi-=width;
             break;
           }
         }

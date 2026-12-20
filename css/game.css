@@ -2134,3 +2134,11 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 #ui #yardPrep button {flex:1;border-radius:12px;background:#154843;border:1px solid #efcf8c;color:white;font-weight:700;font-size:14px}
 #ui #yardPrep button:first-child {background:#ffcf79;color:#133d37}
 #ui .actionbar [data-a=traceLane] {min-height:44px}
+
+#ui .actionbar.lane-mix { gap: 4px; padding: 6px 10px; max-height: 40dvh; }
+#ui .lane-mix > div { display:flex; gap:4px; align-items:center; }
+#ui .lane-mix b { flex:1; font-size:13px; }
+#ui .lane-mix .btn { min-height:44px; padding:4px; font-size:12px; }
+#ui .lane-mix [data-a="rowSize"] { flex:1; }
+#ui .lane-mix [aria-pressed="true"] { background:#155747; color:white; }
+#ui .lane-mix small { font-size:12px; text-align:center; }

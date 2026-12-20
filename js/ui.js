@@ -34,7 +34,7 @@ import { workingYard } from './workreport.js';
 import { careerEligibility } from './career.js';
 import { growthReview } from './growthreview.js';
 import { PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, switcherHtml, panesHtml } from './mgmtviews.js';
-import { operations } from './economics.js';
+import { operations, investmentEvidence } from './economics.js';
 import { developmentStages } from './developmentstages.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { developmentScope, developmentOptions, developmentResults, renovationQuote, driveExpansion } from './reinvestment.js';
@@ -709,6 +709,24 @@ export class UI {
       case 'cancelTool': this.pickTool(null); break;
       case 'placementPeek': this.placementPeek = !this.placementPeek; this.renderActionBar(); this.sfx('click'); break;
       case 'recoDetails': this.recoCompact = false; this.renderActionBar(); this.sfx('click'); break;
+      case 'rowSize':
+      case 'rowLimit': {
+        const lane=this.drawnLane;
+        if(!lane||lane.sim!==this.sim||this.plan||this.buildPlacing||!this.traceMode||!this.canTrace())break;
+        if(el.dataset.a==='rowSize'&&['5x5','5x10','10x10','10x20'].includes(v))lane.size=v;
+        if(el.dataset.a==='rowLimit')lane.limit=(lane.limit||6)%6+1;
+        this.renderActionBar();
+        break;
+      }
+      case 'backToLane': {
+        const lane=this.rowLane;
+        if(!lane||lane.sim!==this.sim||this.buildPlacing||this.reserveWait?.pending)break;
+        this.pickTool('aisle');
+        if(this.tool==='aisle'&&this.canTrace()){
+          this.drawnLane=lane;this.traceMode=true;this.renderActionBar();
+        }
+        break;
+      }
       case 'traceLane':
         if(this.canTrace()&&!this.plan&&!this.buildPlacing){
           this.traceMode=!this.traceMode;this.renderActionBar();
@@ -1085,7 +1103,7 @@ export class UI {
   }
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
   resetSession(view) {
-    this.drawnLane=null;this.traceMode=false;
+    this.rowLane=null;this.drawnLane=null;this.traceMode=false;
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
     this.featuredMove=null;
@@ -1943,7 +1961,7 @@ export class UI {
       this.pauseForPopup('sandboxBuild'); this.notePause(0);
     }
     if (!k) this.resumePopup('sandboxBuild');
-    this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.tool = k; this.drawnLane=null; this.traceMode=false; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]}; this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.flip = false; this.buildRotation = k === 'office' ? 2 : null; this.rend.setPreview(null);
+    this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.tool = k; this.rowLane=null;this.drawnLane=null; this.traceMode=false; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]}; this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.flip = false; this.buildRotation = k === 'office' ? 2 : null; this.rend.setPreview(null);
     if (k === 'shell2') this.shellFloors = 2;
     if (k) { this.sel = null; this.rend.setSelection(null); this.sfx('click'); }
     this.renderSheet(true); this.renderActionBar();
@@ -2000,10 +2018,11 @@ export class UI {
   previewBank(lane,cell){
     if(!lane||this.drawnLane!==lane||lane.sim!==this.sim||this.tool!=='aisle'||
        !this.traceMode||this.plan||this.buildPlacing||!this.canTrace())return;
-    const row=bankRow(this.sim,lane.cells,cell);
-    if(!row){this.toast('Tap open ground beside two or more lane cells.');return;}
+    const row=bankRow(this.sim,lane.cells,cell,lane.size,lane.limit);
+    if(!row){this.toast('No fit here. Try another spot or a smaller size.');return;}
     this.pickTool(row.tool);
     if(this.tool!==row.tool)return;
+    this.rowLane=lane;this.wideFace=false;
     this.buildRotation=row.rotation;
     this.planArgs={a:row.a,b:row.b};
     this.replan();
@@ -2015,6 +2034,11 @@ export class UI {
       !this.reserveWait?.pending && !s.orders.some(o=>o.vertical&&o.st==='construction');
   }
   rotationHtml() {
+    if(this.rowLane?.sim===this.sim&&!this.reserveWait?.pending)
+      return '<button class="btn sm" data-a="backToLane">Back to aisle</button>'+this.unitRotationHtml();
+    return this.unitRotationHtml();
+  }
+  unitRotationHtml() {
     if(this.planArgs?.trace)return '';
     if(!this.plan && this.canTrace())return `<button class="btn sm" data-a="traceLane" aria-pressed="${!!this.traceMode}">${this.traceMode?'Rectangle':'Draw path'}</button>`;
     if (this.tool === 'shell2') return `<button class="btn sm" data-a="shellFloors">Floors · ${this.shellFloors ?? 2}</button>`;
@@ -2271,6 +2295,19 @@ export class UI {
       return;
     }
     const mm=curBeat(this.sim)?this.placementMismatch(curBeat(this.sim).steps[stepState(this.sim,this).cur]):null;
+    if(!R && this.traceMode && this.drawnLane?.sim===this.sim && this.canTrace()){
+      const {size='10x10',limit=6}=this.drawnLane;
+      const {products,period}=investmentEvidence(this.sim);
+      const stock=products.find(p=>p.key===size+'|std');
+      const choices=['5x5','5x10','10x10','10x20'].map(k=>
+        `<button class="btn sm" data-a="rowSize" data-v="${k}" aria-pressed="${k===size}">${k.replace('x','×')}</button>`).join('');
+      box.innerHTML=`<div class="actionbar lane-mix">
+        <div><b>Tap beside your aisle</b><button class="btn sm" data-a="traceLane">Rectangle</button><button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div>
+        <div>${choices}<button class="btn sm" data-a="rowLimit" aria-label="Cycle maximum row length, up to ${limit} units">Up to ${limit} ↻</button></div>
+        <small>Standard ${size.replace('x','×')} · ${stock?.readyVacancies||0} ready · ${stock?.losses||0} turnaways (days ${period.start}–${period.end})</small>
+      </div>`;
+      return;
+    }
     if(!R) { const step=this.tool==='office'&&!mm?openNeeds(this.sim).find(n=>n.key==='frontRow'):null; box.innerHTML=`<div class="actionbar ${secureControls?'fo-action':'idle-strip'}${mm?' mismatch':''}"><b>${toolName}</b><span>${step?`${esc(step.msg)}`:`${this.currentBlueprintPlan() ? '<button class="btn sm" data-a="suggestPlacement">Use suggested placement</button> ' : ''}${mm?`Hold places another ${toolName} on F${this.toolFloor()+1} · lesson needs ${TOOLS[mm.want.tool].name} on F${(mm.want.f||0)+1}`:`${this.traceMode&&this.canTrace()?(this.drawnLane?'Tap beside lane for a 10×10 row':'Hold & draw · retrace to undo'):'Hold to place · double-tap zooms'}${this.toolFloor()?` · F${this.toolFloor()+1}`:''}`}`}</span>${this.rotationHtml()}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button>${secureControls}</div>`; return; }
     let status = `<div class="status idle"><span class="ic">i</span><span>${T.shape === 'tap' ? 'Press and hold the map to place. Double-tap still zooms.' : 'Press and hold, then drag to size it. A quick drag pans. Double-tap still zooms. Two fingers also pan and zoom.'}${this.toolFloor() ? ` Placing on Floor ${this.toolFloor()+1}.` : ''}</span></div>`;
     let demandSummary = '';
