@@ -2839,6 +2839,11 @@ export class UI {
     this.deskMemory ||= new WeakMap();
     const memory=this.deskMemory.get(s)||{};
     this.deskMemory.set(s,memory);
+    // Session selection follows the rental. Bookmarks and recorded
+    // service survive reload through the existing customer records.
+    const followed=leases.find(x=>accountFor(s,x.id)?.bookmark);
+    const recent=leases.filter(x=>x.connection?.last).sort((a,b)=>b.connection.last.day-a.connection.last.day)[0];
+    if(!leases.includes(memory.lease))memory.lease=followed||recent;
     const chosen=leases.findIndex(x=>x===memory.lease);
     const l=live||leases[(Math.max(0,chosen)+offset)%leases.length], t=l&&s.tenants[l.tenant],p=t&&profile(t,l);
     if(!live||!memory.lease)memory.lease=l;
@@ -2856,17 +2861,25 @@ export class UI {
         ${this.delegationHtml(job)}`}
         </article>`;
     }
-    const ready=!job&&!guest && sim.objs('unit').find(u=>u.commercial==='ready' && unitInService(s,u));
-    if(ready)work=`<article><h3>Unit ${ready.num} · Rent-ready</h3>
+    if(job?.type==='makeready'&&unit)memory.preparing=unit;
+    const available=u=>u?.commercial==='ready'&&unitInService(s,u);
+    const done=memory.preparing&&s.objects[memory.preparing.id]===memory.preparing&&available(memory.preparing);
+    const ready=!job&&!guest && (done?memory.preparing:sim.objs('unit').find(available));
+    if(ready)work=`<article><h3>Unit ${ready.num} · ${done?'Preparation complete':'Rent-ready'}</h3>
       <p>${money(sim.askFor(ready),true)}/month asking rent · vacant · mint door stripe</p>
       ${act('pricesFor',k,'Review asking rents')}</article>`;
     const target=person||unit||ready;
     const help=live && this.careEnabled() && this.moveQuiet!==sim.day &&
       movingOffers(sim).find(q=>q.lease===l.id&&!this.rhythm.declined(q));
+    const last=l?.connection?.last;
+    const account=l&&accountFor(s,l.id);
+    const history=last?.returned?'Returned on day '+last.returned:live&&last&&guest.id!==last.visit?'Back on site':'';
     const record=l?`<article class="desk-record"><small>${live?'On site':'Tenant record'} · Unit ${s.objects[l.unit].num} · ${pct(t.sat)} satisfied</small>
       <h3>${esc(t.name)} · ${esc(p.life)}</h3><p>“${esc(p.voice)}”</p>
-      ${l.connection?.last?.note?`<p>Blue door stripe · Last service · ${esc(l.connection.last.note)}</p>`:''}
+      ${l.connection?.last?.note?`<p>Day ${last.day} · ${esc(last.note)} · Blue door stripe</p>`:''}
+      ${history?'<p>'+esc(history)+'</p>':''}
       ${help?act('moving',help.key,'Offer help'):''}
+      ${account&&!live&&this.careEnabled()?act('watchPerson',l.id,this.rhythm.watch===account?'Stop watching':'Pause for '+t.name+'’s next moving request'):''}
       ${act('personCard',l.id,'Service & history')}
       ${!live&&leases.length>1?act('desk',1,'Next tenant'):''}</article>`:'';
     const alert=!guest&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
@@ -3172,6 +3185,8 @@ export class UI {
     const sim=this.sim,s=sim.s,l=s.leases[id];
     if(!l || !s.tenants[l.tenant] || s.objects[l.unit]?.lease!==l.id)return;
     const u=s.objects[l.unit],t=s.tenants[l.tenant],d=detail(s,l),p=d.p;
+    this.deskMemory ||= new WeakMap();
+    this.deskMemory.set(s,{lease:l,page:'people'});
     const account=accountFor(s,id),story=account&&chapter(s,account);
     const last=l.connection?.last, events=(s.customerAccounts[t.accountId]?.events||[]).filter(e=>e.leaseId===id).slice(-4).reverse();
     const moves=this.moveQuiet===sim.day||!this.careEnabled()?[]:movingOffers(sim).filter(q=>q.unit===u.num);

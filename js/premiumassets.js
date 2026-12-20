@@ -68,7 +68,7 @@ class Yard {
       this.parts.set('detail',new THREE.BoxGeometry());
       this.parts.set('coat',new THREE.LatheGeometry([[0,-.5],[.41,-.49],[.5,-.35],[.49,.28],[.39,.46],[0,.5]].map(([x,y])=>new THREE.Vector2(x,y)),10));
       this.parts.set('crown',new THREE.SphereGeometry(.5,8,5));
-      this.trims=new Map();
+
       this.reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
       this.ready = true;
     } catch { /* optional art, keep native models */ }
@@ -79,8 +79,7 @@ class Yard {
     this.live.clear();
     for (const g of this.parts.values()) g.dispose();
     for(const mat of this.kits?.values()||[])mat.dispose();
-    for(const mat of this.fabricTones||[])mat.dispose();
-    for(const mat of this.trims?.values()||[])mat.dispose();
+
     this.cloth?.dispose(); this.enamel?.dispose();
   }
   // Bake rigid wardrobe pieces once per style into one coloured draw.
@@ -216,7 +215,9 @@ class Yard {
     }
     // Lower a real parcel when reaching the unit. Both wrists follow
     // the same easing curve. Leave immediately on authoritative release.
-    const target=load && a.st==='atunit' ? 1:0;
+    // Carry continues for the authoritative visit. Set down only in the
+    // final second, so long visits do not freeze someone in a squat.
+    const target=load && a.st==='atunit' ? 1-THREE.MathUtils.smoothstep(a.wait||0,1,7):0;
     r.place=active && load ? (r.place||0)+(target-(r.place||0))*(1-Math.exp(-5*dt)):target;
     const lift=r.place*r.place*(3-2*r.place);
     r.box.position.y=.493+bob-.153*lift;
@@ -225,6 +226,14 @@ class Yard {
     r.chest.rotation.y=work?.17*stroke:load||push||repair?0:swing*.105;
     if(talking && active)r.head.rotation.z+=.073*Math.sin(time*2.75+a.id);
     const lean=r.place*.062+.03*pressure;
+    if(a.st==='atunit'&&!push){
+      r.head.rotation.z-=.21*lift+.11;
+      if(r.returning && active)r.head.rotation.y+=.24*Math.sin(r.elapsed*3)*Math.max(0,1-r.elapsed/1.3);
+    }
+    // Bare hand to the rising bottom rail. No extra door event or
+    // inventory state. The hand drops away beyond shoulder reach.
+    const rail=a.st==='atunit' && !push && !load && active && r.elapsed<.64;
+    const reach=rail?Math.sin(Math.PI*r.elapsed/.64):0;
     r.chest.position.y-=lean;
     for (const {side,arm,leg,fore,shin} of r.limbs) {
       const bend = this.reduced?.matches?0:Math.max(0,side*Math.cos(stride))*.55*r.blend;
@@ -245,6 +254,12 @@ class Yard {
         arm.rotation.z=.11;
         fore.rotation.z=side>0 && a.st==='office'?1.28+.23*beat:.48;
       }else arm.position.x=0;
+      if(rail && side>0){
+        arm.position.x=.042*reach;
+        arm.rotation.z+=reach*(.47+1.52*r.elapsed);
+        fore.rotation.z+=.66*reach;
+        r.chest.rotation.z-=.16*reach;
+      }
       if (load||push||work) {
         // Two-link planar reach. Lock the palm centers to the grip during turns.
         const y = work?(side>0?.566:.408):push?.468:r.box.position.y-.009;
@@ -277,9 +292,9 @@ class Yard {
       const m=R.pool.ppl.get(a.id);
       if(!m?.visible || a.hidden || !['cust','staff'].includes(a.kind))continue;
       if(m.position.distanceToSquared(R.fpCam?.position||R.center)>22**2)continue;
-      const {x,z}=m.position, i=Math.floor(x), j=Math.floor(z);
+      const {x,z}=m.position, i=Math.floor(x/1.28), j=Math.floor(z/1.28);
       const cell=(u,v)=>((a.f||0)*1024+u)*1024+v;
-      for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
+      for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++){
         for(const b of nearPeople.get(cell(u,v))||[]){
           const other=R.pool.ppl.get(b.id).position, dx=x-other.x,dz=z-other.z;
           const distance=Math.hypot(dx,dz);
@@ -377,14 +392,20 @@ class Yard {
         const repair=!!job && ['pm','repair','lockout'].includes(job.type);
         const site=job&&s.objects[job.obj];
         if(site && (sweep||repair))h.rotation.y=Math.atan2(a.y-site.y-(site.h||1)/2,site.x+(site.w||1)/2-a.x);
+        const bay=a.st==='atunit' && s.objects[a.unit];
+        if(bay?.dir && !a.cart)h.rotation.y=Math.atan2(bay.dir[1],-bay.dir[0]);
+        if(a.st!==r.lastState)r.elapsed=0;
+        else if(s.speed)r.elapsed=(r.elapsed||0)+dt;
+        const history=bay && s.leases[bay.lease]?.connection?.last;
+        r.returning=history && history.visit!==a.id && s.leases[bay.lease].tenant===a.tenant;
         if(s.speed || !r.posed || r.minute!==s.t){
           this.pose(r,a,sweep,R.lifeTime||0,repair,dt,s.speed);
           r.posed=true;r.minute=s.t;
         }
         const pulse=Math.floor((R.lifeTime||0)*(repair?1.5:1.1));
-        if(r.loaded&&!r.box.visible&&!a.cart&&a.st==='atunit')sound='setdown';
+        if(r.loaded&&!r.box.visible&&!a.cart&&r.lastState==='atunit'&&!a.failed)sound='setdown';
         else if(r.lastState==='walk' && a.st==='atunit' && a.carry)sound='arrival';
-        else if ((sweep||repair)&&pulse!==r.pulse) sound=repair?'tool':'brush';
+        else if ((sweep||repair)&&pulse!==r.pulse) sound=job.type==='lockout'?'key':repair?'tool':'brush';
         else if (Math.floor(old/.29)!==Math.floor(r.travel/.29)) sound=a.cart?'caster':a.f||R.sim.D.shellAt[Math.floor(a.y)*s.W+Math.floor(a.x)]?'slab':'sole';
         r.lastState=a.st;r.loaded=r.box.visible;r.pulse=pulse;
       } else {

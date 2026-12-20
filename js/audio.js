@@ -128,6 +128,9 @@ export class Audio {
     }else if(sound==='setdown'){
       this.noise(.16,{gain,freq:310,q:.44,sweep:-150});
       this.tone(103,.11,{gain:gain*.32,slide:-30});
+    }else if(sound==='key'){
+      this.tone(1250,.044,{gain:gain*.19,slide:-106});
+      this.noise(.082,{gain:gain*.63,freq:1290,q:1.4,delay:.055});
     }else if(sound==='tool'){
       this.noise(.043,{gain:gain*.56,freq:970,q:.4});
       this.tone(637,.09,{gain:gain*.24,slide:-55,delay:.02});
