@@ -842,6 +842,22 @@ export class UI {
       case 'leaseOfferQuiet': this.leaseQuietDay = this.sim.day; this.closeModal(); break;
       case 'leaseOfferOff': saveHubSettings({ counter: false }); this.closeModal(); this.toast('Counter offers are off. Turn them back on in the Activity Hub.'); break;
       case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderFeed(true); this.renderSheet(true); this.sfx('click'); break; }
+      case 'returnOffer':
+        this.answerConversation(+el.dataset.id,0,el.dataset.quote);
+        break;
+      case 'returnGoal':
+      case 'returnFollow': {
+        const s=this.sim.s,p=s.cr01?.pending;
+        if(!p||p.id!==el.dataset.request||!this.requestPanel)break;
+        const a=s.customerAccounts[p.accountId];
+        const changed=a&&(el.dataset.a==='returnGoal'
+          ? a.bookmark&&!a.bookmark.goal&&chooseStoryGoal(this.sim,a.leaseIds[0],'lease_opened')
+          : !a.bookmark&&follow(this.sim,a.leaseIds[0],true));
+        if(changed){
+          this.g.autosavePaused?.();this.renderFeed(true);
+        }
+        break;
+      }
       case 'convo': this.answerConversation(+el.dataset.id, +el.dataset.i); break;
       case 'peopleSite': {
         if(this.modalOpen()){this.requestSpeed(0);this.closeModal();}
@@ -1851,7 +1867,33 @@ export class UI {
     const amounts=[...new Set([500,1000,1500,Math.min(room,5000),...(needed>0?[needed]:[])])].filter(n=>n>0&&n<=room);
     return `<div class="row wrap">${amounts.map(n=>`<button class="btn sm" data-a="creditReview" data-v="${n}">Review ${money(n)}${context&&n===needed?' · cover quote &amp; reserve':''}</button>`).join('')}</div>${context?`<p class="note">Current construction quote ${money(context.spend)}. ${needed===0?'Current funds already cover this quote and reserve.':needed==null?'Available credit cannot cover this quote with the recommended reserve.':'The suggested credit-line amount includes its extra interest in the reserve estimate.'} Borrowing and purchasing are separate decisions.</p>`:''}`;
   }
-  answerConversation(id, i) {
+  returnOfferHtml(c){
+    const s=this.sim.s,p=s.cr01?.pending;
+    if(!p||c.actions[0]?.action?.requestId!==p.id)return '';
+    const a=s.customerAccounts[p.accountId];
+    const rentals=a?.leaseIds.map(id=>s.leases[id]).filter(Boolean);
+    if(!rentals?.length)return '';
+    const choices=this.sim.returnOptions().sort((a,b)=>b.chance-a.chance);
+    const nearest=choices.slice().sort((a,b)=>a.distance-b.distance)[0];
+    const shown=[...new Set([choices[0],nearest,choices[1]])].filter(Boolean).slice(0,2);
+    const site=this.ptAttr(this.g.company.active);
+    const existing=rentals.map(l=>esc(String(s.objects[l.unit].num))).join(', ');
+    const last=a.events?.findLast(e=>e.kind==='return'||e.kind==='help')||a.bookmark?.memory?.return;
+    const buttons=shown.map(x=>{
+      const {u,near}=x;
+      const place=x===nearest&&near!=null?'Closest on floor to '+esc(String(near)):'Floor '+(1+(u.f||0));
+      return `<button class="btn" data-a="returnOffer" data-id="${c.id}" data-quote="${esc(x.quote)}"${site}>
+        Offer ${esc(String(u.num))} · ${money(x.rent,true)}/mo
+        <small>${place} · ${u.env==='climate'?'Climate':'Standard'} · ${Math.round(x.chance*100)}% chance</small></button>`;
+    }).join('');
+    return `<div class="return-offer"><b>Already renting · ${existing}</b>
+      ${last?'<p>'+esc(last.note)+'</p>':''}
+      ${a.bookmark?'<small>Following in Career Stories</small>':`<button class="btn sm" data-a="returnFollow" data-request="${esc(p.id)}"${site}>Follow in Career Stories</button>`}
+      ${a.bookmark&&!a.bookmark.goal?`<button class="btn sm" data-a="returnGoal" data-request="${esc(p.id)}"${site}>Set goal · Sign another rental</button>`:''}
+      ${a.bookmark?.goal?.kind==='lease_opened'&&!a.bookmark.goal.result?'<small>Goal · Sign another rental</small>':''}
+      ${buttons?'<p>Choose one offer or let the office pick. Each rental has its own bill.</p>'+buttons:'<p>No suitable vacancy ready. An offer now will count as a turnaway.</p>'}</div>`;
+  }
+  answerConversation(id, i, quote) {
     const c=this.sim.s.convos.find(c=>c.id===id), response=c?.actions[i];
     if(response?.action?.type==='loan') {
       if(this.sim.requestActionDisabled(response))return;
@@ -1859,7 +1901,8 @@ export class UI {
       return;
     }
     const lkSelf=response?.action?.type==='lostKeyBook'&&response.action.self; // MG-HUB-3: "Help them in myself now"
-    this.do({type:'convo',id,i},true);this.renderFeed(true);
+    if(quote!=null&&(c?.key!=='cr01'||response?.action?.decision!=='check'))return;
+    this.do({type:'convo',id,i,...(quote!=null?{quote}:{})},true);this.renderFeed(true);
     if(lkSelf){const t=this.sim.s.tasks.find(t=>t.type==='lockout'&&t.obj===response.action.unit);if(t&&this.openLock(t.id))this.pauseForPopup('hub');} // held until the scene opens, so no one else starts the job meanwhile
     if(response?.action?.type==='maintSelf'){const t=this.sim.s.tasks.find(t=>t.id===response.action.task);if(t&&this.openMaint(t.id))this.pauseForPopup('hub');} // MG-HUB-4: Fix it myself now
     if(!this.sim.s.convos.length)this.resumePopup('convo');
@@ -4022,7 +4065,7 @@ export class UI {
       const handling = c.staffHandling ? `${c.staffHandling} ${c.staffWaiting ? (!officeOpen ? "will handle this when the office opens" : "will handle this when staff are available") : "handling this"} · ${c.actions[c.auto].label}` : c.ownerReview === 'coverage' ? 'Staff coverage ended. Waiting for your decision.' : c.ownerReview === 'failed' ? 'Staff could not complete this. Waiting for your decision.' : 'Waiting for your decision · no rush';
       const shortcut = nextCall?.id === c.id ? this.careButton() : '';
       const movingAway = /^mo\d+$/.test(c.key) && c.text?.startsWith("I'm moving away,");
-      el.innerHTML = `${shortcut}<p class="note request-status">${esc(handling)}</p>${c.staffHandling ? `<button class="btn sm" data-a="requestReview" data-id="${c.id}">I’ll handle this</button>` : ''}<div class="who"><span class="sev">${c.sev === 'critical' ? 'Critical' : 'Attention'}</span>${esc(c.who || 'Tenant')}</div><div class="tx">"${esc(c.text)}"</div>${this.sim.requestOfferStatus(c) ? `<p class="note">${esc(this.sim.requestOfferStatus(c))}</p>` : ''}${/^(mo|size)/.test(String(c.key || '')) ? this.moveoutHelpHtml(c) : ''}<div class="acts">${(c.actions || []).map((a, i) => movingAway && a.action?.op === 'retain' ? '' : `<button class="btn sm ${i === 0 ? 'pri' : ''}" data-a="convo" data-id="${c.id}" data-i="${i}" ${this.sim.requestActionDisabled(a) ? 'disabled aria-disabled="true"' : ''}>${esc(this.sim.requestActionDisabled(a) ? 'Retention unavailable' : a.action?.type==='loan' ? 'Review '+a.label : a.label)}</button>`).join('')}${c.obj && this.sim.s.objects[c.obj] ? `<button class="btn sm" data-a="focus" data-x="${this.sim.s.objects[c.obj].x}" data-y="${this.sim.s.objects[c.obj].y}" data-f="${this.sim.s.objects[c.obj].f||0}">View</button>` : ''}${c.overlay ? `<button class="btn sm" data-a="overlay" data-v="${c.overlay}">Show ${c.overlay} map</button>` : ''}</div>${advice ? `<button class="btn sm" data-a="requestHelp" data-id="${c.id}">Cause &amp; remedy</button>` : ''}${calm ? `<small class="calm">${esc(calm)}</small>` : ''}`;
+      el.innerHTML = `${shortcut}<p class="note request-status">${esc(handling)}</p>${c.staffHandling ? `<button class="btn sm" data-a="requestReview" data-id="${c.id}">I’ll handle this</button>` : ''}<div class="who"><span class="sev">${c.sev === 'critical' ? 'Critical' : 'Attention'}</span>${esc(c.who || 'Tenant')}</div><div class="tx">"${esc(c.text)}"</div>${c.key==='cr01'?this.returnOfferHtml(c):''}${this.sim.requestOfferStatus(c) ? `<p class="note">${esc(this.sim.requestOfferStatus(c))}</p>` : ''}${/^(mo|size)/.test(String(c.key || '')) ? this.moveoutHelpHtml(c) : ''}<div class="acts">${(c.actions || []).map((a, i) => movingAway && a.action?.op === 'retain' ? '' : `<button class="btn sm ${i === 0 ? 'pri' : ''}" data-a="convo" data-id="${c.id}" data-i="${i}" ${this.sim.requestActionDisabled(a) ? 'disabled aria-disabled="true"' : ''}>${esc(this.sim.requestActionDisabled(a) ? 'Retention unavailable' : a.action?.type==='loan' ? 'Review '+a.label : c.key==='cr01'&&i===0?'Office picks a unit':a.label)}</button>`).join('')}${c.obj && this.sim.s.objects[c.obj] ? `<button class="btn sm" data-a="focus" data-x="${this.sim.s.objects[c.obj].x}" data-y="${this.sim.s.objects[c.obj].y}" data-f="${this.sim.s.objects[c.obj].f||0}">View</button>` : ''}${c.overlay ? `<button class="btn sm" data-a="overlay" data-v="${c.overlay}">Show ${c.overlay} map</button>` : ''}</div>${advice ? `<button class="btn sm" data-a="requestHelp" data-id="${c.id}">Cause &amp; remedy</button>` : ''}${calm ? `<small class="calm">${esc(calm)}</small>` : ''}`;
       this.requestCards.push(el.outerHTML);
       if (!c.staffHandling) this.ownerRequestCards.push(el.outerHTML);
     }

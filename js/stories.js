@@ -22,7 +22,7 @@ export function follow(sim,id,on){
   }
   return true;
 }
-const goals={help:'Help with a move',return:'See the next return after help',tenant_call:'Handle a tenant call'};
+const goals={lease_opened:'Grow together · sign another rental',help:'Help with a move',return:'See the next return after help',tenant_call:'Handle a tenant call'};
 export function chooseStoryGoal(sim,id,kind){
   const b=accountFor(sim.s,id)?.bookmark;
   if(!b || !Object.hasOwn(goals,kind) || b.goal?.kind===kind&&!b.goal.result)return false;

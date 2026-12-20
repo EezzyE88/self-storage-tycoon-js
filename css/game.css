@@ -2152,3 +2152,9 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 #yardStory span { flex:1; min-width:0; overflow-wrap:anywhere }
 #yardStory small { display:block; font-size:12px; line-height:1.35 }
 #yardStory strong { color:#ffda8c; font-size:14px }
+
+.return-offer { background:#e4f1e9; border-radius:12px; padding:10px; margin:8px 0; color:#153c35 }
+.return-offer p { margin:6px 0; line-height:1.35 }
+#ui .return-offer .btn { display:block; width:100%; min-height:44px; margin-top:6px; white-space:normal }
+#ui .return-offer [data-a="returnOffer"] { background:#154843; color:white; text-align:left; padding:8px 12px }
+.return-offer small { display:block; margin-top:3px; font-weight:500; color:inherit }

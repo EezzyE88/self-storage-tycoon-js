@@ -2132,7 +2132,8 @@ export class Sim {
     if (!act || this.requestActionDisabled(act)) return { ok: false, msg: 'That response is no longer available. Choose a remaining response.' };
     if (act.action) {
       const seq0=adminSeq(this);
-      const result=this.dispatch(act.action);
+      const result=this.dispatch(c.key==='cr01'&&act.action.type==='cr01Reply'&&a.quote!=null
+        ? {...act.action,quote:a.quote} : act.action);
       this.noteConvoWork(c, act, result, seq0); // OCS-07A R-2: one record, under the action when it made one
       if(!result.ok)return result;
       s.convos=s.convos.filter(x=>x!==c);
@@ -3226,21 +3227,48 @@ export class Sim {
   }
 
   // ============================================================ LEASING
-  decideLease(v, ag) {
-    const s = this.s, M = MARKETS[s.market.id];
-    s.today.prospects++; // every genuine prospect counted exactly once
-    if (v.consult) return this.decideConsultLease(v, ag); // MG-HUB-5R3: the unit the Owner toured and quoted
+  leasePool(v) {
+    const s=this.s;
     const all = this.objs('unit').filter((u) => u.cstate === 'operating' && !u.blocked && u.size === v.size);
     const ready = all.filter((u) => u.commercial === 'ready');
     let cands = ready.filter((u) => (v.climate ? u.env === 'climate' : u.env === 'std'));
     let settling = false;
     if (!cands.length && v.climate) { cands = ready.filter((u) => u.env === 'std'); settling = true; }
     if (!cands.length && !v.climate) { cands = ready.filter((u) => u.env === 'climate'); }
+    return {all,cands,settling};
+  }
+  // Compare straight-line separation on the same floor, never a promised walk time.
+  returnOptions(){
+    const s=this.s,p=s.cr01?.pending,a=s.customerAccounts?.[p?.accountId];
+    if(!a)return [];
+    const current=a.leaseIds.map(id=>s.objects[s.leases[id]?.unit]).filter(Boolean);
+    if(!current.length)return [];
+    const {cands,settling}=this.leasePool(p.prospect);
+    const rep=this.reputation(),cp=this.compPrice();
+    return cands.filter(u=>!u.lease).map(u=>{
+      const chance=this.leaseChance(u,p.prospect,settling,rep,cp);
+      let near=null,distance=Infinity;
+      for(const old of current){
+        if((old.f||0)!==(u.f||0))continue;
+        const d=Math.hypot(old.x+old.w/2-u.x-u.w/2,old.y+old.h/2-u.y-u.h/2);
+        if(d<distance){distance=d;near=old.num;}
+      }
+      const rent=this.askFor(u);
+      const quote=JSON.stringify([p.id,u.id,u.num,u.env,u.f||0,rent,chance,near,distance]);
+      return {u,rent,chance,near,distance,quote};
+    });
+  }
+  decideLease(v, ag, selected=null) {
+    const s = this.s, M = MARKETS[s.market.id];
+    s.today.prospects++; // every genuine prospect counted exactly once
+    if (v.consult) return this.decideConsultLease(v, ag); // MG-HUB-5R3: the unit the Owner toured and quoted
+    const {all,cands,settling}=this.leasePool(v);
     const lose = (reason) => this.leaseLost(v, ag, reason);
     if (!cands.length) return lose(all.length ? (v.climate ? 'noClimate' : 'noReady') : v.climate && this.objs('unit').some((u) => u.size === v.size) ? 'noClimate' : 'noSize');
     const rep = this.reputation(); const cp = this.compPrice();
     let best = null, bestP = -1;
     for (const u of cands) {
+      if(selected && u!==selected)continue;
       const p = this.leaseChance(u, v, settling, rep, cp);
       if (p > bestP) { bestP = p; best = u; }
     }
@@ -3381,6 +3409,8 @@ export class Sim {
     const s = this.s, pending = s.cr01?.pending;
     if (!pending || pending.id !== a.requestId || !['check', 'wait'].includes(a.decision)) return { ok: false, msg: 'That request is no longer active' };
     const account = s.customerAccounts[pending.accountId];
+    const pick=a.quote==null?null:this.returnOptions().find(x=>x.quote===a.quote);
+    if(a.quote!=null&&(!pick||a.decision!=='check'))return {ok:false,msg:'That offer changed. Review the available units again.'};
     s.cr01.pending = null;
     if (!account || !account.leaseIds?.some(id => s.leases[id])) return { ok: false, msg: 'Customer account is no longer active' };
     if (a.decision === 'wait') {
@@ -3391,9 +3421,9 @@ export class Sim {
       customerHistory(account, this.day, 'deferred', 'Player chose not to pursue the additional unit');
       return { ok: true, msg: `${account.name}'s additional-unit request was deferred. No lease signed.` };
     }
-    const lease = this.decideLease({ ...pending.prospect, accountId: account.id }, null);
-    if (!lease) customerHistory(account, this.day, 'unfilled', `Additional ${pending.prospect.size} request did not convert under normal leasing conditions`);
-    return { ok: true, msg: lease ? `${account.name} leased an additional unit under its own agreement.` : `${account.name} did not rent another unit. Existing leases are unchanged.` };
+    const lease = this.decideLease({ ...pending.prospect, accountId: account.id }, null, pick?.u);
+    if (!lease) customerHistory(account, this.day, 'unfilled', pick?`Declined unit ${pick.u.num} at $${pick.rent}/month. Existing rentals unchanged.`:`Additional ${pending.prospect.size} request did not convert under normal leasing conditions`);
+    return { ok: true, msg: lease ? `${account.name} leased unit ${s.objects[lease.unit].num} at $${lease.rent}/month under its own agreement.` : `${account.name} did not rent another unit. Existing leases are unchanged.` };
   }
 
   // ============================================================ VISITS / AGENTS
