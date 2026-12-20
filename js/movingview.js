@@ -1,3 +1,4 @@
+import {accountFor,chapter} from './stories.js';
 import {movingOffers,openMove,forecast,leaveMove} from './moving.js';
 import {arrange,inspect} from './packing.js';
 
@@ -12,36 +13,60 @@ export function cancelMoving(ui) {
   if(ui.moving) leaveMove(ui.moving.sim,ui.moving.token);
   ui.moving=null;
 }
-function panel(ui,name,body,actions='',focus) {
+function panel(ui,name,body,actions='',focus,pass=false) {
   const root=ui.$('modal'), top=root.querySelector('.move-body')?.scrollTop||0;
   root.innerHTML=`<div class="modal-bg"><section class="modal move-panel" role="dialog" aria-modal="true" aria-label="${name}">
     <h2 tabindex="-1">${name}</h2><div class="move-body">${body}</div>
-    <footer>${button('close',actions?'Pass':'Done')}${actions}</footer></section></div>`;
+    <footer>${button('close',actions?'Back':'Done')}${pass?button('pass','Pass'):''}${actions}</footer></section></div>`;
+  if(ui.moving && !pass)root.querySelector('footer').insertAdjacentHTML('afterbegin',button('pass','Pass'));
   if(focus) root.querySelector('.move-body').scrollTop=top;
   (root.querySelector('[data-v="'+focus+'"]')||root.querySelector('h2')).focus({preventScroll:true});
 }
 
 export function moveAction(ui,v,target,elapsed) {
   const sim=ui.sim;
-  if(v==='close') {
-    const key=ui.moving?.q?.key || ui.$('modal').querySelector('.move-list button')?.dataset.v;
-    if(key)ui.passedVisit=key.split('-')[0];
-    ui.closeModal();ui.renderFeed(true);return;}
+  if(v==='close'||v==='pass') {
+    if(v==='pass'){
+      const q=ui.moving?.q||ui.featuredMove;
+      if(q && movingOffers(sim).some(o=>o.key===q.key)){
+        ui.passedVisit=q.key.split('-')[0];
+        ui.rhythm?.pass(q);
+      }
+    }
+    ui.featuredMove=null;
+    ui.closeModal();ui.renderFeed(true);return;
+  }
   if(v==='list') {
     cancelMoving(ui);
     ui.requestPanel=false;
     ui.pauseForPopup('modal');
     const offers=movingOffers(sim);
-    if(target)offers.sort((a,b)=>Number(b.key===target)-Number(a.key===target));
-    const rows=offers.map(q=>button(q.key,`<b>${title[q.id]} · ${q.unit}</b> ${escapeText(q.name)} ${q.id===17?
-      '→ '+q.dest+' · drive-up · $'+q.price+'/mo':q.id===6?'· Cart '+q.cart:'· Clear my aisle'}`)).join('');
+    offers.sort((a,b)=>Number(b.key===target)-Number(a.key===target)||
+      Number(!!ui.rhythm?.declined(a))-Number(!!ui.rhythm?.declined(b))||a.wait-b.wait);
+    ui.featuredMove=offers[0];
+    const people=new Map();
+    for(const q of offers){
+      if(!people.has(q.lease))people.set(q.lease,[]);
+      people.get(q.lease).push(q);
+    }
+    const rows=Array.from(people.values(),(group,i)=>{
+      const q=group[0],a=accountFor(sim.s,q.lease);
+      const past=a&&chapter(sim.s,a);
+      return `<article class="chapter">
+        ${i?'<h3>'+escapeText(q.name)+' · '+q.unit+'</h3>':''}
+        <small>Floor ${q.floor} · ${q.wait} game minutes left${a?.bookmark?' · Following':''}</small>
+        ${i?'<p>“'+q.p.voice+' '+q.p.ask+'”</p>':''}
+        ${q.previous?'<p>Last time · '+escapeText(q.previous)+'</p>':past?.pending?'<p>Also looking for another space.</p>':''}
+        ${group.map(o=>button(o.key,o.id===17?'Review transfer to '+o.dest+' · $'+o.price+'/mo':o.id===6?'Plan a cart load':'Plan a clear aisle')).join('')}
+        </article>`;
+    }).join('');
     panel(ui,offers.length?`${escapeText(offers[0].name)} · ${offers[0].unit}`:'Moving requests',`
       ${offers.length?`<p>“${offers[0].p.voice} ${offers[0].p.ask}”</p>`:''}
       ${target?'<p><b>Paused · '+elapsed+' min advanced</b> · '+offers[0].wait+' game minutes left for this visit.</p>':''}
-      <p>Operate · People · One service per visit. Pass without penalty. Tenants continue on their own.</p>
+      <p>Choose one way to help. Back keeps the offer open while they’re here. Pass skips the featured visit without penalty.</p>
       <div class="move-list">${rows||'No current requests.'}</div>
       ${offers.some(o=>o.id===17)?'<p>Transfer keeps size and climate at or below current rent.</p>':''}
-      <p>Drafts reset on close or reload. Confirmed work stays in your save.</p>`,button('quiet','Quiet today'));
+      <p>Only confirmed work is saved.</p>`,button('quiet','Quiet today'),null,!!offers.length);
     return;
   }
   if(v==='quiet') {ui.moveQuiet=sim.day;moveAction(ui,'close');return;}

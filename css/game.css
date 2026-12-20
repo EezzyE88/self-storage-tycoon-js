@@ -2021,3 +2021,42 @@ body.premium-ui #hubfp .hm-panel[data-bay="1007"]:has(details[open]) {
 #timeChoices p {color:white;font-weight:400;line-height:1.35}
 #timeChoices button {width:100%;border-top:1px solid #ffffff40}
 #timeResult {max-width:min(280px,72vw);padding-top:10px;color:white;line-height:1.35;overflow-wrap:anywhere}
+
+/* Living Business • a single attention area, with the same four destinations. */
+body.premium-ui #ui .hud::before, body.premium-ui #ui .tabs {
+  background:linear-gradient(115deg,#122f31,#204340);
+}
+body.premium-ui #ui .tabs button.on {background:#336559;color:#fff;box-shadow:inset 0 -3px #f4cd8e}
+body.premium-ui #ui .tabs button svg {color:#f3dfb8}
+body.premium-ui #ui .hud .speed,body.premium-ui #ui .viewctl .floorseg {background:#0d2528}
+body.premium-ui #ui .hud #careerGoal {
+  background:#173c39f5;color:#fff6dd;box-shadow:none;border-radius:14px;
+  min-height:44px;justify-content:center;border:1px solid #97b4a9;
+}
+body.premium-ui #ui .hud #careerGoal.has-claim {border:2px solid #ffda80}
+body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
+#ui:has(.feed .inbox-chip) .coach, #ui:has(.feed .inbox-chip) #careerGoal,
+#ui:has(#timeChoices:not([hidden])) .coach, #ui:has(#timeChoices:not([hidden])) #careerGoal {display:none}
+#ui #rhythm {background:#103635f7;color:#fff4d4;box-shadow:0 4px 14px #13211d42;border:1px solid #b3cfc0}
+#timeChoices button:disabled {opacity:1;color:#c2cecb}
+#ui #timeToggle {padding-inline:9px}
+#timeReview {padding-right:10px;border-right:1px solid #ffffff55!important}
+#ui .chapter {padding:12px;margin:10px 0;border:1px solid #bfcec3;border-left:4px solid #347361;
+  background:#f4f5ec;color:#193733;border-radius:12px;overflow-wrap:anywhere}
+#ui .chapter small {color:#405c52}
+#ui .chapter h3 {margin:.4em 0;text-transform:none;color:#153930;letter-spacing:0;font-size:16px}
+#ui .chapter p {margin:.5em 0}
+#ui .chapter summary {cursor:pointer;min-height:44px;line-height:1.4;padding:10px 0;box-sizing:border-box}
+#ui .chapter button,#ui .shift-links button {min-height:44px;max-width:100%;white-space:normal;margin:3px 2px;padding:7px 10px;line-height:1.3}
+#ui .move-list .chapter button {display:block;width:100%;background:#21574d;color:white}
+#ui .move-panel {max-width:min(94vw,560px);font-size:15px}
+#ui .move-panel h2 {font-size:19px;color:#193f38;overflow-wrap:anywhere}
+#ui .move-panel footer button {min-width:58px}
+#ui .move-panel .move-body {overflow-wrap:anywhere;overscroll-behavior:contain}
+#ui .shift-links {display:flex;gap:6px}
+#ui .shift-links button {flex:1}
+#ui #rhythm button:focus-visible,#ui .chapter :focus-visible {outline:3px solid #e2903b;outline-offset:-3px}
+@media(max-width:600px) {
+ body.premium-ui #ui .hud #careerGoal:not(.has-claim) small {display:none}
+ body.premium-ui #ui .hud #careerGoal:not(.has-claim) {width:max-content;max-width:calc(100% - 108px);padding-inline:12px}
+}

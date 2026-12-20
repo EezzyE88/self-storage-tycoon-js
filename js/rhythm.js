@@ -1,4 +1,5 @@
 // Session-only advancement. A held clock permits exactly one audited minute at a time.
+import {accountFor} from './stories.js';
 import {ReserveWait} from './reservewait.js';
 import {movingOffers} from './moving.js';
 import {moveAction} from './movingview.js';
@@ -7,7 +8,26 @@ export class Rhythm {
   constructor(ui){
     this.ui=ui;
     this.guard=new ReserveWait();
-    this.passed=new Set();
+    this.declines=new WeakMap();
+    this.propertyChanged();
+  }
+  propertyChanged(){
+    this.passed=this.declines.get(this.ui.sim)||new Set();
+    this.declines.set(this.ui.sim,this.passed);
+  }
+  declined(q){
+    return this.passed.has(q.key.split('-')[0]);
+  }
+  pass(q){
+    if(!q)return;
+    this.passed.add(q.key.split('-')[0]);
+  }
+  hasFollow(){
+    const s=this.ui.sim.s;
+    return Object.values(s.leases).some(l=>accountFor(s,l.id)?.bookmark);
+  }
+  wantsVisit(){
+    return ['visit','follow'].includes(this.run?.target);
   }
   stop(reason){
     this.menu=false;
@@ -30,7 +50,7 @@ export class Rhythm {
        u.reserveWait?.active||u.reserveWait?.pending||u.g.showcase?.photo||u.g.saveStartup||
        u.acquisitionReview||u.creditReview||u.termLoanReview||u.transferReview||u.developmentFundingReview)
       return 'Finish or close the current activity or review.';
-    if(this.run?.target==='visit' && (!u.careEnabled()||u.moveQuiet===u.sim.day))return 'Moving offers are off or quiet today.';
+    if(this.wantsVisit() && (!u.careEnabled()||u.moveQuiet===u.sim.day))return 'Moving offers are off or quiet today.';
     return '';
   }
   available(){
@@ -63,7 +83,7 @@ export class Rhythm {
     u.g.acc=0;
     const start=sim.s.t;
     const limit=target==='morning' ? (420-start%1440+1440)%1440 :
-      target==='week' ? 7*1440 : 1440;
+      ['week','follow'].includes(target) ? 7*1440 : 1440;
     this.run={sim,start,target,limit};
     for(const p of u.g.company.props)if(p.sim!==sim)this.background(p);
     this.check([]);
@@ -75,20 +95,21 @@ export class Rhythm {
     const problem=this.guard.problem(sim,events)||this.blocked();
     if(problem)return this.stop(problem.startsWith('Uncovered')?(sim.hour<8?'Use 1× until 8 AM or assign work in Operate':'Review unassigned work in Operate'):problem);
     if(events.some(e=>e.type==='complete'))return this.stop('Construction complete · review the site');
-    if(target!=='visit'){
+    if(!this.wantsVisit()){
       if(sim.s.t-start>=limit)this.stop(target==='morning'?'7 AM · paused':'One week elapsed · paused');
       return;
     }
+    if(target==='follow' && !this.hasFollow())return this.stop('No followed tenants here. Follow a tenant in Business.');
     const offers=movingOffers(sim);
     const ids=new Set(offers.map(q=>q.key.split('-')[0]));
     if(ids.has(u.passedVisit))this.passed.add(u.passedVisit);
     for(const id of this.passed)if(!ids.has(id))this.passed.delete(id);
-    const next=offers.find(q=>!this.passed.has(q.key.split('-')[0]));
+    const next=offers.find(q=>!this.declined(q) && (target!=='follow'||accountFor(sim.s,q.lease)?.bookmark));
     if(next){
       this.stop();
       sim.s.peopleIntro=true;
       moveAction(u,'list',next.key,sim.s.t-start);
-    }else if(sim.s.t-start>=limit)this.stop('One day elapsed without a new moving request');
+    }else if(sim.s.t-start>=limit)this.stop(target==='follow'?'No moving request from a followed tenant this week':'One day elapsed without a new moving request');
   }
   batch(step){
     if(!this.run)return;
@@ -109,14 +130,19 @@ export class Rhythm {
     const result=u.$('timeResult');
     result.hidden=!this.result || this.menu || !!this.run || u.sim.s.speed!==0;
     if(!result.hidden && result.textContent!==this.result)result.textContent=this.result;
+    u.$('timeReview').hidden=result.hidden;
     const choices=u.$('timeChoices');
     choices.hidden=!this.menu;
     if(this.menu){
       choices.querySelector('[data-v=visit]').disabled=!u.careEnabled()||u.moveQuiet===u.sim.day;
+      const followed=choices.querySelector('[data-v=follow]');
+      followed.disabled=choices.querySelector('[data-v=visit]').disabled||!this.hasFollow();
+      const label=this.hasFollow()?'Followed tenants · up to 7 days':'Follow tenants in Business first';
+      if(followed.textContent!==label)followed.textContent=label;
       choices.querySelector('[data-v=morning]').disabled=u.sim.hour>=7 && u.sim.hour<18;
     }
     const label=this.run?'Stop · '+(u.sim.s.t-this.run.start)+' / '+this.run.limit+' min':
-      this.menu?'Close · stay paused':this.result?'Advance again':'Advance';
+      this.menu?'Close · stay paused':this.result?'Advance':'Advance';
     if(button.textContent!==label)button.textContent=label;
     button.setAttribute('aria-expanded',String(!!this.menu));
   }

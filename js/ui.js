@@ -1,3 +1,4 @@
+import {journal, follow, chapter, accountFor} from './stories.js';
 import {Rhythm} from './rhythm.js';
 import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
 import { nextWelcome } from './welcome.js';
@@ -256,11 +257,13 @@ export class UI {
         <div id="timeResult" role="status" hidden></div>
         <div id="timeChoices" hidden>
           <strong>1× · Four minutes per day</strong>
-          <p>Advance pauses for decisions, trouble or completed construction. Optional visits may pass unless you choose Moving help.</p>
+          <p>Advance pauses for decisions, trouble or completed construction. Choose a visit to stop for moving help at this property. Other visits may pass.</p>
           <button data-a="rhythm" data-v="visit">Moving help · up to one day</button>
           <button data-a="rhythm" data-v="morning">Overnight · 6 PM to 7 AM</button>
+          <button data-a="rhythm" data-v="follow">Followed tenant · up to 7 days</button>
           <button data-a="rhythm" data-v="week">Next review · up to 7 days</button>
         </div>
+        <button hidden data-a="shiftReview" id="timeReview">Review shift</button>
         <button data-a="rhythm" id="timeToggle" aria-controls="timeChoices">Advance</button>
       </div>`);
     this.rhythm = new Rhythm(this);
@@ -441,6 +444,42 @@ export class UI {
         break;
       case 'chapterSummit': if (!this.showCareerMoment(5)) this.showChapter(5); break;
       case 'careerMoment': this.showCareerMoment(Number(v)); break;
+      case 'storyLease': {
+        const k=+el.dataset.ptk, p=this.g.company?.props[k];
+        if(!p || !accountFor(p.sim.s,+v))break;
+        this.requestSpeed(0);this.closeModal();
+        if(k!==this.g.company.active)this.g.switchProperty(k);
+        this.personCard(+v,true);
+        break;
+      }
+      case 'storyArchive': {
+        const account=this.g.company?.props[+el.dataset.ptk]?.sim.s.customerAccounts?.[v];
+        if(account?.bookmark && !account.leaseIds.length){
+          delete account.bookmark;
+          this.g.autosavePaused?.();this.showCareerStory();
+        }
+        break;
+      }
+      case 'followAccount': {
+        if(+el.dataset.ptk!==this.g.company.active)break;
+        if(follow(this.sim,+v,el.dataset.on==='1')){
+          this.g.autosavePaused?.();
+          this.personCard(+v,el.dataset.back==='1');
+        }
+        break;
+      }
+      case 'shiftReview': this.showShift();break;
+      case 'shiftGo': {
+        const site=+el.dataset.ptk;
+        this.requestSpeed(0);this.closeModal();
+        if(site!==this.g.company.active)this.g.switchProperty(site);
+        this.select(null);
+        if(v==='decision' && this.sim.s.convos.length){this.renderFeed(true);this.showRequests();}
+        else if(v==='money'){this.panelViews.business='Money';this.setTab('business',true);}
+        else if(v==='visit' && this.careEnabled() && movingOffers(this.sim).length)moveAction(this,'list');
+        else {this.setTab('operate',true);this.jumpSection('Work queue');}
+        break;
+      }
       case 'careerStory': this.showCareerStory(); break;
       case 'careerFocus': this.showChapter(Number(v)); break;
       case 'chapterWork':
@@ -615,13 +654,14 @@ export class UI {
       case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderFeed(true); this.renderSheet(true); this.sfx('click'); break; }
       case 'convo': this.answerConversation(+el.dataset.id, +el.dataset.i); break;
       case 'peopleSite': {
+        if(this.modalOpen()){this.requestSpeed(0);this.closeModal();}
         this.g.switchProperty(+v);
         this.panelViews.business='Tenants';
         this.peopleMode='risk';
         this.setTab('business',true);
         break;
       }
-      case 'personCard': this.personCard(+v);break;
+      case 'personCard': if(el.dataset.ptk==null||+el.dataset.ptk===this.g.company.active)this.personCard(+v);break;
       case 'peopleMode': this.peopleMode=v;this.peoplePage=0;this.renderSheet(true);break;
       case 'peoplePage': this.peoplePage=+v;this.renderSheet(true);break;
       case 'accountList': this.accountListAll = !this.accountListAll; this.renderSheet(true); break;
@@ -873,7 +913,7 @@ export class UI {
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
-    this.rhythm?.passed.clear();
+    this.rhythm?.propertyChanged();
     if(this.rhythm)this.rhythm.result=null;
     this.peopleMode='recent';this.peoplePage=0;this.passedVisit=null;
     this.moveQuiet = null; this.hWalkKey = null; this.leaseOQ = null;
@@ -2648,6 +2688,39 @@ export class UI {
     const s = this.sim.s, bad = s.thoughts.filter((t) => t.kind === 'bad').length, req = s.convos.filter((c) => !this.sim.reviewHeld(c)).length;
     return `<h3>Customer feedback</h3><section class="feedback-card"><p class="note">${bad} recent report${bad === 1 ? '' : 's'} · ${req} request${req === 1 ? '' : 's'}. Each report says what happened and where.</p><button class="btn" data-a="feedback">Feedback</button></section>`;
   }
+  showShift(){
+    const C=this.g.company;
+    this.pauseForPopup('modal');
+    const cards=C.props.map(({name,sim},k)=>{
+      const s=sim.s, requests=s.convos.filter(c=>!c.staffHandling);
+      const held=s.tasks.filter(t=>t.unreachable||(!t.assigned&&!t.vendor&&!t.queued));
+      const shortage=sim.financialPosition().netLiquid<0;
+      const visits=k===C.active&&this.careEnabled()&&this.moveQuiet!==sim.day?
+        movingOffers(sim).filter(q=>!this.rhythm?.declined(q)):[];
+      const leases=Object.values(s.leases), risk=leases.filter(l=>s.tenants[l.tenant]?.sat<.72);
+      const go=(v,label)=>`<button class="btn" data-a="shiftGo" data-v="${v}"${this.ptAttr(k)}>${label}</button>`;
+      const team=s.staff.map(st=>{
+        const job=s.tasks.find(t=>t.assigned===st.id);
+        return `<p><b>${esc(st.name||ROLES[st.role].name)}</b> · ${esc(ROLES[st.role].name)} · ${fmtHours(sim.workRemaining(st))} left${job?' · '+esc(job.label):''}</p>`;
+      }).join('');
+      return {rank:100*Number(shortage)+50*Number(!!requests.length)+20*Number(!!held.length)+Number(!!risk.length),
+        html:`<article class="chapter">
+        <small>${k===C.active?'Viewing · ':''}${money(s.cash)} · ${leases.length} rentals</small><h3>${esc(name)}</h3>
+        ${shortage?go('money','Review uncovered obligations'):''}
+        ${requests.length?go('decision',requests.length+' waiting for you'):''}
+        ${held.length?'<p>'+esc(held[0].label)+(held[0].unreachable?' · No route':' · Needs review')+'</p>':''}
+        ${visits.length?go('visit','Visit · '+esc(visits[0].name)):''}
+        ${go('jobs',s.tasks.length+' jobs · '+held.length+' to review')}
+        ${risk.length?`<button class="btn" data-a="peopleSite" data-v="${k}"${this.ptAttr(k)}>${risk.length} below 72% satisfaction</button>`:''}
+        <details><summary>Team · ${s.staff.length} listed</summary>${team}</details>
+        </article>`};
+    }).sort((a,b)=>b.rank-a.rank);
+    const root=this.$('modal');
+    root.innerHTML=`<div class="modal-bg"><section class="modal move-panel" role="dialog" aria-modal="true" aria-label="Shift review">
+      <h2 tabindex="-1">Shift review</h2><div class="move-body">Day ${this.sim.day} · Paused for review. Opening a property keeps time paused.
+      ${cards.map(x=>x.html).join('')}</div><footer><button data-a="modalClose">Back</button><button data-a="careerStory">Career Stories</button></footer></section></div>`;
+    root.querySelector('h2').focus();
+  }
   operateSheet() {
     const sim = this.sim, s = sim.s;
     const staffName = (id) => { const st = s.staff.find((x) => x.id === id); return st ? `${ROLES[st.role].name} ${st.role === 'owner' ? '' : esc(st.name)}` : ''; };
@@ -2655,6 +2728,7 @@ export class UI {
     const owner = s.staff.find((x) => x.role === 'owner'), ownerLeft = owner ? sim.workRemaining(owner) : 0;
     // MI R2 Operate: Today (yard status, work queue, requests, feedback), Team (staff, hire, manager), Property (overlays, carts, policies).
     const C = []; const chunk = (view, html) => { if (html) C.push({ view, html }); };
+    if(s.tenantExperience===2 && this.g.company)chunk('Today','<div class="shift-links"><button class="btn" data-a="shiftReview">Shift review</button><button class="btn" data-a="careerStory">Career Stories</button></div>');
     if(s.tenantExperience===2 && this.careEnabled()) {
       const help=this.moveQuiet===sim.day?'':movingEntry(movingOffers(sim));
       const care=this.careButton();
@@ -2869,10 +2943,11 @@ export class UI {
       ${notes.map(x=>`<p>${esc(x)}</p>`).join('')}
       ${links?`<button class="btn sm" data-a="yardUnit" data-v="${u.id}">Inspect unit ${u.num}</button>`:''}</div>`;
   }
-  personCard(id) {
+  personCard(id,back=false) {
     const sim=this.sim,s=sim.s,l=s.leases[id];
     if(!l || !s.tenants[l.tenant] || s.objects[l.unit]?.lease!==l.id)return;
     const u=s.objects[l.unit],t=s.tenants[l.tenant],d=detail(s,l),p=d.p;
+    const account=accountFor(s,id),story=account&&chapter(s,account);
     const last=l.connection?.last, events=(s.customerAccounts[t.accountId]?.events||[]).filter(e=>e.leaseId===id).slice(-4).reverse();
     const moves=this.moveQuiet===sim.day||!this.careEnabled()?[]:movingOffers(sim).filter(q=>q.unit===u.num);
     const call=this.careEnabled()?tenantCalls(sim).find(q=>q.unit===u.num):null;
@@ -2888,6 +2963,10 @@ export class UI {
     const box=this.$('modal');
     box.innerHTML=`<div class="modal-bg"><section class="modal move-panel tenant-card" role="dialog" aria-modal="true" aria-label="Tenant record">
       <h2 tabindex="-1">${esc(t.name)} · ${u.num}</h2><div class="move-body">
+      ${story?`<article class="chapter"><small>${esc(this.g.company.props[this.g.company.active].name)} · F${1+(u.f||0)}</small>
+      <h3>${esc(story.title)}</h3><p>${esc(story.line)}</p>
+      <button class="btn" data-a="followAccount" data-on="${account.bookmark?0:1}" data-back="${+back}" data-v="${id}"${this.ptAttr(this.g.company.active)}>${account.bookmark?'Stop following':'Follow in Career Stories'}</button>
+      <button class="btn" data-a="careerStory">All stories</button></article>`:''}
       <h3>Who</h3><b>${p.personality} · ${p.life}</b><p>“${t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice}”</p>
       <p>${u.size} · $${l.rent}/mo · $${Math.round(sim.marketRent(u))} market · ${Math.max(0,sim.day-l.start)} days</p>
       <p>Visits · ${d.visits}</p>
@@ -2896,7 +2975,7 @@ export class UI {
       ${explain(l).map(x=>`<p>${esc(x)}</p>`).join('')}${bars}<small>Latest observations · — means no reading. Protection describes glass placement.</small>
       <h3>Memory</h3>${last?`<p>Day ${last.day} · ${esc(last.note)}${last.returned?' · Back day '+last.returned:''}</p>`:''}
       ${events.filter(e=>e.kind!=='help'||e.note!==last?.note).map(e=>`<p>Day ${e.day} · ${esc(e.note)}</p>`).join('')||(!last?'No service recorded yet.':'')}
-      </div><footer><button data-a="modalClose">Back</button>${primary}</footer></section></div>`;
+      </div><footer><button data-a="${back?'careerStory':'modalClose'}">Back</button>${primary}</footer></section></div>`;
     box.querySelector('h2').focus({preventScroll:true});
   }
   peopleHtml() {
@@ -2929,7 +3008,7 @@ export class UI {
     const sites=(this.g.company?.props||[]).map(({name,sim},i)=>{
       if(sim===this.sim)return '';
       const n=Object.values(sim.s.tenants).filter(t=>t.sat<.72 && sim.s.leases[t.lease]).length;
-      return n?`<button class="btn sm" data-a="peopleSite" data-v="${i}">${esc(name)} · ${n} below 72%</button>`:'';
+      return n?`<button class="btn sm" data-a="peopleSite" data-v="${i}"${this.ptAttr(i)}>${esc(name)} · ${n} below 72%</button>`:'';
     }).join('');
     return `<section class="tenant-focus"><h3>People behind the doors</h3>
       <p class="note">Below 72% satisfaction, moving out becomes more likely. A visit counts for 18%, a monthly rent and security check for 4%. Priorities give a reading extra weight.</p>
@@ -2943,7 +3022,7 @@ export class UI {
         const t=s.tenants[l.tenant],p=profile(t,l);
         const d=detail(s,l),m=l.connection?.last;
         const mark=decisions.has(s.objects[l.unit].num)?'Call · ':service.has(s.objects[l.unit].num)?'Moving help · ':l.rentNotice?'Rate notice · ':'';
-        return `<button class="person-row" data-a="personCard" data-v="${l.id}"><b>${mark}${esc(t.name)} · ${s.objects[l.unit].num} · ${pct(t.sat)}</b>
+        return `<button class="person-row" data-a="personCard" data-v="${l.id}"${this.ptAttr(this.g.company.active)}><b>${mark}${esc(t.name)} · ${s.objects[l.unit].num} · ${pct(t.sat)}</b>
           <span>${p.life} · ${d.weak==='awaiting review'?d.weak:'Weakest · '+d.weak}</span>
           <small>${m?'Day '+m.day+' · '+esc(m.note)+(m.returned?' · Back day '+m.returned:''):p.kit+' · '+d.location}</small></button>`;
       }).join('')||'<p>No matching rentals here.</p>'}
@@ -3309,7 +3388,7 @@ export class UI {
     const s = this.sim.s; this.sim.syncRequestHandling();
     const officeOpen = this.sim.hour >= OFFICE_HOURS[0] && this.sim.hour < OFFICE_HOURS[1];
     const moves = this.moveQuiet!==this.sim.day && this.careEnabled()
-      ? movingOffers(this.sim).filter(q=>q.key.split('-')[0]!==this.passedVisit) : [];
+      ? movingOffers(this.sim).filter(q=>!this.rhythm?.declined(q)) : [];
     const badge=this.$('peopleBadge');
     if(badge)badge.hidden=!(moves.length || this.careEnabled() && tenantCalls(this.sim).length);
     const pending = !moves.length && this.welcomeQuiet!==this.sim.day && this.careEnabled() ? nextWelcome(this.sim) : null;
@@ -3359,7 +3438,7 @@ export class UI {
       const entry=arrival ? welcomeEntry(this.sim,arrival) : movingEntry(moves);
       this.requestCards.push(entry);
       if(ownerCount) this.ownerRequestCards.push(entry);
-      else {
+      else if(!staffCount) {
         const chip=document.createElement('div');
         chip.className='request-handling inbox-chip';
         chip.innerHTML=entry;
@@ -4612,6 +4691,7 @@ export class UI {
       h += this.stewardshipHtml(company) + '<button class="btn" data-a="chapterCapital">Review portfolio</button>';
       if (company.props[0].sim.s.companyGoals?.summit) h += '<button class="btn" data-a="careerFocus" data-v="5">Summit and optional goals</button>';
     }
+    if(this.sim.s.tenantExperience===2)h+=journal(this,esc);
     h += '<button class="btn" data-a="modalClose">Close</button>';
     this.pauseForPopup('modal');
     this.$('modal').innerHTML = '<div class="modal-bg"><div class="modal career-moment career-story" role="dialog" aria-modal="true" aria-labelledby="career-story-title">' + h + '</div></div>';
