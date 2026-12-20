@@ -20,7 +20,7 @@ import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
 import { shopSummary, fmtC } from './retail.js';
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
 import { EVIDENCE_MIN, demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
-import {rentalSummary} from './connection.js';
+import {rentalSummary,profile,priorities,explain,present,encounter} from './connection.js';
 import { rescuePricing, rescueVacancies, rescueResults } from './rescueoperations.js';
 import { ReserveWait, sandboxReserveQuote, reserveQuote } from './reservewait.js';
 import { yardProgress, yardChoices, yardInventory, yardQuote } from './yardloop.js';
@@ -594,6 +594,15 @@ export class UI {
       case 'leaseOfferOff': saveHubSettings({ counter: false }); this.closeModal(); this.toast('Counter offers are off. Turn them back on in the Activity Hub.'); break;
       case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderFeed(true); this.renderSheet(true); this.sfx('click'); break; }
       case 'convo': this.answerConversation(+el.dataset.id, +el.dataset.i); break;
+      case 'peopleSite': {
+        this.g.switchProperty(+v);
+        this.panelViews.business='Tenants';
+        this.peopleMode='risk';
+        this.setTab('business',true);
+        break;
+      }
+      case 'peopleMode': this.peopleMode=v;this.peoplePage=0;this.renderSheet(true);break;
+      case 'peoplePage': this.peoplePage=+v;this.renderSheet(true);break;
       case 'accountList': this.accountListAll = !this.accountListAll; this.renderSheet(true); break;
       case 'tutNext': { const b = curBeat(this.sim); if (b) this.do({ type: 'tutFlag', flag: b.flag || b.id }); this.renderTut(true); this.sim.poll(); this.sfx('confirm'); break; }
       case 'tutSkip': this.do({ type: 'tutSkip' }); this.renderTut(true); break;
@@ -842,6 +851,7 @@ export class UI {
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
+    this.peopleMode='recent';this.peoplePage=0;
     this.moveQuiet = null; this.hWalkKey = null; this.leaseOQ = null;
     this.leaveCare();
     this.developmentFundingReview = null;
@@ -2345,6 +2355,7 @@ export class UI {
         if (o.cstate === 'operating') { const dc = sim.doorCover(o); h += `<span>Door</span><span class="door-${dc.state}">${dc.state === 'full' ? '✓ Fully lit or watched' : dc.state === 'partial' ? `◐ Partly covered (${dc.total - dc.covered} of ${dc.total} door cells dark): thieves can still pick it` : dc.state === 'exposed' ? '✕ Dark and unwatched: thieves pick these' : '✕ Door faces the edge: nothing to light'}</span>`; }
         h += `</div>`;
         if (L) h += `<h3>Tenant</h3><div class="kv"><span>Name</span><span>${esc(tn ? tn.name : '—')}</span>${harborGroup(s, L) ? `<span>Customer</span><span>${esc(harborGroup(s, L))}</span>` : ''}<span>Rent</span><span>${money(L.rent)}/mo</span><span>Next bill</span><span>Day ${L.nextBill}</span><span>Satisfaction</span><span>${tn ? pct(tn.sat) : '—'}</span>${tn && tn.leaving ? '<span>Status</span><span>Moving out</span>' : ''}${L.status !== 'current' ? `<span>Owes</span><span>${money(sim.owed(L))} · ${sim.day - L.dueSince} days late</span>` : ''}${tn && tn.cramped ? '<span>Note</span><span>Feels cramped in this size</span>' : ''}</div>`;
+        if (tn && L && s.tenantExperience===2) h+=this.personHtml(L,false);
         if (L?.rentNotice) {
           const billDay = nextRentNoticeBill(sim, L);
           const timing = L.status !== 'current' ? 'Suspended while rent is overdue'
@@ -2817,6 +2828,55 @@ export class UI {
     h += rv.length ? `<div class="list">${rv.map((x) => `<div class="item"><div class="grow"><b class="stars">${'★'.repeat(x.stars)}<i>${'★'.repeat(5 - x.stars)}</i></b><small>"${esc(x.text)}" · ${esc(x.name)}, Day ${dayOf(x.t)}</small>${reviewRemedy(x.dim) ? `<small>Property-wide feedback · ${esc(reviewRemedy(x.dim))} Exact complaint locations are in Customer feedback.</small>` : ''}</div></div>`).join('')}</div><p class="note">About 40% of shoppers look online first. Good reviews bring more of them in; bad ones turn them away.</p>` : `<p class="note">Tenants post reviews over time. Scores use tenant satisfaction and property-wide service measures; reviews do not record an exact fault location.</p>`;
     return h;
   }
+  personHtml(l,links=true) {
+    const s=this.sim.s,t=s.tenants[l.tenant],u=s.objects[l.unit];
+    if(!t || !u) return '';
+    const p=profile(t,l),last=l.connection?.last;
+    const voice=t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice;
+    const notes=[voice,priorities(t,l)+(t.cramped?' · tight fit':''),...explain(l)];
+    if(last)notes.push(last.note+(last.returned?' · Back day '+last.returned:''));
+    return `<div class="tenant-story"><b>${esc(t.name)} · ${u.num} · ${pct(t.sat)} satisfied</b>
+      <p>${p.personality} · ${p.life} · ${p.kit}</p>
+      ${notes.map(x=>`<p>${esc(x)}</p>`).join('')}
+      ${links?`<button class="btn sm" data-a="yardUnit" data-v="${u.id}">Inspect unit ${u.num}</button>`:''}</div>`;
+  }
+  peopleHtml() {
+    const s=this.sim.s, mode=this.peopleMode||'recent';
+    const active=Object.values(s.leases).filter(l=>s.tenants[l.tenant] && s.objects[l.unit]);
+    if(!active.length)return '';
+    const sat=l=>s.tenants[l.tenant].sat;
+    const risk=l=>sat(l)<.72;
+    const here=new Set(present(s).map(a=>a.tenant));
+    const moves=this.moveQuiet===this.sim.day || !this.careEnabled()?[]:movingOffers(this.sim);
+    const groups=[
+      ['recent','Latest',active],
+      ['risk','Below 72%',active.filter(risk)],
+      ['here','On site',active.filter(l=>here.has(l.tenant))],
+      ['back','Returned',active.filter(l=>l.connection?.last?.returned)],
+      ['cost','Rent value',active.filter(l=>l.reading?.lowest==='value'||l.rentNotice)],
+      ['site','Facility',active.filter(l=>l.reading?.low<.72 && l.reading.lowest!=='value')]
+    ];
+    const list=(groups.find(g=>g[0]===mode)||groups[0])[2];
+    const recent=l=>Math.max(l.reading?.day||0,l.outcome?.day||0,l.connection?.last?.returned||0);
+    list.sort((a,b)=>mode==='risk'?sat(a)-sat(b):mode==='back'?b.connection.last.returned-a.connection.last.returned:recent(b)-recent(a)||sat(a)-sat(b));
+    const start=Math.min(this.peoplePage||0,Math.floor(Math.max(0,list.length-1)/5)*5);
+    const nav=(k,label)=>`<button class="btn sm" data-a="peoplePage" data-v="${k}">${label}</button>`;
+    const sites=(this.g.company?.props||[]).map(({name,sim},i)=>{
+      if(sim===this.sim)return '';
+      const n=Object.values(sim.s.tenants).filter(t=>t.sat<.72 && sim.s.leases[t.lease]).length;
+      return n?`<button class="btn sm" data-a="peopleSite" data-v="${i}">${esc(name)} · ${n} below 72%</button>`:'';
+    }).join('');
+    return `<section class="tenant-focus"><h3>People behind the doors</h3>
+      <p class="note">Below 72% satisfaction, moving out becomes more likely. A visit counts for 18%, a monthly rent and security check for 4%. Priorities give a reading extra weight.</p>
+      ${movingEntry(moves)}
+      <div class="row wrap">${groups.map(([id,label,rows])=>`<button class="btn sm ${mode===id?'pri':''}" aria-pressed="${mode===id}" data-a="peopleMode" data-v="${id}">${label} · ${rows.length}</button>`).join('')}</div>
+      ${list.slice(start,start+5).map(l=>{
+        const t=s.tenants[l.tenant],p=profile(t,l);
+        return `<details data-yard-detail="tenant-${l.id}"><summary>${esc(t.name)} · ${s.objects[l.unit].num} · ${pct(t.sat)}<br>${p.life} · ${p.kit}</summary>${this.personHtml(l)}</details>`;
+      }).join('')||'<p>No matching rentals here.</p>'}
+      <div class="row wrap">${start?nav(start-5,'Previous'):''}${start+5<list.length?nav(start+5,'Next rentals'):''}</div>
+      ${sites?`<details data-yard-detail="people-sites"><summary>Other properties needing attention</summary>${sites}</details>`:''}</section>`;
+  }
   collectionsHtml() { // GDD §36 · MI R2 Tenants: accounts and collections as one list, sorted by the action needed
     const sim = this.sim, s = sim.s, P = s.policies, day = sim.day;
     const need = (L) => ({ auction: 0, notice: 1 }[L.status] ?? (['pastdue', 'delinquent', 'lien'].includes(L.status) && day - L.dueSince >= 30 ? 2 : { delinquent: 3, lien: 3, pastdue: 4, plan: 5 }[L.status] ?? 6));
@@ -2827,6 +2887,8 @@ export class UI {
     const accountOf = new Map(); for (const a of accounts) for (const id of a.leaseIds || []) accountOf.set(id, a);
     const history = (a) => { const events = (a?.events || []).slice(-5).reverse(); return events.length ? `<details class="acct-history"><summary>Account history</summary><ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul></details>` : ''; };
     let h = `<h3>Collections and customer accounts</h3>`;
+    const people=s.tenantExperience===2 && this.panelView('business')==='Tenants'?this.peopleHtml():'';
+    if(!late.length)h+=people;
     h += `<div class="ladder">${order.map((k) => { const n = late.filter((L) => L.status === k).length; return `<div class="rung ${n ? 'on' : ''}"><b>${n}</b><small>${sim.stageOf({ status: k })}</small></div>`; }).join('')}</div>`;
     h += `<p class="note">Missed payments move through past due, behind on rent (unit locked at 15 days), lien-eligible (30 days), a 14-day lien notice (the legal notice for unpaid rent), then the Saturday auction.${late.length ? '' : ' Every tenant is current.'}</p>`;
     const rows = [];
@@ -2853,19 +2915,22 @@ export class UI {
       const effects = [d >= 30 && ['pastdue', 'delinquent', 'lien'].includes(L.status) ? 'Lien notice: sends the legal notice for unpaid rent; the account then shows its auction-eligible day.' : '', ['pastdue', 'delinquent', 'lien', 'notice'].includes(L.status) && !L.planTried ? 'Offer plan: sets a balance-due day; regular rent still bills during the plan.' : '', L.status === 'auction' ? 'Pull from auction: removes the lot from the next auction.' : ''].filter(Boolean);
       rows.push(`<div class="item stack" data-account-lease="${L.id}"><div class="grow"><div class="acct"><b>${esc(u.name)} · ${esc(tn ? tn.name : 'Tenant')}</b>${this.stagePill(L)}${u.overlock ? '<span class="pill r">Locked for unpaid rent</span>' : ''}</div><small>${d} days late · owes ${money(sim.owed(L))}${when}</small>${accountLine}${planDetails}${effects.length ? `<small class="effects">${effects.map(esc).join(' ')}</small>` : ''}${history(accountOf.get(L.id))}</div><div class="row wrap acts">${acts.join('')}<button class="btn sm" data-a="sel" data-v="${u.id}">View</button></div></div>`);
     }
+    if(late.length && people)rows.push(people);
     const behindN = (a) => (a.leaseIds || []).filter((id) => lateIds.has(id)).length; // accounts with a late rental first (action needed)
     accounts.sort((a,b) => behindN(b) - behindN(a) || (b.events?.at(-1)?.day ?? 0) - (a.events?.at(-1)?.day ?? 0) || (b.leaseIds?.length || 0) - (a.leaseIds?.length || 0) || String(a.id).localeCompare(String(b.id)));
     // Every account is listed with all of its rentals, including accounts with a late rental (the late row above carries the actions).
+    const totalRows=rows.length+accounts.length;
     for (const a of accounts) {
+      if(!this.accountListAll && rows.length>=Math.max(8,late.length+(people?1:0)))break;
       const active = (a.leaseIds || []).map(id => s.leases[id]).filter(Boolean), behind = active.filter((L) => lateIds.has(L.id)).length;
       const units = active.map(L => `${s.objects[L.unit]?.num ?? L.unit}${lateIds.has(L.id) ? ` (${sim.stageOf(L).toLowerCase()})` : ''}`).join(', ');
       const events = (a.events || []).slice(-5).reverse();
       rows.push(`<details class="item customer-account" data-account="${esc(String(a.id))}"><summary><b>${esc(a.name)}</b> · ${active.length} active rental${active.length === 1 ? '' : 's'}${behind ? ` · ${behind} behind` : ''}</summary><p class="note">${active.length ? `Units: ${esc(units)}` : 'Former customer · account retained'}</p>${active.map(L=>`<p class="note">${esc(rentalSummary(s,L))}</p>`).join('')}${events.length ? `<ul>${events.map(e => `<li>Day ${e.day}: ${esc(e.note)}</li>`).join('')}</ul>` : '<p class="note">No recorded history before account tracking.</p>'}</details>`);
     }
     if (accounts.length) h += `<p class="note">${accounts.length} property-specific customer accounts. Each rental has separate billing and collections. Most recent history is factual, not a loyalty score.</p>`;
-    const cap = 8;
+    const cap = Math.max(8,late.length+(people?1:0));
     if (rows.length) h += `<div class="list tenant-list">${(this.accountListAll ? rows : rows.slice(0, Math.max(cap, late.length))).join('')}</div>`;
-    if (rows.length > Math.max(cap, late.length)) h += `<button class="btn sm" data-a="accountList">${this.accountListAll ? 'Show fewer' : `Show all ${rows.length} tenants and accounts`}</button>`;
+    if (totalRows > Math.max(cap, late.length)) h += `<button class="btn sm" data-a="accountList">${this.accountListAll ? 'Show fewer' : `Show all ${totalRows-(late.length && people?1:0)} tenants and accounts`}</button>`;
     const A = s.auction; const res = A && (A.result || A.prev);
     if (A && !A.done) h += `<p class="note"><b>Next auction:</b> Day ${A.day}, 10 AM at the office · ${late.filter((L) => L.status === 'auction').length} lot(s)</p>`;
     if (res && res.sold && res.sold.length) h += `<p class="note">Last ${res.mode === 'auction' ? 'auction' : 'clean-out'}: ${res.sold.map((x) => `Unit ${x.num}${res.mode === 'auction' ? ' ' + money(x.price) : ''}`).join(', ')}${res.mode === 'auction' ? ` · total ${money(res.total)}` : ''}</p>`;
@@ -2968,7 +3033,16 @@ export class UI {
     // Money: sandbox (unchanged), investment progress, bills & recommended reserve, financing, utilities.
     if (s.sb) chunk('Money', this.sandboxHtml()); // MI R2 §9: sandbox panel stays at the top of Money, unchanged
     chunk('Money', businessProgressHtml(sim, this.g && this.g.tierInfo && careerEligibility(s).eligible ? this.g.tierInfo() : null)); // read-only Investment Progress (graduated campaign only)
-    chunk('Money', this.positionStripHtml() + this.moneyBillsHtml() + this.diagnosticLinkHtml());
+    chunk('Money', this.positionStripHtml());
+    if(s.tenantExperience===2 && this.panelView('business')==='Money') {
+      const first=Object.values(s.leases).filter(l=>s.tenants[l.tenant] && s.objects[l.unit]?.commercial==='occupied')
+        .sort((a,b)=>s.tenants[a.tenant].sat-s.tenants[b.tenant].sat)[0];
+      if(first) {
+        const t=s.tenants[first.tenant],p=profile(t,first);
+        chunk('Money',`<button class="btn" data-a="panelView" data-v="Tenants">Meet your tenants · ${esc(t.name)} · ${p.life} · ${pct(t.sat)}</button>`);
+      }
+    }
+    chunk('Money', this.moneyBillsHtml() + this.diagnosticLinkHtml());
     if (!sim.unlimited()) chunk('Money', this.financingHtml());
     const PW = sim.D.power;
     if (PW) {
@@ -4685,6 +4759,22 @@ export class UI {
     const open = s.tasks.filter((t) => !t.assigned);
     const rep = open.filter((t) => (t.type === 'repair') && s.objects[t.obj]).sort((a, b) => b.pri - a.pri)[0];
     if (rep) { const d = sim.taskDelegation(rep); return T(`${sim.objName(s.objects[rep.obj])} needs repair. ${d && d.status === 'missing' ? 'A Tech can handle repairs for you.' : d ? d.message : 'Review repair options.'}`, { sel: rep.obj }); }
+    // Reuse the coach only during real visits. One introduction per property
+    // day, plus the first genuine return from a remembered service.
+    if(s.tenantExperience===2 && hubSettings().offers && s.open && s.cash>=0 && !s.convos.length && this.moveQuiet!==sim.day) {
+      const visitors=present(s);
+      this.met ||= new WeakMap();
+      const seen=this.met.get(sim);
+      const back=visitors.find(a=>{
+        const last=s.leases[s.objects[a.unit].lease].connection?.last;
+        return last && !last.returned && last.visit!==a.id;
+      });
+      const a=back || (seen?.day===sim.day?visitors.find(a=>a.id===seen.id):visitors[0]);
+      if(a) {
+        this.met.set(sim,{day:sim.day,id:a.id});
+        return T(encounter(s,a),{sel:a.unit},'ok');
+      }
+    }
     const mr = open.find((t) => t.type === 'makeready' && s.objects[t.obj]);
     if (mr && this.g?.rend?.premium?.starterFront && mr.obj===s.unitRoles.mapleTurnover)
       return T('Unit 1007 · Inspect & clean to rent again', { sel: mr.obj });

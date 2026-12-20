@@ -1987,3 +1987,10 @@ body.premium-ui #hubfp .hm-panel[data-bay="1007"]:has(details[open]) {
     pointer-events:none;
   }
 }
+
+.tenant-focus details { border-bottom:1px solid #b2baba; }
+.tenant-focus summary,.tenant-focus button,.tenant-story button { min-height:44px; }
+.tenant-focus summary { padding:9px 0; font-weight:650; cursor:pointer; }
+.tenant-focus,.tenant-story { overflow-wrap:anywhere; line-height:1.4; }
+.tenant-story p { margin:6px 0; }
+.tenant-story { padding:10px 0; }

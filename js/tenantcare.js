@@ -1,5 +1,6 @@
 // Owner calls borrow an existing request for one paused instant. No claims in saves,
 // no extra clock, inbox, random arrival, or automatic change to staff policy.
+import { outcome } from './connection.js';
 import { customerHistory } from './customeraccounts.js';
 import { LEAVING_TEXT } from './dailyops.js';
 
@@ -112,6 +113,7 @@ export function finishCall(sim, {token, choice}) {
   const now = s.convos.includes(c) && review(sim,c);
   if (claim.time !== s.t || s.speed !== 0 || !now || now.terms !== card.terms || !Object.hasOwn(now.choices,choice)) return stale();
   const L = s.leases[s.objects[c.obj].lease], tn = s.tenants[L.tenant];
+  const before=tn.sat;
   let result;
   if (choice === 'split') {
     // Market pressure and experience drive willingness. One draw, consumed
@@ -137,6 +139,7 @@ export function finishCall(sim, {token, choice}) {
     result = sim.act_cv({op,tenant:tn.id});
   }
   if (!result.ok && !result.resolved) return result;
+  outcome(sim,L,before,'Service call · '+choice);
   s.convos = s.convos.filter(x => x !== c);
   customerHistory(s.customerAccounts?.[tn.accountId], sim.day, 'tenant_call', result.msg, L.id);
   sim.mgr(card.name + ' · ' + result.msg, {request:true});

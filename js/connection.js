@@ -102,3 +102,79 @@ export function rentalSummary(s,l) {
     loadFor(p,u.size).items.map(i=>i.name).join(' · '),
     last?'Day '+last.day+' · '+last.note+(last.returned?' · Back day '+last.returned:''):''].filter(Boolean).join(' — ');
 }
+
+// HC-02. Attach the experience policy to the entire playable company, including
+// background properties. Historical standalone scenarios retain their original
+// rules until adopted into a company. Saved companies carry their own version.
+export function enroll(s) { s.tenantExperience=2; }
+
+const advice={
+  access:['gate access','Check gate delays and blocked routes before adding lanes.'],
+  convenience:['handling','Check cart supply, walking distance and lift queues.'],
+  security:['security','Inspect locks, lighting and camera coverage by the unit.'],
+  value:['rent value','Compare rent with market before the next increase.'],
+  cleanliness:['cleanliness','Check cleaning jobs and porter coverage.'],
+  service:['office wait','Check office coverage before hiring.'],
+  comfort:['amenities','Check restroom and fountain access.'],
+  climate:['climate','Check building power and cooling capacity.']
+};
+const label=k=>advice[k]?.[0]||k;
+function weight(p,t,k) {
+  return 1+Number(p.focus===k)+Number(p.need===k)+Number(k==='value' && !!t.cramped);
+}
+export function priorities(t,l) {
+  const p=profile(t,l);
+  return [...new Set([p.focus,p.need,...(t.cramped?['value']:[])])]
+    .map(k=>label(k)+' ×'+weight(p,t,k)).join(' · ');
+}
+
+// Keep one latest measurement and one direct outcome. Neither is read as a score.
+export function experience(sim,t,l,dims,kind,rate) {
+  const p=profile(t,l), before=t.sat;
+  let sum=0,total=0,impact=-1,driver,lowest,low=Infinity;
+  for(const [k,v] of Object.entries(dims)) {
+    const w=weight(p,t,k);
+    sum+=v*w; total+=w;
+    if(v<low) {low=v;lowest=k;}
+  }
+  const target=sum/total;
+  for(const [k,v] of Object.entries(dims)) {
+    const pull=(v-before)*weight(p,t,k)*(target>=before?1:-1);
+    if(pull>impact){impact=pull;driver=k;}
+  }
+  t.sat=before*(1-rate)+target*rate;
+  const previous=kind==='Visit'?t.last:null;
+  l.reading={day:sim.day,kind,before,after:t.sat,driver,value:dims[driver],lowest,low,
+    change:Number.isFinite(previous?.[driver])?dims[driver]-previous[driver]:null,
+    rent:l.rent,market:Math.round(sim.marketRent(sim.s.objects[l.unit]))};
+}
+export function outcome(sim,l,before,reason) {
+  const t=sim.s.tenants[l?.tenant];
+  if(sim.s.tenantExperience===2 && t && t.sat!==before)
+    l.outcome={day:sim.day,before,after:t.sat,reason};
+}
+const pct=x=>(100*x).toFixed(1)+'%';
+const delta=x=>(x>0?'+':'')+(x*100).toFixed(1)+' pts';
+export function explain(l) {
+  const r=l.reading,o=l.outcome;
+  const lines=[];
+  if(r) {
+    lines.push(r.kind+' · Day '+r.day+' · '+pct(r.before)+' → '+pct(r.after)+' ('+delta(r.after-r.before)+')');
+    lines.push('Strongest pull · '+label(r.driver)+' '+pct(r.value)+(r.change==null?'':' ('+delta(r.change)+' vs prior visit)'));
+    if(r.low<.72) lines.push('Weakest · '+label(r.lowest)+' '+pct(r.low)+'. '+advice[r.lowest]?.[1]);
+    lines.push('At review · $'+r.rent+'/mo against $'+r.market+' market.');
+  } else lines.push('Waiting for a visit or rent review. No assumed visit score.');
+  if(o) lines.push('Day '+o.day+' · '+o.reason+' · '+pct(o.before)+' → '+pct(o.after));
+  return lines;
+}
+
+export function present(s) {
+  return s.agents.filter(a=>a.kind==='cust' && a.st==='atunit' && !a.failed &&
+    ['access','bigaccess','movein'].includes(a.vt) && a.wait>0 &&
+    s.leases[s.objects[a.unit]?.lease]?.tenant===a.tenant && s.tenants[a.tenant]);
+}
+export function encounter(s,a) {
+  const t=s.tenants[a.tenant],u=s.objects[a.unit],l=s.leases[u.lease],p=profile(t,l);
+  const back=l.connection?.last && l.connection.last.visit!==a.id;
+  return t.name+' · '+u.num+' · '+(back?'Back for a visit':p.life);
+}

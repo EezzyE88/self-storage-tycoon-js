@@ -221,6 +221,7 @@ const game = {
       if (market === 'distressed') book.juniperAcquired = true;
     }
     if (C.propertySales?.nextSlot != null) sim.s.propertyGoalSlot = C.propertySales.nextSlot++;
+    sim.joinCompany();
     C.props.push({ name, sim });
     C.ownerSite ??= C.active;
     this.linkCompanyOwner(C, true);
@@ -253,6 +254,7 @@ const game = {
   },
   note(k, msg) { const C = this.company; const p = C.props[k]; C.feed.unshift({ k, prop: p.name, msg, t: p.sim.s.t }); C.feed.length = Math.min(C.feed.length, 30); },
   attach(sim, kind, opts = {}) {
+    for (const p of this.company?.props || []) p.sim.joinCompany();
     this.ui?.reserveWait?.stop('Session changed.');
     this.sim = sim; this.acc = 0; installTutorial(sim); // tutorial beats (Maple) + optional lessons (any non-scenario property)
     if (this.rend) { this.rend.siteName = this.company?.props?.[this.company.active]?.name || null; this.rend.setSim(sim); } // GP-10: name-led signs and setting

@@ -6,7 +6,7 @@ const title={6:'Load cart',17:'Transfer',22:'Organize'};
 const button=(value,text,attr='')=>`<button data-a="moving" data-v="${value}" ${attr}>${text}</button>`;
 export function movingEntry(offers) {
   if(!offers.length) return '';
-  return `<button class="btn pri move-entry" data-a="moving" data-v="list">Moving help · Unit ${offers[0].unit} · ${offers.length} option${offers.length===1?'':'s'}</button>`;
+  return `<button class="btn pri move-entry" data-a="moving" data-v="list">Moving help · ${escapeText(offers[0].name)} · ${offers[0].unit} · ${offers.length} option${offers.length===1?'':'s'}</button>`;
 }
 export function cancelMoving(ui) {
   if(ui.moving) leaveMove(ui.moving.sim,ui.moving.token);

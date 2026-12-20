@@ -47,7 +47,7 @@ import {
 import { financeState, FINANCIAL_MINUTE, cents, committed, position, reserve, outlook, recordCash, cashWindow, firstFinancialDay, financialTime, termInstallment, termBalanceFloor } from './finance.js';
 import { operations, diagnostics, staffingEvidence, investment, growthReadiness, planDailyCost } from './economics.js';
 import { rollingShopperPeriod, lossesInPeriod } from './reporting.js';
-import {room,returnVisit,visitMean} from './connection.js';
+import {room,returnVisit,visitMean,enroll,experience,outcome} from './connection.js';
 import { ensureCustomerAccounts, customerHistory, returningAccount } from './customeraccounts.js';
 import { normalizeSupplies, sellAtCounter } from './supplies.js';
 import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, recordRetailWork, shopAction, RETAIL_TASKS, RETAIL, retailRand, retailRoleCan } from './retail.js';
@@ -1765,7 +1765,11 @@ export class Sim {
       const old = L.rent;
       if (N.rent > old) {
         L.prevRent = old; L.rent = N.rent; L.incT = this.s.t; L.asked = true; // Complaint was offered during notice.
-        const tn = this.s.tenants[L.tenant]; if (tn) tn.sat = clamp(tn.sat - N.pct * 1.6, 0, 1);
+        const tn = this.s.tenants[L.tenant]; if (tn) {
+          const before=tn.sat;
+          tn.sat = clamp(tn.sat - N.pct * 1.6, 0, 1);
+          outcome(this,L,before,'Rent rose from $'+old+' to $'+L.rent);
+        }
         this.s.exp.value = clamp(this.s.exp.value - N.valueHit, 0, 1);
         this.emit('rent_effective', { lease: L.id, delta: N.rent - old });
         if (this.s.pp) ppNote(this, 'effective', { l: L.id, v: N.rent - old, by: N.by || 'owner' });
@@ -2759,6 +2763,15 @@ export class Sim {
     const s = this.s, u = s.objects[L.unit]; if (!u) return;
     if (L.status === 'current') {
       if (day < L.nextBill) return;
+      // A light monthly check for tenants who rarely visit. No fabricated waits,
+      // no second penalty at a rate increase, no extra random or collection draw.
+      const tenant=s.tenants[L.tenant];
+      if(s.tenantExperience===2 && tenant && !tenant.leaving && u.commercial==='occupied' &&
+          L.incT!==s.t && L.reading?.day!==day) {
+        this.ensure();
+        const value=clamp(1.4 - .6*L.rent/this.marketRent(u),0,1);
+        experience(this,tenant,L,{value,security:this.unitSecurity(u)},'Monthly check',.04);
+      }
       L.nextBill += BILLING_CYCLE_DAYS;
       if (this.rnd() < 0.955) { this.money(L.rent, 'rent', `Rent - Unit ${u.num}`); noteUnitRent(this, u, L.rent); return; }
       L.status = 'pastdue'; L.balance = L.rent; L.fees = 0; L.dueSince = day; L.feeDone = false;
@@ -4036,6 +4049,7 @@ export class Sim {
     this.emit('rollup', { x: u.x, y: u.y, f: u.f || 0, open: true });
     if (u.access === 'interior' && this.D.lit[u.f || 0][this.idx(Math.floor(ag.x), Math.floor(ag.y))] < 0.4) { ag.exp.dark = true; this.thought(ag, 'The hallway is dark.', 'bad'); }
   }
+  joinCompany() { enroll(this.s); }
   tenantBelongings(u) { return room(this.s,u); }
   finishAtUnit(ag, u) {
     returnVisit(this,ag,u);
@@ -4205,7 +4219,12 @@ export class Sim {
     if (ag.failed) { dims.access = Math.min(dims.access, 0.2); dims.convenience = Math.min(dims.convenience ?? 1, 0.2); }
     for (const [k, v] of Object.entries(dims)) s.exp[k] = s.exp[k] * 0.93 + v * 0.07;
     const tn = ag.tenant && s.tenants[ag.tenant];
-    if (tn) { const m = visitMean(tn,s.leases[tn.lease],dims); tn.sat = tn.sat * 0.82 + m * 0.18; tn.last = dims; }
+    if (tn) {
+      const l=s.leases[tn.lease];
+      if(s.tenantExperience===2 && l && s.objects[l.unit]) experience(this,tn,l,dims,'Visit',.18);
+      else tn.sat = tn.sat * .82 + visitMean(tn,l,dims) * .18;
+      tn.last=dims;
+    }
     // a few positive notes so thoughts are not only complaints
     if (u && u.access === 'interior' && ag.elevWaited != null && ag.elevWaited < 6 && this.rnd() < 0.3) this.thought(ag, 'That elevator was quick.', 'good');
   }

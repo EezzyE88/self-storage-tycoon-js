@@ -1,6 +1,6 @@
 // The visit holds the cart and expires on its ordinary clock. Only a completed
 // service marks the visitor. Drafts, quotes and claims never enter a save.
-import {profile,loadFor,remember,goodwill,room} from './connection.js';
+import {profile,loadFor,remember,goodwill,room,outcome} from './connection.js';
 import {inspect} from './packing.js';
 import {chargeStaffMinutes} from './delegation.js';
 import {recordWorkCategory} from "./workreport.js";
@@ -161,6 +161,7 @@ export function settleMove(sim,{token,plan,delegate=false,escort=false}) {
   remember(sim,v,q,plan,f,delegate);
   const old=v.t.sat;
   v.t.sat=Math.min(1,old+f.gain/100);
+  outcome(sim,v.l,old,v.l.connection.last.by+' · '+(f.easy?'handy kit':'kit at back')+(f.safe?', glass separated':''));
   claims.delete(sim);
   return {ok:true,msg:`${delegate?'Staff':'Owner'} · ${f.trips} trip${f.trips===1?'':'s'} · ${f.minutes+f.terms} work min. ${f.wait} min left on visit. Satisfaction +${((v.t.sat-old)*100).toFixed(1)} pts. `+
     (dest?`Unit ${q.dest} occupied. ${q.unit} queued for cleaning. $${q.price} on day ${q.bill}.`:escort?'Return escort booked if the path stays open.':'Lease unchanged.')};
