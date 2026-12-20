@@ -2142,3 +2142,13 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 #ui .lane-mix [data-a="rowSize"] { flex:1; }
 #ui .lane-mix [aria-pressed="true"] { background:#155747; color:white; }
 #ui .lane-mix small { font-size:12px; text-align:center; }
+
+#ui #yardStory:not([hidden]) {
+  position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%);
+  width:min(90vw,350px); padding:9px 13px; border-radius:15px; text-align:left;
+  display:flex; align-items:center; gap:8px; background:#103635f7; color:#fff4d4;
+  border:1px solid #b3cfc0; box-shadow:0 3px 9px #13211d42;
+}
+#yardStory span { flex:1; min-width:0; overflow-wrap:anywhere }
+#yardStory small { display:block; font-size:12px; line-height:1.35 }
+#yardStory strong { color:#ffda8c; font-size:14px }

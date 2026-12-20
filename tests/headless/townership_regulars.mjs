@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {movingOffers} from '../../js/moving.js';
+import {catalogueStarter} from '../../js/fo1catalogue.js';
+import {Rhythm} from '../../js/rhythm.js';
+import {UI} from '../../js/ui.js';
+import {accountFor,follow} from '../../js/stories.js';
+
+const sim=catalogueStarter({kind:'business',start:'starter',cash:60000});
+sim.joinCompany();sim.ensure();
+const s=sim.s;
+const ui=Object.create(UI.prototype);
+let lens=null;
+ui.g={sim,company:{props:[{sim}]},acc:2};
+Object.assign(ui,{requestSpeed(v){s.speed=v},closeModal(){},setTab(){},select(){},toast(){},
+  modalOpen:()=>false,visitLens:a=>lens=a});
+const r=ui.rhythm=new Rhythm(ui);
+const id=76, l=s.leases[id], a=accountFor(s,id);
+assert(a);
+const before=JSON.stringify(s);
+r.watchReturn(id);
+assert.equal(r.watch.account,a);
+r.watchReturn(id);
+assert.equal(r.watch,false);
+assert.equal(JSON.stringify(s),before);
+r.watchReturn(id);
+s.speed=1;
+for(let i=0;i<3500&&!lens;i++){
+  sim.step();sim.events.length=0;r.check([]);
+}
+assert(lens);
+assert(!movingOffers(sim).some(q=>q.lease===id));
+assert.equal(lens.st,'atunit');
+assert.equal(ui.visitorLease(lens),l);
+assert.equal(s.speed,0);
+assert.equal(r.watch,false);
+assert.equal(ui.g.acc,0);
+assert.equal(ui.visitorLease({...lens,unit:-1}),null);
+console.log('PASS ordinary access',s.t,lens.id,a.name,'automatic stop only on opted-in visit');
+r.watchReturn(id);
+const held=r.watch;
+s.speed=1;r.check([]);
+assert.equal(r.watch,held,'skip current visitor');
+r.propertyChanged();
+assert.equal(r.watch,false);
+assert(follow(sim,id,true));
+const restored=new sim.constructor(JSON.parse(JSON.stringify(s)));
+restored.ensure();
+assert.equal(accountFor(restored.s,id).bookmark.lease,id);
+r.watchReturn(id);
+delete s.leases[id];
+r.check([]);
+assert.equal(r.watch,false);
+console.log('PASS cancellation, identity, property reset, bookmark reload and rental closure');

@@ -25,6 +25,37 @@ export class Rhythm {
     if(!q)return;
     this.passed.add(q.key.split('-')[0]);
   }
+  // One session watch, scoped to this rental. An ordinary visit does not
+  // create a moving offer, satisfy a story goal or advance the clock.
+  watchReturn(id){
+    const u=this.ui,s=u.sim.s,account=accountFor(s,id),lease=s.leases[id];
+    if(!account||!this.available()||this.run)return;
+    const cancel=this.watch?.rental===lease;
+    u.requestSpeed(0);
+    if(s.speed!==0)return;
+    this.watch=cancel?false:{rental:lease,account,name:account.name,
+      present:new Set(s.agents.filter(a=>a.kind==='cust'&&a.tenant===lease.tenant))};
+    u.closeModal();
+    u.setTab(null);
+    u.select(null);
+    u.toast(cancel?'Visit watch off':'Choose a speed. Watching for '+account.name+' at unit '+s.objects[lease.unit].num+' this session.');
+  }
+  checkReturn(){
+    const u=this.ui,s=u.sim.s,{rental,account,present}=this.watch;
+    if(s.leases[rental.id]!==rental||accountFor(s,rental.id)!==account){
+      this.watch=false;
+      return u.toast('Visit watch ended · rental changed');
+    }
+    if(s.speed<=0||this.blocked()||this.menu||u.lensVisit||s.convos.length)return;
+    const actor=s.agents.find(a=>a.kind==='cust'&&a.tenant===rental.tenant&&a.unit===rental.unit&&
+      !present.has(a)&&a.st==='atunit'&&!a.hidden&&!a.inElev&&!a.failed&&['access','bigaccess'].includes(a.vt));
+    if(!actor)return;
+    u.requestSpeed(0);
+    if(s.speed!==0)return;
+    this.watch=false;
+    u.g.acc=0;
+    u.visitLens(actor,true);
+  }
   watchPerson(id){
     const u=this.ui, account=accountFor(u.sim.s,id);
     if(!account || !this.available() || !u.careEnabled())return;
@@ -111,6 +142,7 @@ export class Rhythm {
   }
   check(events){
     if(this.watch&&!this.run){
+      if(this.watch.rental)return this.checkReturn();
       const u=this.ui,s=u.sim.s;
       if(s.speed<=0||this.blocked()||!u.careEnabled()||u.moveQuiet===u.sim.day||s.convos.length)return;
       const person=this.watch===true?null:this.watch;

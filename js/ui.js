@@ -265,6 +265,7 @@ export class UI {
       <div id="modal"></div>
       <button id="yardVisit" data-a="yardVisit" hidden></button>
       <div id="rhythm" hidden>
+        <button id="yardStory" hidden data-a="yardStory"></button>
         <div id="yardPrep" hidden></div>
         <div id="timeResult" role="status" hidden></div>
         <div id="timeChoices" hidden>
@@ -519,6 +520,16 @@ export class UI {
           this.g.autosavePaused?.();
           this.personCard(+v,el.dataset.back==='1');
         }
+        break;
+      }
+      case 'watchReturn':
+        if(+el.dataset.ptk===this.g.company.active)this.rhythm.watchReturn(+v);
+        break;
+      case 'yardStory': {
+        const w=this.lensVisit, a=w?.actor, l=el.storyLease;
+        if(!l||!w||w.sim!==this.sim||w!==el.storyLens||this.rhythm.blocked()||this.rhythm.run||
+          !this.sim.s.agents.includes(a)||a.hidden||a.inElev||this.visitorLease(a)!==l)break;
+        this.personCard(l.id);
         break;
       }
       case 'watchPerson':
@@ -3031,6 +3042,30 @@ export class UI {
     pin.hidden=false;
     pin.style.transform='translate('+Math.round(pt.x)+'px,'+Math.round(pt.y)+'px) translate(-50%,-100%)';
   }
+  visitorLease(a){
+    if(a?.kind!=='cust')return null;
+    const s=this.sim.s,t=s.tenants[a.tenant],l=t&&s.leases[t.lease];
+    return l&&l.tenant===a.tenant&&l.unit===a.unit&&accountFor(s,l.id)?l:null;
+  }
+  yardStory(actor){
+    let b=this.$('yardStory');
+    if(!b)return;
+    const l=!actor?.inElev&&this.visitorLease(actor);
+    if(!l){b.hidden=true;b.storyLens=null;return;}
+    const s=this.sim.s,t=s.tenants[l.tenant],c=l.connection;
+    // Rebuild only when the encounter, stored arrangement or visit changes.
+    if(b.storyLens!==this.lensVisit||b.storyLease!==l||b.room!==c?.room||b.visit!==c?.visit||b.last!==c?.last){
+      const fresh=b.cloneNode(false);
+      b.replaceWith(fresh);b=fresh;
+      Object.assign(b,{storyLens:this.lensVisit,storyLease:l,room:c?.room,visit:c?.visit,last:c?.last});
+      const d=detail(s,l),n=c?.visit?.count||0;
+      const line=d.location==='Move-in pending'?d.location:d.p.kit+' '+d.location;
+      const age=Math.max(0,this.sim.day-l.start);
+      b.innerHTML=`<span><b>${esc(t.name)} · ${age?age+(age===1?' day':' days'):'Day one'}</b>
+        <small>${esc(line)}${n?' · '+n+(n===1?' unit visit':' unit visits'):''}</small></span><strong>Story ›</strong>`;
+    }
+    b.hidden=false;
+  }
   yardWork(unit){
     const bar=this.$('yardPrep');
     if(!bar)return;
@@ -3051,7 +3086,7 @@ export class UI {
     if(w && (hide||w.sim!==this.sim||r.view!==w.floor||w.cam.zoom!==r.zoom||
       w.cam.x!==r.center.x||w.cam.z!==r.center.z||w.cam.rot!==r.rot))this.lensVisit=null;
     const see=this.$('liveLook'),action=this.$('flowAction');
-    if(hide||!this.lensVisit){r.visitActor=null;this.yardWork(null);}
+    if(hide||!this.lensVisit){r.visitActor=null;this.yardWork(null);this.yardStory(null);}
     if(hide||this.lensVisit)this.yardEncounter(null);
     if(hide){this.flowActionTarget=null;action.hidden=true;if(!see.hidden)see.hidden=true;this.liveTarget=null;this.nextDeskPaint=0;return;}
     const now=performance.now();
@@ -3069,6 +3104,7 @@ export class UI {
         }
       }
       r.visitActor=present?a:null;
+      this.yardStory(present?a:null);
       this.yardWork(!a?w.object:null);
       const offer=present&&this.flowOffer(a);
       const unit=present?s.objects[a.unit]:w.object;
@@ -3528,6 +3564,7 @@ export class UI {
       ${story?`<article class="chapter"><small>${esc(this.g.company.props[this.g.company.active].name)} · F${1+(u.f||0)}</small>
       <h3>${esc(story.title)}</h3><p>${esc(story.line)}</p>
       <button class="btn" data-a="followAccount" data-on="${account.bookmark?0:1}" data-back="${+back}" data-v="${id}"${this.ptAttr(this.g.company.active)}>${account.bookmark?'Stop following':'Follow in Career Stories'}</button>
+      ${this.rhythm?.available()? `<button class="btn" data-a="watchReturn" data-v="${id}"${this.ptAttr(this.g.company.active)}>${this.rhythm.watch?.rental===l?'Cancel return watch':'Pause at next storage visit · '+esc(String(u.num))}</button>`:''}
       ${this.rhythm?.available()&&this.careEnabled()&&!moves.length?`<button class="btn" data-a="watchPerson" data-v="${id}"${this.ptAttr(this.g.company.active)}>${this.rhythm.watch===account?'Stop watching this tenant':'Pause at their next moving offer here'}</button>`:''}
       ${ambitions(this,account,id,esc,back)}<button class="btn" data-a="careerStory">All stories</button></article>`:''}
       <h3>Who</h3><b>${p.personality} · ${p.life}</b><p>“${t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice}”</p>
