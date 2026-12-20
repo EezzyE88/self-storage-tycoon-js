@@ -250,9 +250,7 @@ export class UI {
         <button data-a="tab" data-v="business">${I.business}Business<span class="badge" id="businessBadge" hidden>0</span></button>
         <button data-a="tab" data-v="growth">${I.growth}Growth<span class="badge" id="growthBadge" hidden>0</span></button>
       </nav>
-      <div id="modal"></div>`;
-    this.$ = (id) => document.getElementById(id);
-    this.root.insertAdjacentHTML('beforeend', `
+      <div id="modal"></div>
       <div id="rhythm" hidden>
         <div id="timeResult" role="status" hidden></div>
         <div id="timeChoices" hidden>
@@ -266,7 +264,8 @@ export class UI {
         </div>
         <button hidden data-a="shiftReview" id="timeReview">Review shift</button>
         <button data-a="rhythm" id="timeToggle" aria-controls="timeChoices">Advance</button>
-      </div>`);
+      </div>`;
+    this.$ = (id) => document.getElementById(id);
     this.rhythm = new Rhythm(this);
     this.root.addEventListener('click', (e) => this.onClick(e));
     // Let native button activation handle Enter/Space without invoking the game clock/build shortcuts.
