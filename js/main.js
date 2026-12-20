@@ -170,6 +170,7 @@ const game = {
     return sim;
   },
   alignAcquired(sim, src) { // align a newly created property to the company clock
+    sim.joinCompany();
     const t = src.s.t, d = src.day, s = sim.s, dt = t - s.t;
     s.t = t; s.finance.lastDay = t % MIN_PER_DAY <= FINANCIAL_MINUTE ? d - 1 : d; s.finance.observedFrom = d; s.today = { day: d, rent: 0, other: 0, opex: 0, payroll: 0, capex: 0, leases: 0, moveouts: 0, prospects: 0, lost: 0 };
     for (const v of s.visits) v.t += dt;
@@ -221,7 +222,6 @@ const game = {
       if (market === 'distressed') book.juniperAcquired = true;
     }
     if (C.propertySales?.nextSlot != null) sim.s.propertyGoalSlot = C.propertySales.nextSlot++;
-    sim.joinCompany();
     C.props.push({ name, sim });
     C.ownerSite ??= C.active;
     this.linkCompanyOwner(C, true);
