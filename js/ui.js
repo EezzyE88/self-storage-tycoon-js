@@ -211,6 +211,17 @@ const EXP = { access: 'Access', convenience: 'Convenience', cleanliness: 'Cleanl
 // The panel section a control lives in, as [tab, section heading (menu option value), short label]; null when none.
 // Hire, Overlays and Collections targets sit inside a named view (MI R2) that may not be the one shown.
 const sectionOfSel = (sel) => { sel = sel || ''; return /"role":"porter"/.test(sel) ? ['operate', 'Hire capacity', 'Hire'] : /data-a="overlay"/.test(sel) ? ['operate', 'Overlays', 'Overlays'] : sel === '.ladder' ? ['business', 'Collections', 'Collections'] : null; };
+function needsWorkReview(t) {
+  return t.unreachable != null || (!t.assigned && !t.vendor && !t.queued);
+}
+
+function workSummary(tasks) {
+  const held=tasks.filter(needsWorkReview);
+  const blocked=held.filter(t=>t.unreachable!=null).length;
+  const waiting=held.length-blocked;
+  return [blocked && blocked+' blocked', waiting && waiting+' unassigned'].filter(Boolean).join(' · ');
+}
+
 export class UI {
   constructor(game) {
     this.g = game; this.root = document.getElementById('ui'); this.bubRoot = document.getElementById('bubbles');
@@ -2923,19 +2934,21 @@ export class UI {
     let work='';
     if(job){
       const hours=sim.taskHours(job);
-      const own=!job.assigned&&owner&&sim.roleCan('owner',job)&&sim.workRemaining(owner)>=hours;
+      const inspection=job.type==='makeready' && job.unreachable==null ? this.moveOutButton(job,'') : '';
+      const own=job.unreachable==null&&!job.assigned&&owner&&sim.roleCan('owner',job)&&sim.workRemaining(owner)>=hours;
       work=`<article><h3>${esc(job.label)}</h3>
-        ${job.assigned?`<p>${esc(worker?.name||'Vendor')} · ${pct(job.prog||0)} complete</p><small>${esc(this.jobWait(job))}</small>`:
-        `<p>${job.type==='makeready'?'Clean it yourself to play the inspection. Send the owner to work while you manage. ':''}${hours}h of work${owner?' · '+sim.workRemaining(owner)+'h left for you':''}</p>
-        ${job.type==='makeready'?this.moveOutButton(job,''):''}
-        ${own?this.cmdBtn('Send owner · '+hours+'h',{type:'ownerTask',task:job.id,forceOwner:true}):''}
-        ${this.delegationHtml(job)}`}
+        ${job.assigned?`<p>${esc(worker?.name||(job.vendor||job.assigned==='vendor'?'Vendor':'Assigned worker'))} · ${pct(job.prog||0)} complete</p><small>${esc(this.jobWait(job))}</small>`:
+        `<p>${fmtHours(hours)} on site${owner?' · '+fmtHours(sim.workRemaining(owner))+' left for you':''}</p>
+        ${job.unreachable!=null?'<p>Access blocked. Check the route before assigning work.</p>'+act('portfolioJobs',k,'Review work queue'):
+          (inspection&&own?'<p>Inspect the room yourself or send the owner while you manage.</p>':'')+
+          inspection+(own?this.cmdBtn('Send owner · '+fmtHours(hours),{type:'ownerTask',task:job.id,forceOwner:true}):'')+
+          this.delegationHtml(job)}`}
         </article>`;
     }
     if(job?.type==='makeready'&&unit)memory.preparing=unit;
     const available=u=>u?.commercial==='ready'&&unitInService(s,u);
     const done=memory.preparing&&s.objects[memory.preparing.id]===memory.preparing&&available(memory.preparing);
-    const ready=!job&&!guest && (done?memory.preparing:sim.objs('unit').find(available));
+    const ready=!job && (done?memory.preparing:sim.objs('unit').find(available));
     if(ready)work=`<article><h3>Unit ${ready.num} · ${done?'Preparation complete':'Rent-ready'}</h3>
       <p>${money(sim.askFor(ready),true)}/month asking rent · vacant · mint door stripe</p>
       ${act('pricesFor',k,'Review asking rents')}</article>`;
@@ -2964,21 +2977,23 @@ export class UI {
     const alert=advance&&!guests.length&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
       act('rhythm','watch',this.rhythm.watch?'Cancel visit alert':'Pause at the next moving request'):'';
     const count=sim.objs('unit').filter(o=>unitInService(s,o)&&o.commercial==='ready').length;
-    const exceptions=C.props.map((site,i)=>({site,i,n:site.sim.s.tasks.filter(x=>!x.assigned).length}))
+    const exceptions=C.props.map((site,i)=>({site,i,n:workSummary(site.sim.s.tasks)}))
       .filter(x=>x.n&&x.i!==k);
     const crew=s.staff.filter(st=>st.role!=='owner').map(st=>{
-      const duty=s.tasks.find(t=>t.assigned===st.id);
+      const duties=s.tasks.filter(t=>t.assigned===st.id);
+      const duty=duties.find(t=>!t.queued);
+      const queue=duties.filter(t=>t.queued).length;
       return '<p><b>'+esc(st.name)+'</b> · '+esc(ROLES[st.role]?.name||st.role)+'<br>'+
-        (duty?esc(duty.label)+' · '+pct(duty.prog||0):'No assigned job')+'</p>';
+        (duty?esc(duty.label)+' · '+pct(duty.prog||0) :queue?'Waiting':'No assigned job')+(queue?' · '+queue+' queued':'')+'</p>';
     });
     const recentJobs=(s.workReport?.days||[]).flatMap(d=>d.completed||[]).slice(-5).reverse();
     const plan=`<article><h3>${leases.length} leased · ${count} ready</h3>
-      <p>${s.staff.length} on staff · ${s.tasks.filter(x=>!x.assigned).length} unassigned job${s.tasks.filter(x=>!x.assigned).length===1?'':'s'}</p>
+      <p>${s.staff.length} on staff · ${workSummary(s.tasks)||'No blocked or unassigned jobs'}</p>
       ${recentJobs.length?'<details><summary>Recently completed</summary>'+recentJobs.map(j=>'<p>Day '+dayOf(j.minute)+' · '+fmtTime(j.minute)+' · '+esc(String(j.by))+'<br>'+esc(String(j.label))+'</p>').join('')+'</details>':''}
       ${crew.length?'<details><summary>Team assignments · '+crew.length+'</summary>'+crew.join('')+'</details>':''}
       ${act('portfolioJobs',k,'Work & staffing')}${act('pricesFor',k,'Review asking rents')}
       ${act('tabFromModal','build','Plan construction')}</article>
-      ${exceptions.map(({site,i,n})=>`<article><h3>${esc(site.name)}</h3>${act('otherWork',i,n+' unassigned · View work')}</article>`).join('')}
+      ${exceptions.map(({site,i,n})=>`<article><h3>${esc(site.name)}</h3>${act('otherWork',i,n+' · View work')}</article>`).join('')}
       ${act('shiftReview',0,C.props.length>1?'All properties · '+C.props.length:'Shift review')}${act('careerStory',0,'Career Stories')}`;
     memory.page=page;
     const nav=['work','people','plan'].map((v,i)=>act('deskPage',v,['Work','People','Plan'][i])
@@ -2991,7 +3006,10 @@ export class UI {
     const root=this.$('modal');
     root.innerHTML=`<div class="modal-bg"><section class="modal move-panel desk-panel" role="dialog" aria-modal="true" aria-labelledby="desk-title">
       <h2 id="desk-title" tabindex="-1">${esc(C.props[k].name)}</h2>
-      <div class="move-body"><nav aria-label="Property desk">${nav}</nav>${panel}
+      <nav aria-label="Property desk">${nav}</nav>
+      <div class="move-body" tabindex="0" aria-label="Property details">
+      ${!owner && C.props[C.ownerSite] && page!=='people'?`<p class="desk-owner">Owner at ${esc(C.props[C.ownerSite].name)} · Use Work Here in Portfolio to move.</p>`:''}
+      ${panel}
       </div><footer>${act('modalClose',0,'Back')}${target?act('deskLook',target.id,person?(page==='people'?'See '+t.name:worker.role==='owner'?'Watch owner':'See '+worker.name):'View location'):''}
       ${this.hubEligible()?act('hubWalk',0,'Walk site'):''}</footer></section></div>`;
     root.querySelector(section?'[aria-pressed=true]':'h2').focus();
@@ -3002,7 +3020,7 @@ export class UI {
     this.pauseForPopup('modal');
     const cards=C.props.map(({name,sim},k)=>{
       const s=sim.s, requests=s.convos.filter(c=>!c.staffHandling);
-      const held=s.tasks.filter(t=>t.unreachable||(!t.assigned&&!t.vendor&&!t.queued));
+      const held=s.tasks.filter(needsWorkReview);
       const shortage=sim.financialPosition().netLiquid<0;
       const visits=hubSettings().offers && (k!==C.active||this.moveQuiet!==sim.day) && s.tenantExperience===2?
         movingOffers(sim).filter(q=>k!==C.active||!this.rhythm?.declined(q)):[];

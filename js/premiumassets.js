@@ -178,8 +178,10 @@ class Yard {
         this.attire(fore,'hand'+skin,[ball(skin,0,-.069,0,.064,.183,.064),ball(skin,0,-.166,0,.079,.076,.066)]);
         const leg=joint(root,0,.405,side*.048),shin=joint(leg,0,-.195,0);
         this.attire(leg,'denim',[['coat',0x30415b,0,-.09,0,.104,.23,.096]]);
-        this.attire(shin,'shoes',[['coat',0x30415b,0,-.085,0,.09,.182,.084],ball(0x542e23,.021,-.17,0,.149,.077,.09),box(0xd49c65,.022,-.193,0,.134,.02,.083)]);
-        limbs.push({side,arm,leg,fore,shin});
+        this.attire(shin,'denimShin',[['coat',0x30415b,0,-.085,0,.09,.182,.084]]);
+        const ankle=joint(shin,0,-.17,0);
+        this.attire(ankle,'shoe',[ball(0x542e23,.021,0,0,.149,.077,.09),box(0xd49c65,.022,-.023,0,.134,.02,.083)]);
+        limbs.push({side,arm,leg,fore,shin,ankle});
       }
       rig.box = part('Parcel',.195,.49);
       if(a.kind==='staff'){
@@ -207,7 +209,9 @@ class Yard {
   pose(r,a,work,time,repair,dt,speed) {
     const load = r.box.visible = !!((a.carry&&!a.cart)||a.bought);
     const stride = r.travel*2*Math.PI/.58, swing = this.reduced?.matches?0:r.blend*Math.sin(stride);
-    const bob = .011*r.blend*Math.cos(stride*2), push = !!a.cart;
+    // Lower the hips at double support so the leading heel can reach.
+    const gait=this.reduced?.matches?0:r.blend;
+    const bob = -gait*(.009+.025*Math.sin(stride)**2), push = !!a.cart;
     const active=!!speed && speed<=2 && !this.reduced?.matches;
     const breath=active && !load && !work && !repair && !push ?
       .005*(1-r.blend)*Math.sin(time*2.2+a.id):0;
@@ -234,7 +238,10 @@ class Yard {
     if (r.brush) {
       r.brush.visible = work;
       r.brush.rotation.z = .17+sweep;
-      r.brush.position.x = .19+sweep;
+      // Keep the low edge of the angled bristles on the slab.
+      const angle=r.brush.rotation.z;
+      r.brush.position.y=.5055*Math.cos(angle)+.0225*Math.sin(angle);
+      r.brush.position.x = .18+.8*sweep;
     }
     // Lower a real parcel when reaching the unit. Both wrists follow
     // the same easing curve. Leave immediately on authoritative release.
@@ -258,12 +265,20 @@ class Yard {
     const rail=a.st==='atunit' && !push && !load && active && r.elapsed<.64;
     const reach=rail?Math.sin(Math.PI*r.elapsed/.64):0;
     r.chest.position.y-=lean;
-    for (const {side,arm,leg,fore,shin} of r.limbs) {
-      const bend = this.reduced?.matches?0:Math.max(0,side*Math.cos(stride))*.55*r.blend;
-      leg.position.y = r.chest.position.y; leg.rotation.z = .39*side*swing+.48*bend+.72*crouch;
-      shin.rotation.z = -bend-1.44*crouch-1.02*r.place;
-      leg.rotation.z+=.65*r.place+pressure*(.16+.135*side);
-      shin.rotation.z-=.31*pressure;
+    for (const {side,arm,leg,fore,shin,ankle} of r.limbs) {
+      // The stance foot travels backwards exactly as far as the root
+      // advances. Return the unloaded foot above ground on the other half.
+      const phase=(r.travel/.58+(side>0?.75:.25))%1;
+      const u=2*phase-1;
+      const swingFoot=u>0;
+      const x=.145*gait*(swingFoot ? -Math.cos(Math.PI*u) : -1-2*u);
+      const clearance=swingFoot?.045*gait*Math.sin(Math.PI*u)**2:0;
+      leg.position.y=r.chest.position.y;
+      const y=leg.position.y-.033-clearance;
+      const knee=Math.acos(THREE.MathUtils.clamp((x*x+y*y-.195**2-.17**2)/(.39*.17),-1,1));
+      leg.rotation.z=Math.atan2(x,y)+Math.atan2(.17*Math.sin(knee),.195+.17*Math.cos(knee));
+      shin.rotation.z=-knee;
+      ankle.rotation.z=knee-leg.rotation.z;
       arm.position.y = .597+bob+breath-.095*crouch-lean;
       arm.rotation.z = -.29*side*swing;
       fore.rotation.z = .26;
@@ -286,7 +301,7 @@ class Yard {
       if (load||push||work) {
         // Two-link planar reach. Lock the palm centers to the grip during turns.
         const y = work?(side>0?.566:.408):push?.468:r.box.position.y-.009;
-        const x = work?r.brush.position.x-(y-.507)*Math.tan(r.brush.rotation.z):push?.205:r.box.position.x-.028;
+        const x = work?r.brush.position.x-(y-r.brush.position.y)*Math.tan(r.brush.rotation.z):push?.205:r.box.position.x-.028;
         const z = work?-side*.108:load?side*.046:0;
         const dy = arm.position.y-y, d = Math.hypot(dy,z);
         arm.rotation.x = -Math.atan2(z,dy);

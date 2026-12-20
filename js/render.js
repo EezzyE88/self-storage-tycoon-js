@@ -2006,7 +2006,10 @@ export class Renderer {
     const sim = this.sim, s = sim.s; this.time += dt;
     if (this.onFrame) this.onFrame(dt);
     if (Math.abs(this.targetAz - this.azimuth) > 1e-3) { this.azimuth += (this.targetAz - this.azimuth) * Math.min(1, dt * 8); this.updateCamera(); }
-    const bays=s.vehicles.map(v=>v.dest).join(',');
+    // Only reservations on loading cells affect the painted bay state.
+    // Through traffic and parking must not upload two entire floor textures.
+    const bays=s.vehicles.filter(v=>v.dest!=null && s.ground[v.dest]===G.LOADING)
+      .map(v=>v.dest).sort((a,b)=>a-b).join(',');
     if (s.structV !== this.lastStruct) { this.lastStruct = s.structV; sim.ensure(); this.rebuildStatic(); if (this.fpCam) this.applyFpView(this.view); }
     else if (s.t - this.lastGroundT >= 60 || this.baySignature !== bays) { this.lastGroundT = s.t; this.drawGround(); }
     this.syncMiniView(); // VA-01

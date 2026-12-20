@@ -2112,3 +2112,17 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 #rhythm #timeToggle {flex-shrink:0;max-width:36vw}
 .sb-setup {scroll-padding-bottom:96px}
 @media(min-width:360px) { .sb-setup .sb-cards {grid-template-columns:repeat(2,minmax(0,1fr))} .sb-setup .sb-card{overflow-wrap:anywhere;padding:8px} }
+
+/* Keep the property and section in reach while the record scrolls. */
+#ui .desk-panel {gap:6px}
+#ui .desk-panel h2 {margin:0;line-height:1.15}
+#ui .desk-panel nav {margin:0;flex:none}
+#ui .desk-panel .move-body {padding:3px;scrollbar-gutter:stable}
+#ui .desk-panel .desk-owner {margin:0 0 8px;color:#345452;font-size:.875rem}
+#ui .desk-panel article button {width:100%;margin:4px 0 0}
+#ui .desk-panel summary {min-height:44px;padding:12px 0;color:#174e4a;font-weight:600}
+#ui .desk-panel footer button {flex:1 1 0}
+@media(max-height:480px),(max-width:350px) {
+  #ui .desk-panel {max-height:94dvh;overflow:auto}
+  #ui .desk-panel nav button {flex-basis:0}
+}

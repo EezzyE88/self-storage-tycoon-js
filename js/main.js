@@ -705,6 +705,31 @@ function tick(now) {
   diagnosticMode = mode;
   const drawInterval = now - game.lastDraw;
   const rdt = Math.min(0.25, game.rdt); game.rdt = 0; game.lastDraw = now; game.drawCamV = game.rend.camV;
+  // On severely fill-limited Low devices, protect active yard interaction.
+  // Use a window rather than a single expensive site change. Restore full
+  // detail for inspection, Pause and photography. CSS and picking stay 1:1.
+  const R = game.rend;
+  if (R.quality === 0) {
+    const moving = running && s.speed && !R.fpCam && !game.showcase?.photo && !game.ui.tool;
+    if (!moving || R.sampleSite !== s) {
+      R.sampleSite = s;
+      R.sampleCount = R.sampleMs = 0;
+      R.slowYard = false;
+    } else if (drawInterval > 0 && drawInterval < 2000) {
+      R.sampleMs += drawInterval;
+      if (++R.sampleCount >= 6 && R.sampleMs >= 1500) {
+        const mean = R.sampleMs / R.sampleCount;
+        if (mean > 100) R.slowYard = true;
+        if (mean < 40) R.slowYard = false;
+        R.sampleCount = R.sampleMs = 0;
+      }
+    }
+    const ratio = R.slowYard ? .78 : 1;
+    if (R.r.getPixelRatio() !== ratio) {
+      R.r.setPixelRatio(ratio);
+      R.post?.resize();
+    }
+  }
   const info = game.rend.r.info, autoReset = info.autoReset;
   const renderStart = game.showFps ? performance.now() : 0;
   if (game.showFps) { info.autoReset = false; info.reset(); }
