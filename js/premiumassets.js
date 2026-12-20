@@ -2,7 +2,7 @@
 // CC0 1.0, see vendor/models/ASSET_LICENSES.md) replace the classic box cars at draw time only. Every vehicle keeps its
 // simulation position, heading, footprint and pick behaviour; the classic meshes move to the hidden layer and stay
 // updated, so removing this module restores the classic look. Box trucks and pickups keep the classic models.
-// Presentation only: never reads or writes simulation, economy or save state.
+// Presentation only. Reads live agents without writing to simulation, economy or saves.
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 import { vehicleDimensions } from './vehiclegeometry.js';
@@ -65,6 +65,10 @@ class Yard {
       }
       this.cloth = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.84});
       this.enamel = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.23});
+      this.parts.set('detail',new THREE.BoxGeometry());
+      this.parts.set('crown',new THREE.SphereGeometry(.5,9,6));
+      this.trims=new Map();
+      this.reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
       this.ready = true;
     } catch { /* optional art, keep native models */ }
   }
@@ -75,6 +79,7 @@ class Yard {
     for (const g of this.parts.values()) g.dispose();
     for(const mat of this.kits?.values()||[])mat.dispose();
     for(const mat of this.fabricTones||[])mat.dispose();
+    for(const mat of this.trims?.values()||[])mat.dispose();
     this.cloth?.dispose(); this.enamel?.dispose();
   }
   rig(kind,a) {
@@ -97,7 +102,26 @@ class Yard {
     } else {
       const v = a.kind==='staff'?1:(a.look||a.id)%4<2?0:2;
       rig.chest = part('Chest'+v,0,.405);
-      part('Head'+v,0,.31,0,rig.chest);
+      rig.head=part('Head'+v,0,.31,0,rig.chest);
+      // Reuse two shapes and a closed palette across every rig. Role
+      // identifiers remain readable when a uniform is seen from behind.
+      const accent=(parent,tint,x,y,z,w,h,d,round=false)=>{
+        if(!this.trims.has(tint))this.trims.set(tint,new THREE.MeshStandardMaterial({color:tint,roughness:.72}));
+        const m=new THREE.Mesh(this.parts.get(round?'crown':'detail'),this.trims.get(tint));
+        parent.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);return m;
+      };
+      const uniform={owner:0x1f3a5f,porter:0x2f8f5b,tech:0xd9772b,clerk:0x6a4fa0,manager:0x465869}[a.role];
+      if(uniform){
+        accent(rig.head,uniform,0,.077,0,.177,.087,.17,true);
+        accent(rig.head,uniform,.081,.067,0,.098,.015,.145);
+        accent(rig.chest,uniform,0,.125,0,.178,.152,.214,true);
+        accent(rig.chest,0xffdda0,.084,.142,-.048,.016,.034,.055);
+        if(a.role==='tech'||a.role==='owner')accent(rig.chest,0x664633,-.02,.01,.096,.108,.086,.055);
+      }else{
+        const look=a.look||a.id, hue=[0x493327,0x201e22,0x996441,0x766558][(look>>>3)%4];
+        if((look&3)===0)accent(rig.head,hue,-.078,.034,0,.096,.101,.095,true);
+        if((look&3)===1)accent(rig.head,hue,-.025,.079,0,.163,.062,.156,true);
+      }
       for (const side of [-1,1]) {
         const arm = part('Sleeve'+v,0,.603,side*.108);
         const leg = part('Thigh',0,.405,side*.048);
@@ -112,17 +136,32 @@ class Yard {
         for(const limb of limbs)limb.arm.material=top;
       }
       rig.box = part('Parcel',.195,.49);
-      if (a.role==='porter') rig.brush = part('Brush',.22,.507);
+      if(a.kind==='staff'){
+        rig.brush=part('Brush',.22,.507);
+        const wrist=limbs[1].fore;
+        rig.tool=new THREE.Group();wrist.add(rig.tool);
+        rig.tool.position.set(0,-.166,0);
+        accent(rig.tool,0x372e26,0,0,0,.023,.021,.185);
+        accent(rig.tool,0xd0cbb9,0,0,-.096,.067,.025,.037);
+      }
     }
     return rig;
   }
-  pose(r,a,work,time) {
+  pose(r,a,work,time,repair,dt,speed) {
     const load = r.box.visible = !!((a.carry&&!a.cart)||a.bought);
     const stride = r.travel*2*Math.PI/.58, swing = r.blend*Math.sin(stride);
     const bob = .011*r.blend*Math.cos(stride*2), push = !!a.cart;
-    const sweep = work ? .098*Math.sin(time*5):0;
-    r.chest.position.y = .398+bob;
-    r.chest.rotation.z = work?-.17:push?-.09:load ? .04:-.032*r.blend;
+    const active=!!speed && speed<=2 && !this.reduced?.matches;
+    const beat=active?Math.sin(time*4.3):0;
+    if(speed)r.bend=((r.bend||0)+(+repair-(r.bend||0))*Math.min(1,dt*9));
+    const crouch=r.bend||0;
+    const talking=!load&&!push&&!work&&!repair && ['office','waitCart','atunit'].includes(a.st);
+    r.head.rotation.y=talking&&active?.26*Math.sin(time*1.7+a.id):0;
+    r.head.rotation.z=repair?-.26:talking?-.08+.06*beat:0;
+    if(r.tool)r.tool.visible=!!repair;
+    const sweep = work && active ? .098*Math.sin(time*5):0;
+    r.chest.position.y = .398+bob-.095*crouch;
+    r.chest.rotation.z = repair?-.32-.05*beat:work?-.17:push?-.09:load ? .04:-.032*r.blend;
     if (r.brush) {
       r.brush.visible = work;
       r.brush.rotation.z = .17+sweep;
@@ -131,12 +170,21 @@ class Yard {
     r.box.position.y = .493+bob;
     for (const {side,arm,leg,fore,shin} of r.limbs) {
       const bend = Math.max(0,side*Math.cos(stride))*.55*r.blend;
-      leg.position.y = .398+bob; leg.rotation.z = .39*side*swing+.48*bend;
-      shin.rotation.z = -bend;
-      arm.position.y = .597+bob;
+      leg.position.y = r.chest.position.y; leg.rotation.z = .39*side*swing+.48*bend+.72*crouch;
+      shin.rotation.z = -bend-1.44*crouch;
+      arm.position.y = .597+bob-.095*crouch;
       arm.rotation.z = -.29*side*swing;
       fore.rotation.z = .26;
       arm.rotation.x = 0;
+      if(repair){
+        arm.position.x=.061;
+        arm.rotation.z=side>0?.63+.13*beat:.39;
+        fore.rotation.z=side>0?1.04:.83;
+      }else if(talking){
+        arm.position.x=0;
+        arm.rotation.z=.11;
+        fore.rotation.z=side>0 && a.st==='office'?1.28+.23*beat:.48;
+      }else arm.position.x=0;
       if (load||push||work) {
         // Two-link planar reach. Lock the palm centers to the grip during turns.
         const y = work?(side>0?.566:.408):push?.468:r.box.position.y-.009;
@@ -152,6 +200,11 @@ class Yard {
   }
   update(R,enabled,dt) {
     this.sound = null;
+    if(this.lastSite!==R.sim){
+      for(const r of this.live.values())r.root.removeFromParent();
+      this.live.clear();
+      this.lastSite=R.sim;
+    }
     if (!this.ready) {
       if (enabled && modelBase() && typeof document!=='undefined') this.pending ||= this.load();
       return;
@@ -169,7 +222,7 @@ class Yard {
       }
       seen.add(key);
       // Preserve native role identification and time-of-day lamp materials.
-      if (kind==='person' && a.role==='porter' && !r.ring) {
+      if (kind==='person' && a.role && !r.ring) {
         const ring=m.children.find(c=>c.userData.roleRing);
         if (ring) r.root.add(r.ring=ring.clone());
       }
@@ -225,12 +278,20 @@ class Yard {
             if (door) h.rotation.y=Math.atan2(door[1],-door[0]);
           }
         }
-        const job = r.brush && a.st==='work' && s.tasks.find(t=>t.id===a.task&&t.type==='makeready');
-        const unit = job && s.objects[job.obj];
-        if (unit) h.rotation.y=Math.atan2(a.y-unit.y-unit.h/2,unit.x+unit.w/2-a.x);
-        this.pose(r,a,!!unit,R.lifeTime||0);
-        if (unit && Math.cos(R.lifeTime*5)>.72) sound='brush';
-        else if (Math.floor(old/.29)!==Math.floor(r.travel/.29)) sound=a.cart?'caster':'sole';
+        const job=r.brush && a.st==='work' && !a.cart && !a.carry && s.tasks.find(t=>t.id===a.task);
+        const sweep=!!job && ['makeready','clean'].includes(job.type);
+        const repair=!!job && ['pm','repair','lockout'].includes(job.type);
+        const site=job&&s.objects[job.obj];
+        if(site && (sweep||repair))h.rotation.y=Math.atan2(a.y-site.y-(site.h||1)/2,site.x+(site.w||1)/2-a.x);
+        if(s.speed || !r.posed || r.minute!==s.t){
+          this.pose(r,a,sweep,R.lifeTime||0,repair,dt,s.speed);
+          r.posed=true;r.minute=s.t;
+        }
+        const pulse=Math.floor((R.lifeTime||0)*(repair?1.5:1.1));
+        if(r.loaded&&!r.box.visible&&!a.cart&&a.st==='atunit')sound='setdown';
+        else if ((sweep||repair)&&pulse!==r.pulse) sound=repair?'tool':'brush';
+        else if (Math.floor(old/.29)!==Math.floor(r.travel/.29)) sound=a.cart?'caster':a.f||R.sim.D.shellAt[Math.floor(a.y)*s.W+Math.floor(a.x)]?'slab':'sole';
+        r.loaded=r.box.visible;r.pulse=pulse;
       } else {
         if (owner) {
           const p=(seen.has("person"+owner.id) && this.live.get("person"+owner.id)?.root) || R.pool.ppl.get(owner.id);
@@ -247,8 +308,12 @@ class Yard {
     };
     if (enabled) {
       for (const a of s.agents) {
-        if (a.kind==='cust'||a.role==='porter') show('person',a,R.pool.ppl.get(a.id));
-        if (a.cart) {
+        const m=R.pool.ppl.get(a.id);
+        // Far agents keep the native lightweight model and role cues.
+        if(m?.visible && (a.kind==='cust'||a.kind==='staff') &&
+          m.position.distanceToSquared(R.fpCam?.position||R.center)<(R.quality===0?144:400))
+          show('person',a,m);
+        if (a.cart && seen.has('person'+a.id)) {
           const cart=s.carts.find(c=>c.id===a.cart);
           if (cart && cart.cond>=.2 && cart.st!=='damaged') show('cart',cart,R.pool.cart.get(a.cart),a);
         }

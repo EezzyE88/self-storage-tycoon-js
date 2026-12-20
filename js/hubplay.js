@@ -170,6 +170,20 @@ export function enterFirstPerson(opts) {
     }
     P.yaw = best ? best.yaw : Math.round(mid / (Math.PI / 2)) * (Math.PI / 2);
   }
+  // Frame the nearest real row obliquely while preserving the open
+  // aisle, spawn cell and guide. Never change an activity camera.
+  if(mode==='explore'&&!act){
+    const forward=fwd(P.yaw);
+    let closest=Infinity,side=0;
+    for(const u of sim.objs('unit')){
+      if((u.f||0)!==P.f||u.cstate==='construction'||!u.dir)continue;
+      const x=u.x+u.w/2+u.dir[0]*u.w/2-P.x,z=u.y+u.h/2+u.dir[1]*u.h/2-P.z;
+      const along=x*forward.x+z*forward.z,across=z*forward.x-x*forward.z;
+      if(along<.25||along>7||x*u.dir[0]+z*u.dir[1]>=0)continue;
+      if(Math.abs(across)<closest){closest=Math.abs(across);side=Math.sign(across);}
+    }
+    if(closest<4)P.yaw-=side*.32;
+  }
   if (act && act.spawn) { const sp = act.spawn(); if (sp) Object.assign(P, sp); }
   const cart = { id: null, held: false, x: 0, z: 0, f: 0, yaw: 0, phantom: false, home: null, mesh: null };
   const stats = { runTaps: 0, maxRun: 0, t0: 0, bumps: 0, lastBump: -9, steps: 0, inputs: 0, taps: 0, guideUses: 0, stuck: 0, offGraph: 0, frames: 0 };

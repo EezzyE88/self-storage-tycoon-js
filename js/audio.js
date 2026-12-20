@@ -121,7 +121,16 @@ export class Audio {
   yardSound({sound,distance}) {
     if (!this.ctx || this.background || document.hidden || this.ctx.state!=="running" || !this.throttle("yard",270)) return;
     const gain=.021*(1-distance/6)**2;
-    if (sound==="engine") {
+    if(sound==='setdown'){
+      this.noise(.16,{gain,freq:310,q:.44,sweep:-150});
+      this.tone(103,.11,{gain:gain*.32,slide:-30});
+    }else if(sound==='tool'){
+      this.noise(.043,{gain:gain*.56,freq:970,q:.4});
+      this.tone(637,.09,{gain:gain*.24,slide:-55,delay:.02});
+    }else if(sound==='slab'){
+      this.noise(.065,{gain:gain*.8,freq:430,q:.47});
+      this.tone(177,.074,{gain:gain*.23,delay:.019});
+    }else if (sound==="engine") {
       this.tone(92,.29,{gain:gain*.37});
       this.noise(.31,{gain,freq:190,q:.84,sweep:32});
     } else if (sound==="brush") this.noise(.23,{gain,freq:1580,sweep:-680});

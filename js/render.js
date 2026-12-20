@@ -1050,7 +1050,17 @@ export class Renderer {
     const ord = this.sim.s.orders.find((q) => q.id === o.order);
     const e = new THREE.LineSegments(this.geo.edges, this.mat.scaffold); e.scale.set(w, h, d); e.position.set(x, h / 2 + f * FLOOR_H, z); this.add(e, f);
     const fill = this.box(w * 0.96, 1, d * 0.96, this.mat.build, x, 0, z, f);
-    this.anim.push({ k: 'build', mesh: fill, ord, h, f });
+    // Bands mark actual quarters of construction. Clone the translucent
+    // material per order so a waiting job cannot dim an unrelated site.
+    fill.material=fill.material.clone();
+    const courses=[];
+    if(w>=.9&&d>=.9&&h>=1){
+      for(let i=1;i<4;i++){
+        const band=this.box(w,.037,d,this.mat.roofTrim,x,h*i/4,z,f);
+        courses.push(band);
+      }
+    }
+    this.anim.push({ k: 'build', mesh: fill, ord, h, f, courses });
     // corner poles
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box(0.06, h + 0.3, 0.06, this.mat.yellow, x + sx * w / 2, (h + 0.3) / 2, z + sz * d / 2, f);
   }
@@ -1558,6 +1568,11 @@ export class Renderer {
   updateDynamic(dt) {
     const sim = this.sim, s = sim.s;
     const snap = s.speed >= 4 ? 6 : 3;
+    // A paused inspection may change floor or reveal people; freeze travel
+    // only at an unchanged minute, never the player's camera or controls.
+    const still=!s.speed&&this.lastPeopleSim===sim&&this.lastPeopleMinute===s.t;
+    this.lastPeopleMinute=s.t;this.lastPeopleSim=sim;
+    if(still)dt=0;
     this.lifeTime=(this.lifeTime||0)+(s.speed>0?dt:0);
     this.syncPool(this.pool.veh, s.vehicles, (v) => this.vehMesh(v), (m, v) => {
       const px = m.position.x, pz = m.position.z;
@@ -1582,9 +1597,9 @@ export class Renderer {
       const dx = m.position.x - px, dz = m.position.z - pz; const mv = a.inspection || m.userData.inspection ? 0 : Math.hypot(dx, dz);
       m.userData.inspection = !!a.inspection;
       if (mv > 0.001) this.face(m, dx, dz, dt);
-      m.userData.legs.scale.y = 0.32 * (1 + (mv > 0.003 ? Math.sin(this.time * 18 + a.id) * 0.08 : 0));
+      if(!still||m.userData.fresh)m.userData.legs.scale.y = 0.32 * (1 + (mv > 0.003 ? Math.sin(this.time * 18 + a.id) * 0.08 : 0));
       m.userData.box.visible = (!!a.carry && !a.cart) || !!a.bought; // A3: a shopper carries their purchase out
-      this.posePerson(m,a,mv,this.lifeTime);
+      if(!still||m.userData.fresh)this.posePerson(m,a,mv,this.lifeTime);
       this.umbrella(m, a, y < 0.5 && !ip && !sim.D.shellAt[Math.floor(a.y) * s.W + Math.floor(a.x)]);
       m.visible = this.floorVisible(Math.round(y / FLOOR_H)) && !(this.view === 'ext' && sim.D.shellAt[Math.floor(a.y) * s.W + Math.floor(a.x)]);
       if (this.view === 0 && y > 0.5) m.visible = false;
@@ -1600,7 +1615,7 @@ export class Renderer {
         const pm = this.pool.ppl.get(a.id);
         if (pm) { const r = pm.rotation.y; x = pm.position.x + Math.cos(r) * 0.42; z = pm.position.z - Math.sin(r) * 0.42; y = pm.position.y; rot = r; }
         else { x = a.x; z = a.y; }
-        m.userData.load.visible = true;
+        m.userData.load.visible = !!a.carry;
       } else if (c.st === 'corral') {
         const k = slot.get(c.corral) || 0; slot.set(c.corral, k + 1);
         const co = s.objects[c.corral]; if (co) { x = co.x + 0.3 + (k % 3) * 0.2; z = co.y + 0.5 + Math.floor(k / 3) * 0.12 - 0.1; y = (co.f || 0) * FLOOR_H + (k >= 6 ? 0.02 : 0); rot = Math.PI / 2; }
@@ -1624,7 +1639,8 @@ export class Renderer {
     for (const A of this.anim) {
       const o = A.o;
       switch (A.k) {
-        case 'build': { if (!A.ord) break; const p = Math.max(0.02, A.ord.prog); A.mesh.scale.y = A.h * p; A.mesh.position.y = A.f * FLOOR_H + A.h * p / 2; A.mesh.material.opacity = A.ord.waiting ? 0.35 : 0.8; break; }
+        case 'build': { if (!A.ord) break; const p = Math.max(0.02, A.ord.prog); A.mesh.scale.y = A.h * p; A.mesh.position.y = A.f * FLOOR_H + A.h * p / 2; A.mesh.material.opacity = A.ord.waiting ? 0.35 : 0.8;
+          for(const [i,band] of A.courses.entries())band.visible=p>=(i+1)/4 && (this.fpCam?A.f<=this.view:this.floorVisible(A.f)); break; }
         case 'comeback': { A.mesh.material = this.comebackFinish(o,A.target); break; }
         case 'rescueRoof': { A.mesh.material=this.comebackFinish(o,A.target)===this.mat.comebackWorn?this.mat.rescueRoofTurn:this.mat.roof;break; }
         case 'unitStatus': { A.mesh.material=this.statusMaterials[unitStatus(o)]; break; }
@@ -1650,7 +1666,7 @@ export class Renderer {
           break;
         }
         case 'rest': { A.mesh.material = !sim.amenityWorks(o) ? this.mat.cartDmg : (o.dirt || 0) > 0.6 ? this.mat.yellow : this.mat.water; const busy = o.busyUntil != null && s.t < o.busyUntil; const k = busy ? 1.35 + Math.sin(this.time * 6) * 0.2 : 1; A.mesh.scale.set(k, k, k); break; }
-        case 'fan': { if (o.cond >= 0.2 && !o.unpowered) A.mesh.rotation.y += dt * 9 * (s.speed || 0.3); break; }
+        case 'fan': { if (o.cond >= 0.2 && !o.unpowered) A.mesh.rotation.y += dt * 9 * s.speed; break; }
         case 'cam': { if (o.cond >= 0.2 && !o.unpowered) A.mesh.rotation.y = Math.sin(this.time * 0.6 + o.id) * 0.7; break; }
       }
     }
