@@ -6,6 +6,16 @@ export function customerHistory(account, day, kind, note, leaseId = null, extra 
   if (!account) return;
   const events = account.events ||= [];
   events.push({ day, kind, note, ...(leaseId == null ? {} : { leaseId }), ...(extra || {}) });
+  // A followed account retains one milestone per kind, including a
+  // completed personal objective even after the rolling log expires.
+  const b=account.bookmark;
+  if(b?.v===1){
+    const event={day,kind,note,leaseId};
+    if(['help','return','request','tenant_call','deferred','lease_opened','unfilled','transfer','lease_closed'].includes(kind)){
+      (b.memory ||= {})[kind]=event;
+      if(kind===b.goal?.kind && !b.goal.result)b.goal.result=event;
+    }
+  }
   if (events.length > HISTORY_LIMIT) events.splice(0, events.length - HISTORY_LIMIT);
 }
 

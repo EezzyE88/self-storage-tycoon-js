@@ -307,11 +307,14 @@ class Yard {
       }
     };
     if (enabled) {
+      // Enlarge the near zone only while viewing at working distance.
+      // Hysteresis avoids repeatedly rebuilding a rig at the boundary.
+      const near=R.quality===0?(R.fpCam?5:R.zoom>2?6:3.8):R.quality===1?10:18;
       for (const a of s.agents) {
         const m=R.pool.ppl.get(a.id);
         // Far agents keep the native lightweight model and role cues.
         if(m?.visible && (a.kind==='cust'||a.kind==='staff') &&
-          m.position.distanceToSquared(R.fpCam?.position||R.center)<(R.quality===0?144:400))
+          m.position.distanceToSquared(R.fpCam?.position||R.center)<(near+(this.live.has('person'+a.id)?1:0))**2)
           show('person',a,m);
         if (a.cart && seen.has('person'+a.id)) {
           const cart=s.carts.find(c=>c.id===a.cart);

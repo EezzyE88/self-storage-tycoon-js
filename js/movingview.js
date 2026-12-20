@@ -95,7 +95,10 @@ export function moveAction(ui,v,target,elapsed) {
       <path stroke="#466284" stroke-width="8" d="M60 35l25 10"/><path stroke="#236a5b" stroke-width="8" d="M170 35l-25 10"/>
       <g class="passing"><rect x="94" y="27" width="42" height="30" rx="2" fill="#eca950" stroke="#784721"/><path stroke="#fff0c8" stroke-width="5" d="M115 27v14"/><g fill="#ebbb93"><circle cx="94" cy="46" r="5"/><circle cx="136" cy="46" r="5"/></g></g></svg>`;
     const receipt=service?`${handoff}<div class="handoff"><b>${escapeText(q.name)}</b><b>${escapeText(service.by)}</b></div><p>${escapeText(service.note)}</p>`:'';
-    panel(ui,r.ok?'Work confirmed':'Plan released',`${receipt}<p>${r.msg}</p>`);
+    const review=service && accountFor(sim.s,q.lease) && ui.g.company?
+      `<button class="btn" data-a="personCard" data-v="${q.lease}"${ui.ptAttr(ui.g.company.active)}>Remember ${escapeText(q.name)} · Record and goals</button>
+       <button class="btn" data-a="inspectLoad" data-v="${q.lease}"${ui.ptAttr(ui.g.company.active)}>See unit ${q.dest||q.unit} · pause at the door</button>`:'';
+    panel(ui,r.ok?'Work confirmed':'Plan released',`${receipt}<p>${escapeText(r.msg)}</p>${review}`);
     return;
   }
   let note='';
@@ -130,7 +133,10 @@ export function moveAction(ui,v,target,elapsed) {
     const i=f.cells.get(d.trip*count+j);
     const name=box.items[i]?.name;
     const mark=aisle?'Aisle':name?[box.items[0].name,'Glass','Kit','Bins'][i]:'·';
-    grid+=button('cell:'+j,mark,`class="cargo c${i}" aria-label="Row ${1+Math.floor(j/cols)}, column ${1+j%cols}, ${name|| (aisle?'aisle':'empty')}" ${aisle?'disabled':''}`);
+    const preview=d.plan.slice();
+    preview[d.item]={at:j,turn:d.turn,trip:d.trip};
+    const valid=!aisle&&!inspect(box,preview).error;
+    grid+=button('cell:'+j,mark,`class="cargo c${i}${valid?' fits':''}" aria-label="Row ${1+Math.floor(j/cols)}, column ${1+j%cols}, ${name|| (aisle?'aisle':'empty')}${valid?', fits '+selected.name:''}" ${aisle?'disabled':''}`);
   }
   const quote=q.id===17?`<p>Move to ${q.dest} · drive-up F1, same climate. $${q.rent} → $${q.price}/mo from day ${q.bill}. $0 today. Same lease. Old unit needs cleaning. Cancel to stay.</p>`:'';
   const request=q.id===6?'Help me load. Separate glass from furniture by trip for extra care. Kit near the handle.':
@@ -155,7 +161,7 @@ export function moveAction(ui,v,target,elapsed) {
     <div class="move-row">${option(false,'Quick layout')}${option(true,'Protect glass')}</div>
     <div class="move-row">${items}</div>
     <div class="move-row">${trips}${button('turn',d.turn?'Vertical':'Rotate',selected.w===1?'disabled':'')}${button('undo','Undo',d.undo.length?'':'disabled')}${button('reset','Reset')}</div>
-    <div role="status" class="move-note">${note||'Tap a space for '+selected.name+' · '+(d.turn?'vertical':'across')}</div>
+    <div role="status" class="move-note">${note||'Dotted spaces fit '+selected.name+' · '+(d.turn?'vertical':'across')}</div>
     <div class="move-grid ${box.cart?'trolley':''}" style="grid-template-columns:repeat(${cols},1fr);max-width:${cols*59}px">${grid}</div>
     <center>${box.cart?'Cart handle':'↓ Door'}</center>
     ${box.cart?`<div class="move-row">${button('escort',d.escort?'Escort if reachable · +5 min':'Tenant returns cart · Tap to escort (+5 min)',`aria-pressed="${!!d.escort}"`)}</div>`:''}

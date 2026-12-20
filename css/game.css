@@ -2060,3 +2060,7 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
  body.premium-ui #ui .hud #careerGoal:not(.has-claim) small {display:none}
  body.premium-ui #ui .hud #careerGoal:not(.has-claim) {width:max-content;max-width:calc(100% - 108px);padding-inline:12px}
 }
+
+#ui .move-grid .cargo.fits {outline:2px dashed currentColor;outline-offset:-4px}
+#ui .move-body>.btn {margin-block:4px;white-space:normal;min-height:44px;overflow-wrap:anywhere}
+#ui .chapter details button {min-height:44px;white-space:normal}

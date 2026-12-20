@@ -179,11 +179,11 @@ function ringTexture() {
 }
 
 export class Renderer {
-  constructor(canvas, sim) {
+  constructor(canvas, sim, startingQuality) {
     this.canvas = canvas; this.sim = sim;
     const touch = matchMedia('(pointer: coarse)').matches, dpr = window.devicePixelRatio || 1; this.mobile = touch;
     // phones: DPR 2 already smooths edges, so skip MSAA; iPhones report DPR 3, which triples fill cost for little gain
-    const r = new THREE.WebGLRenderer({ canvas, antialias: !(touch && dpr >= 2), powerPreference: 'high-performance' });
+    const r = new THREE.WebGLRenderer({ canvas, antialias: !(touch && (dpr >= 2 || startingQuality === 0)), powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(dpr, 2));
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;

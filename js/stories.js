@@ -17,17 +17,42 @@ export function follow(sim,id,on){
   if(!on)delete a.bookmark;
   else if(!a.bookmark){
     const l=sim.s.leases[id];
-    a.bookmark={v:1,day:sim.day,life:profile(sim.s.tenants[l.tenant],l).life,lease:id,storyId:String(sim.s.propertyInvestment?.id??'home')+'/'+a.id};
+    a.bookmark={v:1,start:l.start,day:sim.day,life:profile(sim.s.tenants[l.tenant],l).life,lease:id,storyId:String(sim.s.propertyInvestment?.id??'home')+'/'+a.id};
   }
   return true;
+}
+const goals={help:'Help with a move',return:'See the next return after help',tenant_call:'Handle a tenant call'};
+export function chooseStoryGoal(sim,id,kind){
+  const b=accountFor(sim.s,id)?.bookmark;
+  if(!b || !Object.hasOwn(goals,kind) || b.goal?.kind===kind&&!b.goal.result)return false;
+  b.goal={kind,day:sim.day};
+  return true;
+}
+export function storyAim(a,esc){
+  const g=a.bookmark?.goal;
+  if(!g||!Object.hasOwn(goals,g.kind))return '';
+  return '<p><b>'+goals[g.kind]+'</b> · '+(g.result?'Day '+esc(g.result.day)+' · '+esc(g.result.note):
+    a.leaseIds.length?'Open since day '+esc(g.day):'Rental ended')+'</p>';
+}
+export function ambitions(ui,a,id,esc,back){
+  if(!a.bookmark)return '';
+  const opts=Object.entries(goals).map(([k,v])=>
+    `<button class="btn" data-a="storyGoal" data-v="${id}" data-goal="${k}" data-back="${+back}"${ui.ptAttr(ui.g.company.active)}${a.bookmark.goal?.kind===k&&!a.bookmark.goal.result?' disabled':''}>${v}</button>`).join('');
+  return storyAim(a,esc)+'<details><summary>'+(a.bookmark.goal?'Choose a new goal':'Set a personal goal')+
+    '</summary>Only future events count. Owner or staff can help. No deadlines, bonuses or extra visits. Changing goals replaces the current one.'+opts+'</details>';
+}
+function history(a){
+  const events=a.events||[];
+  return Object.values(a.bookmark?.memory||{}).filter(e=>e&&!events.some(v=>v.kind===e.kind))
+    .concat(events).sort((x,y)=>x.day-y.day);
 }
 export function chapter(s,a){
   const leases=a.leaseIds.map(id=>s.leases[id]).filter(l=>l && accountFor(s,l.id)===a);
   const l=leases.find(l=>l.id===a.bookmark?.lease)||leases[0];
   const live=l && profile(s.tenants[l.tenant],l);
-  const life=live?.life || a.bookmark?.life;
+  const life=a.bookmark?.life || live?.life;
   const arc=Object.hasOwn(arcs,life)?arcs[life]:['First rental','A place for belongings.','More space','A familiar face'];
-  const events=a.events||[], last=events.at(-1);
+  const events=history(a), last=events.at(-1);
   const request=events.findLast(e=>['request','deferred','unfilled','lease_opened','request_closed'].includes(e.kind));
   const returned=events.findLast(e=>e.kind==='return');
   const helped=events.findLast(e=>e.kind==='help');
@@ -56,7 +81,7 @@ export function journal(ui,esc){
   const past=archives.map(x=>`<details class="chapter"><summary>${esc(x.name)} · Sold day ${esc(x.saleDay)}</summary>${x.stories.map(a=>`<p><b>${esc(a.name)}</b> · ${esc(a.life)}<br>${esc(a.note)}</p>`).join('')}</details>`).join('');
   return '<h3>People along the way</h3><p class="note">Follow a tenant from Business → Tenants. Their story stays with the property. Following never changes their rent or how often they visit.</p>'+
     rows.map(({a,k,p,c})=>`<article class="chapter"><small>${esc(p.name)} · ${a.bookmark?'Following since day '+esc(String(a.bookmark.day)):'Recently active'}</small>
-    <h3>${esc(a.name)} · ${esc(c.title)}</h3><p>${esc(c.line)}</p>
+    <h3>${esc(a.name)} · ${esc(c.title)}</h3><p>${esc(c.line)}</p>${storyAim(a,esc)}
     <details><summary>Read the chapters</summary>${pages(p.sim.s,a).map(r=>`<p><b>${r.date<1?'At opening':'Day '+esc(r.date)} · ${esc(r.name)}</b><br>${esc(r.text)}</p>`).join('')}</details>
     <details><summary>Rental history</summary>${a.events.slice(-8).reverse().map(e=>'<p>Day '+esc(String(e.day))+' · '+esc(e.note)+'</p>').join('')||'No recorded changes yet.'}</details>
     ${c.leases.map(l=>`<button class="btn" data-a="storyLease" data-v="${l.id}"${ui.ptAttr(k)}>Unit ${esc(String(p.sim.s.objects[l.unit].num))} · ${esc(a.name)}</button>`).join('')}
@@ -93,11 +118,11 @@ const paths={
 };
 export function pages(s,a){
   const c=chapter(s,a),path=paths[a.bookmark?.life]||paths[c.life];
-  if(!path)return [];
-  const rows=[],events=a.events||[];
+  if(!Array.isArray(path))return [];
+  const rows=[],events=history(a);
   const add=(date,name,text)=>rows.push({date,name,text});
   const first=c.leases.find(l=>l.id===a.bookmark?.lease)||c.leases[0];
-  add(first?.start??events[0]?.day??a.bookmark?.day,'The beginning',path[0]);
+  add(a.bookmark?.start??first?.start??events[0]?.day??a.bookmark?.day,'The beginning',path[0]);
   const last=kind=>events.findLast(e=>e.kind===kind);
   if(c.helped)add(c.helped.day,'A helping hand',c.helped.note);
   if(c.returned)add(c.returned.day,'Back at the door',path[1]+' '+c.returned.note);
@@ -106,7 +131,7 @@ export function pages(s,a){
   const ask=last('request');
   if(ask)add(ask.day,'A change of plans',path[2]+' '+ask.note);
   const change=events.findLast(e=>['transfer','unfilled','deferred','lease_opened'].includes(e.kind));
-  if(change&&(!ask||change.day>=ask.day))add(change.day,change.kind==='transfer'?'A different door':
+  if(change&&(change.kind==='transfer'||ask&&change.day>=ask.day))add(change.day,change.kind==='transfer'?'A different door':
     change.kind==='lease_opened'?'A new rental':'No additional rental',change.note+
     (change.kind==='lease_opened'&&c.leases.length>1?' '+path[3]:''));
   if(!first&&last('lease_closed'))add(last('lease_closed').day,'Closing the chapter',path[4]);

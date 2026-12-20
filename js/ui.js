@@ -1,4 +1,4 @@
-import {journal, follow, chapter, accountFor, progressInfo} from './stories.js';
+import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
 import {Rhythm} from './rhythm.js';
 import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
 import { nextWelcome } from './welcome.js';
@@ -458,6 +458,24 @@ export class UI {
         if(account?.bookmark && !account.leaseIds.length){
           delete account.bookmark;
           this.g.autosavePaused?.();this.showCareerStory();
+        }
+        break;
+      }
+      case 'inspectLoad': {
+        if(+el.dataset.ptk!==this.g.company.active||!accountFor(this.sim.s,+v))break;
+        const u=this.sim.s.objects[this.sim.s.leases[+v].unit];
+        this.requestSpeed(0);this.closeModal();this.setTab(null);this.select(null);
+        this.setView(u.f||0);
+        this.rend.zoomBy(4/this.rend.zoom);
+        this.rend.lookAt(u.x+u.w/2-.5,u.y+u.h/2-.5);
+        this.toast('Unit '+u.num+' · Floor '+(1+(u.f||0))+' · paused');
+        break;
+      }
+      case 'storyGoal': {
+        if(+el.dataset.ptk!==this.g.company.active)break;
+        if(chooseStoryGoal(this.sim,+v,el.dataset.goal)){
+          this.g.autosavePaused?.();
+          this.personCard(+v,el.dataset.back==='1');
         }
         break;
       }
@@ -2968,7 +2986,7 @@ export class UI {
       ${story?`<article class="chapter"><small>${esc(this.g.company.props[this.g.company.active].name)} · F${1+(u.f||0)}</small>
       <h3>${esc(story.title)}</h3><p>${esc(story.line)}</p>
       <button class="btn" data-a="followAccount" data-on="${account.bookmark?0:1}" data-back="${+back}" data-v="${id}"${this.ptAttr(this.g.company.active)}>${account.bookmark?'Stop following':'Follow in Career Stories'}</button>
-      <button class="btn" data-a="careerStory">All stories</button></article>`:''}
+      ${ambitions(this,account,id,esc,back)}<button class="btn" data-a="careerStory">All stories</button></article>`:''}
       <h3>Who</h3><b>${p.personality} · ${p.life}</b><p>“${t.cramped?'I could use more room.':l.rentNotice?'What will my next rate be?':p.voice}”</p>
       <p>${u.size} · $${l.rent}/mo · $${Math.round(sim.marketRent(u))} market · ${Math.max(0,sim.day-l.start)} days</p>
       <p>Visits · ${d.visits}</p>
