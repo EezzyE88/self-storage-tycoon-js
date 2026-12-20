@@ -1,3 +1,4 @@
+import {unitInService} from './comeback.js';
 // Customer accounts are local to one property. A bookmark belongs to that
 // account, never to a name or a reusable unit number. No simulation tick.
 import {profile} from './connection.js';
@@ -141,7 +142,7 @@ export function progressInfo(ti){
   if(!ti?.next||!ti.n||!ti.eligible)return null;
   const gap=Math.max(0,Math.round((ti.next.roll-ti.roll)*100)), sites=Math.max(0,ti.next.props-ti.n);
   const rows=ti.eligible.map(({sim,name})=>{
-    const ready=sim.objs('unit').filter(o=>o.cstate==='operating'&&!o.blocked&&o.commercial==='ready'&&!o.lease);
+    const ready=sim.objs('unit').filter(o=>unitInService(sim.s,o)&&o.commercial==='ready');
     const potential=ready.reduce((v,u)=>v+Math.round(sim.askFor(u)*100),0);
     return {name,ready:ready.length,potential};
   });

@@ -487,6 +487,22 @@ export class UI {
         }
         break;
       }
+      case 'locateWorker': {
+        const site=+el.dataset.ptk, sim=this.g.company?.props[site]?.sim;
+        const agent=sim?.s.agents.find(a=>a.kind==='staff'&&a.id===+v&&a.sid===+el.dataset.sid);
+        const st=agent&&sim.s.staff.find(w=>w.id===agent.sid);
+        if(!st || agent.hidden || !Number.isFinite(agent.x+agent.y)){
+          this.toast('That worker is no longer visible here.');break;
+        }
+        this.requestSpeed(0);this.closeModal();
+        if(site!==this.g.company.active)this.g.switchProperty(site);
+        if(this.sim!==sim)break;
+        this.setTab(null);this.select(null);this.setView(agent.f||0);
+        this.rend.zoomBy(4/this.rend.zoom);
+        this.rend.lookAt(agent.x-.5,agent.y-.5);
+        this.toast((st.name||ROLES[st.role].name)+' · Floor '+(1+(agent.f||0))+' · paused');
+        break;
+      }
       case 'shiftReview': this.showShift();break;
       case 'shiftGo': {
         const site=+el.dataset.ptk;
@@ -2720,8 +2736,16 @@ export class UI {
       const leases=Object.values(s.leases), risk=leases.filter(l=>s.tenants[l.tenant]?.sat<.72);
       const go=(v,label)=>`<button class="btn" data-a="shiftGo" data-v="${v}"${this.ptAttr(k)}>${label}</button>`;
       const team=s.staff.map(st=>{
-        const job=s.tasks.find(t=>t.assigned===st.id);
-        return `<p><b>${esc(st.name||ROLES[st.role].name)}</b> · ${esc(ROLES[st.role].name)} · ${fmtHours(sim.workRemaining(st))} left${job?' · '+esc(job.label):''}</p>`;
+        const ag=s.agents.find(a=>a.kind==='staff'&&a.sid===st.id);
+        const job=ag&&s.tasks.find(t=>t.id===ag.task);
+        const book=staffLedger(sim,st), queue=ag?.queue?.length||0;
+        const doing=job?.label || (!ag?'No on-site agent':ag.st==='office'?'Office':ag.st==='home'?'Returning to office':'');
+        const locate=ag&&!ag.hidden&&Number.isFinite(ag.x+ag.y)?
+          `<button class="btn" data-a="locateWorker" data-v="${ag.id}" data-sid="${st.id}"${this.ptAttr(k)}>Locate ${esc(st.name||ROLES[st.role].name)} · F${(ag.f||0)+1}</button>`:'';
+        return `<p><b>${esc(st.name||ROLES[st.role].name)}</b> · ${esc(ROLES[st.role].name)}
+          ${doing?' · '+esc(doing):''}${queue?' · '+queue+' queued':''}<br>
+          ${book.used}m used · ${book.reserved}m reserved · ${book.available}m free
+          ${book.afterHours?' · '+book.afterHours+'m after hours':''}</p>${locate}`;
       }).join('');
       return {rank:100*Number(shortage)+50*Number(!!requests.length)+20*Number(!!held.length)+Number(!!risk.length),
         html:`<article class="chapter">

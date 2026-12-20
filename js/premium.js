@@ -14,7 +14,7 @@
 //  * Every model is built from chamfered solids with baked contact occlusion, using procedural albedo + normal maps
 //    (premiumtex.js). Local CC0 grain, see vendor/surfaces; $0.
 import * as THREE from 'three';
-import { FLOOR_H, G } from './data.js';
+import { FLOOR_H, G, TIERS, OFFICE_HOURS } from './data.js';
 import { makeSurfaces, fbm } from './premiumtex.js';
 import { PremiumVehicles } from './premiumassets.js';
 
@@ -850,16 +850,36 @@ export class PremiumPresentation {
     surround.castShadow=true; surround.receiveShadow=true; front.add(surround);
     if(!this.brand) {
       const c=document.createElement('canvas'); c.width=1024;c.height=256;
-      const p=c.getContext('2d'); p.fillStyle='#1b3541';
-      p.font='900 122px sans-serif'; p.fillText('SELF STORAGE',232,121,770);
-      p.font='bold 61px sans-serif'; p.fillText('R E N T A L   O F F I C E',240,202,740);
-      p.fillStyle='#b84f1f';p.beginPath();p.moveTo(18,94);p.lineTo(112,29);p.lineTo(206,94);p.lineTo(206,220);p.lineTo(18,220);p.fill();
-      p.fillStyle='#fff5dc';for(let i=0;i<5;i++)p.fillRect(52,102+i*24,120,12);
       const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
       this.brand=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
     }
+    this.refreshBrand();
     const sign=new THREE.Mesh(new THREE.PlaneGeometry(span*0.98,0.78),this.brand);
     sign.position.set(0,1.86,0.255); front.add(sign); rg.add(front);
+  }
+
+  // Both signs share one atlas. Do not upload a texture per frame or
+  // award tiers based on occupancy. Use the same hours as the office sign.
+  refreshBrand(){
+    if(!this.brand)return;
+    const R=this.r, sim=R.sim, tier=sim.s.coTier||1;
+    const on=sim.s.open!==false&&sim.hour>=OFFICE_HOURS[0]&&sim.hour<OFFICE_HOURS[1];
+    if(R.siteName===this.signSite && this.signTier===tier && this.signOn===on)return;
+    this.signSite=R.siteName;this.signTier=tier;this.signOn=on;
+    const c=this.brand.map.image,p=c.getContext('2d');
+    p.clearRect(0,0,c.width,c.height);
+    const label=String(R.siteName||'Self Storage').trim().toUpperCase();
+    const title=label.length>23?label.slice(0,22)+'…':label;
+    p.fillStyle='#19373a'; p.font='900 117px sans-serif';
+    p.fillText(title,226,111,772);
+    p.fillStyle=on?'#145446':'#843712';p.fillRect(229,136,280,89);
+    p.fillStyle='#fffbe4';p.font='900 60px sans-serif';p.fillText(on?'OPEN':'CLOSED',246,203,246);
+    p.fillStyle='#19373a';p.font='bold 55px sans-serif';
+    p.fillText(((!sim.s.scenario&&!sim.s.creative&&sim.s.sb?.kind==='business'&&TIERS.find(t=>t.n===tier)?.name)||'Rental office').toUpperCase(),530,201,472);
+    p.fillStyle=tier>2?'#916014':'#b84f1f';
+    p.beginPath();p.moveTo(18,94);p.lineTo(112,29);p.lineTo(206,94);p.lineTo(206,220);p.lineTo(18,220);p.fill();
+    p.fillStyle='#fff5dc';for(let i=0;i<5;i++)p.fillRect(52,102+i*24,120,12);
+    this.brand.map.needsUpdate=true;
   }
 
   // A seeded leaf painting wrapped over asymmetric crown lobes. Closed volumes
@@ -1663,6 +1683,7 @@ export class PremiumPresentation {
     }
   }
   afterAnim(dt) {
+    this.refreshBrand();
     if ((this.r.quality ?? 2) !== this.qApplied) this.applyQuality(this.r.quality ?? 2);
     if ((this.contentsT = (this.contentsT || 0) + dt) > 1) { this.contentsT = 0; this.buildContents(false); }
     const R = this.r;
