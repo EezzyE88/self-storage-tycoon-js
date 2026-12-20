@@ -1,3 +1,4 @@
+import {matchingOffer} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
 import {Rhythm} from './rhythm.js';
 import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
@@ -274,7 +275,8 @@ export class UI {
           <button data-a="rhythm" data-v="week">Next review · up to 7 days</button>
         </div>
         <button hidden data-a="shiftReview" id="timeReview">Review shift</button>
-        <button id="liveLook" hidden data-a="liveLook">See</button>
+        <button id="liveLook" hidden data-a="liveLook">Visit</button>
+        <button id="flowAction" hidden data-a="flowAction">Help</button>
         <button id="desk" hidden data-a="desk" aria-haspopup="dialog"><b></b><small></small></button>
         <button data-a="rhythm" id="timeToggle" aria-controls="timeChoices">Advance</button>
       </div>`;
@@ -554,8 +556,23 @@ export class UI {
       case 'liveLook': {
         const scene=this.liveTarget;
         if(!scene||scene.sim!==this.sim||this.rhythm.blocked()||this.rhythm.run||
-            this.deskScene().person!==scene.actor)break;
-        this.visitLens(scene.actor,true);
+            !this.flowTargetValid(scene))break;
+        this.visitLens(scene.object,scene.person);
+        break;
+      }
+      case 'flowAction': {
+        const w=this.lensVisit, s=this.sim.s;
+        if(!w||w.sim!==this.sim||this.rhythm.run||this.rhythm.blocked())break;
+        const target=this.flowActionTarget;
+        if(!target||target.lens!==w)break;
+        if(target.key){
+          const offer=this.flowOffer(w.actor);
+          if(offer?.key===target.key)moveAction(this,'list',offer.key);
+          break;
+        }
+        const o=target.unit;
+        if(o && (!w.actor || s.agents.includes(w.actor)&&!w.actor.hidden&&w.actor.unit===o.id) &&
+          s.objects[o.id]===o && this.selectionOnActiveFloor(o.id))this.select(o.id);
         break;
       }
       case 'deskLook': {
@@ -2822,6 +2839,16 @@ export class UI {
   }
   // Only disclose a visitor while physically present. The quiet alternative
   // is a lease record, never an invitation attributed to an absent person.
+  flowOffer(actor, offers) {
+    if(!actor || !this.careEnabled() || this.moveQuiet===this.sim.day ||
+      !this.sim.s.agents.includes(actor) || actor.hidden)return null;
+    return matchingOffer(offers||movingOffers(this.sim),actor,q=>this.rhythm.declined(q));
+  }
+  flowTargetValid(target) {
+    const s=this.sim.s,o=target.object;
+    return target.sim===this.sim && (target.person ?
+      s.agents.includes(o)&&!o.hidden : s.objects[o.id]===o);
+  }
   deskScene() {
     const s=this.sim.s;
     const visible=a=>!a.hidden && Number.isFinite(a.x+a.y);
@@ -2830,9 +2857,11 @@ export class UI {
     const selected=this.deskMemory?.get(s)?.lease;
     // A customer still walking back to the car must not eclipse someone
     // at their unit. Use the existing account and visit, never a name.
+    const offers=this.careEnabled()&&this.moveQuiet!==this.sim.day?movingOffers(this.sim):[];
+    const offeredActors=new Set(offers.filter(q=>!this.rhythm.declined(q)).map(q=>q.key.split('-')[0]));
     const rank=a=>{
       const t=s.tenants[a.tenant],l=s.leases[t.lease];
-      return (a.st==='atunit'?16:a.st==='back'?0:4)+(selected===l?3:0)+
+      return (offeredActors.has(String(a.id))?40:0)+(a.st==='atunit'?16:a.st==='back'?0:4)+(selected===l?3:0)+
         (s.customerAccounts?.[t.accountId]?.bookmark?2:0)+(l.connection?.last?.visit===a.id?1:0);
     };
     guests.sort((a,b)=>rank(b)-rank(a));
@@ -2845,14 +2874,14 @@ export class UI {
     const title=tenant?.name || worker?.name || job?.label || 'Around the property';
     const sub=guest ? (guest.cart?'With a cart':guest.carry?'Carrying a load':'On site')+' · '+s.objects[guest.unit]?.num :
       worker ? job.label : job ? (job.assigned?'Review work':'Choose who handles it') : 'Tenants & available space';
-    return {job,guest,guests,person,worker,title,sub};
+    return {job,guest,guests,person,worker,title,sub,offer:matchingOffer(offers,guest,q=>this.rhythm.declined(q))};
   }
   visitLens(o,person) {
     const before=this.rend.camState(),view=this.rend.view;
     this.setView(o.f||0);
     this.rend.zoomBy(4/this.rend.zoom);
     this.rend.lookAt(o.x-.5+(person?0:(o.w||1)/2),o.y-.5+(person?0:(o.h||1)/2));
-    this.lensVisit={sim:this.sim,before,view,actor:person?o:null,cam:this.rend.camState(),floor:this.rend.view};
+    this.lensVisit={sim:this.sim,before,view,actor:person?o:null,object:person?null:o,cam:this.rend.camState(),floor:this.rend.view};
     this.nextDeskPaint=0;
   }
   paintDesk(hide) {
@@ -2862,29 +2891,12 @@ export class UI {
     const w=this.lensVisit,r=this.rend;
     if(w && (hide||w.sim!==this.sim||r.view!==w.floor||w.cam.zoom!==r.zoom||
       w.cam.x!==r.center.x||w.cam.z!==r.center.z||w.cam.rot!==r.rot))this.lensVisit=null;
-    const see=this.$('liveLook');
-    if(hide){if(!see.hidden)see.hidden=true;this.liveTarget=null;this.nextDeskPaint=0;return;}
+    const see=this.$('liveLook'),action=this.$('flowAction');
+    if(hide){this.flowActionTarget=null;action.hidden=true;if(!see.hidden)see.hidden=true;this.liveTarget=null;this.nextDeskPaint=0;return;}
     const now=performance.now();
     if(!this.lensVisit && this.lastDeskSim===this.sim && now<this.nextDeskPaint)return;
     this.nextDeskPaint=now+160;this.lastDeskSim=this.sim;
-    let {title,sub,guest,worker,job,person}=this.deskScene();
-    const canSee=!!person&&!this.lensVisit;
-    if(see.hidden===canSee)see.hidden=!canSee;
-    if(canSee){
-      if(this.liveTarget?.actor!==person){
-        this.liveTarget={sim:this.sim,actor:person};
-        see.setAttribute('aria-label','See '+title+' on site');
-      }
-    }else this.liveTarget=null;
-    if(guest){
-      const tenant=this.sim.s.tenants[guest.tenant],lease=this.sim.s.leases[tenant.lease];
-      const last=lease?.connection?.last;
-      if(last && last.visit!==guest.id)sub='Back after service · '+this.sim.s.objects[guest.unit].num;
-    }else if(worker&&job)sub=job.label+' · '+pct(job.prog||0);
-    else if(!job){
-      const vacant=this.sim.objs('unit').find(o=>o.commercial==='ready'&&unitInService(this.sim.s,o));
-      if(vacant){title='Unit '+vacant.num+' ready';sub=money(this.sim.askFor(vacant),true)+'/mo · Review rent';}
-    }
+    let title,sub,canSee=false,actionVisible=false;
     if(this.lensVisit){
       const a=w.actor,s=this.sim.s;
       const present=a && s.agents.includes(a)&&!a.hidden&&(a.f||0)===r.view;
@@ -2895,9 +2907,42 @@ export class UI {
           w.cam=r.camState();
         }
       }
+      const offer=present&&this.flowOffer(a);
+      const unit=present?s.objects[a.unit]:w.object;
+      const inspect=unit?.type==='unit'&&s.objects[unit.id]===unit&&this.selectionOnActiveFloor(unit.id);
+      actionVisible=!!(offer||inspect);
+      this.flowActionTarget=actionVisible?{lens:w,key:offer?.key,unit:inspect?unit:null}:null;
+      if(actionVisible){
+        const label=offer?'Help':'Inspect',aria=offer?'Offer optional help to '+offer.name:'Inspect unit '+unit.num;
+        if(action.textContent!==label)action.textContent=label;
+        if(action.getAttribute('aria-label')!==aria)action.setAttribute('aria-label',aria);
+      }
+      this.liveTarget=null;
       title='Return to overview';
       sub=present?s.tenants[a.tenant]?.name||s.staff.find(x=>x.id===a.sid)?.name||'On site':a?'Out of view':'Unit view';
+    }else{
+      const scene=this.deskScene(),{guest,worker,job,person}=scene;
+      title=scene.title;sub=scene.sub;
+      const vacant=!job&&!person&&this.sim.objs('unit').find(o=>o.commercial==='ready'&&unitInService(this.sim.s,o));
+      const object=person||this.sim.s.objects[job?.obj]||vacant;
+      canSee=!!object;
+      if(guest){
+        const tenant=this.sim.s.tenants[guest.tenant],lease=this.sim.s.leases[tenant.lease];
+        const last=lease?.connection?.last;
+        if(scene.offer)sub='Optional help · '+this.sim.s.objects[guest.unit].num;
+        else if(last && last.visit!==guest.id)sub='Back after service · '+this.sim.s.objects[guest.unit].num;
+      }else if(worker&&job)sub=job.label+' · '+pct(job.prog||0);
+      else if(vacant){title='Unit '+vacant.num+' ready';sub=money(this.sim.askFor(vacant),true)+'/mo · Review rent';}
+      this.liveTarget=canSee?{sim:this.sim,object,person:!!person}:null;
+      this.flowActionTarget=null;
+      if(canSee){
+        const label=person?'Visit':'Locate',aria=label+' '+title;
+        if(see.textContent!==label)see.textContent=label;
+        if(see.getAttribute('aria-label')!==aria)see.setAttribute('aria-label',aria);
+      }
     }
+    if(see.hidden===canSee)see.hidden=!canSee;
+    if(action.hidden===actionVisible)action.hidden=!actionVisible;
     const popup=this.lensVisit?'false':'dialog';
     if(button.getAttribute('aria-haspopup')!==popup)button.setAttribute('aria-haspopup',popup);
     if(button.firstElementChild.textContent!==title)button.firstElementChild.textContent=title;
@@ -3746,7 +3791,8 @@ export class UI {
     const feature = this.welcomeSpotlights.get(this.sim);
     if (pending && feature?.day !== this.sim.day) this.welcomeSpotlights.set(this.sim,{day:this.sim.day,id:pending.id});
     const arrival = pending && this.welcomeSpotlights.get(this.sim)?.id===pending.id ? pending : null;
-    const key = (arrival?.id || 0) + ':' + moves.map(q=>q.key).join(',') + ':' + this.sim.day + ':' + hubSettings().offers + ':' + officeOpen + ':' + s.convos.map((c) => `${c.id}:${c.staffHandling}:${c.staffWaiting}:${c.ownerReview}:${this.sim.reviewHeld(c)}:${this.sim.requestOfferStatus(c)}`).join(',') + ':' + !!s.policies.manualRequests + ':' + (s.mgrLog[0]?.t ?? '') + ':' + (s.mgrLog[0]?.msg ?? '');
+    const worldOffers=!!this.rhythm?.available();
+    const key = worldOffers+':'+(arrival?.id || 0) + ':' + moves.map(q=>q.key).join(',') + ':' + this.sim.day + ':' + hubSettings().offers + ':' + officeOpen + ':' + s.convos.map((c) => `${c.id}:${c.staffHandling}:${c.staffWaiting}:${c.ownerReview}:${this.sim.reviewHeld(c)}:${this.sim.requestOfferStatus(c)}`).join(',') + ':' + !!s.policies.manualRequests + ':' + (s.mgrLog[0]?.t ?? '') + ':' + (s.mgrLog[0]?.msg ?? '');
     if (!force && key === this.convoKey) return; this.convoKey = key;
     const feed = this.$('feed');
     for (const el of feed.querySelectorAll('.convo, .request-handling')) el.remove();
@@ -3787,7 +3833,7 @@ export class UI {
       const entry=arrival ? welcomeEntry(this.sim,arrival) : movingEntry(moves);
       this.requestCards.push(entry);
       if(ownerCount) this.ownerRequestCards.push(entry);
-      else {
+      else if(!worldOffers || !moves.length || staffCount) {
         const chip=document.createElement('div');
         chip.className='request-handling inbox-chip';
         chip.innerHTML=entry+(staffCount?'<button class="btn sm" data-a="requests" data-v="settings">Review '+staffCount+' staff decisions</button>':'');
@@ -3937,7 +3983,7 @@ export class UI {
             this.moveQuiet!==this.sim.day && this.careEnabled() && movingOffers(this.sim).length) {
           s.peopleIntro=true;
           this.renderFeed(true);
-          moveAction(this,'list');
+          if(!this.rhythm?.available())moveAction(this,'list');
         }
         break;
       }

@@ -1,3 +1,4 @@
+import {YardPacing} from './flow.js';
 import { Designer } from './designer.js';
 import { foDemo } from './fo1demos.js';
 import { catalogueMaple, cataloguePurchase, catalogueScenario, catalogueStarter } from './fo1catalogue.js';
@@ -711,20 +712,8 @@ function tick(now) {
   const R = game.rend;
   if (R.quality === 0) {
     const moving = running && s.speed && !R.fpCam && !game.showcase?.photo && !game.ui.tool;
-    if (!moving || R.sampleSite !== s) {
-      R.sampleSite = s;
-      R.sampleCount = R.sampleMs = 0;
-      R.slowYard = false;
-    } else if (drawInterval > 0 && drawInterval < 2000) {
-      R.sampleMs += drawInterval;
-      if (++R.sampleCount >= 6 && R.sampleMs >= 1500) {
-        const mean = R.sampleMs / R.sampleCount;
-        if (mean > 100) R.slowYard = true;
-        if (mean < 40) R.slowYard = false;
-        R.sampleCount = R.sampleMs = 0;
-      }
-    }
-    const ratio = R.slowYard ? .78 : 1;
+    R.yardPacing ||= new YardPacing();
+    const ratio = R.yardPacing.update(s, moving && !document.hidden && !transition, drawInterval);
     if (R.r.getPixelRatio() !== ratio) {
       R.r.setPixelRatio(ratio);
       R.post?.resize();
