@@ -406,7 +406,7 @@ export class UI {
     const a = el.dataset.a, v = el.dataset.v;
     if (this.g.saveStartup) return;
     const desk=el.closest?.('.desk-panel');
-    if(desk){
+    if(desk?.classList?.contains('desk-panel')){
       const c=this.deskContext,C=this.g.company,s=this.sim.s;
       if(!c || c.s!==s || c.k!==C.active || C.props[c.k]!==c.sites[c.k] ||
         (c.l && s.leases[c.l.id]!==c.l) || (c.job&&!s.tasks.includes(c.job)) ||
