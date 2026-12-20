@@ -156,11 +156,29 @@ export class Rhythm {
       if(performance.now()>=end)break;
     }
   }
+  // A purchased facility may not carry the originating sandbox options.
+  // It can still show its own work. Keep Advance and visit watches behind
+  // their original, stricter availability check.
+  portfolioDesk(){
+    const u=this.ui,C=u.g.company,s=u.sim.s;
+    return !!(C?.props.length>1 && s.mode==='sandbox' && !s.creative &&
+      !s.lesson && !s.tut?.on && !u.g.designer?.active &&
+      C.props.some(p=>p.sim?.s.sb?.kind==='business') &&
+      C.props.every(p=>p.sim&&!p.sim.s.scenario));
+  }
   paint(){
     const u=this.ui,box=u.$('rhythm'),button=u.$('timeToggle');
+    const advance=this.available();
+    if(button.hidden !== !advance)button.hidden=!advance;
     box.hidden=!!(u.title||u.modalOpen()||u.tab||u.tool||u.sel||u.hub||u.popupBlocks?.size||
-      u.g.showcase?.photo||u.reserveWait?.active||u.reserveWait?.pending||!this.available());
+      u.g.showcase?.photo||u.reserveWait?.active||u.reserveWait?.pending||(!advance&&!this.portfolioDesk()));
     if(box.hidden){this.menu=false;u.paintDesk?.(true);return;}
+    if(!advance){
+      this.menu=false;
+      for(const id of ['timeChoices','timeReview','timeResult'])u.$(id).hidden=true;
+      u.paintDesk?.(false);
+      return;
+    }
     const result=u.$('timeResult');
     result.hidden=!this.result || this.menu || !!this.run || u.sim.s.speed!==0;
     if(!result.hidden && result.textContent!==this.result)result.textContent=this.result;

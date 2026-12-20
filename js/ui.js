@@ -2841,7 +2841,8 @@ export class UI {
     if(button.lastElementChild.textContent!==sub)button.lastElementChild.textContent=sub;
   }
   openDesk(offset=0,section=null) {
-    if(!this.rhythm.available())return;
+    const advance=this.rhythm.available();
+    if(!advance&&!this.rhythm.portfolioDesk())return;
     const sim=this.sim,s=sim.s,C=this.g.company,k=C.active;
     const {job,guests,worker}=this.deskScene();
     const leases=Object.values(s.leases).filter(l=>s.objects[l.unit]?.lease===l.id && s.tenants[l.tenant]);
@@ -2897,11 +2898,11 @@ export class UI {
       ${l.connection?.last?.note?`<p>Day ${last.day} · ${esc(last.note)} · Blue door stripe</p>`:''}
       ${history?'<p>'+esc(history)+'</p>':''}
       ${help?act('moving',help.key,'Offer help'):''}
-      ${account&&!live&&this.careEnabled()?act('watchPerson',l.id,this.rhythm.watch===account?'Stop watching':'Pause for '+t.name+'’s next moving request'):''}
+      ${advance&&account&&!live&&this.careEnabled()?act('watchPerson',l.id,this.rhythm.watch===account?'Stop watching':'Pause for '+t.name+'’s next moving request'):''}
       ${act('personCard',l.id,'Service & history')}
       ${order.length>1?act('desk',1,byVisit.has(order[(order.indexOf(l)+1)%order.length].id)?'Next visitor':'Next tenant'):''}
       ${guests.length&&!live?act('desk',order.length-order.indexOf(l),'Back to visitors'):''}</article>`:'';
-    const alert=!guests.length&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
+    const alert=advance&&!guests.length&&this.careEnabled()&&this.moveQuiet!==sim.day&&!this.rhythm.watch?.name?
       act('rhythm','watch',this.rhythm.watch?'Cancel visit alert':'Pause at the next moving request'):'';
     const count=sim.objs('unit').filter(o=>unitInService(s,o)&&o.commercial==='ready').length;
     const exceptions=C.props.map((site,i)=>({site,i,n:site.sim.s.tasks.filter(x=>!x.assigned).length}))
