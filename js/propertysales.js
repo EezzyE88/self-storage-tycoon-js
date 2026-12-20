@@ -209,6 +209,12 @@ export function settlePropertySale(company, review) {
   retained.money(-v.fee, 'property_sale_fee', 'Selling expense · ' + q.name);
   if (v.cash) retained.money(v.cash, 'property_sale_transfer', 'Existing cash transferred · ' + q.name);
   retained.s.cash = cents(retained.s.cash);
+  // Preserve the last known chapter as part of the existing sale record.
+  // Never infer a departure or link a similarly named tenant at another site.
+  const stories=Object.values(sold.s.customerAccounts||{}).filter(a=>a.bookmark?.v===1)
+    .map(a=>({id:a.bookmark.storyId,name:a.name,life:a.bookmark.life,
+      note:a.events?.at(-1)?.note||'Followed until sale'}));
+  if(stories.length)transaction.stories=stories;
   book.archive.push(transaction);
 
   const remap = site => site > index ? site - 1 : site;

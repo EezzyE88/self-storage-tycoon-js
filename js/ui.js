@@ -1,4 +1,4 @@
-import {journal, follow, chapter, accountFor} from './stories.js';
+import {journal, follow, chapter, accountFor, progressInfo} from './stories.js';
 import {Rhythm} from './rhythm.js';
 import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
 import { nextWelcome } from './welcome.js';
@@ -913,6 +913,7 @@ export class UI {
   resetSession(view) {
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
+    this.featuredMove=null;
     this.rhythm?.propertyChanged();
     if(this.rhythm)this.rhythm.result=null;
     this.peopleMode='recent';this.peoplePage=0;this.passedVisit=null;
@@ -3433,15 +3434,15 @@ export class UI {
       review.className = 'btn sm'; review.dataset.a = 'requests'; review.dataset.v = 'settings';
       review.textContent = 'Review staff decisions'; b.appendChild(review);
 
-      frag.appendChild(b); }
+      if(!moves.length&&!arrival)frag.appendChild(b); }
     if(moves.length || arrival) {
       const entry=arrival ? welcomeEntry(this.sim,arrival) : movingEntry(moves);
       this.requestCards.push(entry);
       if(ownerCount) this.ownerRequestCards.push(entry);
-      else if(!staffCount) {
+      else {
         const chip=document.createElement('div');
         chip.className='request-handling inbox-chip';
-        chip.innerHTML=entry;
+        chip.innerHTML=entry+(staffCount?'<button class="btn sm" data-a="requests" data-v="settings">Review '+staffCount+' staff decisions</button>':'');
         frag.appendChild(chip);
       }
     }
@@ -4691,7 +4692,18 @@ export class UI {
       h += this.stewardshipHtml(company) + '<button class="btn" data-a="chapterCapital">Review portfolio</button>';
       if (company.props[0].sim.s.companyGoals?.summit) h += '<button class="btn" data-a="careerFocus" data-v="5">Summit and optional goals</button>';
     }
-    if(this.sim.s.tenantExperience===2)h+=journal(this,esc);
+    if(this.sim.s.tenantExperience===2){
+      const step=progressInfo(ti);
+      if(step){
+        const {gap,sites,rows,total}=step;
+        h+=`<article class="chapter"><h3>Paths to ${esc(ti.next.name)}</h3>
+          <p>${gap?money(gap/100)+'/mo more in lease rent':'Rent target met'} · ${sites?sites+' more eligible sites':'Property target met'}</p>
+          <p>${gap>total?'Filling every ready space at today’s asking rents would still leave '+money((gap-total)/100)+'/mo to go. Consider preparing idle units before building.':gap?'The ready spaces could cover the rent gap at current asking rents. Check demand before expanding.':'Keep an eye on renewals as you grow.'}</p>
+          <details><summary>Ready space by property</summary>${rows.map(p=>'<p>'+esc(p.name)+' · '+p.ready+' ready · '+money(p.potential/100)+'/mo asking</p>').join('')}
+          Capacity only. Leasing and collection are not guaranteed.</details></article>`;
+      }
+      h+=journal(this,esc);
+    }
     h += '<button class="btn" data-a="modalClose">Close</button>';
     this.pauseForPopup('modal');
     this.$('modal').innerHTML = '<div class="modal-bg"><div class="modal career-moment career-story" role="dialog" aria-modal="true" aria-labelledby="career-story-title">' + h + '</div></div>';
