@@ -72,12 +72,17 @@ function fixture(){
 }
 {
  const f=fixture(),advance=f.wait.advance.bind(f.wait);f.wait.advance=(sim,minute)=>advance(sim,minute,()=>0);
- const t=f.sim.s.t;vm.runInNewContext(frameBody,{game:f.game,document:{hidden:false},dt:1/60,TICKS_PER_SEC_1X,stepTicks:f.tick});assert.equal(f.sim.s.t,t+240);
- f.wait.stop('done');f.ui.requestSpeed(4);const normal=f.sim.s.t;f.game.acc=0;
- const frame=()=>vm.runInNewContext(frameBody,{game:f.game,document:{hidden:false},dt:1/60,TICKS_PER_SEC_1X,stepTicks:f.tick});
- frame();assert.equal(f.sim.s.t,normal);assert.equal(f.game.acc,0.4);
- for(let i=1;i<10;i++)frame();assert.equal(f.sim.s.t,normal+4);
- f.ui.requestSpeed(0);const paused=JSON.stringify(f.sim.s);vm.runInNewContext(frameBody,{game:f.game,document:{hidden:false},dt:1/60,TICKS_PER_SEC_1X,stepTicks:f.tick});
+ // Keep the production foreground clock closure alive across frames.
+ const source=main.slice(main.indexOf('let clockState,'),main.indexOf('function tick(now)'));
+ const frame=vm.runInNewContext(source+'; (rafMs)=>{const dt=rafMs/1000;'+frameBody+';return fraction}',
+   {game:f.game,document:{hidden:false},TICKS_PER_SEC_1X,stepTicks:f.tick});
+ const t=f.sim.s.t;frame(1000/60);assert.equal(f.sim.s.t,t+240);
+ f.wait.stop('done');f.ui.requestSpeed(4);const normal=f.sim.s.t;
+ // Never inherit wall time from the explicit reserve wait.
+ assert.equal(frame(800),0);assert.equal(f.sim.s.t,normal);
+ assert.equal(frame(1000/60),0.4);assert.equal(f.sim.s.t,normal);
+ for(let i=1;i<10;i++)frame(1000/60);assert.equal(f.sim.s.t,normal+4);
+ f.ui.requestSpeed(0);frame(1000/60);
  // Polling is the existing paused-frame behavior; it must not run clock minutes.
  assert.equal(f.sim.s.t,normal+4);assert.equal(f.sim.s.speed,0);
  console.log('PASS production frame fast-forwards only explicit waiting; ordinary 4x and Pause retain timing');
