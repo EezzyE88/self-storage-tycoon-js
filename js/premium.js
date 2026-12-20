@@ -289,9 +289,9 @@ export class PremiumPresentation {
       coping: std({ color: 0xffffff, roughness: 0.38, metalness: 0.45, vertexColors: true }),
       steel: std({ color: 0x4b545b, roughness: 0.45, metalness: 0.5, vertexColors: true }),
       galv: std({ color: 0xb9c1c6, roughness: 0.34, metalness: 0.7, vertexColors: true }),
-      paint: std({ color: 0xffffff, roughness: 0.6, metalness: 0.05, vertexColors: true }),
+      paint: new THREE.MeshLambertMaterial({vertexColors:true}),
       kraft: std({ color: 0xffffff, roughness: 0.92, vertexColors: true }),
-      fabric: std({ color: 0xffffff, roughness: 1, vertexColors: true }),
+      fabric: new THREE.MeshLambertMaterial({vertexColors:true}),
       wood: std({ color: 0xffffff, map: S.plank.map, normalMap: S.plank.normal, roughness: 0.62, vertexColors: true }),
       gloss: std({ color: 0xffffff, roughness: 0.22, metalness: 0.15, vertexColors: true }),
       screen: std({ color: 0x0d1418, roughness: 0.12, metalness: 0.4, emissive: 0x2f7fb8, emissiveIntensity: 0.55, vertexColors: true }),
@@ -331,6 +331,7 @@ export class PremiumPresentation {
   rebuild() {
     const R = this.r; if (!R.openHouse) return;
     for (const f of this.floors.values()) { this.group.remove(f.mesh); for (const m of f.meshes) { m.geometry.dispose(); } }
+    this.dials=[];
     this.floors.clear(); this.doors = []; this.ohKey = R.openHouse.key; this.qApplied = undefined;
     if (this.slats) { this.group.remove(this.slats); this.slats.dispose(); this.slats = null; }
     if (this.bars) { this.group.remove(this.bars); this.bars.dispose(); this.bars.geometry.dispose(); this.bars.material.dispose(); this.bars = null; }
@@ -525,6 +526,48 @@ export class PremiumPresentation {
     for(const c of String(this.r.siteName||''))seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
     return [[.034,.21,.23],[.066,.15,.34],[.38,.095,.038],[.11,.24,.12]][(seed+f)%4];
   }
+  // The gallery follows each real door, including rotated and upper-floor bays.
+  // Each element is built once into the existing floor/material batches.
+  gallery(bx,o,hd,w,along) {
+    const port=this.palette(o.f||0), sand=[.93,.72,.39], bronze=[.44,.16,.05];
+    const glass=[.15,.42,.46], iron=[.018,.045,.052];
+    const outside=o.access==='drive', y=hd+.245, reach=outside?.36:.165;
+    const beam=(u,t,h,l,b,d,c)=>bx(u,t,h,l,b,d,'paint',c,0);
+    // Recessed glazing, post and beam frame and overhanging sun hood.
+    beam(0,.021,y,along,.19,.062,iron);
+    for(let i=-1;i<=1;i++)beam(i*along*.304,.057,y,along*.278,.115,.022,i===0?glass:[.28,.58,.61]);
+    beam(0,reach/2,y+.106,along,.055,reach,port);
+    beam(0,reach,y+.083,along,.065,.029,sand);
+    beam(0,reach-.035,y+.035,along,.039,.018,iron);
+    for(const side of [-1,1]){
+      const x=side*(along/2-.039);
+      beam(x,.068,y*.5,.072,y,.102,port);
+      beam(x,.076,.102,.084,.204,.122,bronze);
+      beam(x,.085,y-.03,.079,.058,.143,sand);
+    }
+    // Inlaid floor lanes make the aisle legible from eye level and above.
+    beam(0,.139,.009,along,.012,.267,iron);
+    beam(0,.257,.018,along-.04,.007,.045,port);
+    for(const side of [-1,1])beam(side*(along*.5-.11),.202,.023,.078,.006,.123,sand);
+  }
+  // Sawtooth northlights sit on the ridge, rather than raising the wall
+  // collision envelope. Alternate runs keep uninterrupted service access.
+  lightwell(B,o,mx,mz,y,d){
+    const span=d[0]?o.h:o.w, across=d[0]?o.w:o.h;
+    if(across<1.4 || (o.num%4===0 && span===1))return;
+    const width=Math.min(.94,across*.46), h=y+.414;
+    const pos=(u,t,v)=>[mx+d[0]*v+d[1]*u,h+t,mz+d[1]*v-d[0]*u];
+    const form=(u,t,v,l,b,w,tint)=>B.set({tint}).box(...pos(u,t,v),d[0]?w:l,b,d[0]?l:w,0);
+    const r=width/2;
+    form(0,.016,0,span,.255,width,[.027,.10,.111]);
+    form(0,.204,r,span-.082,.322,.046,[.055,.18,.21]);
+    form(0,.213,r+.028,span-.143,.206,.012,[.51,.76,.74]);
+    form(0,.19,r+.04,.039,.245,.023,[.044,.076,.069]);
+    form(0,.363,r,span,.045,.124,[.88,.48,.155]);
+    const t=span/2;
+    B.set({tint:this.palette(o.f||0)}).quad(pos(-t,.377,r),pos(t,.377,r),pos(t,.137,-r),pos(-t,.137,-r),[-.245*d[0],.97,-.245*d[1]]);
+    for(const k of [-1,1])B.tri(pos(k*t,.37,r),pos(k*t,.13,-r),pos(k*t,.13,r),[k*d[1],0,-k*d[0]]);
+  }
   buildDoorFrames() {
     for (const { A, o, hd, w, along } of this.doorList().list) {
       hideMesh(A.mesh);
@@ -532,6 +575,7 @@ export class PremiumPresentation {
       const cx = o.x + o.w / 2 + d[0] * (o.w / 2), cz = o.y + o.h / 2 + d[1] * (o.h / 2);
       const P = (a, out) => [cx + side[0] * a + d[0] * out, cz + side[1] * a + d[1] * out];
       const bx = (a, out, y, la, ho, de, mat, tint, ch = 0.006) => { const [px, pz] = P(a, out); const wx = Math.abs(side[0]) * la + Math.abs(d[0]) * de, wz = Math.abs(side[1]) * la + Math.abs(d[1]) * de; B(mat).set({ tint, base, aoH: 0.3, aoMin: 0.62 }).box(px, base + y, pz, wx, ho, wz, ch); };
+      this.gallery(bx,o,hd,w,along);
       // Projecting enamel address blade. The digits are flat ink quads
       // in the existing paint batch, readable from either approach.
       const color=this.palette(o.f||0), letters=String(o.num);
@@ -685,7 +729,13 @@ export class PremiumPresentation {
       }
       const index=slot++, moved=!D.vis || D.start!==start || index!==D.index;
       D.start=start; start+=D.n; D.index=index;
-      if (force || moved || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); for (let j = 0; j < D.n; j++) this.slats.setColorAt(D.start + j, c); this.bars.setColorAt(index, this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ?
+      if (force || moved || D.mat !== mat) { D.mat = mat; c.copy(mat.color); if (mat.map && /turn/i.test(Object.keys(R.mat).find((key) => R.mat[key] === mat) || '')) c.multiplyScalar(0.85); const enamel=c.clone();
+        for (let j = 0; j < D.n; j++) {
+          c.copy(enamel).multiplyScalar(.69+.31*j/D.n);
+          if(j===1)c.setHex(0x294455);
+          if(j===2)c.setHex(0xffd59a);
+          this.slats.setColorAt(D.start+j,c);
+        } this.bars.setColorAt(index, this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ?
         new THREE.Color(0xc4cbd0) : c.clone().multiplyScalar(0.7)); dirtyC = true; }
       const vis = true;
       if (!force && !moved && Math.abs(open - D.open) < 1e-4 && vis === D.vis) continue;
@@ -908,6 +958,14 @@ export class PremiumPresentation {
     const cream = [0.91,0.79,0.59], ink = [0.035,0.066,0.073], brick = [0.42,0.29,0.19];
     const block = (color,x,y,z,a,h,d) => b.set({tint:color}).box(x,y,z,a,h,d,0);
     const span = Math.min(w-0.35,3.25);
+    // Striped fabric arcade, clear of the sign and entrance.
+    const cloth=this.palette();
+    for(let i=0;i<11;i++){
+      const x=(i-5)*(w-.62)/11, width=(w-.62)/11;
+      const color=i%2?cream:cloth;
+      block(color,x,1.399,.337,width,.056,.55);
+      block(color,x,1.336,.597,width,.103,.033);
+    }
     // Full-span gable with a dark recessed vent and cream verge.
     if (dz===1) {
       const cap=w/2+0.16, apex=3.16, spring=1.98;
@@ -1114,7 +1172,7 @@ export class PremiumPresentation {
         const ov = (k) => (d[0] === k[0] && d[1] === k[1] ? 0.09 : 0.035);
         const x0 = o.x - ov([-1, 0]), x1 = o.x + o.w + ov([1, 0]), z0 = o.y - ov([0, -1]), z1 = o.y + o.h + ov([0, 1]);
         // VA-01R2: pitched standing-seam roof, ridge along the row (benchmark plate 01), gable ends closed
-        Rf.set({ tint: [0.22, 0.47, 0.45], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.01, (z0 + z1) / 2, x1 - x0, 0.04, z1 - z0, 0.006);
+        Rf.set({ tint: [0.08, 0.28, 0.29], base: y - 1, aoH: 0.1, aoMin: 1 }).box((x0 + x1) / 2, y - 0.01, (z0 + z1) / 2, x1 - x0, 0.04, z1 - z0, 0.006);
         { const rise = 0.39, alongX = d[0] === 0, yt = y + 0.01;
           const slope = (p, q, r, t) => { const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[1] < 0) n = n.map((k) => -k); const l = Math.hypot(...n) || 1; Rf.quad(p, q, r, t, n.map((k) => k / l));
             this.standingSeam(Tr,p,q,r,t);
@@ -1135,6 +1193,7 @@ export class PremiumPresentation {
         edge(.113,-.01,.26,.057,[.024,.118,.13]);
         edge(.239,.017,.025,.05,[.85,.44,.175]);
         edge(.235,-.048,.033,.075,[.08,.25,.23]);
+        this.lightwell(Tr,o,mx,mz,y,d);
         // A raised lantern on the first bay of a run. Stepped ridge
         // flashing and a recessed ribbon of glass break up long rooflines.
         if(!ends.has(d[0]?o.y:o.x)){
@@ -1175,10 +1234,11 @@ export class PremiumPresentation {
       for(const side of [-1,1]){
         const end=x+side*span, len=Math.hypot(span,1.18);
         const roof=[[end,1.98,street],[end,1.98,back],[x,3.16,back],[x,3.16,street]];
-        Rf.set({tint:[0.19,0.42,0.40],aoMin:1}).quad(...roof,[side*1.18/len,span/len,0]);
+        Rf.set({tint:[0.095,0.27,0.26],aoMin:1}).quad(...roof,[side*1.18/len,span/len,0]);
         this.standingSeam(Tr,...roof);
         Tr.set({tint:[0.055,0.14,0.15]}).box(end,1.93,(street+back)/2,0.09,0.16,street-back,0.009);
       }
+      let clockFace;
       if(street-back>2.4){
         // Raised ridge monitor. Copper flashings, recessed louvers and
         // overhanging hip cap share the office roof batch and cutaway.
@@ -1186,18 +1246,35 @@ export class PremiumPresentation {
         const course=(y,w,h,d,tint)=>Tr.set({tint}).box(x,y,z,w,h,d,0);
         course(3.07,1.18,.31,1.05,iron);
         course(3.24,1.25,.08,1.13,copper);
-        course(3.53,.94,.56,.87,[.016,.038,.04]);
-        for(let i=0;i<5;i++)course(3.34+i*.091,1.01,.035,.95,[.25,.40,.35]);
+        // A station clock is the office landmark. Its dial follows site
+        // time, even on a held minute, without extra lights or timers.
+        const face=new THREE.Group();
+        const dial=new Builder(true);
+        const brick=[.46,.152,.073], ivory=[1,.86,.55];
+        course(3.87,1.13,1.29,1.11,brick);
         for(const a of [-1,1])for(const b of [-1,1])
-          Tr.set({tint:[.84,.68,.45]}).box(x+.47*a,3.54,z+.428*b,.1,.57,.1,.008);
-        course(3.83,1.23,.09,1.13,iron);
-        course(3.89,1.28,.045,1.19,copper);
+          Tr.set({tint:ivory}).box(x+.563*a,3.86,z+.536*b,.107,1.32,.103,0);
+        course(4.49,1.37,.12,1.36,iron);
+        course(4.589,1.46,.08,1.46,copper);
         for(const a of [-1,1]){
-          Rf.set({tint:[.12,.34,.32],aoMin:1})
-            .tri([x,4.34,z],[x-.65,3.91,z+a*.6],[x+.65,3.91,z+a*.6],[0,.81,a*.58])
-          Rf.tri([x,4.34,z],[x+a*.65,3.91,z-.6],[x+a*.65,3.91,z+.6],[a*.55,.835,0]);
+          Tr.set({tint:this.palette()}).tri([x,5.22,z],[x-.73,4.62,z+a*.73],[x+.73,4.62,z+a*.73],[0,.77,a*.636]);
+          Tr.tri([x,5.22,z],[x+a*.73,4.62,z-.73],[x+a*.73,4.62,z+.73],[a*.636,.77,0]);
         }
-        course(4.33,.14,.1,.14,copper);
+        course(5.22,.105,.31,.105,copper);
+        const point=(i,r)=>[r*Math.sin(i*Math.PI/6),r*Math.cos(i*Math.PI/6),.01];
+        for(let i=0;i<12;i++){
+          dial.set({tint:ivory}).tri([0,0,.01],point(i,.467),point(i+1,.467),[0,0,1]);
+          const [a,b]=point(i,.379);dial.set({tint:iron}).box(a,b,.02,.057,.057,.013,0);
+        }
+        face.add(new THREE.Mesh(dial.geometry(),this.m.paint));
+        const hand=(length,depth)=>{
+          const geo=new Builder(true).set({tint:iron}).box(0,length*.41,depth,.049,length,.023,0).geometry();
+          const m=new THREE.Mesh(geo,this.m.paint);face.add(m);return m;
+        };
+        this.dials.push([hand(.264,.046),hand(.393,.072)]);
+        face.position.set(x,3.87,z+.565);
+        face.rotation.y=.0;
+        clockFace=face;
         for(const side of [-1,1]){
           const edge=x+side*span;
           Tr.set({tint:copper}).box(edge,1.97,z,.096,.046,street-back,.005);
@@ -1207,7 +1284,7 @@ export class PremiumPresentation {
       }
       Tr.set({tint:[0.23,0.42,0.43]}).box(x,3.18,(street+back)/2,0.19,0.095,street-back,0.027);
       Tr.set({tint:[0.79,0.65,0.48]}).tri([x-span,1.98,back],[x+span,1.98,back],[x,3.16,back],[0,0,-1]);
-      const rg = new THREE.Group(); rg.userData.units = new Set([o.id]); this.storefront(o, rg, o.door.dir);
+      const rg = new THREE.Group(); rg.userData.units = new Set([o.id]); if(clockFace)rg.add(clockFace); this.storefront(o, rg, o.door.dir);
       if (o.door.dir[1] !== 1) this.storefront(o, rg, [0,1], true);
       for (const [b, m] of [[Rf, 'roofTop'], [Tr, 'coping']]) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; rg.add(mesh); }
       g.add(rg); this.rowMeshes.push(rg);
@@ -1545,6 +1622,13 @@ export class PremiumPresentation {
       const bronze=[0.055,0.091,0.103], rim=[0.59,0.53,0.39];
       for(let floor=1;floor<o.floors;floor++){
         const sill=floor*FLOOR_H+0.46;
+        // Cantilevered sun decks frame each storey at the slab edge.
+        for(const sign of [-1,1]){
+          const z=cz+sign*(o.h/2+.155);
+          B.set({tint:this.palette(floor)}).box(cx,sill-.395,z,o.w+.34,.181,.366,0);
+          C2.set({tint:[.92,.54,.26]}).box(cx,sill-.458,z+.179*sign,o.w+.34,.042,.039,0);
+          for(let j=0;j<o.w;j+=2)B.set({tint:[.68,.37,.163]}).box(o.x+j+.15,sill+.553,z,.158,1.71,.27,0);
+        }
         for(const side of [-1,1]) for(const horizontal of [true,false]){
           const span=horizontal?o.w:o.h, count=Math.max(1,Math.floor(span/2));
           const strip=(a,h,off,w,height,depth,tint)=>{
@@ -1890,7 +1974,7 @@ export class PremiumPresentation {
     // overviews, plan views and the corner lens at their saved elevation.
     const close = this.angle==='street' && R.view==='ext' && c.aspect<.8
       ? sm(5,11,f*c.aspect)*(1-sm(15,23,f*c.aspect)) : 0;
-    const pitch = el-.145*close;
+    const pitch = el-.185*close;
     c.position.set(R.center.x + Math.sin(R.azimuth) * Math.cos(pitch) * d, Math.sin(pitch) * d, R.center.z + Math.cos(R.azimuth) * Math.cos(pitch) * d);
     c.lookAt(R.center);
     // A shifted lens keeps frontage horizontal and reveals the side elevations.
@@ -1918,6 +2002,11 @@ export class PremiumPresentation {
   }
   afterAnim(dt) {
     this.refreshBrand();
+    for(const [hours,minutes] of this.dials||[]){
+      const t=this.r.sim.s.t;
+      hours.rotation.z=-Math.PI*(t%720)/360;
+      minutes.rotation.z=-Math.PI*(t%60)/30;
+    }
     if ((this.r.quality ?? 2) !== this.qApplied) this.applyQuality(this.r.quality ?? 2);
     if ((this.contentsT = (this.contentsT || 0) + dt) > 1) { this.contentsT = 0; this.buildContents(false); }
     const R = this.r;

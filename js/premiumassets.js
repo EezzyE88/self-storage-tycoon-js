@@ -66,6 +66,7 @@ class Yard {
       this.cloth = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.84});
       this.enamel = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.23});
       this.parts.set('detail',new THREE.BoxGeometry());
+      this.parts.set('coat',new THREE.LatheGeometry([[0,-.5],[.41,-.49],[.5,-.35],[.49,.28],[.39,.46],[0,.5]].map(([x,y])=>new THREE.Vector2(x,y)),10));
       this.parts.set('crown',new THREE.SphereGeometry(.5,9,6));
       this.trims=new Map();
       this.reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -103,7 +104,7 @@ class Yard {
     const mesh=new THREE.Mesh(this.parts.get(key),this.cloth);
     parent.add(mesh);
   }
-  rig(kind,a) {
+  rig(kind,a,s) {
     const root = new THREE.Group(), wheels = [], limbs = [];
     const part = (name,x=0,y=0,z=0,parent=root) => {
       const node = new THREE.Mesh(this.parts.get(name),['Truck','Trolley','Wheel'].includes(name)?this.enamel:this.cloth);
@@ -121,64 +122,55 @@ class Yard {
         wheels.push(wheel);
       }
     } else {
-      const v = a.kind==='staff'?1:(a.look||a.id)%4<2?0:2;
-      rig.chest = part('Chest'+v,0,.405);
-      rig.head=part('Head'+v,0,.31,0,rig.chest);
-      // Reuse two shapes and a closed palette across every rig. Role
-      // identifiers remain readable when a uniform is seen from behind.
-      const accent=(parent,tint,x,y,z,w,h,d,round=false)=>{
-        if(!this.trims.has(tint))this.trims.set(tint,new THREE.MeshStandardMaterial({color:tint,roughness:.72}));
-        const m=new THREE.Mesh(this.parts.get(round?'crown':'detail'),this.trims.get(tint));
-        parent.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);return m;
+      // The record owns the silhouette. Never draw from simulation RNG.
+      const staff=s.staff.find(w=>w.id===a.sid), tenant=s.tenants[a.tenant];
+      let seed=17;
+      for(const letter of String(tenant?.accountId||tenant?.name||staff?.name||a.look||a.id))
+        seed=(Math.imul(seed,31)+letter.charCodeAt(0))>>>0;
+      const cut=seed%12, v=cut%3, dark=0x252338;
+      const skin=[0xeeb07a,0x9c5539,0xffcf9a,0xbf774b][cut%4];
+      const hair=[0x382322,0x201920,0xb05a29,0x604034,0x252028,0x797577][cut%6];
+      const joint=(parent,x,y,z)=>{
+        const node=new THREE.Group();parent.add(node);node.position.set(x,y,z);return node;
       };
-      const uniform={owner:0x1f3a5f,porter:0x2f8f5b,tech:0xd9772b,clerk:0x6a4fa0,manager:0x465869}[a.role];
-      if(uniform){
-        accent(rig.head,uniform,0,.077,0,.177,.087,.17,true);
-        accent(rig.head,uniform,.081,.067,0,.098,.015,.145);
-        accent(rig.chest,uniform,0,.125,0,.178,.152,.214,true);
-        accent(rig.chest,0xffdda0,.084,.142,-.048,.016,.034,.055);
-        if(a.role==='tech'||a.role==='owner')accent(rig.chest,0x664633,-.02,.01,.096,.108,.086,.055);
-      }else{
-        const look=a.look||a.id, hue=[0x493327,0x201e22,0x996441,0x766558][(look>>>3)%4];
-        if((look&3)===0)accent(rig.head,hue,-.078,.034,0,.096,.101,.095,true);
-        if((look&3)===1)accent(rig.head,hue,-.025,.079,0,.163,.062,.156,true);
+      const accent=(parent,color,x,y,z,w,h,d)=>this.attire(parent,'tool'+color,[['detail',color,x,y,z,w,h,d]]);
+      const uniform={owner:0x20467a,porter:0x207453,tech:0xcf5125,clerk:0x70429a,manager:0x465869}[a.role];
+      const hue=uniform||[0xeb922f,0x397daa,0xb63638,0x277675,0x753e80,0xd45027][cut%6];
+      rig.chest=joint(root,0,.398,0);
+      rig.head=joint(rig.chest,0,.322,0);
+      const ball=(...args)=>['crown',...args],box=(...args)=>['detail',...args];
+      const cream=0xffeacc;
+      const face=[ball(skin,.006,0,0,.212,.231,.224),ball(skin,.109,-.014,0,.035,.036,.035),
+        ball(hair,-.049,.039,0,.149,.202,.237),box(0x783a32,.103,-.048,0,.008,.008,.044)];
+      for(const sign of [-1,1]){
+        face.push(ball(skin,-.013,-.012,sign*.107,.05,.065,.043),
+          ball(dark,.103,.006,sign*.042,.016,.038,.023),
+          box(0xffffff,.111,.013,sign*.04,.005,.008,.007),
+          box(hair,.097,.036,sign*.041,.013,.012,.045));
+        if(cut%4===1)face.push(ball(hair,-.056,.075,sign*.077,.125,.112,.105));
       }
-      const cut=((a.look||a.id)>>>2)%6, dark=0x29313c;
-      const hue=[0xf9ae39,0x6c9eb7,0xc24945,0x3c8176,0x734b84,0xdd7143][cut];
-      const face=[];
+      if(uniform)face.push(ball(hue,-.007,.085,0,.239,.124,.246),box(hue,.098,.067,0,.107,.016,.193),box(cream,.103,.099,0,.018,.033,.04));
+      else {
+        face.push(ball(hair,.011,.091,0,.228,.117,.247));
+        if(v===0)face.push(ball(hair,-.126,.095,0,.12,.126,.119));
+        if(v===1)face.push(ball(hair,-.082,-.014,0,.129,.211,.257));
+        if(v===2)face.push(ball(hair,.063,.076,.049,.141,.103,.166));
+      }
+      this.attire(rig.head,'portrait'+cut+'-'+(uniform||0),face);
+      const coat=[['coat',hue,0,.111,0,.185,.252,.227],ball(cream,0,.215,0,.19,.059,.21),
+        box(cream,.092,.121,0,.012,.162,.012),box(dark,0,.024,0,.166,.033,.196),
+        box(0xffc065,.092,.161,.05,.018,.041,.048)];
+      if(!uniform && cut%2)coat.push(box(dark,-.1,.127,0,.097,.175,.17),box(0xa45c36,-.154,.107,0,.029,.086,.15));
+      if(uniform)coat.push(box(cream,-.09,.16,0,.012,.026,.173));
+      this.attire(rig.chest,'jacket'+hue+'-'+cut%2,coat);
       for(const side of [-1,1]){
-        face.push(['detail',dark,.083,.004,side*.034,.012,.017,.011]);
-        if(cut%3===1)face.push(['detail',0x343947,.084,.009,side*.04,.013,.035,.066]);
-      }
-      if(cut%3===1)face.push(['detail',dark,.091,.012,0,.009,.007,.033]);
-      if(!uniform){
-        if(cut%2)face.push(['crown',hue,-.009,.071,0,.197,.11,.189],['detail',hue,0,.049,0,.184,.028,.184]);
-        else face.push(['crown',0x422b26,-.074,.064,0,.114,.129,.18],['crown',0x422b26,-.121,.038,0,.087,.108,.077]);
-        const bag=cut%2?dark:hue;
-        this.attire(rig.chest,'vest'+cut,[
-          ['crown',hue,0,.115,0,.19,.22,.235],
-          ['detail',0xffeed1,.092,.112,0,.014,.172,.023],
-          ['detail',bag,-.101,.135,0,.082,.174,.171],
-          ['detail',0x97532f,-.145,.102,0,.03,.072,.145],
-          ...[-1,1].map(sign=>['detail',bag,0,.212,.07*sign,.17,.035,.026]),
-          ['detail',0xf0d9a3,-.164,.126,0,.012,.036,.045]]);
-      }
-      // Brow, ear covers and cap tab share the existing face batch.
-      if(uniform)face.push(['detail',0xffcf79,.082,.086,0,.022,.032,.037]);
-      for(const side of [-1,1])face.push(['detail',dark,.08,.028,.034*side,.011,.007,.024]);
-      this.attire(rig.head,'features'+cut+'-'+!!uniform,face);
-      for (const side of [-1,1]) {
-        const arm = part('Sleeve'+v,0,.603,side*.108);
-        const leg = part('Thigh',0,.405,side*.048);
-        limbs.push({side,arm,leg,fore:part('Hand'+v,0,-.15,0,arm),shin:part('Boot',0,-.195,0,leg)});
-      }
-      if(a.parcel && a.kind==='cust'){
-        this.fabricTones ||= [0xffffff,0xcad9ed,0xe9c5a4,0xb4dac2].map(color=>{
-          const m=this.cloth.clone();m.color.set(color);return m;
-        });
-        const top=this.fabricTones[(a.look>>>6)%4];
-        rig.chest.material=top;
-        for(const limb of limbs)limb.arm.material=top;
+        const arm=joint(root,0,.603,side*.108),fore=joint(arm,0,-.15,0);
+        this.attire(arm,'arm'+hue,[ball(hue,0,-.055,0,.098,.185,.087),box(cream,0,-.112,0,.065,.017,.067)]);
+        this.attire(fore,'hand'+skin,[ball(skin,0,-.069,0,.064,.183,.064),ball(skin,0,-.166,0,.079,.076,.066)]);
+        const leg=joint(root,0,.405,side*.048),shin=joint(leg,0,-.195,0);
+        this.attire(leg,'denim',[['coat',0x30415b,0,-.09,0,.104,.23,.096]]);
+        this.attire(shin,'shoes',[['coat',0x30415b,0,-.085,0,.09,.182,.084],ball(0x542e23,.021,-.17,0,.149,.077,.09),box(0xd49c65,.022,-.193,0,.134,.02,.083)]);
+        limbs.push({side,arm,leg,fore,shin});
       }
       rig.box = part('Parcel',.195,.49);
       if(a.kind==='staff'){
@@ -194,7 +186,7 @@ class Yard {
   }
   pose(r,a,work,time,repair,dt,speed) {
     const load = r.box.visible = !!((a.carry&&!a.cart)||a.bought);
-    const stride = r.travel*2*Math.PI/.58, swing = r.blend*Math.sin(stride);
+    const stride = r.travel*2*Math.PI/.58, swing = this.reduced?.matches?0:r.blend*Math.sin(stride);
     const bob = .011*r.blend*Math.cos(stride*2), push = !!a.cart;
     const active=!!speed && speed<=2 && !this.reduced?.matches;
     const beat=active?Math.sin(time*4.3+a.id):0;
@@ -226,14 +218,16 @@ class Yard {
     // the same easing curve. Leave immediately on authoritative release.
     const target=load && a.st==='atunit' ? 1:0;
     r.place=active && load ? (r.place||0)+(target-(r.place||0))*(1-Math.exp(-5*dt)):target;
-    r.box.position.y=.493+bob-.135*r.place;
+    const lift=r.place*r.place*(3-2*r.place);
+    r.box.position.y=.493+bob-.153*lift;
+    r.box.position.x=.195+.059*lift;
     r.chest.rotation.z-=.19*r.place;
     r.chest.rotation.y=work?.17*stroke:load||push||repair?0:swing*.105;
     if(talking && active)r.head.rotation.z+=.073*Math.sin(time*2.75+a.id);
     const lean=r.place*.062+.03*pressure;
     r.chest.position.y-=lean;
     for (const {side,arm,leg,fore,shin} of r.limbs) {
-      const bend = Math.max(0,side*Math.cos(stride))*.55*r.blend;
+      const bend = this.reduced?.matches?0:Math.max(0,side*Math.cos(stride))*.55*r.blend;
       leg.position.y = r.chest.position.y; leg.rotation.z = .39*side*swing+.48*bend+.72*crouch;
       shin.rotation.z = -bend-1.44*crouch-1.02*r.place;
       leg.rotation.z+=.51*r.place+pressure*(.16+.135*side);
@@ -254,7 +248,7 @@ class Yard {
       if (load||push||work) {
         // Two-link planar reach. Lock the palm centers to the grip during turns.
         const y = work?(side>0?.566:.408):push?.468:r.box.position.y-.009;
-        const x = work?r.brush.position.x-(y-.507)*Math.tan(r.brush.rotation.z):push?.205:.167;
+        const x = work?r.brush.position.x-(y-.507)*Math.tan(r.brush.rotation.z):push?.205:r.box.position.x-.028;
         const z = work?-side*.108:load?side*.046:0;
         const dy = arm.position.y-y, d = Math.hypot(dy,z);
         arm.rotation.x = -Math.atan2(z,dy);
@@ -307,7 +301,7 @@ class Yard {
       let r = this.live.get(key);
       if (r && r.entity!==a) { r.root.removeFromParent(); r=null; }
       if (!r) {
-        r = this.rig(kind,a); r.entity=a;
+        r = this.rig(kind,a,s); r.entity=a;
         R.scene.add(r.root); this.live.set(key,r);
         r.root.position.copy(m.position);
       }
@@ -345,7 +339,11 @@ class Yard {
       const delta = r.previous ? r.previous.distanceTo(m.position) : 0;
       (r.previous ||= new THREE.Vector3()).copy(m.position);
       m.visible = false;
-      h.position.copy(m.position); h.quaternion.copy(m.quaternion);
+      h.position.copy(m.position);
+      if(kind==='person' && r.oriented && s.speed===1 && !a.cart && !this.reduced?.matches && delta<.5)
+        h.quaternion.slerp(m.quaternion,1-Math.exp(-18*dt));
+      else h.quaternion.copy(m.quaternion);
+      r.oriented=true;
       if (s.speed && delta<2.5) {
         r.travel += delta;
         r.blend += ((delta>.0005?1:0)-r.blend)*Math.min(1,dt*16);
