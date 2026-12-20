@@ -4759,21 +4759,22 @@ export class UI {
     const open = s.tasks.filter((t) => !t.assigned);
     const rep = open.filter((t) => (t.type === 'repair') && s.objects[t.obj]).sort((a, b) => b.pri - a.pri)[0];
     if (rep) { const d = sim.taskDelegation(rep); return T(`${sim.objName(s.objects[rep.obj])} needs repair. ${d && d.status === 'missing' ? 'A Tech can handle repairs for you.' : d ? d.message : 'Review repair options.'}`, { sel: rep.obj }); }
-    // Reuse the coach only during real visits. One introduction per property
-    // day, plus the first genuine return from a remembered service.
+    // Short visits can fit between two HUD updates at 4x. Show a factual
+    // receipt in the existing coach. Never hold the visitor or the work offer.
     if(s.tenantExperience===2 && hubSettings().offers && s.open && s.cash>=0 && !s.convos.length && this.moveQuiet!==sim.day) {
-      const visitors=present(s);
       this.met ||= new WeakMap();
-      const seen=this.met.get(sim);
-      const back=visitors.find(a=>{
-        const last=s.leases[s.objects[a.unit].lease].connection?.last;
-        return last && !last.returned && last.visit!==a.id;
-      });
-      const a=back || (seen?.day===sim.day?visitors.find(a=>a.id===seen.id):visitors[0]);
-      if(a) {
-        this.met.set(sim,{day:sim.day,id:a.id});
-        return T(encounter(s,a),{sel:a.unit},'ok');
+      const now=performance.now(), seen=this.met.get(sim), receipt=sim.lastEncounter;
+      const current=present(s)[0];
+      const fresh=receipt && s.t-receipt.at<=1440 && s.objects[receipt.unit]?.lease===receipt.lease;
+      const person=current || (fresh?receipt:null);
+      if(person && (!seen || (seen.id!==person.id && now-seen.start>=30000 && seen.day!==sim.day))) {
+        const unit=s.objects[person.unit];
+        this.met.set(sim,{day:sim.day,id:person.id,start:now,lease:unit.lease,unit:unit.id,
+          text:encounter(s,person)});
       }
+      const card=this.met.get(sim);
+      if(card && now-card.start<5500 && s.objects[card.unit]?.lease===card.lease)
+        return T(card.text,{sel:card.unit,person:card.id},'ok');
     }
     const mr = open.find((t) => t.type === 'makeready' && s.objects[t.obj]);
     if (mr && this.g?.rend?.premium?.starterFront && mr.obj===s.unitRoles.mapleTurnover)
@@ -4818,6 +4819,11 @@ export class UI {
   issueBtn(label, tool) { return `<button class="btn sm" data-a="goTool" data-v="${tool}">${label}</button>`; }
   runCoach() {
     const a = this.coachAct; if (!a) return; this.sfx('click');
+    if (a.person) {
+      const card=this.met?.get(this.sim);
+      if(!card || card.id!==a.person || this.sim.s.objects[card.unit]?.lease!==card.lease)return;
+      card.start=performance.now()-5500;
+    }
     if (a.project) { this.viewProject(a.project); return; }
     if (a.tab) { if (a.cat) this.cat = a.cat; this.select(null); this.setTab(a.tab); if (a.section) this.jumpSection(a.section); return; }
     const sel = a.sel ?? a.dirt;

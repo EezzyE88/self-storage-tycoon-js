@@ -175,6 +175,7 @@ export function present(s) {
 }
 export function encounter(s,a) {
   const t=s.tenants[a.tenant],u=s.objects[a.unit],l=s.leases[u.lease],p=profile(t,l);
-  const back=l.connection?.last && l.connection.last.visit!==a.id;
-  return t.name+' · '+u.num+' · '+(back?'Back for a visit':p.life);
+  const last=l.connection?.last;
+  const back=a.back ?? (last && !last.returned && last.visit!==a.id);
+  return t.name+' · '+u.num+' · '+(back?'Return visit':p.life);
 }

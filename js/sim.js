@@ -2089,7 +2089,9 @@ export class Sim {
     if (this.rnd() < clamp(0.1 + tn.sat * 0.55, 0.15, 0.7)) {
       if (L.rentNotice) { delete L.rentNotice; this.dropConvo('rate' + L.id); if (s.pp) ppNote(this, 'canceled', { l: L.id, why: 'retention' }); }
       if (!service) L.rent = Math.round(L.rent * 0.9);
+      const before=tn.sat;
       tn.leaving = false; tn.sat = clamp(tn.sat + 0.1, 0, 1);
+      outcome(this,L,before,service?'Stayed after service commitment':'Stayed after rent reduction');
       s.visits = s.visits.filter((v) => !(v.kind === 'moveout' && v.tenant === tn.id));
       this.milestone('first_retention'); this.emit('retained', { unit: L.unit });
       if (s.pp) ppNote(this, 'retainOk', { l: L.id, v: L.rent });
@@ -2977,6 +2979,17 @@ export class Sim {
     return true;
   }
   act_cv(a) {
+    const s=this.s;
+    const l=s.leases[a.lease ?? s.tenants[a.tenant]?.lease], before=s.tenants[l?.tenant]?.sat;
+    const result=this.resolveCustomerChoice(a);
+    if(result.ok && l && s.tenantExperience===2) {
+      const reason={rateExplain:'Rate explained',rateHold:'Rate protected',rateIgnore:'Rent concern ignored',
+        biReport:'Break-in reported',biCover:'Deductible covered',srFix:'Repair prioritized',srIgnore:'Request ignored'}[a.op];
+      if(reason) outcome(this,l,before,reason);
+    }
+    return result;
+  }
+  resolveCustomerChoice(a) {
     if (blocksReply(this,a)) return { ok:false, msg:'Finish the current call first.' };
     const s = this.s;
     switch (a.op) {
@@ -4052,6 +4065,12 @@ export class Sim {
   joinCompany() { enroll(this.s); }
   tenantBelongings(u) { return room(this.s,u); }
   finishAtUnit(ag, u) {
+    // One transient receipt, not a scheduled visitor or a service claim.
+    if(this.s.tenantExperience===2 && !ag.failed && ['access','bigaccess','movein'].includes(ag.vt)) {
+      const l=this.s.leases[u.lease], last=l?.connection?.last;
+      if(l && l.tenant===ag.tenant) this.lastEncounter={id:ag.id,unit:u.id,lease:l.id,
+        tenant:l.tenant,at:this.s.t,back:!!(last && !last.returned && last.visit!==ag.id)};
+    }
     returnVisit(this,ag,u);
     const s = this.s;
     u.doorOpen = false; this.emit('rollup', { x: u.x, y: u.y, f: u.f || 0, open: false });
