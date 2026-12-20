@@ -5,6 +5,7 @@
 // act waiting until they are answered; reload at the break; old expand saves resuming at Beat 5 (or expand); graduated
 // and sentinel saves untouched; the production UI card; and a deterministic Act I run.
 import assert from 'node:assert/strict';
+import { MIN_PER_DAY, TICKS_PER_SEC_1X } from '../../js/data.js';
 import { makeMaple } from '../../js/maple.js';
 import { Sim } from '../../js/sim.js';
 import { BEATS, beatIndex, beatHeader, beatGroup, curBeat, stepState, tutorialTick, lessonTick, installTutorial, tutBeatIndex } from '../../js/tutorial.js';
@@ -52,7 +53,8 @@ test('Act I is beats 1-5, then the Act I break, then the rest of the tutorial in
   assert.match(w.steps[1].t, /clock \(top left\) is <b>paused<\/b>/, 'and in the step title, which the compact phone card shows');
   assert.deepEqual(BEATS.slice(1, 4).map((b) => b.title), ['Get Unit 107 ready to rent', 'Rent-ready units can lease', 'Money without a spreadsheet']);
   assert.deepEqual(BEATS.slice(1, 4).map((b) => b.steps.length), [4, 3, 2]);
-  assert.match(BEATS[1].steps[2].d, /<b>Pause<\/b>/); assert.match(BEATS[1].steps[2].d, /24 real seconds/);
+  assert.match(BEATS[1].steps[2].d, /<b>Pause<\/b>/); assert.match(BEATS[1].steps[2].d, /4 real minutes/);
+  assert.equal(MIN_PER_DAY / TICKS_PER_SEC_1X, 4 * 60, 'Act I instructions agree with the authoritative clock');
   assert.ok(BEATS.every((b) => b.steps.every((st) => typeof st.t === 'string' && typeof st.d === 'string')), 'step texts stay plain strings');
   // Act I contract is stated on the break card.
   for (const re of [/must be prepared/, /game time/, /Pause/, /leases/, /every month/, /cash alone/, /future/]) assert.match(brk.why, re);
