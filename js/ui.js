@@ -1,4 +1,4 @@
-import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,translateLivingItem,relocateLivingItem,setLivingIdentity,LIVING_FINISHES,renovationCommand} from './livingplan.js';
+import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,translateLivingItem,relocateLivingItem,setLivingIdentity,LIVING_FINISHES,renovationCommand,renovationUnitCost,renovationEligibleUnits} from './livingplan.js';
 import { DRIVE_BUILD_STAGES, driveBuildStage, localBuildOutcome } from './worksite.js';
 import {matchingOffer,traceTo,bankRow,existingBankRow} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
@@ -731,7 +731,41 @@ export class UI {
       case 'livingDuplicate': this.editLivingComponent(Number(v),true); break;
       case 'livingNudge': {const [i,dx,dy]=v.split(',').map(Number);const result=translateLivingItem(this.sim,i,dx,dy);if(result.ok)this.livingAction(()=>true);else {this.livingFeedback={index:i,message:result.msg};this.renderSheet(true);}break;}
       case 'livingIdentity': { const name=this.$('livingName')?.value,finish=this.$('livingFinish')?.value;this.livingAction(()=>setLivingIdentity(this.sim,name,finish));break; }
-      case 'livingRenovate': { const ids=(v||'').split(',').map(Number).filter(Boolean); const a=livingBook(this.sim)?.alternatives?.[livingBook(this.sim).active]; const cmd=renovationCommand(this.sim, ids, a?.finish||'classic'); if(cmd){editLivingPlan(this.sim, cmd); this.livingAction(()=>true); this.livingPanel('orders');} else this.toast('Select operating vacant units first','bad'); break; }
+      case 'livingRenoToggle': {
+        const id=Number(v);
+        if(this.livingRenoSim!==this.sim){this.livingRenoSim=this.sim;this.livingRenoIds=new Set();}
+        if(Number.isInteger(id)){if(this.livingRenoIds.has(id))this.livingRenoIds.delete(id);else this.livingRenoIds.add(id);}
+        this.livingFeedback=null;this.renderSheet(true);break;
+      }
+      case 'livingRenoAll': {
+        this.livingRenoSim=this.sim;
+        this.livingRenoIds=new Set(renovationEligibleUnits(this.sim).map(u=>u.id));
+        this.livingFeedback=null;this.renderSheet(true);break;
+      }
+      case 'livingRenoClear': {
+        this.livingRenoSim=this.sim;this.livingRenoIds=new Set();
+        this.livingFeedback=null;this.renderSheet(true);break;
+      }
+      case 'livingRenovate': {
+        const ids=(v||'').split(',').map(Number).filter(Number.isInteger);
+        const a=livingBook(this.sim)?.alternatives?.[livingBook(this.sim).active];
+        const cmd=renovationCommand(this.sim, ids, a?.finish||'classic');
+        if(cmd){
+          editLivingPlan(this.sim, cmd);
+          this.livingRenoIds=new Set();
+          this.livingAction(()=>true);
+          if(a?.commands.length===1)this.livingPhase=livingPhaseQuote(this.sim,1);
+          this.livingPanel('orders');
+        } else {
+          const validIds=new Set(renovationEligibleUnits(this.sim).map(u=>u.id));
+          if(this.livingRenoIds)for(const id of [...this.livingRenoIds])if(!validIds.has(id))this.livingRenoIds.delete(id);
+          const msg=ids.length?'One or more selected units are no longer vacant. Review selection.':'Select at least one vacant unit first.';
+          this.livingFeedback={message:msg};
+          this.toast(msg,'bad');
+          this.renderSheet(true);
+        }
+        break;
+      }
       case 'livingLocate': {const o=this.sim.s.objects[+v];if(o){this.livingReturnView={sim:this.sim,view:this.rend.view,cam:this.rend.camState()};this.setTab(null);this.setView(o.f||0);this.rend.lookAt(o.x+(o.w||1)/2-.5,o.y+(o.h||1)/2-.5);this.select(o.id);this.sheetTall=true;this.renderSheet(true);}break;}
       case 'livingVisit': {const a=this.sim.s.agents.find(a=>a.id===+v&&!a.hidden);if(a){this.setTab(null);this.select(null);this.visitLens(a,true);}break;}
       case 'livingReturn': {const r=this.livingReturnView;this.setTab('build');if(!this.isLiving())this.toggleLiving();if(r?.sim===this.sim){this.setView(this.validView(r.view));this.rend.applyCamState(r.cam);}this.livingReturnView=null;break;}
@@ -1503,14 +1537,22 @@ export class UI {
       const describe=p=>{const m=p.metrics;return '<b>'+p.units+' units · '+money(p.cost)+'</b><small>'+m.sqft.toLocaleString()+' sq ft · '+m.cells+' layout cells · '+m.ready+'/'+p.units+' meet opening requirements'+(m.freightAverage==null?'':' · '+m.freightAverage+' freight graph steps avg')+(m.siteCovered?' · '+m.siteCovered+' property units served by nearby shelter':'')+(m.power?' · '+m.power.demand.toFixed(1)+' / '+m.power.capacity+' kW':'')+'</small><small>'+esc(Object.entries(m.mix).map(([k,n])=>n+' × '+k).join(' · '))+'</small><small>Cash after estimate: '+money(p.cashAfter)+(p.valid?'':' · some components invalid')+'</small>';};
       body='<div class="living-compare"><div><small>Design '+(b.active?'B':'A')+'</small>'+describe(p)+'</div><div><small>Design '+(b.active?'A':'B')+'</small>'+describe(comparison)+'</div></div><p class="note">Hypothetical completed layout, not a revenue forecast.</p>'+alternatives+'<div class="living-item"><label for="livingName">Place name</label><input id="livingName" maxlength="24" value="'+esc(a.name||('Design '+(b.active?'B':'A')))+'"><label for="livingFinish">Architectural finish</label><select id="livingFinish">'+Object.entries(LIVING_FINISHES).map(([k,v])=>'<option value="'+k+'" '+((a.finish||'classic')===k?'selected':'')+'>'+v+'</option>').join('')+'</select>'+btn('livingIdentity','Claim this place',null,'pri')+'</div>';
     }else if(page==='orders'){
-      const rows=a.commands.map((c,i)=>{const r=p.rows[i];const reno=c.type==='renovate';return '<div class="living-item"><b>'+esc(cmdName(c))+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(reno?'Selective unit renovation':r.units?r.units+' planned units':'Planned component'):r.msg)+'</small>'+(this.livingFeedback?.index===i?'<p class="living-status neg" role="status">'+esc(this.livingFeedback.message)+'</p>':'')+'<div class="row wrap">'+btn('livingSelect','Locate draft',i)+btn('livingEarlier','Earlier',i)+btn('livingLater','Later',i)+btn('livingRemove','Remove',i)+'</div>'+(reno?'':'<div class="row wrap">'+[[0,-1,'North'],[-1,0,'West'],[1,0,'East'],[0,1,'South']].map(([dx,dy,label])=>btn('livingNudge',label,i+','+dx+','+dy)).join('')+'</div>')+'</div>';}).join('');
+      const unitListText=ids=>(ids||[]).map(id=>this.sim.s.objects[id]?.num??id).join(', ');
+      const rows=a.commands.map((c,i)=>{const r=p.rows[i];const reno=c.type==='renovate';return '<div class="living-item"><b>'+esc(cmdName(c))+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(reno?'Units '+unitListText(c.units)+' · '+(LIVING_FINISHES[c.finish]||'Classic')+' finish':r.units?r.units+' planned units':'Planned component'):r.msg)+'</small>'+(this.livingFeedback?.index===i?'<p class="living-status neg" role="status">'+esc(this.livingFeedback.message)+'</p>':'')+'<div class="row wrap">'+btn('livingSelect','Locate draft',i)+btn('livingEarlier','Earlier',i)+btn('livingLater','Later',i)+btn('livingRemove','Remove',i)+'</div>'+(reno?'':'<div class="row wrap">'+[[0,-1,'North'],[-1,0,'West'],[1,0,'East'],[0,1,'South']].map(([dx,dy,label])=>btn('livingNudge',label,i+','+dx+','+dy)).join('')+'</div>')+'</div>';}).join('');
       const outcomes=livingOutcome(this.sim).slice(-6).map(r=>'<p class="note">'+esc(r.label)+' · '+esc(r.status)+' · '+money(r.cost)+(r.refund==null?'':' · '+money(r.refund)+' refunded')+(r.units?' · '+r.usable+'/'+r.units+' operating · '+r.leased+' leased':'')+(r.rent==null?'':' · '+money(r.rent)+' received rent')+(r.objects.some(id=>this.sim.s.objects[id])?' '+btn('livingLocate','Locate',r.objects.find(id=>this.sim.s.objects[id])):'')+'</p>').join('');
       const multiNote = q?.multiStoryNote ? '<p class="note">'+esc(q.multiStoryNote)+'</p>' : '';
- const hasReno = !!(q?.rows?.some(row=>row.command?.type==='renovate')||q?.command?.type==='renovate');
- const renoNote = hasReno ? '<p class="note">Renovation improves unit condition, feeding existing readiness and leasing systems. Finish is identity only.</p>' : '';
- const vacant = Object.values(this.sim.s.objects||{}).filter(u=>u.type==='unit'&&u.cstate==='operating'&&!u.lease).map(u=>u.id);
- const renoBtn = vacant.length ? btn('livingRenovate','Renovate '+vacant.length+' vacant '+(vacant.length===1?'unit':'units'),vacant.join(',')) : '';
- body=(a.commands.length?'<div class="living-nav">'+btn('livingReview','Review next order',1)+btn('livingReview','Review ready phase',8,'pri')+'</div>':'<p class="note">No uncommitted orders.</p>')+renoBtn+(q?'<div class="living-item"><b>'+esc(q.label||'Next phase')+' · '+money(q.cost)+'</b><p class="note">'+esc(q.status==='valid'?'Available after bills and reserve: '+money(q.available):q.reason||'Complete prerequisites first.')+'</p>'+renoNote+multiNote+(q.rows?.length?'<small>'+q.rows.map(row=>esc(row.label)+' · '+money(row.cost)).join(' / ')+'</small>':'')+(q.blocked?'<p class="note">Remaining orders: '+esc(q.blocked)+'</p>':'')+'<button class="btn pri" data-a="livingCommit" '+(q.status!=='valid'||!q.affordable||!q.stamp?'disabled':'')+'>Commit this phase · '+money(q.cost)+'</button></div>':'')+rows+outcomes;
+      const hasReno = !!(q?.rows?.some(row=>row.command?.type==='renovate')||q?.command?.type==='renovate');
+      const renoNote = hasReno ? '<p class="note">Renovation improves unit condition, feeding existing readiness and leasing systems. Finish is identity only.</p>' : '';
+      if(this.livingRenoSim!==this.sim){this.livingRenoSim=this.sim;this.livingRenoIds=new Set();}
+      const vacant = renovationEligibleUnits(this.sim);
+      const validIds = new Set(vacant.map(u=>u.id));
+      for(const id of [...this.livingRenoIds])if(!validIds.has(id))this.livingRenoIds.delete(id);
+      const chosenUnits = vacant.filter(u=>this.livingRenoIds.has(u.id));
+      const chosenIds = chosenUnits.map(u=>u.id);
+      const chosenTotal = chosenUnits.reduce((s,u)=>s+renovationUnitCost(u),0);
+      const finishKey = a.finish || 'classic';
+      const renoPicker = vacant.length ? '<div class="living-item living-reno"><div class="living-reno-head"><b>Selective unit renovation</b><div class="living-reno-quick">'+btn('livingRenoAll','Select all',null)+(chosenIds.length?btn('livingRenoClear','Clear',null):'')+'</div></div><small>Pick one or more vacant units ('+esc(LIVING_FINISHES[finishKey]||'Classic')+' finish). Unselected units stay unchanged.</small>'+(this.livingFeedback&&this.livingFeedback.index==null?'<p class="living-status neg" role="status">'+esc(this.livingFeedback.message)+'</p>':'')+'<div class="living-reno-list">'+vacant.map(u=>{const on=this.livingRenoIds.has(u.id),uCost=renovationUnitCost(u),condPct=Math.round((u.cond??0.75)*100);return '<button type="button" class="living-reno-unit'+(on?' on':'')+'" data-a="livingRenoToggle" data-v="'+u.id+'" aria-pressed="'+(on?'true':'false')+'"><span class="living-reno-check" aria-hidden="true">'+(on?'✓':'')+'</span><span class="living-reno-meta"><b>Unit '+esc(String(u.num??u.id))+'</b><small>'+esc(u.size)+' · '+condPct+'% cond</small></span><span class="living-reno-cost">'+money(uCost)+'</span></button>';}).join('')+'</div><div class="living-reno-total"><span>'+(chosenIds.length?chosenIds.length+' '+(chosenIds.length===1?'unit':'units')+' selected':'No units selected')+'</span><b>Total: '+money(chosenTotal)+'</b></div><button class="btn pri living-reno-submit" data-a="livingRenovate" data-v="'+chosenIds.join(',')+'" '+(chosenIds.length?'':'disabled')+'>'+(chosenIds.length?'Queue renovation · '+chosenIds.length+' '+(chosenIds.length===1?'unit':'units')+' · '+money(chosenTotal):'Select units to renovate')+'</button></div>' : '';
+      body=(a.commands.length?'<div class="living-nav">'+btn('livingReview','Review next order',1)+btn('livingReview','Review ready phase',8,'pri')+'</div>':'<p class="note">No uncommitted orders.</p>')+(q?'<div class="living-item"><b>'+esc(q.label||'Next phase')+' · '+money(q.cost)+'</b><p class="note">'+esc(q.status==='valid'?'Available after bills and reserve: '+money(q.available):q.reason||'Complete prerequisites first.')+'</p>'+renoNote+multiNote+(q.rows?.length?'<small>'+q.rows.map(row=>esc(row.label)+(row.command?.type==='renovate'?' (Units '+esc(unitListText(row.command.units))+')':'')+' · '+money(row.cost)).join(' / ')+'</small>':'')+(q.blocked?'<p class="note">Remaining orders: '+esc(q.blocked)+'</p>':'')+'<button class="btn pri" data-a="livingCommit" '+(q.status!=='valid'||!q.affordable||!q.stamp?'disabled':'')+'>Commit this phase · '+money(q.cost)+'</button></div>':'')+renoPicker+rows+outcomes;
     }
     return '<section class="living-plan living-'+page+'"><div class="living-head"><b>'+esc(a.name||'Design '+(b.active?'B':'A'))+' · '+p.units+' units · '+money(p.cost)+'</b>'+btn('livingToggle','Exit',null)+'</div>'+nav+body+'</section>';
   }

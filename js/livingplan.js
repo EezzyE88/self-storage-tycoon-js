@@ -37,13 +37,24 @@ function command(sim,a){
 // Selective renovation: improve condition of chosen operating vacant units.
 // Cost scales with current wear. Improved condition feeds existing readiness, leasing and customer systems.
 // Finish is recorded for ownership identity only; it does not invent a rent coefficient.
+export function renovationUnitCost(u) {
+ return Math.round(120 + 220 * (1 - (u?.cond ?? 0.75)));
+}
+export function renovationEligibleUnits(sim) {
+ if (!livingEligible(sim)) return [];
+ return Object.values(sim.s.objects || {})
+  .filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease)
+  .sort((a, b) => String(a.num ?? a.id).localeCompare(String(b.num ?? b.id), undefined, { numeric: true }));
+}
 export function renovationCommand(sim, unitIds, finish) {
  if (!livingEligible(sim) || !Array.isArray(unitIds) || !unitIds.length || !Object.hasOwn(LIVING_FINISHES, finish)) return null;
- const units = unitIds.map(id => sim.s.objects[id]).filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease);
- if (units.length !== unitIds.length || !units.length) return null;
+ const ids = [...new Set(unitIds.map(Number).filter(Number.isInteger))];
+ if (!ids.length || ids.length !== unitIds.length) return null;
+ const units = ids.map(id => sim.s.objects[id]).filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease);
+ if (units.length !== ids.length) return null;
  // Cost scales with wear: more worn units cost more to restore. Justified by existing condition system.
- const cost = units.reduce((s, u) => s + Math.round(120 + 220 * (1 - (u.cond ?? 0.75))), 0);
- return { type: 'renovate', tool: 'renovate', units: unitIds.slice(), finish, cost, a: {x: units[0].x, y: units[0].y}, b: {x: units[0].x, y: units[0].y}, f: units[0].f || 0 };
+ const cost = units.reduce((s, u) => s + renovationUnitCost(u), 0);
+ return { type: 'renovate', tool: 'renovate', units: ids, finish, cost, a: {x: units[0].x, y: units[0].y}, b: {x: units[0].x, y: units[0].y}, f: units[0].f || 0 };
 }
 export function setLivingIdentity(sim,name,finish){
  if(!livingEligible(sim)||!Object.hasOwn(LIVING_FINISHES,finish))return false;
@@ -187,8 +198,8 @@ export function confirmLivingPhase(sim,stamp,limit=1){
     }
    }
    sim.money(-charge, 'capex', fresh.label);
-   a.orders.push({id: 'renovate-' + Date.now(), cost: charge, label: fresh.label, day: sim.day, objects: fresh.command.units.slice(), name: a.name || 'Design', finish: fresh.command.finish, status: 'operating', cells: []});
-   a.commands.shift();
+   a.orders.push({id: 'renovate-' + Date.now() + '-' + a.orders.length, cost: charge, label: fresh.label, day: sim.day, objects: fresh.command.units.slice(), name: a.name || 'Design', finish: fresh.command.finish, status: 'operating', cells: []});
+   a.commands.shift();a.undo=[];a.redo=[];
    charged += charge;
    ids.push('renovate');
    continue;
