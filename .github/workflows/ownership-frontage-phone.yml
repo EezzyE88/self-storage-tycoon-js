@@ -1,0 +1,32 @@
+name: Ownership frontage phone qualification
+on:
+  push:
+    branches: [qa/ownership-frontage-4714ad5]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4714ad56c4fac70ea0efe3e02de5944de8867ace
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rendered phone check on exact preserved candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "4714ad56c4fac70ea0efe3e02de5944de8867ace"
+          npm install --no-save --no-package-lock playwright
+          export SST_ART_BROWSER="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$SST_ART_BROWSER" ]; then
+            npx playwright install chromium
+            export SST_ART_BROWSER="$(node -p 'require("playwright").chromium.executablePath()')"
+          fi
+          node tests/browser-qa/ownership-frontage.cjs "$RUNNER_TEMP/ownership-phone"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ownership-frontage-phone-evidence
+          path: ${{ runner.temp }}/ownership-phone
