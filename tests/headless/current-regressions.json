@@ -7,8 +7,8 @@
       {
         "id": "tlivingspatial",
         "command": ["@node", "tests/headless/tlivingspatial.mjs"],
-        "completion": "PASS partly out-of-parcel bent trace refuses move and copy without altering original or history",
-        "minimum_pass_lines": 2,
+        "completion": "PASS planner renders boundary refusal in context without hidden toast or simulation mutation",
+        "minimum_pass_lines": 3,
         "timeout": 30,
         "evidence": "Whole-shape move and copy, traced geometry, boundary rejection, undo, distinct alternatives and no live-state mutation."
       },

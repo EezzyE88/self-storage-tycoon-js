@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {catalogueStarter} from '../../js/fo1catalogue.js';
 import {livingBook,editLivingPlan,relocateLivingItem,projectLiving,undoLiving,chooseLivingAlternative} from '../../js/livingplan.js';
+import {UI} from '../../js/ui.js';
 import {existingBankRow} from '../../js/flow.js';
 const sim=catalogueStarter({kind:'business',start:'starter',cash:60000});sim.joinCompany();sim.s.speed=0;
 const original=()=>{const s=structuredClone(sim.s);delete s.livingPlan;return JSON.stringify(s)};
@@ -39,3 +40,15 @@ assert(!editLivingPlan(sim,{...bend,trace:[...bend.trace,{x:edge-1,y:10}]}).ok);
 assert.deepEqual(book.alternatives[1],saved);
 assert.equal(original(),pre);
 console.log('PASS partly out-of-parcel bent trace refuses move and copy without altering original or history');
+
+const ui={sim,isLiving:()=>true,livingSelected:1,livingSpatialMode:'move',livingPage:'map',tool:null,toolFloor:()=>0,livingProjection:()=>projectLiving(sim),renderSheet:()=>{},toast:()=>assert.fail('Hidden toast is not sufficient feedback')};
+assert(UI.prototype.livingMapTap.call(ui,{x:edge,y:10}));
+assert.match(UI.prototype.livingHtml.call(ui),/role="status">Every tile of the component must stay inside the parcel. Choose another tile or cancel./);
+assert.deepEqual(book.alternatives[1],saved);
+ui.livingSpatialMode='copy';
+assert(UI.prototype.livingMapTap.call(ui,{x:edge,y:10}));
+assert.match(UI.prototype.livingHtml.call(ui),/role="status">Every tile/);
+ui.livingPage='orders';ui.livingFeedback={index:1,message:'Every tile of the component must stay inside the parcel.'};
+assert.match(UI.prototype.livingHtml.call(ui),/role="status">Every tile/);
+assert.equal(original(),pre);
+console.log('PASS planner renders boundary refusal in context without hidden toast or simulation mutation');

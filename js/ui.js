@@ -721,7 +721,7 @@ export class UI {
       case 'livingPanel': this.livingPanel(v); break;
       case 'livingSelect': this.livingSelect(Number(v),true); break;
       case 'livingSpatial': this.livingSpatialMode=v;this.livingPanel('map');break;
-      case 'livingSpatialCancel': this.livingSpatialMode=null;this.renderSheet(true);break;
+      case 'livingSpatialCancel': this.livingSpatialMode=null;this.livingFeedback=null;this.renderSheet(true);break;
       case 'livingUndo': this.livingAction(()=>undoLiving(this.sim)); break;
       case 'livingRedo': this.livingAction(()=>undoLiving(this.sim,true)); break;
       case 'livingRemove': this.livingAction(()=>removeLivingItem(this.sim,Number(v))); break;
@@ -729,7 +729,7 @@ export class UI {
       case 'livingLater': this.livingAction(()=>moveLivingItem(this.sim,Number(v),1)); this.livingPanel('orders');break;
       case 'livingEdit': this.editLivingComponent(Number(v)); break;
       case 'livingDuplicate': this.editLivingComponent(Number(v),true); break;
-      case 'livingNudge': {const [i,dx,dy]=v.split(',').map(Number);const result=translateLivingItem(this.sim,i,dx,dy);if(result.ok)this.livingAction(()=>true);else this.toast(result.msg,'bad');break;}
+      case 'livingNudge': {const [i,dx,dy]=v.split(',').map(Number);const result=translateLivingItem(this.sim,i,dx,dy);if(result.ok)this.livingAction(()=>true);else {this.livingFeedback={index:i,message:result.msg};this.renderSheet(true);}break;}
       case 'livingIdentity': { const name=this.$('livingName')?.value,finish=this.$('livingFinish')?.value;this.livingAction(()=>setLivingIdentity(this.sim,name,finish));break; }
       case 'livingLocate': {const o=this.sim.s.objects[+v];if(o){this.livingReturnView={sim:this.sim,view:this.rend.view,cam:this.rend.camState()};this.setTab(null);this.setView(o.f||0);this.rend.lookAt(o.x+(o.w||1)/2-.5,o.y+(o.h||1)/2-.5);this.select(o.id);this.sheetTall=true;this.renderSheet(true);}break;}
       case 'livingVisit': {const a=this.sim.s.agents.find(a=>a.id===+v&&!a.hidden);if(a){this.setTab(null);this.select(null);this.visitLens(a,true);}break;}
@@ -1137,7 +1137,7 @@ export class UI {
 
   // ------------------------------------------------------------ tabs / sheets
   setTab(t, expanded = t === 'growth') {
-    if(t!=='build'&&this.livingMode){this.livingMode=null;this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.livingSelected=null;this.livingSpatialMode=null;this.plan=null;this.planArgs=null;this.rend.setPreview(null);}
+    if(t!=='build'&&this.livingMode){this.livingMode=null;this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.livingSelected=null;this.livingSpatialMode=null;this.livingFeedback=null;this.plan=null;this.planArgs=null;this.rend.setPreview(null);}
     this.moreOpen = false;
     if(this.retrofitReview)this.endRetrofit();
     this.reserveWait?.interrupt('Navigation paused waiting.');
@@ -1175,7 +1175,7 @@ export class UI {
   }
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
   resetSession(view) {
-    this.livingMode=null;this.livingCache=null;this.livingOther=null;this.livingSelected=null;this.livingSpatialMode=null;this.livingTapAnchor=false;this.livingPage='map';this.livingReturnView=null;
+    this.livingMode=null;this.livingCache=null;this.livingOther=null;this.livingSelected=null;this.livingSpatialMode=null;this.livingFeedback=null;this.livingTapAnchor=false;this.livingPage='map';this.livingReturnView=null;
     this.rowLane=null;this.drawnLane=null;this.traceMode=false;
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
@@ -1418,13 +1418,13 @@ export class UI {
   }
   livingAction(fn){
     if(!this.isLiving())return;
-    fn();this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.livingSelected=null;this.livingSpatialMode=null;this.livingPage='map';this.pickTool(null);this.sheetTall=false;
+    fn();this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.livingSelected=null;this.livingSpatialMode=null;this.livingFeedback=null;this.livingPage='map';this.pickTool(null);this.sheetTall=false;
     this.livingPreview();
     this.g.autosavePaused?.();this.renderSheet(true);
   }
   livingPanel(page){
     if(!this.isLiving())return;
-    this.livingPage=page;this.sheetTall=page!=='map';this.renderSheet(true);
+    this.livingFeedback=null;this.livingPage=page;this.sheetTall=page!=='map';this.renderSheet(true);
     const body=this.$('sheet').querySelector('.body');if(body)body.scrollTop=0;
   }
   livingPreview(){
@@ -1437,7 +1437,7 @@ export class UI {
   livingSelect(i,locate=false){
     if(!this.isLiving())return;
     const b=livingBook(this.sim),c=b.alternatives[b.active].commands[i];if(!c)return;
-    this.livingSelected=i;this.livingSpatialMode=null;this.livingPage='map';this.sheetTall=false;
+    this.livingSelected=i;this.livingSpatialMode=null;this.livingFeedback=null;this.livingPage='map';this.sheetTall=false;
     if(locate){this.setView(this.validView(c.f));this.rend.lookAt(c.a.x,c.a.y);}
     this.livingPreview();this.renderSheet(true);
   }
@@ -1454,10 +1454,10 @@ export class UI {
     const b=livingBook(this.sim),a=b.alternatives[b.active],p=this.livingProjection();
     if(this.livingSpatialMode&&this.livingSelected!=null){
       const c=a.commands[this.livingSelected];
-      if(!c||c.f!==this.toolFloor()){this.toast('Choose a destination on the same floor.','bad');return true;}
+      if(!c||c.f!==this.toolFloor()){this.livingFeedback={message:'Choose a destination on the same floor.'};this.renderSheet(true);return true;}
       const copy=this.livingSpatialMode==='copy',i=this.livingSelected;
       const r=relocateLivingItem(this.sim,i,cell.x,cell.y,copy);
-      if(!r.ok){this.toast(r.msg,'bad');return true;}
+      if(!r.ok){this.livingFeedback={message:r.msg};this.renderSheet(true);return true;}
       this.livingAction(()=>true);this.livingSelect(copy?a.commands.length-1:i);
       return true;
     }
@@ -1493,7 +1493,7 @@ export class UI {
     let body='';
     if(page==='map'){
       const status=this.livingSpatialMode?'Tap a new anchor tile to '+(this.livingSpatialMode==='copy'?'copy':'move')+' the entire component.':selected?(r?.ok?(r.units?r.units+' units · ':'')+money(r.cost):r?.msg||'Needs changes'):a.commands.length?'Tap a colored draft on the map to edit it.':'Add components to sketch your property.';
-      body=alternatives+'<p class="living-status">'+esc(status)+'</p>';
+      body=alternatives+'<p class="living-status'+(this.livingFeedback?' neg':'')+'" role="status">'+esc(this.livingFeedback?this.livingFeedback.message+' Choose another tile or cancel.':status)+'</p>';
       if(this.livingSpatialMode)body+=btn('livingSpatialCancel','Cancel move/copy',null);
       else if(selected)body+='<div class="living-selected"><b>'+esc(TOOLS[selected.tool].name)+'</b><div class="living-nav">'+btn('livingSpatial','Move','move')+btn('livingSpatial','Copy','copy')+btn('livingEdit','Edit',this.livingSelected)+btn('livingRemove','Remove',this.livingSelected)+'</div></div>';
       else body+='<div class="living-chips">'+a.commands.map((c,i)=>btn('livingSelect',esc(TOOLS[c.tool].name),i)).join('')+'</div>';
@@ -1501,7 +1501,7 @@ export class UI {
       const describe=p=>{const m=p.metrics;return '<b>'+p.units+' units · '+money(p.cost)+'</b><small>'+m.sqft.toLocaleString()+' sq ft · '+m.cells+' layout cells · '+m.ready+'/'+p.units+' meet opening requirements'+(m.freightAverage==null?'':' · '+m.freightAverage+' freight graph steps avg')+(m.siteCovered?' · '+m.siteCovered+' property units served by nearby shelter':'')+(m.power?' · '+m.power.demand.toFixed(1)+' / '+m.power.capacity+' kW':'')+'</small><small>'+esc(Object.entries(m.mix).map(([k,n])=>n+' × '+k).join(' · '))+'</small><small>Cash after estimate: '+money(p.cashAfter)+(p.valid?'':' · some components invalid')+'</small>';};
       body='<div class="living-compare"><div><small>Design '+(b.active?'B':'A')+'</small>'+describe(p)+'</div><div><small>Design '+(b.active?'A':'B')+'</small>'+describe(comparison)+'</div></div><p class="note">Hypothetical completed layout, not a revenue forecast.</p>'+alternatives+'<div class="living-item"><label for="livingName">Area name</label><input id="livingName" maxlength="24" value="'+esc(a.name||('Design '+(b.active?'B':'A')))+'"><label for="livingFinish">Trim and signage</label><select id="livingFinish">'+Object.entries(LIVING_FINISHES).map(([k,v])=>'<option value="'+k+'" '+((a.finish||'classic')===k?'selected':'')+'>'+v+'</option>').join('')+'</select>'+btn('livingIdentity','Save area identity',null,'pri')+'</div>';
     }else if(page==='orders'){
-      const rows=a.commands.map((c,i)=>{const r=p.rows[i];return '<div class="living-item"><b>'+esc(TOOLS[c.tool].name)+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(r.units?r.units+' planned units':'Planned component'):r.msg)+'</small><div class="row wrap">'+btn('livingSelect','Locate draft',i)+btn('livingEarlier','Earlier',i)+btn('livingLater','Later',i)+btn('livingRemove','Remove',i)+'</div><div class="row wrap">'+[[0,-1,'North'],[-1,0,'West'],[1,0,'East'],[0,1,'South']].map(([dx,dy,label])=>btn('livingNudge',label,i+','+dx+','+dy)).join('')+'</div></div>';}).join('');
+      const rows=a.commands.map((c,i)=>{const r=p.rows[i];return '<div class="living-item"><b>'+esc(TOOLS[c.tool].name)+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(r.units?r.units+' planned units':'Planned component'):r.msg)+'</small>'+(this.livingFeedback?.index===i?'<p class="living-status neg" role="status">'+esc(this.livingFeedback.message)+'</p>':'')+'<div class="row wrap">'+btn('livingSelect','Locate draft',i)+btn('livingEarlier','Earlier',i)+btn('livingLater','Later',i)+btn('livingRemove','Remove',i)+'</div><div class="row wrap">'+[[0,-1,'North'],[-1,0,'West'],[1,0,'East'],[0,1,'South']].map(([dx,dy,label])=>btn('livingNudge',label,i+','+dx+','+dy)).join('')+'</div></div>';}).join('');
       const outcomes=livingOutcome(this.sim).slice(-6).map(r=>'<p class="note">'+esc(r.label)+' · '+esc(r.status)+' · '+money(r.cost)+(r.refund==null?'':' · '+money(r.refund)+' refunded')+(r.units?' · '+r.usable+'/'+r.units+' operating · '+r.leased+' leased':'')+(r.rent==null?'':' · '+money(r.rent)+' received rent')+(r.objects.some(id=>this.sim.s.objects[id])?' '+btn('livingLocate','Locate',r.objects.find(id=>this.sim.s.objects[id])):'')+'</p>').join('');
       body=(a.commands.length?'<div class="living-nav">'+btn('livingReview','Review next order',1)+btn('livingReview','Review ready phase',8,'pri')+'</div>':'<p class="note">No uncommitted orders.</p>')+(q?'<div class="living-item"><b>'+esc(q.label||'Next phase')+' · '+money(q.cost)+'</b><p class="note">'+esc(q.status==='valid'?'Available after bills and reserve: '+money(q.available):q.reason||'Complete prerequisites first.')+'</p>'+(q.rows?.length?'<small>'+q.rows.map(row=>esc(row.label)+' · '+money(row.cost)).join(' / ')+'</small>':'')+(q.blocked?'<p class="note">Remaining orders: '+esc(q.blocked)+'</p>':'')+'<button class="btn pri" data-a="livingCommit" '+(q.status!=='valid'||!q.affordable||!q.stamp?'disabled':'')+'>Commit this phase · '+money(q.cost)+'</button></div>':'')+rows+outcomes;
     }
@@ -2191,6 +2191,7 @@ export class UI {
     return `<h3>Your next improvement</h3><div class="yard-infill">${this.yardLoopHtml()}${this.rescueOperationHtml()}<details data-yard-detail="optional-projects"><summary>Other property improvements</summary><p class="note">Optional projects. Keep your cash if the evidence or buffer is weak.</p>${this.projectProgressHtml()}${cards ? `<div class="list">${cards}</div>` : r?.active ? '' : '<p class="note">Ordinary building remains available.</p>'}</details>${history ? `<details data-yard-detail="project-history"><summary>Your completed projects</summary>${history}</details>` : ''}</div>`;
   }
   pickTool(k) {
+    if(k)this.livingFeedback=null;
     this.lessonBuild = null;
     if(this.retrofitReview)this.endRetrofit();
     this.fundingContext = null;
