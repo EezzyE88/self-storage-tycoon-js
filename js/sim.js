@@ -1,4 +1,5 @@
 import { finishWelcome } from './welcome.js';
+import { finishRentMultiplier } from './livingplan.js';
 import { settleMove } from './moving.js';
 import { onCall, finishCall, blocksReply } from './tenantcare.js';
 import { recoverLeasing, startLeaseConsult, tourLeaseUnit, quoteLeaseUnit, finishLeaseConsult, leaveLeaseConsult } from './leasingconsult.js'; // MG-HUB-5R3 The Art of Leasing
@@ -2615,7 +2616,7 @@ export class Sim {
     if (this.s.shop && !x.rx && (x.kind === 'moveout' || x.kind === 'bigaccess' || x.online)) retailTenantEvent(this, x, x.t); // A2 tenant shop trips
   }
   marketRent(u) { const M = MARKETS[this.s.market.id]; return M.rent[u.size] * (u.env === 'climate' ? M.climatePremium : 1) * this.rentIdx(); }
-  askFor(u) { return this.upperAskOf(u, this.s.market.ask[productKey(u.size, u.env)]); } // GP-11 D: floor-sensitive asking rent
+  askFor(u) { const base = this.upperAskOf(u, this.s.market.ask[productKey(u.size, u.env)]); return Math.round(base * finishRentMultiplier(u.livingFinish)); } // GP-11 D + Place of Their Own finish premium
   // GP-11 D hooks (one place each, so whole-state parent comparisons in tests can turn the change off)
   upperAskOf(u, ask) { return upperAsk(this.s, u, ask); }
   decisionHook(a) { return decisionBefore(this, a); } // GP-12B hook (one place, so whole-state parent comparisons can turn it off)

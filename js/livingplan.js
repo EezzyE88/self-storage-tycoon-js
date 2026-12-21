@@ -105,7 +105,8 @@ export function projectLiving(sim,alt=null,exclude=null){
   }
  }
  const cells=new Set(items.filter(i=>!i.skip).map(i=>i.f+':'+i.x+','+i.y));
- const metrics={sqft,mix,ready,covered,siteCovered:shadow.D.courtUnits?.size||0,freightCount,freightAverage:freightCount?Math.round(freightTotal*10/freightCount)/10:null,cells:cells.size,power:shadow.D.power?{demand:shadow.D.power.demand,capacity:shadow.D.power.cap}:null};
+ const finish = source?.finish || 'classic';
+ const metrics={sqft,mix,ready,covered,siteCovered:shadow.D.courtUnits?.size||0,freightCount,freightAverage:freightCount?Math.round(freightTotal*10/freightCount)/10:null,cells:cells.size,power:shadow.D.power?{demand:shadow.D.power.demand,capacity:shadow.D.power.cap}:null,finish,finishRent:finishRentMultiplier(finish)};
  return {shadow,rows,cost,units,metrics,valid:rows.every(r=>r.ok),cashAfter:originalCash-cost,ghost:{status:'valid',proposed:true,items,creates,units:ghostUnits}};
 }
 // Quote a contiguous prefix of ordinary orders, using pending rather than
@@ -127,8 +128,13 @@ export function livingPhaseQuote(sim,limit=1){
   rows.push(q);cost+=q.cost;
  }
  if(!rows.length)return null;
+ // Multi-story phase awareness: warn if this phase places upper-floor units without vertical access in the same phase.
+ let multiStoryNote = null;
+ const upper = rows.some(q => (q.command?.f || 0) > 0 && (q.command?.tool || '').startsWith('iu'));
+ const hasVertical = rows.some(q => ['elevator','stairs'].includes(q.command?.tool));
+ if (upper && !hasVertical) multiStoryNote = 'Upper-floor units in this phase need elevator or stairs access (place it in the same phase or earlier).';
  const stamp=JSON.stringify([b.active,a.name||'',a.finish||'classic',rows.map(q=>q.signature)]);
- return {alt:b.active,command:rows[0].command,rows,limit,status:'valid',cost,label:rows.length===1?rows[0].label:rows.length+' construction orders',blocked,stamp,affordable:sim.s.cash>=cost,available:sim.financialPosition({spend:cost}).available};
+ return {alt:b.active,command:rows[0].command,rows,limit,status:'valid',cost,label:rows.length===1?rows[0].label:rows.length+' construction orders',blocked,stamp,affordable:sim.s.cash>=cost,available:sim.financialPosition({spend:cost}).available,multiStoryNote};
 }
 export function confirmLivingPhase(sim,stamp,limit=1){
  if(!livingEligible(sim))return refuse('Planning is not available.');
@@ -167,4 +173,12 @@ export function livingOutcome(sim,alt=null){
   const record=unitBuildRecord(sim,r.id);
   return {...r,status:o?.st??r.status??(units.length?'done':'record unavailable'),usable:units.filter(u=>u.cstate==='operating'&&!u.blocked).length,leased:units.filter(u=>u.lease!=null).length,units:units.length,rent:record?.rent??null};
  });
+}
+
+// Architectural individuality consequences (A Place of Their Own).
+// Classic is baseline. Slate and Sage carry small, explicit rent effects that
+// appear in projection and actual leases. No other simulation coefficients change.
+export const FINISH_RENT = { classic: 1, slate: 1.04, sage: 1.02 };
+export function finishRentMultiplier(finish) {
+  return FINISH_RENT[finish] || 1;
 }
