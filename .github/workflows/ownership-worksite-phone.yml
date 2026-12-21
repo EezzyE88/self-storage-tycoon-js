@@ -1,0 +1,37 @@
+name: Ownership worksite phone qualification
+on:
+  push:
+    branches: [qa/ownership-worksite-023e200]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 023e200242b7453cebf3f5a02d94c5ce3b61a304
+      - uses: actions/checkout@v4
+        with:
+          ref: 189cafda4707b658df9b6686683022348d7a2ba3
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Render exact candidate and baseline
+        run: |
+          test "$(git rev-parse HEAD)" = "023e200242b7453cebf3f5a02d94c5ce3b61a304"
+          test "$(git -C baseline rev-parse HEAD)" = "189cafda4707b658df9b6686683022348d7a2ba3"
+          npm install --no-save --no-package-lock playwright
+          export SST_ART_BROWSER="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$SST_ART_BROWSER" ]; then
+            npx playwright install chromium
+            export SST_ART_BROWSER="$(node -p 'require("playwright").chromium.executablePath()')"
+          fi
+          node tests/browser-qa/ownership-worksite.cjs "$RUNNER_TEMP/worksite-phone" baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ownership-worksite-phone-evidence
+          path: ${{ runner.temp }}/worksite-phone
