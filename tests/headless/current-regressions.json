@@ -4,58 +4,608 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
-      {"id":"townership_journey","command":["@node","tests/headless/townership_journey.mjs"],"completion":"PASS actual porter walks, retrieves and returns selected cart without changing cash or home","minimum_pass_lines":4,"timeout":60,"evidence":"Real built stations, route-aware cart pickup and return, paused reload, bounded stock reroute, comparable recovery ordering and real porter return."},
-      {"id":"townership_court","command":["@node","tests/headless/townership_court.mjs"],"completion":"PASS sheltered foot traffic and bounded staff cleaning preference","minimum_pass_lines":2,"timeout":60,"evidence":"Canopy construction, wet and dry bay choice, occupancy fallback, interior leasing, reload, traffic dirt and equal-priority cleaning order."},
-      {"id":"townership_worksite","command":["@node","tests/headless/townership_worksite.mjs"],"completion":"PASS normal construction, real lease cash, read-only outcome and exact save restoration","minimum_pass_lines":2,"timeout":60,"evidence":"Read-only staged drive-up construction, waiting precedence, all door directions, physical footprints, normal opening, charge, real lease and save restoration."},
-      {"id":"townership_frontage","command":["@node","tests/headless/townership_frontage.mjs"],"completion":"PASS natural inquiry day [0-9]+ exact build, no reservation or prospect/RNG change, replay, story and reload, normal opening","minimum_pass_lines":2,"timeout":180,"evidence":"Existing and ordered drive-aisle bank preview, natural additional-unit request, exact capex, no reservation or altered prospect count, story history and normal opening after reload."},
-      {"id":"thygiene","command":["@node","tests/headless/thygiene.mjs"],"completion":"ALL PASS: Hygiene","minimum_pass_lines":2,"timeout":30,"evidence":"Boot script and CSP digest, font and gesture source contracts. Browser enforcement tested separately."},
-      {"id":"townership","command":["@node","tests/headless/townership.mjs"],"completion":"ALL PASS: Ownership","minimum_pass_lines":5,"timeout":90,"evidence":"GP-CAPITAL-01 controlled Starter decisions, pure quotes, constraints and two-site sale window reconciliation"},
-      {"id":"tmghub8","command":["@node","tests/headless/tmghub8.mjs","@export:ef578079f9a9d36cadbeb96968ba58ef71940900"],"completion":"ALL PASS: 12 welcome groups","minimum_pass_lines":12,"timeout":600,"evidence":"Starter lease, rescheduled arrival, quiet daily equivalence, claims, staff coverage, stale terms, rollover, save and Pause, interior turnover and cart, replicated property contention."},
-      {"id":"tmghub7","command":["@node","tests/headless/tmghub7.mjs","@export:5776fbd01c86decb5c0dc140b3492021bddb94e9"],"completion":"ALL PASS: 12 moving groups","minimum_pass_lines":12,"timeout":600,"evidence":"Real starter visitor jobs, layout validation, labor and consent, transfer rollback and billing, reload and cart return, accelerated staff, 14-day unattended comparison to MG-HUB-6."},
-      {"id":"tmghub6","command":["@node","tests/headless/tmghub6.mjs","@export:59d6f2b9eda6685bf9a38aa370939904e1602096"],"completion":"ALL PASS: 12 tenant relationship groups","minimum_pass_lines":12,"timeout":600,"evidence":"Native real starter move-out and rent requests, service priority, single settlement, cancellation, stale terms, Manager delegation, reload and 55 days of unattended pricing vs MG-HUB-5."},
-      {"id":"tmghub2_moveout","command":["@node","tests/headless/tmghub2_moveout.mjs"],"completion":"ALL\\ PASS:\\ 11\\ MG\\-HUB\\-2\\ move\\-out\\ groups","minimum_pass_lines":11,"timeout":600,"evidence":"Native Sim: the MG-HUB-2 Immersive Move-Out Turnaround plan is read-only and deterministic from the real unit and move-out (size, access, climate, days vacant, tenancy length, facility cleanliness), never the sim RNG; leftovers to throw out appear only after a genuine tenant move-out of a still-vacant unit, derived from records the game already saves with no new save fields (auction clean-outs, re-leased, ready and seeded units, and a tampered record, have none); completion settles exactly once through mg01Finish; Leave refunds hours and the job resumes with the same plan; a saved claim is released on load and its token refused; hand-off to staff releases the claim and assigns a free Porter through delegateTask or returns the job to the queue; money, rent, RNG, clock and speed untouched, and only the cleanliness experience may change, by exactly the reported MG-HUB-2R reward; Pause-safe. No rendered claim."},
-      {"id":"tmghub2r_reward","command":["@node","tests/headless/tmghub2r_reward.mjs"],"completion":"ALL\\ PASS:\\ 7\\ MG\\-HUB\\-2R\\ reward\\ groups","minimum_pass_lines":7,"timeout":600,"evidence":"Native Sim: MG-HUB-2R capped reputation reward with the owner-approved values: +0.03 cleanliness experience for a genuine move-out turnaround the Owner personally completes (mg01Finish), partial up to and never above 0.95, at most +0.06 in any rolling 30 game days (reopens on day 31), tenancy of at least one month (unknown tenancy gives nothing), exactly once; nothing for Leave, reload, repeat Finish, hand-off, staff or vendor completion, auction clean-outs or seeded jobs; no cash, ledger, rent, RNG or other experience change; the rolling-cap history state.mg01.rw persists across save/load, a save without it loads empty and malformed history is sanitized. No rendered claim."},
-      {"id":"tmghub2s_elig","command":["@node","tests/headless/tmghub2s_elig.mjs"],"completion":"ALL\\ PASS:\\ 7\\ MG\\-HUB\\-2S\\ eligibility\\ groups","minimum_pass_lines":7,"timeout":600,"evidence":"Native Sim: MG-HUB-2S bounded eligibility review of the MG-HUB-2R reward: a same-day renovation (split or climate) that replaces a genuine move-out job is renovation-generated and earns nothing; tenancy comes only from the unit's own lease (its recorded start; MG-HUB-2T) and never from the customer account's since time (aged-out record, multi-unit customer, another lease's record); the rolling-cap history loses no legitimate in-window entry on load (partial amounts, same-day entries, boundary days, 24 small entries, future-dated junk); disposal authority and its wording are unchanged and limited to genuine vacated units. No rendered claim."},
-      {"id":"tmghub2t_lease","command":["@node","tests/headless/tmghub2t_lease.mjs"],"completion":"ALL\\ PASS:\\ 6\\ MG\\-HUB\\-2T\\ lease\\-start\\ groups","minimum_pass_lines":6,"timeout":600,"evidence":"Native Sim: MG-HUB-2T lease-start tenancy for the move-out reward: the lease's own start day is recorded on its lease_closed event at close, so tenants already renting at game start qualify after a month; each unit of a multiple-unit customer uses its own lease (a new 10-day lease of an old customer does not qualify); under a month, unknown, future or malformed start gives nothing with the plain reason; the customer account since time is never used; the recorded start survives save/load mid-job and after close with settlement still exactly once; approved values, cap, ceiling, renovation exclusion and the unchanged leftovers plan are preserved. No rendered claim."},
-      {"id":"tmghub2t_shim","command":["@node","tests/headless/tmghub2t_shim.mjs","@export:df4070322eb09a5e4eaeb2f836d188fb70a2a216"],"completion":"ALL\\ PASS:\\ 4\\ MG\\-HUB\\-2T\\ shim\\ scope\\ checks","minimum_pass_lines":4,"timeout":600,"evidence":"Native Sim against an export of master df40703: with the MG-HUB-2T legacy shim off, the only differences from df40703 over three 60-day scripted runs (Owner, Porter, an auction close) are events[].start on non-auction lease_closed records; with the shim on the full state is byte-identical to df40703; the shim removes nothing else and restores endLease. Justifies the one-line shim import added to 13 historical byte-identity tests. No rendered claim."},
-      {"id":"tmghub4_maint","command":["@node","tests/headless/tmghub4_maint.mjs"],"completion":"ALL\\ PASS:\\ 15\\ MG\\-HUB\\-4\\ maintenance\\ groups","minimum_pass_lines":15,"timeout":900,"evidence":"Native Sim, unshimmed (MG-HUB-4 Maintenance Service on): MG-07 roll-up door wear per open/close cycle with rain and heavy-use drivers, jams found only by the unit's own tenant on a routine access visit (hash chance growing with wear, no RNG draw, never in guided play, at most 2 open and one new per 6 days per property); a jammed door turns routine visits away, forces move-ins/outs slowly and costs the tenant 0.02 satisfaction a day up to 0.10; natural routes on fresh games for a door jam (Sandbox / Business / Starter), a worn gate keypad (MG-08), a degraded light (MG-09) and an elevator (freightlift, diagnosis then vendor); the hands-on claim is exclusive, books Owner hours once, settles once through finishTask with no cash, reputation, RNG or clock change and leaves the same state as the normal Owner path; Leave and reload release and refund; finish revalidates power, fault, construction, target and token; unpowered healthy gates, lights and elevators get a power message instead of a useless repair job; the Owner preventive-service loophole is closed (quick service under pressure); capacity, takeover, save round-trip and occupancy changes. No rendered claim."},
-      {"id": "tmghub5r3_leasing", "command": ["@node", "tests/headless/tmghub5r3_leasing.mjs"], "completion": "ALL\\ PASS:\\ 10\\ MG\\-HUB\\-5R3\\ leasing\\ groups", "minimum_pass_lines": 10, "timeout": 900, "evidence": "Native Sim: MG-HUB-5R3 The Art of Leasing (MG-03 consultation, MG-04 tour and sales conversation) as an Owner takeover of one genuine counter prospect: registry (25 IDs; MG-03/MG-04 live); quoted price rechecked before signing (a changed ask is refused with no draw, requote signs at exactly the quote); one conversion score (Sim.leaseChance) for the counter decision and the consultation, settling penalty kept; suitability (within one size of the need, ready, not leased) at tour, quote and signing; GDD 26 two-bedroom need compared with the offered unit (cramped consequence); takeover before or during the Owner's service holds that service, books counter minutes once, hand-back returns it to normal service; tour precedes quote; exactly-once settlement; save/load mid-flow; Pause. No rendered claim."},
-      {"id": "tmghub5r3_r1r2_carryover", "command": ["@node", "tests/headless/tmghub5r3_r1r2_carryover.mjs"], "completion": "ALL\\ PASS:\\ 11\\ MG\\-HUB\\-5R3\\ R1/R2\\ carry\\-over\\ groups", "minimum_pass_lines": 11, "timeout": 900, "evidence": "Native Sim: every assertion of the inherited MG-HUB-5R1 and MG-HUB-5R2 leasing tests (R1.1-R1.5, R2.1-R2.6) carried over one-to-one against the corrected leasing API (R1.4 follows R2: every genuine prospect counted exactly once). No rendered claim."},
-      {"id": "tmghub5r3_identity", "command": ["@node", "tests/headless/tmghub5r3_identity.mjs", "@export:5b1547178e830dde342b95dd92cb9cf01b4e1313"], "completion": "ALL\\ PASS:\\ 3\\ MG\\-HUB\\-5R3\\ identity\\ groups", "minimum_pass_lines": 3, "timeout": 900, "evidence": "Native Sim against an export of released master 5b15471: with the leasing consultation never started, Sandbox/Business/Starter (45 days) and two Maple games (30 days) are byte-identical to 5b15471 in whole saved state every day. No rendered claim."},
-      {"id":"tmghub4_shim","command":["@node","tests/headless/tmghub4_shim.mjs","@export:721c7a4f039754dbf1d70df3bae214b3545c5fa5"],"completion":"ALL\\ PASS:\\ 3\\ MG\\-HUB\\-4\\ shim\\ scope\\ checks","minimum_pass_lines":3,"timeout":900,"evidence":"Native Sim against an export of master 721c7a4: with the MG-HUB-4 legacy shim on (maintenance changes off) the full state is byte-identical to 721c7a4 after four scripted 120-day runs (Maple 17, 5150 with a Porter, 23; fresh Sandbox / Business / Starter); with it off every run matches 721c7a4 hour by hour, door records aside, until the first MG-HUB-4 event (a door jam on days 67-85); the shim is one exported switch and restores it. Justifies the one-line shim import added to 19 historical byte-identity / fixed-trajectory tests. No rendered claim."},
-      {"id":"tgpms01_milestone","command":["@node","tests/headless/tgpms01_milestone.mjs"],"completion":"9\\ GP\\-MILESTONE\\-01\\ career\\ recognition\\ test\\ groups\\ passed","minimum_pass_lines":9,"timeout":600,"evidence":"native production portfolioCareer/syncTier/saveJSON (main.js game object), recordCareerCrossing/companyGoals, careerrecord.js, UI showPendingCareerMoment/showCareerMoment/showCareerStory/growthSheet/pauseForPopup/resumePopup with DOM stubbed; real sandbox, Free Build, Maple tutorial and Career-mode sims; byte-identical twin runs with and without recognition; no rendered or physical-device claim","scope":"GP-MILESTONE-01: each operator tier and the Magnate Summit recorded once at the hourly crossing with real figures; joint crossings; exactly once across save/load; silent catch-up for saves already past tiers and sandbox-granted tiers; Free Build/Creative/tutorial exclusion; dismiss and re-view from Career story and Growth > Progress; manual Pause kept; Career-mode chapter preserved; play continues after Magnate; no economic effect"},
-      {"id":"tmghub3_lostkey","command":["@node","tests/headless/tmghub3_lostkey.mjs"],"completion":"ALL\\ PASS:\\ 13\\ MG\\-HUB\\-3\\ lost\\-key\\ groups","minimum_pass_lines":13,"timeout":600,"evidence":"Native Sim, unshimmed (lost-key generation on): MG-02 Lost-Key Service requests arise only from a genuine routine access visit of the unit's own tenant (natural route: fresh Sandbox / Business / Starter, Day 5, Unit 1016), never in guided play, one at a time, not the same lease within 90 days, with no RNG draw; overlocked, past-due, ended, moving-out, vacant and mismatched targets are refused; booking makes one 0.5h Owner/Tech job with no vendor or fee; the hands-on claim is exclusive (MG-10 cannot release or finish it), books Owner hours once, settles exactly once through finishTask with no cash, reputation, RNG or clock change and leaves the same lockout state as Send Owner or a Tech; Leave, reload and mid-job request changes release the claim with hours refunded; the sweep withdraws stale jobs; no save field until the first lockout. No rendered claim."},
-      {"id":"tmghub3_shim","command":["@node","tests/headless/tmghub3_shim.mjs","@export:07a62bb05ef7ead2d4b30af389d030d031fd79a4"],"completion":"ALL\\ PASS:\\ 3\\ MG\\-HUB\\-3\\ shim\\ scope\\ checks","minimum_pass_lines":3,"timeout":600,"evidence":"Native Sim against an export of master 07a62bb: with the MG-HUB-3 legacy shim on (lost-key generation off) the full state is byte-identical to 07a62bb after four scripted runs (Maple 17, 5150 with a Porter, 23 for 60 days; fresh Sandbox / Business / Starter for 45 days); with it off every run matches 07a62bb hour by hour until the first lost-key report; the shim is one exported switch and restores it. Justifies the one-line shim import added to 26 historical byte-identity / fixed-trajectory tests. No rendered claim."},
-      {"id":"tmghub1_hub","command":["@node","tests/headless/tmghub1_hub.mjs"],"completion":"ALL\\ PASS:\\ 13\\ MG\\-HUB\\-1\\ hub\\ groups","minimum_pass_lines":13,"timeout":600,"required_files":["tests/fixtures/mghub1/catalogue_names.txt"],"evidence":"Native Sim: the Activity Hub registry holds all 25 D-03 catalogue IDs in order (MG-01 and MG-10 live); MG-10 Cart Roundup claims only genuine, available stray-cart jobs with Owner hours and a route, never in the tutorial or a lesson; the claim is exclusive (Send Owner, delegation, vendors and Porters refused) and books the job's hours as Send Owner; leave returns the job and cart unchanged with hours refunded; a saved claim is released on load and when the Owner leaves; completion settles exactly once through finishTask (cart home and repaired, work report) across three seeds, with money, rent, RNG, reputation and the clock untouched; tokens from another property or a finished job are refused; save/reload continues identically; Porter cart recovery and its policy are unchanged; every stray cart and corral is reachable on SST's walk graph with a cart; MG-HUB-1R1 vibration preference defaults on, can be turned off, normalizes stored values and is never saved with a property; a cart job the Owner picked up but has not started can be taken over by hand with hours booked once, while Porter-held and started jobs stay refused. No rendered claim."},
-      {"id":"tgp12_refinement","command":["@node","tests/headless/tgp12_refinement.mjs"],"completion":"ALL\\ PASS:\\ 10\\ GP\\-12\\ refinement\\ groups","minimum_pass_lines":10,"timeout":900,"evidence":"Native Sim: management decisions can be set aside (Not now) for a 30-day review interval, return early on material change (a new size sells out or the measure doubles) and can be brought back; acting on one (rent review, building units, credit repayment, upstairs pricing switch) is recognised and rests it; the monthly report counts only new decisions; lifecycle state saves, reloads and continues identically and works while paused; the reported Go Vertical seed 5150 upstairs-discount second-lift loss now wins under GV-02; the Maple Turnaround card matches its real start."},
-      {"id":"tgp11_management","command":["@node","tests/headless/tgp11_management.mjs"],"completion":"ALL\\ PASS:\\ 12\\ GP\\-11\\ management\\ groups","minimum_pass_lines":12,"timeout":900,"evidence":"Native Sim: monthly review explains cash in/out, construction and loan flows, available cash and why lease rent changed, recorded and saved; at most three read-only management decisions (rent review, sold-out growth, loan prepayment, upstairs pricing) only when real and suppressed by tutorial, creative and standing policies; Maple settled-demand and scenario market notes; opt-in standing answers for move-out and sizing requests act once per tenant through the existing actions with the default unchanged; upstairs units keep the accepted ground-floor rent and convenience factor by default, with the market's upper-floor discount as a saved opt-in that caps quotes, rent reviews and lease proposals; Cedar access priority instead of preparation; save/reload continues identically."},
-      {"id":"tgp10_immersion","command":["@node","tests/headless/tgp10_immersion.mjs"],"completion":"ALL\\ PASS:\\ 7\\ GP\\-10\\ immersion\\ groups","minimum_pass_lines":7,"timeout":600,"evidence":"CPU renderer scene construction (no rendered/GPU claim): five new scenario settings off the parcel with an open foreground, no shadow draws, bounded batches, deterministic, distinct and derived from the scenario id; default backdrop groves with no far scatter; listing tree species and the Willow creek; land-tinted haze and windows lit only after dark; property name on the office board and building sign; OPEN/CLOSED sign and evening glow from counter hours and opening, read-only; every 4aee584 static mesh and pickable object still built."},
-      {"id":"tgp09_scenario_career","command":["@node","tests/headless/tgp09_scenario_career.mjs"],"completion":"ALL\\ PASS:\\ 8\\ GP\\-09\\ scenario\\ and\\ career\\ groups","minimum_pass_lines":8,"timeout":900,"evidence":"Production main.js company in a VM: four ordinary listings offered together at their own prices against the accepted Oak Ridge day price; previews read-only and Pause-safe; each purchase delivers exactly the reviewed tenancy, rent, preparation, repairs and gate condition; out-of-order purchases, owned listings refused, no-site calls keep the accepted order; Oak Ridge, Juniper and catalogue Vertical/Climate starts byte-identical to 749dea1; save/reload continues identically; the Growth decision compares listings without picking one; per-run Vertical/Climate starting conditions; unmet goals never display as their target."},
-      {"id":"tgp08_daily_ops","command":["@node","tests/headless/tgp08_daily_ops.mjs"],"completion":"ALL\\ PASS:\\ 10\\ GP\\-08\\ daily\\ operations\\ groups","minimum_pass_lines":10,"timeout":600,"evidence":"Native Sim: today's priorities are read-only (Pause-safe) and rank access failures, owner decisions, legal collection dates, preparation shoppers asked for, wear before failure (Owner-coverable without a Tech; HVAC/elevator Tech-only, never vendor-escalated), sold-out sizes priced near market, late accounts and idle paid staff, each with one existing action; the Manager's daily round acts only inside its remit at 9 AM and 2 PM, charges its own minutes once per round and stops when its policy is off; tenant service requests arise only from a real fixable fault, answers set job priority and tenant satisfaction, cooldown holds, a Clerk answers routine ones, none in the tutorial; move-out reasons follow the hazard factors without a random draw; team load measures minutes against paid hours; property pulse and company attention carry only failures and legal dates; save/reload continues identically."},
-      {"id":"tgp07_seasons","command":["@node","tests/headless/tgp07_seasons.mjs"],"completion":"ALL\\ PASS:\\ 9\\ GP\\-07\\ seasons\\ and\\ weather\\ groups","minimum_pass_lines":9,"timeout":600,"evidence":"Native Sim, seasons model and CPU renderer: calendar; established daily rain chain kept outside open-market play and its 17.9% yearly wet share kept in every region; regional kinds stay in the saved wet/dry class; per-size seasonal mix, visit curve and climate share preserve annual means; GP-07R1 weather moves no demand: storms leave walk-in, online and visit counts unchanged and only delay arrivals past the storm, with storm stories the next day and no catch-up; open-market saves keep only the storm flags and drop an earlier backlog; save/reload continues identically; tutorial and scenarios unshaped; reasons never saved; presentation never mutates the simulation under Pause; daylight, fog bounds, snow, foliage and umbrellas."},
-      {"id":"tgp06r1","command":["@node","tests/headless/tgp06r1.mjs"],"completion":"ALL PASS: 4 GP-06R1 groups","minimum_pass_lines":4,"timeout":120,"evidence":"Multi-property development funding, exact cents and reserves, stale review rejection, paired ledger and save-state reconstruction."},
-      {"id":"tgp06","command":["@node","tests/headless/tgp06.mjs"],"completion":"ALL PASS: 4 GP-06 groups","minimum_pass_lines":4,"timeout":120,"evidence":"Read-only recurring finance, endgame capacity and bounded routine visits."},
-      {"id":"tgp05","command":["@node","tests/headless/tgp05.mjs"],"completion":"ALL PASS: 4 GP-05 groups","minimum_pass_lines":4,"timeout":120,"evidence":"Bounded career demand, staffing and access diagnostics, and vacancy planning for separate ambitions."},
-      {"id":"tgp04","command":["@node","tests/headless/tgp04.mjs"],"completion":"ALL PASS: 3 GP-04 groups","minimum_pass_lines":3,"timeout":120,"evidence":"Reviewed surplus transfers, exact cents and reserves, stale quotes, acquisition funding and separate career ambitions."},
-      {"id":"tgp03","command":["@node","tests/headless/tgp03.mjs"],"completion":"ALL PASS: 3 GP-03 groups","minimum_pass_lines":3,"timeout":120,"evidence":"Bounded freight pickup, priority and capacity, comparable operating results, recorded principal and reserve review."},
-      {"id":"tgp02","command":["@node","tests/headless/tgp02.mjs"],"completion":"ALL PASS: 6 GP-02 groups","minimum_pass_lines":6,"timeout":360,"required_files":["tests/fixtures/gp02/large-facility.json"],"evidence":"Native staged building, refusal, save restoration, affordability and demand, working freight redundancy, paired 185-unit simulations and existing ambitions. Rendered browser evidence separate."},
-      {"id":"tgp01","command":["@node","tests/headless/tgp01.mjs"],"completion":"5 GP-01 groups passed","minimum_pass_lines":5,"timeout":120,"evidence":"Current career eligibility, thresholds, demand, milestones, loan review, full amortization and state serialization."},
-      {"id": "tpx02a_trust", "command": ["@node", "tests/headless/tpx02a_trust.mjs"], "completion": "9 PX-02A trust checks passed", "minimum_pass_lines": 9, "timeout": 120, "evidence": "Late own-write and cross-writer conflict, save status, tutorial guidance and map picking"},
-      {"id":"tbf02_traffic", "command":["@node","tests/headless/tbf02_traffic.mjs"], "completion":"ALL PASS: BF-02 traffic deadlock correction", "minimum_pass_lines":8, "timeout":240, "evidence":"Exact five-floor standard-gate Day 30 replay, production save load and Pause, mixed departure clearance for two orientations and three widths"},
-      {"id": "tbf01_designer", "command": ["@node", "tests/headless/tbf01.mjs", "designer"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Removal review replay, draft recovery, undo, scenario save and game reload"},
-      {"id": "tbf01_corral", "command": ["@node", "tests/headless/tbf01.mjs", "corral"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Parcel boundary and legal Cart Corral placement"},
-      {"id": "tbf01_traffic", "command": ["@node", "tests/headless/tbf01.mjs", "traffic"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Compact head-on turn and seeded demand with standard and split controls"},
-      {"id": "tbf01_elevator", "command": ["@node", "tests/headless/tbf01.mjs", "elevator"], "completion": "ALL PASS: BF-01 release blockers", "minimum_pass_lines": 1, "timeout": 240, "evidence": "Occupied elevator rescue, cart and state continuity through faults and reload"},
-      {"id": "tgate_pricing", "command": ["@node", "tests/headless/tgate_pricing.mjs"], "completion": "ALL PASS: Gate pricing correction", "minimum_pass_lines": 6, "timeout": 120, "evidence": "Width-specific gate quote, display, charge, stored refunds and scenario affordability"},
-      {"id": "tfivefloor", "command": ["@node", "tests/headless/tfivefloor.mjs"], "completion": "ALL PASS: Five-floor construction, freight and balancing", "minimum_pass_lines": 5, "timeout": 180, "evidence": "Five-floor native construction, phased expansion, cart journeys, elevator capacity and paired economy"},
-      {"id": "tdesigner", "command": ["@node", "tests/headless/tdesigner.mjs"], "completion": "ALL PASS: 19 integrated Designer native groups", "minimum_pass_lines": 19, "timeout": 120, "evidence": "Integrated authoring, isolated saves, construction replay and real matched rent sensitivity"},
-      {"id": "tsdk01", "command": ["@node", "tests/headless/tsdk01.mjs"], "completion": "ALL PASS: SDK-01 layout, catalogue, construction and simulation", "minimum_pass_lines": 5, "timeout": 120, "evidence": "SDK generators, exact catalogue replay, paid office expansion, gate spans and save parity"},
-      {"id": "tarchitectural_buildout", "command": ["@node", "tests/headless/tarchitectural_buildout.mjs"], "completion": "PASS climate seed .*", "minimum_pass_lines": 6, "timeout": 400, "evidence": "Operating buildout openings and funded wins across strategies and seeds"},
-      {"id": "tredevelopment_yards", "command": ["@node", "tests/headless/tredevelopment_yards.mjs"], "completion": "PASS chainnextdoor normal construction and commissioning .*", "minimum_pass_lines": 4, "timeout": 240, "evidence": "Storm and Chain traffic, public access and funded expansion"},
-      {"id": "tfo1", "command": ["@node", "tests/headless/tfo1.mjs"], "completion": "ALL PASS: FO-1 model, replay, saves and tutorial", "minimum_pass_lines": 9, "timeout": 180, "evidence": "FO-1 isolated native qualification"},
-      {"id": "tfo1_traffic", "command": ["@node", "tests/headless/tfo1_traffic.mjs"], "completion": "ALL PASS: FO-1 traffic fixtures", "minimum_pass_lines": 9, "timeout": 180, "evidence": "FO-1 isolated native qualification"},
-      {"id": "tfo1_render", "command": ["@node", "tests/headless/tfo1_render.mjs"], "completion": "ALL PASS: FO-1 CPU scene fixtures", "minimum_pass_lines": 8, "timeout": 180, "evidence": "FO-1 isolated native qualification"},
-      {"id":"tpi03a", "command":["@node","tests/headless/tpi03a.mjs"], "completion":"17 PI-03A focused groups passed", "minimum_pass_lines":17, "timeout":180, "evidence":"Native valuation, company settlement, save and goal paths; UI is stubbed", "scope":"PI-03A Revision 2 property sales and capital recycling"},
+      {
+        "id": "tbugfix_pass1",
+        "command": [
+          "@node",
+          "tests/headless/tbugfix_pass1.mjs"
+        ],
+        "completion": "PASS tbugfix_pass1 \\(4/4\\)",
+        "minimum_pass_lines": 5,
+        "evidence": "Pass 1 bugfix regressions (sandbox goal None highlight, sticky launch bar ordering, title multi-line alignment, phone Desk height)",
+        "timeout": 30
+      },
+      {
+        "id": "townership_journey",
+        "command": [
+          "@node",
+          "tests/headless/townership_journey.mjs"
+        ],
+        "completion": "PASS actual porter walks, retrieves and returns selected cart without changing cash or home",
+        "minimum_pass_lines": 4,
+        "timeout": 60,
+        "evidence": "Real built stations, route-aware cart pickup and return, paused reload, bounded stock reroute, comparable recovery ordering and real porter return."
+      },
+      {
+        "id": "townership_court",
+        "command": [
+          "@node",
+          "tests/headless/townership_court.mjs"
+        ],
+        "completion": "PASS sheltered foot traffic and bounded staff cleaning preference",
+        "minimum_pass_lines": 2,
+        "timeout": 60,
+        "evidence": "Canopy construction, wet and dry bay choice, occupancy fallback, interior leasing, reload, traffic dirt and equal-priority cleaning order."
+      },
+      {
+        "id": "townership_worksite",
+        "command": [
+          "@node",
+          "tests/headless/townership_worksite.mjs"
+        ],
+        "completion": "PASS normal construction, real lease cash, read-only outcome and exact save restoration",
+        "minimum_pass_lines": 2,
+        "timeout": 60,
+        "evidence": "Read-only staged drive-up construction, waiting precedence, all door directions, physical footprints, normal opening, charge, real lease and save restoration."
+      },
+      {
+        "id": "townership_frontage",
+        "command": [
+          "@node",
+          "tests/headless/townership_frontage.mjs"
+        ],
+        "completion": "PASS natural inquiry day [0-9]+ exact build, no reservation or prospect/RNG change, replay, story and reload, normal opening",
+        "minimum_pass_lines": 2,
+        "timeout": 180,
+        "evidence": "Existing and ordered drive-aisle bank preview, natural additional-unit request, exact capex, no reservation or altered prospect count, story history and normal opening after reload."
+      },
+      {
+        "id": "thygiene",
+        "command": [
+          "@node",
+          "tests/headless/thygiene.mjs"
+        ],
+        "completion": "ALL PASS: Hygiene",
+        "minimum_pass_lines": 2,
+        "timeout": 30,
+        "evidence": "Boot script and CSP digest, font and gesture source contracts. Browser enforcement tested separately."
+      },
+      {
+        "id": "townership",
+        "command": [
+          "@node",
+          "tests/headless/townership.mjs"
+        ],
+        "completion": "ALL PASS: Ownership",
+        "minimum_pass_lines": 5,
+        "timeout": 90,
+        "evidence": "GP-CAPITAL-01 controlled Starter decisions, pure quotes, constraints and two-site sale window reconciliation"
+      },
+      {
+        "id": "tmghub8",
+        "command": [
+          "@node",
+          "tests/headless/tmghub8.mjs",
+          "@export:ef578079f9a9d36cadbeb96968ba58ef71940900"
+        ],
+        "completion": "ALL PASS: 12 welcome groups",
+        "minimum_pass_lines": 12,
+        "timeout": 600,
+        "evidence": "Starter lease, rescheduled arrival, quiet daily equivalence, claims, staff coverage, stale terms, rollover, save and Pause, interior turnover and cart, replicated property contention."
+      },
+      {
+        "id": "tmghub7",
+        "command": [
+          "@node",
+          "tests/headless/tmghub7.mjs",
+          "@export:5776fbd01c86decb5c0dc140b3492021bddb94e9"
+        ],
+        "completion": "ALL PASS: 12 moving groups",
+        "minimum_pass_lines": 12,
+        "timeout": 600,
+        "evidence": "Real starter visitor jobs, layout validation, labor and consent, transfer rollback and billing, reload and cart return, accelerated staff, 14-day unattended comparison to MG-HUB-6."
+      },
+      {
+        "id": "tmghub6",
+        "command": [
+          "@node",
+          "tests/headless/tmghub6.mjs",
+          "@export:59d6f2b9eda6685bf9a38aa370939904e1602096"
+        ],
+        "completion": "ALL PASS: 12 tenant relationship groups",
+        "minimum_pass_lines": 12,
+        "timeout": 600,
+        "evidence": "Native real starter move-out and rent requests, service priority, single settlement, cancellation, stale terms, Manager delegation, reload and 55 days of unattended pricing vs MG-HUB-5."
+      },
+      {
+        "id": "tmghub2_moveout",
+        "command": [
+          "@node",
+          "tests/headless/tmghub2_moveout.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 11\\ MG\\-HUB\\-2\\ move\\-out\\ groups",
+        "minimum_pass_lines": 11,
+        "timeout": 600,
+        "evidence": "Native Sim: the MG-HUB-2 Immersive Move-Out Turnaround plan is read-only and deterministic from the real unit and move-out (size, access, climate, days vacant, tenancy length, facility cleanliness), never the sim RNG; leftovers to throw out appear only after a genuine tenant move-out of a still-vacant unit, derived from records the game already saves with no new save fields (auction clean-outs, re-leased, ready and seeded units, and a tampered record, have none); completion settles exactly once through mg01Finish; Leave refunds hours and the job resumes with the same plan; a saved claim is released on load and its token refused; hand-off to staff releases the claim and assigns a free Porter through delegateTask or returns the job to the queue; money, rent, RNG, clock and speed untouched, and only the cleanliness experience may change, by exactly the reported MG-HUB-2R reward; Pause-safe. No rendered claim."
+      },
+      {
+        "id": "tmghub2r_reward",
+        "command": [
+          "@node",
+          "tests/headless/tmghub2r_reward.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 7\\ MG\\-HUB\\-2R\\ reward\\ groups",
+        "minimum_pass_lines": 7,
+        "timeout": 600,
+        "evidence": "Native Sim: MG-HUB-2R capped reputation reward with the owner-approved values: +0.03 cleanliness experience for a genuine move-out turnaround the Owner personally completes (mg01Finish), partial up to and never above 0.95, at most +0.06 in any rolling 30 game days (reopens on day 31), tenancy of at least one month (unknown tenancy gives nothing), exactly once; nothing for Leave, reload, repeat Finish, hand-off, staff or vendor completion, auction clean-outs or seeded jobs; no cash, ledger, rent, RNG or other experience change; the rolling-cap history state.mg01.rw persists across save/load, a save without it loads empty and malformed history is sanitized. No rendered claim."
+      },
+      {
+        "id": "tmghub2s_elig",
+        "command": [
+          "@node",
+          "tests/headless/tmghub2s_elig.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 7\\ MG\\-HUB\\-2S\\ eligibility\\ groups",
+        "minimum_pass_lines": 7,
+        "timeout": 600,
+        "evidence": "Native Sim: MG-HUB-2S bounded eligibility review of the MG-HUB-2R reward: a same-day renovation (split or climate) that replaces a genuine move-out job is renovation-generated and earns nothing; tenancy comes only from the unit's own lease (its recorded start; MG-HUB-2T) and never from the customer account's since time (aged-out record, multi-unit customer, another lease's record); the rolling-cap history loses no legitimate in-window entry on load (partial amounts, same-day entries, boundary days, 24 small entries, future-dated junk); disposal authority and its wording are unchanged and limited to genuine vacated units. No rendered claim."
+      },
+      {
+        "id": "tmghub2t_lease",
+        "command": [
+          "@node",
+          "tests/headless/tmghub2t_lease.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 6\\ MG\\-HUB\\-2T\\ lease\\-start\\ groups",
+        "minimum_pass_lines": 6,
+        "timeout": 600,
+        "evidence": "Native Sim: MG-HUB-2T lease-start tenancy for the move-out reward: the lease's own start day is recorded on its lease_closed event at close, so tenants already renting at game start qualify after a month; each unit of a multiple-unit customer uses its own lease (a new 10-day lease of an old customer does not qualify); under a month, unknown, future or malformed start gives nothing with the plain reason; the customer account since time is never used; the recorded start survives save/load mid-job and after close with settlement still exactly once; approved values, cap, ceiling, renovation exclusion and the unchanged leftovers plan are preserved. No rendered claim."
+      },
+      {
+        "id": "tmghub2t_shim",
+        "command": [
+          "@node",
+          "tests/headless/tmghub2t_shim.mjs",
+          "@export:df4070322eb09a5e4eaeb2f836d188fb70a2a216"
+        ],
+        "completion": "ALL\\ PASS:\\ 4\\ MG\\-HUB\\-2T\\ shim\\ scope\\ checks",
+        "minimum_pass_lines": 4,
+        "timeout": 600,
+        "evidence": "Native Sim against an export of master df40703: with the MG-HUB-2T legacy shim off, the only differences from df40703 over three 60-day scripted runs (Owner, Porter, an auction close) are events[].start on non-auction lease_closed records; with the shim on the full state is byte-identical to df40703; the shim removes nothing else and restores endLease. Justifies the one-line shim import added to 13 historical byte-identity tests. No rendered claim."
+      },
+      {
+        "id": "tmghub4_maint",
+        "command": [
+          "@node",
+          "tests/headless/tmghub4_maint.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 15\\ MG\\-HUB\\-4\\ maintenance\\ groups",
+        "minimum_pass_lines": 15,
+        "timeout": 900,
+        "evidence": "Native Sim, unshimmed (MG-HUB-4 Maintenance Service on): MG-07 roll-up door wear per open/close cycle with rain and heavy-use drivers, jams found only by the unit's own tenant on a routine access visit (hash chance growing with wear, no RNG draw, never in guided play, at most 2 open and one new per 6 days per property); a jammed door turns routine visits away, forces move-ins/outs slowly and costs the tenant 0.02 satisfaction a day up to 0.10; natural routes on fresh games for a door jam (Sandbox / Business / Starter), a worn gate keypad (MG-08), a degraded light (MG-09) and an elevator (freightlift, diagnosis then vendor); the hands-on claim is exclusive, books Owner hours once, settles once through finishTask with no cash, reputation, RNG or clock change and leaves the same state as the normal Owner path; Leave and reload release and refund; finish revalidates power, fault, construction, target and token; unpowered healthy gates, lights and elevators get a power message instead of a useless repair job; the Owner preventive-service loophole is closed (quick service under pressure); capacity, takeover, save round-trip and occupancy changes. No rendered claim."
+      },
+      {
+        "id": "tmghub5r3_leasing",
+        "command": [
+          "@node",
+          "tests/headless/tmghub5r3_leasing.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 10\\ MG\\-HUB\\-5R3\\ leasing\\ groups",
+        "minimum_pass_lines": 10,
+        "timeout": 900,
+        "evidence": "Native Sim: MG-HUB-5R3 The Art of Leasing (MG-03 consultation, MG-04 tour and sales conversation) as an Owner takeover of one genuine counter prospect: registry (25 IDs; MG-03/MG-04 live); quoted price rechecked before signing (a changed ask is refused with no draw, requote signs at exactly the quote); one conversion score (Sim.leaseChance) for the counter decision and the consultation, settling penalty kept; suitability (within one size of the need, ready, not leased) at tour, quote and signing; GDD 26 two-bedroom need compared with the offered unit (cramped consequence); takeover before or during the Owner's service holds that service, books counter minutes once, hand-back returns it to normal service; tour precedes quote; exactly-once settlement; save/load mid-flow; Pause. No rendered claim."
+      },
+      {
+        "id": "tmghub5r3_r1r2_carryover",
+        "command": [
+          "@node",
+          "tests/headless/tmghub5r3_r1r2_carryover.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 11\\ MG\\-HUB\\-5R3\\ R1/R2\\ carry\\-over\\ groups",
+        "minimum_pass_lines": 11,
+        "timeout": 900,
+        "evidence": "Native Sim: every assertion of the inherited MG-HUB-5R1 and MG-HUB-5R2 leasing tests (R1.1-R1.5, R2.1-R2.6) carried over one-to-one against the corrected leasing API (R1.4 follows R2: every genuine prospect counted exactly once). No rendered claim."
+      },
+      {
+        "id": "tmghub5r3_identity",
+        "command": [
+          "@node",
+          "tests/headless/tmghub5r3_identity.mjs",
+          "@export:5b1547178e830dde342b95dd92cb9cf01b4e1313"
+        ],
+        "completion": "ALL\\ PASS:\\ 3\\ MG\\-HUB\\-5R3\\ identity\\ groups",
+        "minimum_pass_lines": 3,
+        "timeout": 900,
+        "evidence": "Native Sim against an export of released master 5b15471: with the leasing consultation never started, Sandbox/Business/Starter (45 days) and two Maple games (30 days) are byte-identical to 5b15471 in whole saved state every day. No rendered claim."
+      },
+      {
+        "id": "tmghub4_shim",
+        "command": [
+          "@node",
+          "tests/headless/tmghub4_shim.mjs",
+          "@export:721c7a4f039754dbf1d70df3bae214b3545c5fa5"
+        ],
+        "completion": "ALL\\ PASS:\\ 3\\ MG\\-HUB\\-4\\ shim\\ scope\\ checks",
+        "minimum_pass_lines": 3,
+        "timeout": 900,
+        "evidence": "Native Sim against an export of master 721c7a4: with the MG-HUB-4 legacy shim on (maintenance changes off) the full state is byte-identical to 721c7a4 after four scripted 120-day runs (Maple 17, 5150 with a Porter, 23; fresh Sandbox / Business / Starter); with it off every run matches 721c7a4 hour by hour, door records aside, until the first MG-HUB-4 event (a door jam on days 67-85); the shim is one exported switch and restores it. Justifies the one-line shim import added to 19 historical byte-identity / fixed-trajectory tests. No rendered claim."
+      },
+      {
+        "id": "tgpms01_milestone",
+        "command": [
+          "@node",
+          "tests/headless/tgpms01_milestone.mjs"
+        ],
+        "completion": "9\\ GP\\-MILESTONE\\-01\\ career\\ recognition\\ test\\ groups\\ passed",
+        "minimum_pass_lines": 9,
+        "timeout": 600,
+        "evidence": "native production portfolioCareer/syncTier/saveJSON (main.js game object), recordCareerCrossing/companyGoals, careerrecord.js, UI showPendingCareerMoment/showCareerMoment/showCareerStory/growthSheet/pauseForPopup/resumePopup with DOM stubbed; real sandbox, Free Build, Maple tutorial and Career-mode sims; byte-identical twin runs with and without recognition; no rendered or physical-device claim",
+        "scope": "GP-MILESTONE-01: each operator tier and the Magnate Summit recorded once at the hourly crossing with real figures; joint crossings; exactly once across save/load; silent catch-up for saves already past tiers and sandbox-granted tiers; Free Build/Creative/tutorial exclusion; dismiss and re-view from Career story and Growth > Progress; manual Pause kept; Career-mode chapter preserved; play continues after Magnate; no economic effect"
+      },
+      {
+        "id": "tmghub3_lostkey",
+        "command": [
+          "@node",
+          "tests/headless/tmghub3_lostkey.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 13\\ MG\\-HUB\\-3\\ lost\\-key\\ groups",
+        "minimum_pass_lines": 13,
+        "timeout": 600,
+        "evidence": "Native Sim, unshimmed (lost-key generation on): MG-02 Lost-Key Service requests arise only from a genuine routine access visit of the unit's own tenant (natural route: fresh Sandbox / Business / Starter, Day 5, Unit 1016), never in guided play, one at a time, not the same lease within 90 days, with no RNG draw; overlocked, past-due, ended, moving-out, vacant and mismatched targets are refused; booking makes one 0.5h Owner/Tech job with no vendor or fee; the hands-on claim is exclusive (MG-10 cannot release or finish it), books Owner hours once, settles exactly once through finishTask with no cash, reputation, RNG or clock change and leaves the same lockout state as Send Owner or a Tech; Leave, reload and mid-job request changes release the claim with hours refunded; the sweep withdraws stale jobs; no save field until the first lockout. No rendered claim."
+      },
+      {
+        "id": "tmghub3_shim",
+        "command": [
+          "@node",
+          "tests/headless/tmghub3_shim.mjs",
+          "@export:07a62bb05ef7ead2d4b30af389d030d031fd79a4"
+        ],
+        "completion": "ALL\\ PASS:\\ 3\\ MG\\-HUB\\-3\\ shim\\ scope\\ checks",
+        "minimum_pass_lines": 3,
+        "timeout": 600,
+        "evidence": "Native Sim against an export of master 07a62bb: with the MG-HUB-3 legacy shim on (lost-key generation off) the full state is byte-identical to 07a62bb after four scripted runs (Maple 17, 5150 with a Porter, 23 for 60 days; fresh Sandbox / Business / Starter for 45 days); with it off every run matches 07a62bb hour by hour until the first lost-key report; the shim is one exported switch and restores it. Justifies the one-line shim import added to 26 historical byte-identity / fixed-trajectory tests. No rendered claim."
+      },
+      {
+        "id": "tmghub1_hub",
+        "command": [
+          "@node",
+          "tests/headless/tmghub1_hub.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 13\\ MG\\-HUB\\-1\\ hub\\ groups",
+        "minimum_pass_lines": 13,
+        "timeout": 600,
+        "required_files": [
+          "tests/fixtures/mghub1/catalogue_names.txt"
+        ],
+        "evidence": "Native Sim: the Activity Hub registry holds all 25 D-03 catalogue IDs in order (MG-01 and MG-10 live); MG-10 Cart Roundup claims only genuine, available stray-cart jobs with Owner hours and a route, never in the tutorial or a lesson; the claim is exclusive (Send Owner, delegation, vendors and Porters refused) and books the job's hours as Send Owner; leave returns the job and cart unchanged with hours refunded; a saved claim is released on load and when the Owner leaves; completion settles exactly once through finishTask (cart home and repaired, work report) across three seeds, with money, rent, RNG, reputation and the clock untouched; tokens from another property or a finished job are refused; save/reload continues identically; Porter cart recovery and its policy are unchanged; every stray cart and corral is reachable on SST's walk graph with a cart; MG-HUB-1R1 vibration preference defaults on, can be turned off, normalizes stored values and is never saved with a property; a cart job the Owner picked up but has not started can be taken over by hand with hours booked once, while Porter-held and started jobs stay refused. No rendered claim."
+      },
+      {
+        "id": "tgp12_refinement",
+        "command": [
+          "@node",
+          "tests/headless/tgp12_refinement.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 10\\ GP\\-12\\ refinement\\ groups",
+        "minimum_pass_lines": 10,
+        "timeout": 900,
+        "evidence": "Native Sim: management decisions can be set aside (Not now) for a 30-day review interval, return early on material change (a new size sells out or the measure doubles) and can be brought back; acting on one (rent review, building units, credit repayment, upstairs pricing switch) is recognised and rests it; the monthly report counts only new decisions; lifecycle state saves, reloads and continues identically and works while paused; the reported Go Vertical seed 5150 upstairs-discount second-lift loss now wins under GV-02; the Maple Turnaround card matches its real start."
+      },
+      {
+        "id": "tgp11_management",
+        "command": [
+          "@node",
+          "tests/headless/tgp11_management.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 12\\ GP\\-11\\ management\\ groups",
+        "minimum_pass_lines": 12,
+        "timeout": 900,
+        "evidence": "Native Sim: monthly review explains cash in/out, construction and loan flows, available cash and why lease rent changed, recorded and saved; at most three read-only management decisions (rent review, sold-out growth, loan prepayment, upstairs pricing) only when real and suppressed by tutorial, creative and standing policies; Maple settled-demand and scenario market notes; opt-in standing answers for move-out and sizing requests act once per tenant through the existing actions with the default unchanged; upstairs units keep the accepted ground-floor rent and convenience factor by default, with the market's upper-floor discount as a saved opt-in that caps quotes, rent reviews and lease proposals; Cedar access priority instead of preparation; save/reload continues identically."
+      },
+      {
+        "id": "tgp10_immersion",
+        "command": [
+          "@node",
+          "tests/headless/tgp10_immersion.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 7\\ GP\\-10\\ immersion\\ groups",
+        "minimum_pass_lines": 7,
+        "timeout": 600,
+        "evidence": "CPU renderer scene construction (no rendered/GPU claim): five new scenario settings off the parcel with an open foreground, no shadow draws, bounded batches, deterministic, distinct and derived from the scenario id; default backdrop groves with no far scatter; listing tree species and the Willow creek; land-tinted haze and windows lit only after dark; property name on the office board and building sign; OPEN/CLOSED sign and evening glow from counter hours and opening, read-only; every 4aee584 static mesh and pickable object still built."
+      },
+      {
+        "id": "tgp09_scenario_career",
+        "command": [
+          "@node",
+          "tests/headless/tgp09_scenario_career.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 8\\ GP\\-09\\ scenario\\ and\\ career\\ groups",
+        "minimum_pass_lines": 8,
+        "timeout": 900,
+        "evidence": "Production main.js company in a VM: four ordinary listings offered together at their own prices against the accepted Oak Ridge day price; previews read-only and Pause-safe; each purchase delivers exactly the reviewed tenancy, rent, preparation, repairs and gate condition; out-of-order purchases, owned listings refused, no-site calls keep the accepted order; Oak Ridge, Juniper and catalogue Vertical/Climate starts byte-identical to 749dea1; save/reload continues identically; the Growth decision compares listings without picking one; per-run Vertical/Climate starting conditions; unmet goals never display as their target."
+      },
+      {
+        "id": "tgp08_daily_ops",
+        "command": [
+          "@node",
+          "tests/headless/tgp08_daily_ops.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 10\\ GP\\-08\\ daily\\ operations\\ groups",
+        "minimum_pass_lines": 10,
+        "timeout": 600,
+        "evidence": "Native Sim: today's priorities are read-only (Pause-safe) and rank access failures, owner decisions, legal collection dates, preparation shoppers asked for, wear before failure (Owner-coverable without a Tech; HVAC/elevator Tech-only, never vendor-escalated), sold-out sizes priced near market, late accounts and idle paid staff, each with one existing action; the Manager's daily round acts only inside its remit at 9 AM and 2 PM, charges its own minutes once per round and stops when its policy is off; tenant service requests arise only from a real fixable fault, answers set job priority and tenant satisfaction, cooldown holds, a Clerk answers routine ones, none in the tutorial; move-out reasons follow the hazard factors without a random draw; team load measures minutes against paid hours; property pulse and company attention carry only failures and legal dates; save/reload continues identically."
+      },
+      {
+        "id": "tgp07_seasons",
+        "command": [
+          "@node",
+          "tests/headless/tgp07_seasons.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 9\\ GP\\-07\\ seasons\\ and\\ weather\\ groups",
+        "minimum_pass_lines": 9,
+        "timeout": 600,
+        "evidence": "Native Sim, seasons model and CPU renderer: calendar; established daily rain chain kept outside open-market play and its 17.9% yearly wet share kept in every region; regional kinds stay in the saved wet/dry class; per-size seasonal mix, visit curve and climate share preserve annual means; GP-07R1 weather moves no demand: storms leave walk-in, online and visit counts unchanged and only delay arrivals past the storm, with storm stories the next day and no catch-up; open-market saves keep only the storm flags and drop an earlier backlog; save/reload continues identically; tutorial and scenarios unshaped; reasons never saved; presentation never mutates the simulation under Pause; daylight, fog bounds, snow, foliage and umbrellas."
+      },
+      {
+        "id": "tgp06r1",
+        "command": [
+          "@node",
+          "tests/headless/tgp06r1.mjs"
+        ],
+        "completion": "ALL PASS: 4 GP-06R1 groups",
+        "minimum_pass_lines": 4,
+        "timeout": 120,
+        "evidence": "Multi-property development funding, exact cents and reserves, stale review rejection, paired ledger and save-state reconstruction."
+      },
+      {
+        "id": "tgp06",
+        "command": [
+          "@node",
+          "tests/headless/tgp06.mjs"
+        ],
+        "completion": "ALL PASS: 4 GP-06 groups",
+        "minimum_pass_lines": 4,
+        "timeout": 120,
+        "evidence": "Read-only recurring finance, endgame capacity and bounded routine visits."
+      },
+      {
+        "id": "tgp05",
+        "command": [
+          "@node",
+          "tests/headless/tgp05.mjs"
+        ],
+        "completion": "ALL PASS: 4 GP-05 groups",
+        "minimum_pass_lines": 4,
+        "timeout": 120,
+        "evidence": "Bounded career demand, staffing and access diagnostics, and vacancy planning for separate ambitions."
+      },
+      {
+        "id": "tgp04",
+        "command": [
+          "@node",
+          "tests/headless/tgp04.mjs"
+        ],
+        "completion": "ALL PASS: 3 GP-04 groups",
+        "minimum_pass_lines": 3,
+        "timeout": 120,
+        "evidence": "Reviewed surplus transfers, exact cents and reserves, stale quotes, acquisition funding and separate career ambitions."
+      },
+      {
+        "id": "tgp03",
+        "command": [
+          "@node",
+          "tests/headless/tgp03.mjs"
+        ],
+        "completion": "ALL PASS: 3 GP-03 groups",
+        "minimum_pass_lines": 3,
+        "timeout": 120,
+        "evidence": "Bounded freight pickup, priority and capacity, comparable operating results, recorded principal and reserve review."
+      },
+      {
+        "id": "tgp02",
+        "command": [
+          "@node",
+          "tests/headless/tgp02.mjs"
+        ],
+        "completion": "ALL PASS: 6 GP-02 groups",
+        "minimum_pass_lines": 6,
+        "timeout": 360,
+        "required_files": [
+          "tests/fixtures/gp02/large-facility.json"
+        ],
+        "evidence": "Native staged building, refusal, save restoration, affordability and demand, working freight redundancy, paired 185-unit simulations and existing ambitions. Rendered browser evidence separate."
+      },
+      {
+        "id": "tgp01",
+        "command": [
+          "@node",
+          "tests/headless/tgp01.mjs"
+        ],
+        "completion": "5 GP-01 groups passed",
+        "minimum_pass_lines": 5,
+        "timeout": 120,
+        "evidence": "Current career eligibility, thresholds, demand, milestones, loan review, full amortization and state serialization."
+      },
+      {
+        "id": "tpx02a_trust",
+        "command": [
+          "@node",
+          "tests/headless/tpx02a_trust.mjs"
+        ],
+        "completion": "9 PX-02A trust checks passed",
+        "minimum_pass_lines": 9,
+        "timeout": 120,
+        "evidence": "Late own-write and cross-writer conflict, save status, tutorial guidance and map picking"
+      },
+      {
+        "id": "tbf02_traffic",
+        "command": [
+          "@node",
+          "tests/headless/tbf02_traffic.mjs"
+        ],
+        "completion": "ALL PASS: BF-02 traffic deadlock correction",
+        "minimum_pass_lines": 8,
+        "timeout": 240,
+        "evidence": "Exact five-floor standard-gate Day 30 replay, production save load and Pause, mixed departure clearance for two orientations and three widths"
+      },
+      {
+        "id": "tbf01_designer",
+        "command": [
+          "@node",
+          "tests/headless/tbf01.mjs",
+          "designer"
+        ],
+        "completion": "ALL PASS: BF-01 release blockers",
+        "minimum_pass_lines": 1,
+        "timeout": 240,
+        "evidence": "Removal review replay, draft recovery, undo, scenario save and game reload"
+      },
+      {
+        "id": "tbf01_corral",
+        "command": [
+          "@node",
+          "tests/headless/tbf01.mjs",
+          "corral"
+        ],
+        "completion": "ALL PASS: BF-01 release blockers",
+        "minimum_pass_lines": 1,
+        "timeout": 240,
+        "evidence": "Parcel boundary and legal Cart Corral placement"
+      },
+      {
+        "id": "tbf01_traffic",
+        "command": [
+          "@node",
+          "tests/headless/tbf01.mjs",
+          "traffic"
+        ],
+        "completion": "ALL PASS: BF-01 release blockers",
+        "minimum_pass_lines": 1,
+        "timeout": 240,
+        "evidence": "Compact head-on turn and seeded demand with standard and split controls"
+      },
+      {
+        "id": "tbf01_elevator",
+        "command": [
+          "@node",
+          "tests/headless/tbf01.mjs",
+          "elevator"
+        ],
+        "completion": "ALL PASS: BF-01 release blockers",
+        "minimum_pass_lines": 1,
+        "timeout": 240,
+        "evidence": "Occupied elevator rescue, cart and state continuity through faults and reload"
+      },
+      {
+        "id": "tgate_pricing",
+        "command": [
+          "@node",
+          "tests/headless/tgate_pricing.mjs"
+        ],
+        "completion": "ALL PASS: Gate pricing correction",
+        "minimum_pass_lines": 6,
+        "timeout": 120,
+        "evidence": "Width-specific gate quote, display, charge, stored refunds and scenario affordability"
+      },
+      {
+        "id": "tfivefloor",
+        "command": [
+          "@node",
+          "tests/headless/tfivefloor.mjs"
+        ],
+        "completion": "ALL PASS: Five-floor construction, freight and balancing",
+        "minimum_pass_lines": 5,
+        "timeout": 180,
+        "evidence": "Five-floor native construction, phased expansion, cart journeys, elevator capacity and paired economy"
+      },
+      {
+        "id": "tdesigner",
+        "command": [
+          "@node",
+          "tests/headless/tdesigner.mjs"
+        ],
+        "completion": "ALL PASS: 19 integrated Designer native groups",
+        "minimum_pass_lines": 19,
+        "timeout": 120,
+        "evidence": "Integrated authoring, isolated saves, construction replay and real matched rent sensitivity"
+      },
+      {
+        "id": "tsdk01",
+        "command": [
+          "@node",
+          "tests/headless/tsdk01.mjs"
+        ],
+        "completion": "ALL PASS: SDK-01 layout, catalogue, construction and simulation",
+        "minimum_pass_lines": 5,
+        "timeout": 120,
+        "evidence": "SDK generators, exact catalogue replay, paid office expansion, gate spans and save parity"
+      },
+      {
+        "id": "tarchitectural_buildout",
+        "command": [
+          "@node",
+          "tests/headless/tarchitectural_buildout.mjs"
+        ],
+        "completion": "PASS climate seed .*",
+        "minimum_pass_lines": 6,
+        "timeout": 400,
+        "evidence": "Operating buildout openings and funded wins across strategies and seeds"
+      },
+      {
+        "id": "tredevelopment_yards",
+        "command": [
+          "@node",
+          "tests/headless/tredevelopment_yards.mjs"
+        ],
+        "completion": "PASS chainnextdoor normal construction and commissioning .*",
+        "minimum_pass_lines": 4,
+        "timeout": 240,
+        "evidence": "Storm and Chain traffic, public access and funded expansion"
+      },
+      {
+        "id": "tfo1",
+        "command": [
+          "@node",
+          "tests/headless/tfo1.mjs"
+        ],
+        "completion": "ALL PASS: FO-1 model, replay, saves and tutorial",
+        "minimum_pass_lines": 9,
+        "timeout": 180,
+        "evidence": "FO-1 isolated native qualification"
+      },
+      {
+        "id": "tfo1_traffic",
+        "command": [
+          "@node",
+          "tests/headless/tfo1_traffic.mjs"
+        ],
+        "completion": "ALL PASS: FO-1 traffic fixtures",
+        "minimum_pass_lines": 9,
+        "timeout": 180,
+        "evidence": "FO-1 isolated native qualification"
+      },
+      {
+        "id": "tfo1_render",
+        "command": [
+          "@node",
+          "tests/headless/tfo1_render.mjs"
+        ],
+        "completion": "ALL PASS: FO-1 CPU scene fixtures",
+        "minimum_pass_lines": 8,
+        "timeout": 180,
+        "evidence": "FO-1 isolated native qualification"
+      },
+      {
+        "id": "tpi03a",
+        "command": [
+          "@node",
+          "tests/headless/tpi03a.mjs"
+        ],
+        "completion": "17 PI-03A focused groups passed",
+        "minimum_pass_lines": 17,
+        "timeout": 180,
+        "evidence": "Native valuation, company settlement, save and goal paths; UI is stubbed",
+        "scope": "PI-03A Revision 2 property sales and capital recycling"
+      },
       {
         "id": "tsave_name",
         "command": [
@@ -404,8 +954,28 @@
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
       },
-      {"id": "tcedar_driveway", "command": ["@node", "tests/headless/tcedar_driveway.mjs"], "completion": "8\\ Cedar\\ Damaged\\ Driveway\\ checks\\ passed\\ \\(stubbed\\ DOM,\\ not\\ Safari\\)", "minimum_pass_lines": 8, "timeout": 180, "evidence": "native UI methods over a stubbed DOM and renderer; rendered taps are covered by separate Playwright reruns; no physical-device claim"},
-      {"id": "tcedar_recovery", "command": ["@node", "tests/headless/tcedar_recovery.mjs"], "completion": "8\\ Cedar\\ recovery\\ progress\\ checks\\ passed\\ \\(stubbed\\ DOM,\\ not\\ Safari\\)", "minimum_pass_lines": 8, "timeout": 180, "evidence": "native UI methods over a stubbed DOM; display-only recovery progress from financialPosition; rendered layout covered by separate Playwright reruns; no physical-device claim"},
+      {
+        "id": "tcedar_driveway",
+        "command": [
+          "@node",
+          "tests/headless/tcedar_driveway.mjs"
+        ],
+        "completion": "8\\ Cedar\\ Damaged\\ Driveway\\ checks\\ passed\\ \\(stubbed\\ DOM,\\ not\\ Safari\\)",
+        "minimum_pass_lines": 8,
+        "timeout": 180,
+        "evidence": "native UI methods over a stubbed DOM and renderer; rendered taps are covered by separate Playwright reruns; no physical-device claim"
+      },
+      {
+        "id": "tcedar_recovery",
+        "command": [
+          "@node",
+          "tests/headless/tcedar_recovery.mjs"
+        ],
+        "completion": "8\\ Cedar\\ recovery\\ progress\\ checks\\ passed\\ \\(stubbed\\ DOM,\\ not\\ Safari\\)",
+        "minimum_pass_lines": 8,
+        "timeout": 180,
+        "evidence": "native UI methods over a stubbed DOM; display-only recovery progress from financialPosition; rendered layout covered by separate Playwright reruns; no physical-device claim"
+      },
       {
         "id": "tcomplaint_capacity",
         "command": [
@@ -552,7 +1122,7 @@
           "@node",
           "tests/headless/tfloor_view.mjs"
         ],
-        "completion": "PASS\\ fitted\\-out\\ F2:\\ actual\\ chooser\\ action,\\ F1\\ \u2192\\ F2\\ \u2192\\ F1\\ \u2192\\ Exterior,\\ light\\ visibility,\\ exact\\ state\\ preservation",
+        "completion": "PASS\\ fitted\\-out\\ F2:\\ actual\\ chooser\\ action,\\ F1\\ →\\ F2\\ →\\ F1\\ →\\ Exterior,\\ light\\ visibility,\\ exact\\ state\\ preservation",
         "minimum_pass_lines": 2,
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
@@ -1722,7 +2292,7 @@
         "minimum_pass_lines": 5,
         "timeout": 180,
         "evidence": "native player-build planning/commit, routing/reroute and production save codecs with disposable fixtures; rendered phone and physical Safari qualification separate",
-        "scope": "second-gate preview/purity, frontage/corner/overlap/third-gate rejection, exact cost/timing, Pause, registration/completion, two-gate routing, queued failure reroute, Save\u2192reload\u2192Continue"
+        "scope": "second-gate preview/purity, frontage/corner/overlap/third-gate rejection, exact cost/timing, Pause, registration/completion, two-gate routing, queued failure reroute, Save→reload→Continue"
       },
       {
         "id": "tgate_removal",
@@ -1840,35 +2410,199 @@
         "timeout": 180,
         "evidence": "native production saveCode/prepareLoad in a vm with real scenarios and goalMet; no rendered or physical-device claim",
         "scope": "Scenario goal comparisons survive current-build save/reload; prior-build saves are refused; non-scenario saves are untouched"
-      }
-    ,
-      {"id":"tinvestment_checkin","command":["@node","tests/headless/tinvestment_checkin.mjs"],"completion":"8 Investment Check-in focused checks passed","minimum_pass_lines":8,"timeout":120,"evidence":"native derived per-property construction group, lease totals, mixed product, demand windows, no state writes","scope":"IP-01 read-only presentation; no Safari claim"},
-      {"id":"tinvestment_results_pi01c","command":["@node","tests/headless/tinvestment_results_pi01c.mjs"],"completion":"20 PI-01C investment results checks passed","minimum_pass_lines":20,"timeout":180,"evidence":"native real-Sim record retention (pending orders, pruning, cancellations, surviving completed groups), build, lease, billing, collections, auction, loan, Company Goal credit, cancellation, removal, renovation, vertical fit-out, two properties and production save code","scope":"PI-01C observational construction cost and collected-rent records; no economy or transaction change; no Safari claim"}
-    ,
-      {"id":"tsb1_opening_guide","command":["@node","tests/headless/tsb1_opening_guide.mjs"],"completion":"18 checks passed","minimum_pass_lines":18,"timeout":180,"evidence":"native real-Sim empty-lot Business Sandbox built line (gate), drive, public Parking, public office and units through dispatch; full office position/rotation scans at each stage; production save JSON round trip","scope":"SB-1 revised for SL-1 (consolidated SL-1 spec §8): still-needed items in any order with tool buttons, legality unchanged at every scanned position, OFF-8 refusals, opening checklist accuracy, property opens; Maple frontage unaffected; changed from abaf108 because FCPR Rev 1 deleted the forced gate-first sequence (OFF-6); no rendered/Safari claim"}
-    ,
-      {"id":"tsb1_correction","command":["@node","tests/headless/tsb1_correction.mjs"],"completion":"11 SB-1 correction checks passed","minimum_pass_lines":11,"timeout":180,"evidence":"native real-Sim empty-lot Business Sandbox through dispatch, including reviewed Parking removals and disconnected/connected pending Parking","scope":"SB1-Q01/Q02 revised for SL-1: the Parking line and wait advice follow public-lot Parking reached from the street without a gate (SL-1 §8 items 3-4); changed from abaf108 because Parking reached through the gate is no longer the rule (R0); no legality, economy or simulation change; no rendered/Safari claim"}
-    ,
-      {"id":"tsecurity_line","command":["@node","tests/headless/tsecurity_line.mjs"],"completion":"23 security line checks passed","minimum_pass_lines":23,"timeout":600,"evidence":"native real-Sim empty-lot Business Sandbox through dispatch; routing graphs flood-filled with production vehNbr/pedNbr; 10-day runs","scope":"SL-1 rules (GAT-1/1a/5/8/9/10a/10b/11, OFF-8, UNT-7, SHL-5, DOR-6, Category 4 public-lot tools, OFF-9/10 as opening issues), cancel restore or GAT-10c keep with its before/after notice, removal keeps the line, invariants I1-I5 over depths 2/5/10, gate left/center/right, 1-2 gates, backed and gate-walk offices, saves, manual Pause, legacy-exception non-exploitability and boundary centralization; no rendered/Safari claim"}
-    ,
-      {"id":"tsecurity_line_order","command":["@node","tests/headless/tsecurity_line_order.mjs"],"completion":"9 security line build-order checks passed","minimum_pass_lines":9,"timeout":600,"evidence":"native real-Sim through dispatch; 30-day runs","scope":"Q12 gate-first, office-first and units-first reach Open with the same final layout (both staff forms); Q13 deep public lot, far Parking, corner gate and two gates open and run 30 days with prospects outside the yard"}
-    ,
-      {"id":"tsecurity_line_equiv","command":["@node","tests/headless/tsecurity_line_equiv.mjs"],"completion":"14 legacy equivalence fixtures passed","minimum_pass_lines":14,"timeout":600,"evidence":"saves, graph digests and 30-day daily state traces generated from the abaf108 tree by tests/fixtures/sl1/gen_abaf108_equiv.mjs, compared with the current build","scope":"I6/Q2: with the line unset or at the front row, every routing graph matches abaf108 edge for edge and 30-day traces are byte-identical on Sandbox (3 markets), legacy built and open saves, Free Build, acquired parcels, 5 classic scenarios and Maple frontage; a new yard office is refused"}
-    ,
-      {"id":"tregulations","command":["@node","tests/headless/tregulations.mjs"],"completion":"6 regulations register checks passed","minimum_pass_lines":6,"timeout":600,"evidence":"sweep of every construction tool over 9 fixtures with production plan()/planCore()","scope":"FCPR Rev 1 §6 REG-2 (a)-(d) and REG-3: every refusal and opening issue maps to a register entry of the right category; Category 2/3/4 never refuse a build plan; guidance never changes legality; SL-1 refusal IDs and limitation wording"}
-    ,
-      {"id":"tpricing_guidance","command":["@node","tests/headless/tpricing_guidance.mjs"],"completion":"11 pricing guidance focused checks passed","minimum_pass_lines":11,"timeout":120,"evidence":"native reworded saved price advice, stored report immutability, per-size 30-day activity counts, no state/Pause/RNG writes","scope":"Display-only pricing guidance; no economy change; no rendered/Safari claim"}
-    ,
-      {"id":"trn01_notice","command":["@node","tests/headless/trn01_notice.mjs"],"completion":"19\\ RN\\-01\\ focused\\ checks\\ passed","minimum_pass_lines":19,"timeout":120,"evidence":"native Sim rent notice, billing, customer response, delinquency/expiry, forecast, save/Pause, account independence","scope":"RN-01A–E isolated notice lifecycle; no rendered/browser/Safari or player acceptance claim"}
-    ,
-      {"id":"trn01_save","command":["@node","tests/headless/trn01_save.mjs"],"completion":"5\\ RN\\-01\\ production\\ save\\ checks\\ passed","minimum_pass_lines":5,"timeout":120,"evidence":"real game saveJSON, compressed and raw saveCode, prepareLoad/applyLoad with RN-01 notices, legacy optional fields, Pause and exact-once financial batch","scope":"production save migration and billing state for RN-01; native-only, no Safari or rendered device acceptance"}
-    ,
-      {"id":"tmg01_moveout","command":["@node","tests/headless/tmg01_moveout.mjs"],"completion":"11 MG-01 move-out focused checks passed","minimum_pass_lines":11,"timeout":120,"evidence":"native Sim make-ready jobs, Porter/Owner/vendor/delegation refusal, work report and Owner capacity, economy/RNG/Pause unchanged","scope":"MG-01 Move-Out Turnaround: genuine eligible jobs, one featured per five per property, exclusive Owner claim, leave/reload recovery, exactly-once completion; native only, no rendered/Safari claim"}
-    ,
-      {"id":"tmg01_save","command":["@node","tests/headless/tmg01_save.mjs"],"completion":"3 MG-01 production save checks passed","minimum_pass_lines":3,"timeout":120,"evidence":"real game saveJSON, raw and compressed saveCode, prepareLoad/applyLoad, two-property company, legacy save","scope":"production save handling for MG-01: in-progress claim released on load, single completion, per-property cadence; native only"},
-      {"id":"tgrowth_review","command":["@node","tests/headless/tgrowth_review.mjs"],"completion":"6 Growth review groups passed","minimum_pass_lines":6,"timeout":60,"evidence":"native Sim and retained Day 91 Maple fixtures","scope":"Growth Review next recommendations, operating faults, vacancies, placement, eligibility and repeat-read purity"},
-      {"id":"tcareer_opportunity","command":["@node","tests/headless/tcareer_opportunity.mjs"],"completion":"10 Career Business Opportunities checks passed","minimum_pass_lines":10,"timeout":120,"evidence":"native Sim natural graduated Maple demand, real UI Growth card and Explore build, production saveJSON/saveCode/prepareLoad/applyLoad, buildFacility and switchProperty, 10-day state parity","scope":"Career Business Opportunities Rev 1: derived read-only standard drive-up offer, eligibility incl. Career-root-only acquisitions, tap-time recheck, Pause, property isolation, nothing saved; D2 negative-funds warning with unchanged Confirm checks; native only, no rendered/Safari claim"},
-      {"id":"tplacement_visibility","command":["@node","tests/headless/tplacement_visibility.mjs"],"completion":"6 placement visibility checks passed","minimum_pass_lines":6,"timeout":180,"evidence":"native Sim natural Career/Comeback evidence, real UI recommendation previews and review render, CPU renderer camera math with stubbed panel measurements","scope":"Recommended-placement visibility: recommendation previews (Career opportunity, Comeback Yard opportunity, two-floor lesson) frame the suggestion and open a compact phone-portrait review; the retired first-gate suggestion (SL-1 D4) opens no review and no framing; Details/Peek/Confirm kept; no rendered/Safari claim"},
+      },
+      {
+        "id": "tinvestment_checkin",
+        "command": [
+          "@node",
+          "tests/headless/tinvestment_checkin.mjs"
+        ],
+        "completion": "8 Investment Check-in focused checks passed",
+        "minimum_pass_lines": 8,
+        "timeout": 120,
+        "evidence": "native derived per-property construction group, lease totals, mixed product, demand windows, no state writes",
+        "scope": "IP-01 read-only presentation; no Safari claim"
+      },
+      {
+        "id": "tinvestment_results_pi01c",
+        "command": [
+          "@node",
+          "tests/headless/tinvestment_results_pi01c.mjs"
+        ],
+        "completion": "20 PI-01C investment results checks passed",
+        "minimum_pass_lines": 20,
+        "timeout": 180,
+        "evidence": "native real-Sim record retention (pending orders, pruning, cancellations, surviving completed groups), build, lease, billing, collections, auction, loan, Company Goal credit, cancellation, removal, renovation, vertical fit-out, two properties and production save code",
+        "scope": "PI-01C observational construction cost and collected-rent records; no economy or transaction change; no Safari claim"
+      },
+      {
+        "id": "tsb1_opening_guide",
+        "command": [
+          "@node",
+          "tests/headless/tsb1_opening_guide.mjs"
+        ],
+        "completion": "18 checks passed",
+        "minimum_pass_lines": 18,
+        "timeout": 180,
+        "evidence": "native real-Sim empty-lot Business Sandbox built line (gate), drive, public Parking, public office and units through dispatch; full office position/rotation scans at each stage; production save JSON round trip",
+        "scope": "SB-1 revised for SL-1 (consolidated SL-1 spec §8): still-needed items in any order with tool buttons, legality unchanged at every scanned position, OFF-8 refusals, opening checklist accuracy, property opens; Maple frontage unaffected; changed from abaf108 because FCPR Rev 1 deleted the forced gate-first sequence (OFF-6); no rendered/Safari claim"
+      },
+      {
+        "id": "tsb1_correction",
+        "command": [
+          "@node",
+          "tests/headless/tsb1_correction.mjs"
+        ],
+        "completion": "11 SB-1 correction checks passed",
+        "minimum_pass_lines": 11,
+        "timeout": 180,
+        "evidence": "native real-Sim empty-lot Business Sandbox through dispatch, including reviewed Parking removals and disconnected/connected pending Parking",
+        "scope": "SB1-Q01/Q02 revised for SL-1: the Parking line and wait advice follow public-lot Parking reached from the street without a gate (SL-1 §8 items 3-4); changed from abaf108 because Parking reached through the gate is no longer the rule (R0); no legality, economy or simulation change; no rendered/Safari claim"
+      },
+      {
+        "id": "tsecurity_line",
+        "command": [
+          "@node",
+          "tests/headless/tsecurity_line.mjs"
+        ],
+        "completion": "23 security line checks passed",
+        "minimum_pass_lines": 23,
+        "timeout": 600,
+        "evidence": "native real-Sim empty-lot Business Sandbox through dispatch; routing graphs flood-filled with production vehNbr/pedNbr; 10-day runs",
+        "scope": "SL-1 rules (GAT-1/1a/5/8/9/10a/10b/11, OFF-8, UNT-7, SHL-5, DOR-6, Category 4 public-lot tools, OFF-9/10 as opening issues), cancel restore or GAT-10c keep with its before/after notice, removal keeps the line, invariants I1-I5 over depths 2/5/10, gate left/center/right, 1-2 gates, backed and gate-walk offices, saves, manual Pause, legacy-exception non-exploitability and boundary centralization; no rendered/Safari claim"
+      },
+      {
+        "id": "tsecurity_line_order",
+        "command": [
+          "@node",
+          "tests/headless/tsecurity_line_order.mjs"
+        ],
+        "completion": "9 security line build-order checks passed",
+        "minimum_pass_lines": 9,
+        "timeout": 600,
+        "evidence": "native real-Sim through dispatch; 30-day runs",
+        "scope": "Q12 gate-first, office-first and units-first reach Open with the same final layout (both staff forms); Q13 deep public lot, far Parking, corner gate and two gates open and run 30 days with prospects outside the yard"
+      },
+      {
+        "id": "tsecurity_line_equiv",
+        "command": [
+          "@node",
+          "tests/headless/tsecurity_line_equiv.mjs"
+        ],
+        "completion": "14 legacy equivalence fixtures passed",
+        "minimum_pass_lines": 14,
+        "timeout": 600,
+        "evidence": "saves, graph digests and 30-day daily state traces generated from the abaf108 tree by tests/fixtures/sl1/gen_abaf108_equiv.mjs, compared with the current build",
+        "scope": "I6/Q2: with the line unset or at the front row, every routing graph matches abaf108 edge for edge and 30-day traces are byte-identical on Sandbox (3 markets), legacy built and open saves, Free Build, acquired parcels, 5 classic scenarios and Maple frontage; a new yard office is refused"
+      },
+      {
+        "id": "tregulations",
+        "command": [
+          "@node",
+          "tests/headless/tregulations.mjs"
+        ],
+        "completion": "6 regulations register checks passed",
+        "minimum_pass_lines": 6,
+        "timeout": 600,
+        "evidence": "sweep of every construction tool over 9 fixtures with production plan()/planCore()",
+        "scope": "FCPR Rev 1 §6 REG-2 (a)-(d) and REG-3: every refusal and opening issue maps to a register entry of the right category; Category 2/3/4 never refuse a build plan; guidance never changes legality; SL-1 refusal IDs and limitation wording"
+      },
+      {
+        "id": "tpricing_guidance",
+        "command": [
+          "@node",
+          "tests/headless/tpricing_guidance.mjs"
+        ],
+        "completion": "11 pricing guidance focused checks passed",
+        "minimum_pass_lines": 11,
+        "timeout": 120,
+        "evidence": "native reworded saved price advice, stored report immutability, per-size 30-day activity counts, no state/Pause/RNG writes",
+        "scope": "Display-only pricing guidance; no economy change; no rendered/Safari claim"
+      },
+      {
+        "id": "trn01_notice",
+        "command": [
+          "@node",
+          "tests/headless/trn01_notice.mjs"
+        ],
+        "completion": "19\\ RN\\-01\\ focused\\ checks\\ passed",
+        "minimum_pass_lines": 19,
+        "timeout": 120,
+        "evidence": "native Sim rent notice, billing, customer response, delinquency/expiry, forecast, save/Pause, account independence",
+        "scope": "RN-01A–E isolated notice lifecycle; no rendered/browser/Safari or player acceptance claim"
+      },
+      {
+        "id": "trn01_save",
+        "command": [
+          "@node",
+          "tests/headless/trn01_save.mjs"
+        ],
+        "completion": "5\\ RN\\-01\\ production\\ save\\ checks\\ passed",
+        "minimum_pass_lines": 5,
+        "timeout": 120,
+        "evidence": "real game saveJSON, compressed and raw saveCode, prepareLoad/applyLoad with RN-01 notices, legacy optional fields, Pause and exact-once financial batch",
+        "scope": "production save migration and billing state for RN-01; native-only, no Safari or rendered device acceptance"
+      },
+      {
+        "id": "tmg01_moveout",
+        "command": [
+          "@node",
+          "tests/headless/tmg01_moveout.mjs"
+        ],
+        "completion": "11 MG-01 move-out focused checks passed",
+        "minimum_pass_lines": 11,
+        "timeout": 120,
+        "evidence": "native Sim make-ready jobs, Porter/Owner/vendor/delegation refusal, work report and Owner capacity, economy/RNG/Pause unchanged",
+        "scope": "MG-01 Move-Out Turnaround: genuine eligible jobs, one featured per five per property, exclusive Owner claim, leave/reload recovery, exactly-once completion; native only, no rendered/Safari claim"
+      },
+      {
+        "id": "tmg01_save",
+        "command": [
+          "@node",
+          "tests/headless/tmg01_save.mjs"
+        ],
+        "completion": "3 MG-01 production save checks passed",
+        "minimum_pass_lines": 3,
+        "timeout": 120,
+        "evidence": "real game saveJSON, raw and compressed saveCode, prepareLoad/applyLoad, two-property company, legacy save",
+        "scope": "production save handling for MG-01: in-progress claim released on load, single completion, per-property cadence; native only"
+      },
+      {
+        "id": "tgrowth_review",
+        "command": [
+          "@node",
+          "tests/headless/tgrowth_review.mjs"
+        ],
+        "completion": "6 Growth review groups passed",
+        "minimum_pass_lines": 6,
+        "timeout": 60,
+        "evidence": "native Sim and retained Day 91 Maple fixtures",
+        "scope": "Growth Review next recommendations, operating faults, vacancies, placement, eligibility and repeat-read purity"
+      },
+      {
+        "id": "tcareer_opportunity",
+        "command": [
+          "@node",
+          "tests/headless/tcareer_opportunity.mjs"
+        ],
+        "completion": "10 Career Business Opportunities checks passed",
+        "minimum_pass_lines": 10,
+        "timeout": 120,
+        "evidence": "native Sim natural graduated Maple demand, real UI Growth card and Explore build, production saveJSON/saveCode/prepareLoad/applyLoad, buildFacility and switchProperty, 10-day state parity",
+        "scope": "Career Business Opportunities Rev 1: derived read-only standard drive-up offer, eligibility incl. Career-root-only acquisitions, tap-time recheck, Pause, property isolation, nothing saved; D2 negative-funds warning with unchanged Confirm checks; native only, no rendered/Safari claim"
+      },
+      {
+        "id": "tplacement_visibility",
+        "command": [
+          "@node",
+          "tests/headless/tplacement_visibility.mjs"
+        ],
+        "completion": "6 placement visibility checks passed",
+        "minimum_pass_lines": 6,
+        "timeout": 180,
+        "evidence": "native Sim natural Career/Comeback evidence, real UI recommendation previews and review render, CPU renderer camera math with stubbed panel measurements",
+        "scope": "Recommended-placement visibility: recommendation previews (Career opportunity, Comeback Yard opportunity, two-floor lesson) frame the suggestion and open a compact phone-portrait review; the retired first-gate suggestion (SL-1 D4) opens no review and no framing; Details/Peek/Confirm kept; no rendered/Safari claim"
+      },
       {
         "id": "tuniversal_remove",
         "command": [
@@ -1880,59 +2614,685 @@
         "timeout": 180,
         "scope": "universal exact removal, candidate-only F1-F5, all32 tools, dependencies, parent pricing, floors, freight alternatives, cart disposal, save/Pause and excluded placement workstream"
       },
-      {"id":"tremove_successor_d1d2","command":["@node","tests/headless/tremove_successor_d1d2.mjs"],"completion":"ALL PASS: 4 Remove successor groups","minimum_pass_lines":4,"timeout":180,"evidence":"native Sim builds, production UI pickAt/removalActions/showRemoval/confirmRemoval through the transaction fixture","scope":"Remove successor: host-first map selection over mounted fixtures, reachable individual idle-cart disposal without reassignment, player-facing labels/descriptions, kept success feedback; native only, no rendered/Safari claim"},
-      {"id":"tremove_successor_d3","command":["@node","tests/headless/tremove_successor_d3.mjs"],"completion":"ALL PASS: 4 Remove successor D3 groups","minimum_pass_lines":4,"timeout":180,"evidence":"native Sim plan/remove on a 2-floor shell with hallways, production UI replan/removalActions through the transaction fixture","scope":"Remove successor D3: on a numbered floor view, Demolish targets an exact completed otherwise-empty hallway cell; required-access blocking on Floors 1 and 2; whole building stays removable from its panel and the exterior view; native only, no rendered/Safari claim"},
-      {"id":"toffice_fitout","command":["@node","tests/headless/toffice_fitout.mjs"],"completion":"ALL PASS: 5 office fit-out groups \\(36 door configurations\\)","allowed_notes":["LIMIT: CPU scene graph only; WebGL pixels, Safari and physical iPhone not tested\\."],"minimum_pass_lines":5,"timeout":180,"evidence":"native production renderer scene construction; GPU/Canvas/DOM stubbed; no physical-device claim","scope":"Office leasing/service/supplies fit-out: decoration only, inside footprint, floor-seated, below 1.5, door landing clear, no intersections, counter faces door, all 36 door configurations; no rendered/Safari claim"},
-      {"id":"tsupplies_basket","command":["@node","tests/headless/tsupplies_basket.mjs"],"completion":"ALL PASS: 9 supplies basket groups","allowed_notes":["LIMIT: headless simulation only; Office row checked as HTML here, rendered separately; Safari and physical iPhone not tested\\."],"minimum_pass_lines":9,"timeout":180,"evidence":"native Sim and UI.officePanelHtml in Node; no renderer, Safari or physical-device claim","scope":"Office moving-supplies basket: accepted per-market price/cost, every second counter lease, online/additional-unit leases excluded, anc booking with unchanged contribution, same-seed RNG parity, tutorial block and graduation, old-save load with no retroactive cash, save/reload without duplicate, exact rolling 30-day count/margin above 60 sales, Office row toggle and manual Pause"},
-      {"id":"tretail_core","command":["@node","tests/headless/tretail_core.mjs","@export:2603974c98a08e499a55f4630398f66ed098b7a1"],"completion":"ALL PASS: 15 retail core groups; native headless only, rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":15,"timeout":900,"required_objects":["2603974c98a08e499a55f4630398f66ed098b7a1"],"evidence":"native Sim, retail module, shop UI HTML and production saveCode/prepareLoad in a vm; master 2603974 export for no-shop identity; no rendered, Safari or physical-device claim","scope":"Office Retail A1 core: catalog placeholders and market scaling, no-shop 10-day identity to master in every mode, setup and basket replacement (D4), shared receiving capacity without double reservation, pay on delivery, excess refused uncharged, unpayable delivery refused whole, auto-purchasing budget/reserve with commitments and fees, backorders, floor-only boxes, inventory/COGS/cash conservation, operating result, netLiquid unchanged, tiers and kits (Q-10 evidence), monotonic price response, receive/restock jobs (Owner, Porter, chores Off, re-post), exact save/reload mid-order/delivery/job, manual Pause, tutorial block, exploit resistance, Office row and Shop screens"},
-      {"id":"tcap1_office_minutes","command":["@node","tests/headless/tcap1_office_minutes.mjs","@export:c165ef192924c7747e6f45977e09ca48d417e5be"],"completion":"ALL PASS: 8 CAP-1 office minute groups; native headless only, rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":8,"timeout":900,"required_objects":["c165ef192924c7747e6f45977e09ca48d417e5be"],"evidence":"native Sim, officePanelState, production saveCode/prepareLoad in a vm; A1 c165ef1 export for attribution; no rendered, Safari or physical-device claim","scope":"CAP-1 (OCS Rev 1, C1-C3): whole-minute Owner office charges (25-minute service, no 30-minute minimum), exact boundary and refusal, real counter rentals charged once, no field work while serving, minute-exact capacity/bookings/refunds with unchanged task durations, no overbooking or double charge, cancel/stale refund/rollover, save/reload mid-service and mid-task, manual Pause, time display, legacy-accounting attribution byte-identical to c165ef1 in every mode plus listed no-shop deltas"},
-      {"id":"tretail_a2","command":["@node","tests/headless/tretail_a2.mjs","@export:2d765a0ca86e8d0016f50b27b18575c4b942c788"],"completion":"ALL PASS: 13 retail A2 groups; native headless only, rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":13,"timeout":1200,"required_objects":["2d765a0ca86e8d0016f50b27b18575c4b942c788"],"evidence":"native Sim, retail and retail-visit modules, shop UI HTML and production saveCode/prepareLoad in a vm; CAP-1 2d765a0 export for no-shop identity; no rendered, Safari or physical-device claim","scope":"Office Retail A2 (Rev 1.3 §§8-9, OCS Rev 1): no-shop 10-day identity to CAP-1 in every mode, persistent visit stop lists, public-office/frontage routing (no shopper in the secured yard), legacy yard office gets no shop trips (OR-17), checkout 3+1/line+2/backroom line with exact Owner minutes, signer checkout once after the 25-minute rental and lease kept on failure, Leasing first on/off and FIFO, 30-minute retail patience as a retail loss, parking retries and crowd cap, exactly-once commit with stock/price revalidation and reload mid-checkout, walk-ins without new leases, money/stock/COGS conservation, tenant event groups, D16 no satisfaction effect, save/reload with shoppers queued, manual Pause"},
-      {"id":"tretail_a3","command":["@node","tests/headless/tretail_a3.mjs","@export:13e70304f5fca1c8813b58f560cb054044d7ac27"],"completion":"ALL PASS: 9 retail A3 groups; native headless only \\(scene graph with GPU stubbed\\), rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":9,"timeout":1500,"required_objects":["13e70304f5fca1c8813b58f560cb054044d7ac27"],"evidence":"native Sim, shop floor geometry, production renderer scene graph (GPU/Canvas stubbed), shop UI HTML and click handler, production saveCode/prepareLoad in a vm; A2 13e7030 export for identity; no rendered, Safari or physical-device claim","scope":"Office Retail A3 visible shop (Rev 1.3 section 7, D13, D17, Q-8): no-shop 10-day identity to A2 in every mode; with a shop the simulation matches A2 except placement fields; sales-floor placement over 36+9 door configurations with only door landing, one-cell aisle, staff route, bench, footprint and wall rules; move/turn/add/remove with no game time and conserved stock and money; save/reload, A2-era migration and rebuilt office; fixtures on the sales floor below the walls in four door directions; stock fill, window stack, SUPPLIES sign, counter cartons and delivery van; people in line, served customer, staff behind the counter and +N waiting; checkout box and till event; compact Shop screen and tappable floor plan; Pause"},
-      {"id":"tretail_a4","command":["@node","tests/headless/tretail_a4.mjs"],"completion":"ALL PASS: 9 retail A4 groups; native headless only, rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":9,"timeout":900,"evidence":"native Sim, retail module, economics views, shop UI HTML and production saveCode/prepareLoad in a vm; protected data.js hash checked; no rendered, Safari or physical-device claim","scope":"Office Retail A4 staffing (Rev 1.3 section 10, OCS Rev 1 CAP-2..CAP-5, OCS-04..06): retail work class and role eligibility outside data.js, A1-A3 job migration, Clerk counter-first with progress kept and one job at a time, Owner fallback after the Clerk first refusal, Porter takes jobs, Owner restocking toggle narrower than Owner chores, manual assignment, bounded restock plan and stale-plan replacement, 10-minute supplier call on order days only (Owner or Manager) with deferral and reason, Owner used/booked/available/backlog ledger, exhaustion diagnostic names retail, hire preview measured retail work without promised savings, exact save/reload mid-job with deferred call and identical continuation, manual Pause"},
-      {"id":"tretail_a5","command":["@node","tests/headless/tretail_a5.mjs"],"completion":"ALL PASS: 8 retail A5 groups; native headless only, rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":8,"timeout":1500,"evidence":"native Sim, retail module, shop UI HTML and production saveCode/prepareLoad in a vm; no rendered, Safari or physical-device claim","scope":"Office Retail A5 Stage A gameplay tuning: full starting assortment (small/medium/large box stacks), reserve scaled to cash, A4 save migration; strict reorder point; delivery-fee combining with top-up, 3-day hold with reason, urgent and Off; 30-day demand budget never passed by a new order; mover kits packed from the backroom as a visible deal; what-limited-sales feedback with root causes first, display only; floor-plan can/cannot marks matching real moves; save/reload during a hold with identical continuation, Pause, 60-day conservation in three shops"},
-      {"id":"tretail_a6","command":["@node","tests/headless/tretail_a6.mjs"],"completion":"ALL PASS: 10 retail A6 groups; native headless only, rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":10,"timeout":1800,"evidence":"native Sim, retail module, shop UI HTML and production saveCode/prepareLoad in a vm; no rendered, Safari or physical-device claim","scope":"Office Retail A6 demand-aware purchasing: days-of-stock mode by default with A5 migration and fixed cases kept; orders sized from observed demand (sold plus wanted while sold out); slow or unsold stocked lines not reordered; opening stock outside the 30-day budget; combining adds only lines due within a week (one case, never past 35 days) and extra cases within 21 days; a budget-limited line gets the cases that fit, with the reason; reserve holds; price refusals at market not a limit, percent over market shown; sold-out days from the closing check; kits over singles flagged; delivery fee shown apart in the log; Auto-buy screen explains each line; receiving space shared one case per due line then best sellers first; a line due within a week joins with one case only within 35 days of stock; display-empty with stock in the backroom or at the counter reported as receiving or restocking, not sold out; sell-outs, restocking gaps and under-market prices always shown; space message counts deliveries on the way and names the lines holding space; demand counted from the first delivery in a new shop; a held order reports no cuts; under-market prices ranked by gap; 60 days in three shops with every learned order due or due within a week, audits clean, save/reload mid-run identical, Pause"},
-      {"id":"tocs07a_admin_ledger","command":["@node","tests/headless/tocs07a_admin_ledger.mjs","@export:cd6b85961164700f221b76f26b64d7b5997f6448"],"completion":"ALL PASS: 8 OCS-07A administrative ledger groups; native headless only, rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":8,"timeout":1200,"required_objects":["cd6b85961164700f221b76f26b64d7b5997f6448"],"evidence":"native Sim, adminwork module, economics and office panel views, production saveCode/prepareLoad in a vm; accepted A6 cd6b859 export for lockstep identity; protected file hashes checked; no rendered, Safari or physical-device claim","scope":"OCS-07 Design Rev 1 Stage 07A (section 11): one keyed record per administrative obligation (AUTO at 0 minutes or DONE by a named person); Owner taps charged once on the next minute into the CAP-1 ledger without exceeding used plus reserved capacity, remainder held as after-hours work; Clerk and Manager policy work observed only; distinct same-minute actions kept apart; duplicates, rejected and no-op taps charge nothing; pruning keeps open obligations and unapplied charges; Pause and save/load neither lose nor repeat a charge; passive play identical to cd6b859 apart from the records; active differences attributable only to the Owner ledger"},
-      {"id":"tocs07c_delegation","command":["@node","tests/headless/tocs07c_delegation.mjs"],"completion":"ALL PASS: 5 OCS-07C delegation groups","minimum_pass_lines":5,"timeout":120},
-      {"id":"tocs07d1_relocation","command":["@node","tests/headless/tocs07d1_relocation.mjs"],"completion":"ALL PASS: 10 OCS-07D1 relocation groups","minimum_pass_lines":10,"timeout":120,"evidence":"production game methods in VM and native Sim; rendered and economic comparisons run separately"},
-      {"id":"tocs07b_presentation","command":["@node","tests/headless/tocs07b_presentation.mjs"],"completion":"ALL PASS: 4 presentation groups","minimum_pass_lines":4,"timeout":120},
-      {"id":"tocs07b_correction","command":["@node","tests/headless/tocs07b_correction.mjs"],"completion":"ALL PASS: 3 correction groups","minimum_pass_lines":3,"timeout":120},
-      {"id":"tocs07b_property_walks","command":["@node","tests/headless/tocs07b_property_walks.mjs","@export:151da2e35ec3cf109271ecc4f709f4bc7cd1dc58"],"completion":"ALL PASS: 8 OCS-07B property walk groups; native headless only, rendered checks separate, physical Safari NOT TESTED","minimum_pass_lines":8,"timeout":1500,"required_objects":["151da2e35ec3cf109271ecc4f709f4bc7cd1dc58"],"evidence":"native Sim, walks module, production saveCode/prepareLoad in a vm; accepted 07A 151da2e export for lockstep identity and fault-to-task timing; protected file hashes checked; no rendered, Safari or physical-device claim","scope":"OCS-07 Design Rev 1 Stage 07B (inspection rounds): degraded equipment (0.2 to 0.45) and dirt detected only when a walker reaches the checkpoint; walk minutes are the walker's minutes (1 per checkpoint plus 1 per find) charged one at a time; Off records nothing; counter priority, used-up days and policy changes pause or close the walk at its index, never doubling; unreachable and elevator-out checkpoints skipped with reasons, stairs used when available; five save points continue identically; faults below 0.2 and critical events immediate in every policy (PB-11); instant detection (Creative, tutorial) identical to 151da2e"},
-      {"id":"tcomplaint_reload","command":["@node","tests/headless/tcomplaint_reload.mjs"],"completion":"ALL PASS: 4 complaint reload checks; native headless only, no rendered or physical-device claim","minimum_pass_lines":4,"timeout":600,"evidence":"native Sim and production saveCode/prepareLoad in a vm; no rendered or physical-device claim","scope":"per-visitor complaint keys and 20-minute complaint grouping survive the save sanitizer: canonical comparison equals the sanitizer, 0 of 20 reloaded visitors repeat a complaint, live keys keep the JSON format (at most 32), apostrophe complaints group after reload and different complaints are still recorded"},
-      {"id":"tpx02d5","command":["@node","tests/headless/tpx02d5.mjs"],"completion":"4 PX-02D5 groups passed","minimum_pass_lines":4,"timeout":120,"evidence":"career advancement and claim state"},
-      {"id":"tcompany_goals","command":["@node","tests/headless/tcompany_goals.mjs"],"completion":"4 company goal groups passed","minimum_pass_lines":4,"timeout":240,"evidence":"native simulation and serialized goal state","scope":"graduation eligibility, pin limit, all build and lease rungs, irreversible earned markers, one-time rewards and operating result isolation, regional acquisition unlock"},
-      {"id":"tfrontage","command":["@node","tests/headless/tfrontage.mjs"],"completion":"15 frontage descriptor groups passed","minimum_pass_lines":15,"timeout":300,"required_files":["tests/fixtures/frontage/mapleaccess_7e906d8.mjs","tests/fixtures/frontage/synthetic.mjs"],"evidence":"native Sim, accessState and production buildFence in Node against a frozen 7e906d8 copy of mapleaccess.js; no Safari or physical-device claim","scope":"public-office frontage descriptors: exhaustive Maple edge and accessState equivalence with 7e906d8, layout-id lint, unknown-layout load refusal, validator, test-only synthetic layout (office, bays, gate moved), keep-clear refusals, save round trip and fence render runs"},
-      {"id":"tgv01_elevator_goal","command":["@node","tests/headless/tgv01_elevator_goal.mjs"],"completion":"ALL\\ PASS:\\ 17\\ GV\\-01/GV\\-02\\ elevator\\ goal\\ checks","minimum_pass_lines":17,"timeout":180,"evidence":"native production methods, real two-floor and sweep-v1 dispatchers, production saveCode/prepareLoad in a vm; no rendered or physical-device claim","scope":"Go Vertical elevator-wait goal needs live service: no elevator, zero riders, broken/unpowered/extension-closed cab, no boarding for over 7 days; GV-02: the wait is the 3-day passenger average across every cab plus people still queuing (a quiet second cab no longer blocks; slow rides and stuck queues still fail); goal card reason text; save/reload of the passenger log"},
-      {"id":"tnewscenarios","command":["@node","tests/headless/tnewscenarios.mjs"],"completion":"ALL\\ PASS:\\ 7\\ new\\-scenario\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED","minimum_pass_lines":7,"timeout":240,"evidence":"native headless Sim, production saveCode/prepareLoad in a vm, scenario panel HTML builder; no rendered or physical-device claim","scope":"Nov 22 prototype scenarios (Harborview Rate Reset, Ironworks Lofts, Campus Crunch): builds, per-run seeds and variants, rules only on the three new starts, goal hold, elevator uptime and upper-floor fail, crew log and demand curve, save/reload, passive smoke"},
-      {"id":"tgraduation_baseline","command":["@node","tests/headless/tgraduation_baseline.mjs"],"completion":"ALL\\ PASS:\\ 2\\ real\\-graduation\\ baseline\\ checks;\\ physical\\ Safari\\ NOT\\ TESTED","minimum_pass_lines":2,"timeout":240,"evidence":"native headless: the real 20-beat Maple tutorial completed through ordinary dispatches (tests/headless/gradrun.mjs); state digests recorded on master 8d19cf4","scope":"Maple graduation and four post-graduation days are byte-identical to master 8d19cf4 for seeds 11 and 12"},
-      {"id":"tcampus_turnover_cap","command":["@node","tests/headless/tcampus_turnover_cap.mjs"],"completion":"ALL\\ PASS:\\ 8\\ Campus\\ turnover\\ capacity\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED","minimum_pass_lines":8,"timeout":240,"evidence":"native headless Sim: real endLease move-out and auction paths, staff/Owner automation, vendor booking, production saveCode/prepareLoad in a vm; no rendered or physical-device claim","scope":"PR #60 repair: Campus Crunch turnover work capped at one worker day (auction clean-out 15 h -> 7.5 h); ordinary move-outs keep 7.5 h; staff completion, capacity accounting and crew log, Owner automation, vendor alternative, save/reload mid-task; existing scenarios and Maple keep exact base work"},
-      {"id":"tscenario_op30","command":["@node","tests/headless/tscenario_op30.mjs"],"completion":"ALL\\ PASS:\\ 8\\ op30\\ operating\\-result\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED","minimum_pass_lines":8,"timeout":240,"evidence":"native headless Sim; production game.transfer/game.acquire/prepareLoad/saveCode in a vm; act_loan, act_sbFunds; no rendered or physical-device claim","scope":"PR #60 candidate repair: scenario op30 excludes miscellaneous other (property transfers, opening working cash), loans, sandbox funds, capex and debt principal; rent/fees/opex/payroll/service/marketing/interest unchanged; op30 equals opResult(30) daily; save/reload; older scenarios do not use op30"},
-      {"id":"tnewscenarios_bugfix","command":["@node","tests/headless/tnewscenarios_bugfix.mjs"],"completion":"ALL\\ PASS:\\ 7\\ new\\-scenario\\ bugfix\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED","minimum_pass_lines":7,"timeout":240,"evidence":"native headless Sim and panel HTML (scenarioRulesHtml/holdLine/rushLine); ui.js scenario_end source check; no rendered or physical-device claim","scope":"PR #60 bug-test round 1: Ironworks uptime counts the lift in service while any cab works; rules-scenario outcome opens the panel; -$ wording on rules scenarios only; crew-log day count; Ironworks fail rule shown from Day 1 and hidden after the outcome; hold last-start-day line; Campus rush line; older scenarios unchanged"},
-      {"id":"tscenario_kit","command":["@node","tests/headless/tscenario_kit.mjs"],"completion":"17\\ scenario\\ kit\\ groups\\ passed","minimum_pass_lines":17,"timeout":300,"evidence":"native production methods and kit actions, production saveCode/prepareLoad in a vm; scripted players on fixed seeds; no rendered or physical-device claim","scope":"SK-01 Grand Opening, Storm Season, The Chain Next Door: seeded starts, held goals, decisions and defaults, lender checks with cure, storms/insurance/projects, adaptive rival, result record, save/reload continuity, older scenarios unchanged, Pause"},
-      {"id":"tharborview","command":["@node","tests/headless/tharborview.mjs","@export:ccc5cf2565ba2a43b2333b0b1a2e8e00a1995ca8"],"completion":"ALL\\ PASS:\\ 11\\ Harborview\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED","minimum_pass_lines":11,"timeout":600,"required_objects":["ccc5cf2565ba2a43b2333b0b1a2e8e00a1995ca8"],"evidence":"native headless Sim and kit actions, production saveCode/prepareLoad in a vm, master ccc5cf2 export for old saves and byte-identity; no rendered or physical-device claim","scope":"Harborview redevelopment: Pier Road site, routes, saves (old master save, reload, master refusal), other scenarios byte-identical to master; harbor business on the kit: groups and labels, co-op decisions against pending notices (billing, accounts, Hold equivalence, applied consequence), save/reload with a card open, boat bays outside the rent goal, Bayside, marina, theft wave, stars; harbor scenery (CPU scene construction) outside the parcel"},
-      {"id":"tunit_upgrades","command":["@node","tests/headless/tunit_upgrades.mjs"],"completion":"ALL\\ PASS\\:\\ unit\\ upgrades\\b.*","minimum_pass_lines":7,"timeout":300,"evidence":"native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"},
-      {"id":"tunit_upgrade_render_save","command":["@node","tests/headless/tunit_upgrade_render_save.mjs"],"completion":"PASS\\ existing\\ split\\ renovation\\ preserves\\ attachment\\ ownership\\ without\\ disabling\\ renovation","minimum_pass_lines":3,"timeout":300,"evidence":"native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"},
-      {"id":"tunit_upgrade_review_fixes","command":["@node","tests/headless/tunit_upgrade_review_fixes.mjs"],"completion":"ALL\\ PASS\\:\\ three\\ reviewed\\ paths\\b.*","minimum_pass_lines":5,"timeout":300,"evidence":"native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"},
-      {"id":"tunit_upgrades_modes","command":["@node","tests/headless/tunit_upgrades_modes.mjs","@export:d5e7cc32e578aa955bad69b66c56ac6e0d0b7062"],"completion":"ALL\\ PASS\\:\\ 6\\ unit\\ lighting/camera\\ mode\\ groups\\b.*","minimum_pass_lines":6,"timeout":900,"evidence":"native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim","required_objects":["d5e7cc32e578aa955bad69b66c56ac6e0d0b7062"],"scope":"Career, Sandbox business, Free Build, Creative lot and every scenario; tutorial/lesson refusals; 10-day identity vs parent d5e7cc3"},
-      {"id":"tunit_lighting_display","command":["@node","tests/headless/tunit_lighting_display.mjs","@export:deb16a9e0f79215f1c0fecd9b1c685c981f22007"],"completion":"ALL\\ PASS\\:\\ 6\\ unit\\ lighting\\ display\\ groups\\b.*","minimum_pass_lines":6,"timeout":1200,"evidence":"native production methods and Three.js CPU meshes; DOM stubbed; no physical-device claim","required_objects":["deb16a9e0f79215f1c0fecd9b1c685c981f22007"],"scope":"UL-2 display-only: quotes/costs/stamps equal deb16a9 in every mode; omission reasons (off, installed, covered, pending, no wall to mount); compact quote panel, retrofit reason without rental-hold sentence, unit Equipment row; fixture heads at or below wall top with soft radial glow; 10-day identity vs deb16a9 for every mode with and without equipment"},
-      {"id":"tunit_equipment_mobile","command":["@node","tests/headless/tunit_equipment_mobile.mjs","@export:008c40bb29a3f7da19ef788b64f6abd613e4698b"],"completion":"ALL\\ PASS\\:\\ 4\\ unit\\ equipment\\ mobile\\ groups\\b.*","minimum_pass_lines":4,"timeout":1200,"evidence":"native production methods; DOM stubbed; production source/CSS text; no rendered or physical-device claim","required_objects":["008c40bb29a3f7da19ef788b64f6abd613e4698b"],"scope":"UL-3 display-only: retrofit review order (choices, quote, result and cash beside Cancel/Confirm; rental hold only when fixtures install); construction choices before quote and two-column financial summary with unchanged wording; unit equipment list with per-fixture state and the same Remove… review; 10-day identity vs 008c40b for every mode with and without equipment"},
-      {"id":"tsecurity_integrity","command":["@node","tests/headless/tsecurity_integrity.mjs","@export:fd648bf48954be72470ef9cc432bbbd18045c921"],"completion":"ALL\\ PASS:\\ 8\\ security\\ integrity\\ groups\\b.*","minimum_pass_lines":8,"timeout":1200,"required_objects":["fd648bf48954be72470ef9cc432bbbd18045c921"],"evidence":"native production methods; DOM stubbed; production saveCode/prepareLoad in a vm; fd648bf export for theft timing and 10-day identity; no rendered or physical-device claim","scope":"SI-1 door-based security: shared door rule (full/partial/exposed), Harborview and ordinary break-in eligibility by door frontage with unchanged attempts and days, occupied-unit outside retrofit without hold (lease/tenant/account/visits unchanged, no interior light), vacant retrofit and cancel unchanged, save/reload mid-install, gate/keypad unchanged, 10-day identity vs fd648bf"},
-      {"id":"tkit_hvac_feedback","command":["@node","tests/headless/tkit_hvac_feedback.mjs"],"completion":"5\\ HVAC\\ feedback\\ groups\\ passed","minimum_pass_lines":5,"timeout":300,"evidence":"native production methods, production saveCode/prepareLoad in a vm; fixed seeds; no rendered or physical-device claim","scope":"SK-02 The Chain Next Door HVAC feedback: briefing sentence, one over-capacity warning naming the Tech or vendor and the Operate path, Coming up line, no repeats while short or across save/reload, same-day warning after reload, all-clear after a vendor repair, no warning in the other kit scenarios"},
-      {"id":"tderived_freshness","command":["@node","tests/headless/tderived_freshness.mjs"],"completion":"4\\ derived\\ freshness\\ groups\\ passed","minimum_pass_lines":4,"timeout":300,"evidence":"native production methods, production saveCode/prepareLoad in a vm; fixed seeds; no rendered or physical-device claim","scope":"SK-02 C1: lights and HVAC plants wearing past 45% refresh derived lighting/HVAC values at once; stored values equal a fresh recompute daily in Grand Opening, Chain, Storm Season and Cedar Creek; uninterrupted and reloaded runs stay identical"},
-      {"id":"tkit_hvac_access","command":["@node","tests/headless/tkit_hvac_access.mjs"],"completion":"4\\ kit\\ HVAC\\ access\\ groups\\ passed","minimum_pass_lines":4,"timeout":300,"evidence":"native production methods, production saveCode/prepareLoad in a vm; fixed seeds; no rendered or physical-device claim","scope":"SK-02 kit HVAC access: every kit HVAC plant (Grand Opening, The Chain Next Door; Storm Season has none) has a Tech service spot route-reachable from the office as startTask walks it; Grand Opening Tech-only repairs (forced wear on seeds 4401, 3, 99 and natural wear) are generated once, started on shift by the Tech and completed with no refusal, unreachable mark or vendor; a save and reload mid-repair completes it"},
-      {"id":"tmobile_panels","command":["@node","tests/headless/tmobile_panels.mjs"],"completion":"ALL\\ PASS\\:\\ 6\\ mobile\\ panel\\ groups\\b.*","minimum_pass_lines":6,"timeout":900,"evidence":"native production methods; DOM stubbed; production CSS text; no rendered or physical-device claim","scope":"MP-1 UI only: every mode and selectable object has no removal outside the header More menu, which holds the full removal set naming each exact target; Lights & cameras on the action rail for eligible vacant and occupied units with a status metric; collections on the rail; every removal route opens its paused review and Cancel changes nothing; More closes on select/tab/session/review; phone CSS caps"},
-      {"id":"tct01_construction_price","command":["@node","tests/headless/tct01_construction_price.mjs","@export:1cc84cfcf75ae1f08c36d542acfcef012a44e6d3"],"completion":"ALL\\ PASS\\:\\ 11\\ CT\\-01\\ construction\\ price\\ checks\\b.*","minimum_pass_lines":11,"timeout":600,"evidence":"native production planner, payable and act_build charge; production saveCode/prepareLoad round trip; review table HTML from the production UI with DOM stubbed; 1cc84cf export for quote and charge identity; no rendered or physical-device claim","required_objects":["1cc84cfcf75ae1f08c36d542acfcef012a44e6d3"],"scope":"CT-01 construction cost transparency: itemised lines from the planner's own terms sum to the native quote (units, climate premium, equipment, shell floors, office area, gate width, paving, elevator/stairs); payable total equals the cash charged with and without rush, Creative charges nothing, cancel/undo refunds unchanged, saved state quotes the same; every sampled quote and charge identical to 1cc84cf"},
-      {"id":"tmi2_corrections","command":["@node","tests/headless/tmi2_corrections.mjs"],"completion":"11\\ MI\\ R2\\ correction\\ checks\\ passed\\ \\(native\\ production\\ methods,\\ DOM\\ stubbed,\\ not\\ Safari\\)","minimum_pass_lines":11,"timeout":300,"evidence":"native production attentionItems/stripHtml/fullListHtml/collectionsHtml/dockSummary/onClick over a Maple save with synthetic display set-up; DOM stubbed; no rendered or physical-device claim","scope":"MI R2 corrections: urgent jobs, owner decisions, lien-notice/auction deadlines and bills above cash never dismissible (handler refuses direct keys); dismissed waiting items recoverable when nothing is active (strip path, open list, Restore); multi-unit customer accounts list every rental when one is late and the late row names the others; Business compact dock shows Available after bills & recommended reserve, Cash, Owed to you; no UI state saved; coach steps whose control sits in another view (or the compact panel) ring that view's switcher button"},
-      {"id":"tvt01_upstairs_door","command":["@node","tests/headless/tvt01_upstairs_door.mjs"],"completion":"ALL\\ 8\\ VT\\-01\\ CHECKS\\ PASSED","minimum_pass_lines":8,"timeout":300,"evidence":"live new-game Maple (secured yard) via gradrun dispatches: Beat 13 wrong-facing 5x10 refused with no charge, coached and rotated placements green, beat completes; pre-correction door-into-wall unit kept, coach recovers to a free spot, save round trip; wait-step blocker card with Pause kept; secured-yard amber rule unchanged outside the coached beats; Act III climate row"},
-      {"id":"tpx02c1_progression","command":["@node","tests/headless/tpx02c1_progression.mjs"],"completion":"12\\ PX\\-02C1\\ progression\\ test\\ groups\\ passed","minimum_pass_lines":12,"timeout":300,"evidence":"native production portfolioCareer/syncTier (main.js game object), companyGoals/claimCompanyGoal, sim.milestone, UI onEvent/pollProgress/renderCareerGoal/growthSheet/showCompanyGoals/renderScenario/renderComeback and kitEndHtml with DOM stubbed; real Comeback v1/v2, kit and ordinary scenario sims; no rendered or physical-device claim","scope":"PX-02C1 progression visibility: goal/career/milestone notice identities hydrate on start, load and switch (no false announcements); career announced only when an already-counting property is promoted (not tier sync of an acquired property or a joining Comeback); readable milestone requirements and scenario names in Growth > Progress; HUD unclaimed-reward indicator; company goals in Progress; modal property rows by goal slot; career-eligibility lines agree with careerEligibility on kit results, ordinary win/loss and Comeback states"},
-      {"id":"tpx02c1_successor","command":["@node","tests/headless/tpx02c1_successor.mjs"],"completion":"3\\ PX\\-02C1\\ successor\\ test\\ groups\\ passed","minimum_pass_lines":3,"timeout":300,"evidence":"native production portfolioCareer/syncTier (main.js game object), companyGoals/claimCompanyGoal, UI hydrateProgress/pollProgress/renderCareerGoal/growthSheet/showCompanyGoals/onClick with DOM stubbed; no rendered or physical-device claim","scope":"PX-02C1 successor: notice identities seeded synchronously at the session boundary (a reward earned before the first poll is announced; load stays silent); a property switch within the company keeps due-but-unshown goal and career notices; another company never inherits them; a reward earned at another property is listed with its claim button in Company goals and named in Growth > Progress, credited to the earning property under the unchanged claim rules"},
-      {"id":"tpx02c2_results","command":["@node","tests/headless/tpx02c2_results.mjs"],"completion":"12\\ PX\\-02C2\\ results\\ test\\ groups\\ passed","minimum_pass_lines":12,"timeout":300,"evidence":"native production catalogueScenario/newGame/saveJSON/prepareLoad/applyLoad (main.js game object), Sim batch and poll capture, ensureScenarioResult/SCORE/recordScenarioResult, scenarioEndHtml and UI showScenarioEnd/closeModal/renderScenario with DOM stubbed; Campus seeds 11 and 15 played to a win by player actions; one Turnaround deadline moved to Day 1 as a declared fixture; Cedar v2 win reached with synthetic cash as tcedar_creek does; CSS cascade read from css/game.css; no rendered or physical-device claim","scope":"PX-02C2 scenario results: start stamp and run id; capture only in the call where the run ends (deadline loss Day N+1 kept); approved star matrix at its boundaries, every earned and unearned note stating the achieved value and threshold, kit Grand Opening plan victory notes (Turnaround 2-star maximum, Cedar unscored, old Vertical/Climate definitions unscored); snapshot unchanged by play, raw and compressed save/load; older ended saves not reconstructed; per-device classic records deduped across reopen and reload, new run counted, kit key untouched; Cedar v1 and live v2 rescues captured unscored with the existing end day and end cash, acknowledgment unchanged; results modal pauses and restores the prior speed; five objective states with no red on selection cards or unmet result goals; no next-challenge line"},
-      {"id":"tpx02c3_selection","command":["@node","tests/headless/tpx02c3_selection.mjs"],"completion":"9\\ PX\\-02C3\\ selection\\ test\\ groups\\ passed","minimum_pass_lines":9,"timeout":300,"evidence":"native production scenariocatalog/scenarioselectui renderers, score functions (star-guide drift guard), UI showScenarios/showScenarioDetail/guardNew/showScenarioEnd with DOM stubbed, main.js newGame launches; records read-only; group 9 rechecks each-run lines against six starts"},
-      {"id":"tpx02d2_portfolio","command":["@node","tests/headless/tpx02d2_portfolio.mjs"],"completion":"20\\ PX\\-02D2\\ portfolio\\ test\\ groups\\ passed","minimum_pass_lines":20,"timeout":1800,"evidence":"native main.js company + portfolio.js derivations with UI renderers (DOM stubbed): purchase/transfer/sale reconciliation in cents, read-only render and sort, capital options (hold, restore, repay, acquire now/conditional/locked), excluded modes, monthly focus recheck, valuation story, stale-card identity guard, save/load structural round trip, weekly-settlement sale window"},
-      {"id":"tpx02d3_pricing","command":["@node","tests/headless/tpx02d3_pricing.mjs"],"completion":"20\\ PX\\-02D3\\ pricing\\ policy\\ test\\ groups\\ passed","minimum_pass_lines":20,"timeout":900,"evidence":"native main.js company with UI renderers (DOM stubbed): career-only scope and no default activation, read-only previews, Fill/Balanced/Premium decision matrix and bounded $5 steps, revalidated apply and stale refusal, legacy Manager bands unchanged, delegated monthly posture via managerTick (3 min/product, waiting, fired, manual stop), per-lease standing review proposals (180/270-day, floored cap, target <= ask), delegated notices (3 min each, capacity-bounded, pending/resume, Hold/off, no reissue), exact billing effect, hold/retention outcomes, manual override, save/load round trip and malformed defaults, Portfolio line and stale guard"},
-      {"id":"tops01_reliability","command":["@node","tests/headless/tops01_reliability.mjs"],"completion":"6\\ OPS\\-01\\ reliability\\ test\\ groups\\ passed","minimum_pass_lines":6,"timeout":300,"evidence":"native main.js with UI renderers (DOM stubbed): c99f79d Starter Facility exit deadlock recording recovers by normal driving after the 30-minute stall rule (continuous movement, no teleport/removal), Day-211 company lane-claim standoff recording drives clear (stalled claimant short of the gate row yields its claim), fresh $120k Custom start to Day 41 without day-long waits or stalls, transient stall marks never saved and recounted after load, bought-property walker advice (reason, choices present, Needs-you item, no automatic change, chosen walker walks), single-property Manager/Porter reasons and invalid walker refused"},
-      {"id":"trel02_designer_gate","command":["@node","tests/headless/trel02_designer_gate.mjs"],"completion":"ALL PASS: 12 REL-02 Designer journal and compact gate groups","minimum_pass_lines":12,"timeout":300,"evidence":"native Designer (DOM stubbed) and Sim: Designer Demolish and gate-removal commands journal the exact target without the transient review stamp and replay identically (Menu audit, reload, Undo); a 78b9b16 draft with a stale stamp resumes; live Demolish validation still refuses missing/forged/other-session/reused stamps and a mismatched journaled target; an unreplayable command keeps Menu/Undo/Exit reachable with Save refused; four compact 10 ft gate states captured on 78b9b16 two hours before a permanent visitor/arrival deadlock drive 12 hours with no 240-minute two-vehicle hold, no moving hull overlap at the gate or between the pair, no teleport, and the pair clears the approach; save/load mid-approach continues identically; visitor/arrival arbitration holds only across a compact two-way throat (15 ft unchanged)"},
-      {"id":"tpx02d4_reinvestment","command":["@node","tests/headless/tpx02d4_reinvestment.mjs","@export:550fbf2016e0034ecbce181f7d9a680af5dbf987"],"completion":"ALL PASS: 20 PX-02D4 reinvestment groups","minimum_pass_lines":20,"timeout":300,"required_objects":["550fbf2016e0034ecbce181f7d9a680af5dbf987"],"evidence":"native main.js game and UI handlers (DOM stubbed) from a public Business starter: development scope (Free Build, scenarios, lessons, tutorials, closed sites excluded), existing evidence thresholds per product and environment, absent products investigate-only, pending construction per product, price/competitor/service confounders routed to pricing, live-failure and cushion gates, read-only purity and stable ranking, split and climate conversion through a reviewed quote (charged once, numbering, HVAC, preparation, stale/refused quotes, Cancel keeps Pause), worker release on replaced preparation, security modernization through the retrofit review with cancel refund, Business drive-up expansion preview with a real site, cross-property capital decision with stale tokens, development records beside real rent and save/load, acquired-property improvement credit, 20-day default play byte-identical to 550fbf2 (Business starter, Maple), phone HTML; integration corrections: funding summary names the paying property when the recommendation is at another property, climate donor served by HVAC preferred over the lowest-id unit in an unserved building, Career expansion held by live failure/cushion/same-product construction like Business"},
-      {"id":"ttr01_traffic_recovery","command":["@node","tests/headless/ttr01_traffic_recovery.mjs"],"completion":"ALL PASS: 5 TR-01 traffic recovery groups","minimum_pass_lines":5,"timeout":300,"evidence":"native Sim from saves recorded on 2ddcf97 (released 550fbf2 locks the same way): the Custom Business Starter Day 93 public-drive lock of four departing cars clears by continuous driving once a car has been held RECOVER_MIN minutes, every car leaves, arrivals keep passing the gate for a day, cash changes only through ledger entries; waits shorter than the threshold keep their hold; an easing vehicle still stops at a closed gate and cannot leave through an entry-only gate; transient recovery/stall marks never saved, exact reload mid-recovery still clears; two one-way entry/exit gate layouts with office visitors nose-to-nose on the public drive clear with no overlap inside a gate lane"}
+      {
+        "id": "tremove_successor_d1d2",
+        "command": [
+          "@node",
+          "tests/headless/tremove_successor_d1d2.mjs"
+        ],
+        "completion": "ALL PASS: 4 Remove successor groups",
+        "minimum_pass_lines": 4,
+        "timeout": 180,
+        "evidence": "native Sim builds, production UI pickAt/removalActions/showRemoval/confirmRemoval through the transaction fixture",
+        "scope": "Remove successor: host-first map selection over mounted fixtures, reachable individual idle-cart disposal without reassignment, player-facing labels/descriptions, kept success feedback; native only, no rendered/Safari claim"
+      },
+      {
+        "id": "tremove_successor_d3",
+        "command": [
+          "@node",
+          "tests/headless/tremove_successor_d3.mjs"
+        ],
+        "completion": "ALL PASS: 4 Remove successor D3 groups",
+        "minimum_pass_lines": 4,
+        "timeout": 180,
+        "evidence": "native Sim plan/remove on a 2-floor shell with hallways, production UI replan/removalActions through the transaction fixture",
+        "scope": "Remove successor D3: on a numbered floor view, Demolish targets an exact completed otherwise-empty hallway cell; required-access blocking on Floors 1 and 2; whole building stays removable from its panel and the exterior view; native only, no rendered/Safari claim"
+      },
+      {
+        "id": "toffice_fitout",
+        "command": [
+          "@node",
+          "tests/headless/toffice_fitout.mjs"
+        ],
+        "completion": "ALL PASS: 5 office fit-out groups \\(36 door configurations\\)",
+        "allowed_notes": [
+          "LIMIT: CPU scene graph only; WebGL pixels, Safari and physical iPhone not tested\\."
+        ],
+        "minimum_pass_lines": 5,
+        "timeout": 180,
+        "evidence": "native production renderer scene construction; GPU/Canvas/DOM stubbed; no physical-device claim",
+        "scope": "Office leasing/service/supplies fit-out: decoration only, inside footprint, floor-seated, below 1.5, door landing clear, no intersections, counter faces door, all 36 door configurations; no rendered/Safari claim"
+      },
+      {
+        "id": "tsupplies_basket",
+        "command": [
+          "@node",
+          "tests/headless/tsupplies_basket.mjs"
+        ],
+        "completion": "ALL PASS: 9 supplies basket groups",
+        "allowed_notes": [
+          "LIMIT: headless simulation only; Office row checked as HTML here, rendered separately; Safari and physical iPhone not tested\\."
+        ],
+        "minimum_pass_lines": 9,
+        "timeout": 180,
+        "evidence": "native Sim and UI.officePanelHtml in Node; no renderer, Safari or physical-device claim",
+        "scope": "Office moving-supplies basket: accepted per-market price/cost, every second counter lease, online/additional-unit leases excluded, anc booking with unchanged contribution, same-seed RNG parity, tutorial block and graduation, old-save load with no retroactive cash, save/reload without duplicate, exact rolling 30-day count/margin above 60 sales, Office row toggle and manual Pause"
+      },
+      {
+        "id": "tretail_core",
+        "command": [
+          "@node",
+          "tests/headless/tretail_core.mjs",
+          "@export:2603974c98a08e499a55f4630398f66ed098b7a1"
+        ],
+        "completion": "ALL PASS: 15 retail core groups; native headless only, rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 15,
+        "timeout": 900,
+        "required_objects": [
+          "2603974c98a08e499a55f4630398f66ed098b7a1"
+        ],
+        "evidence": "native Sim, retail module, shop UI HTML and production saveCode/prepareLoad in a vm; master 2603974 export for no-shop identity; no rendered, Safari or physical-device claim",
+        "scope": "Office Retail A1 core: catalog placeholders and market scaling, no-shop 10-day identity to master in every mode, setup and basket replacement (D4), shared receiving capacity without double reservation, pay on delivery, excess refused uncharged, unpayable delivery refused whole, auto-purchasing budget/reserve with commitments and fees, backorders, floor-only boxes, inventory/COGS/cash conservation, operating result, netLiquid unchanged, tiers and kits (Q-10 evidence), monotonic price response, receive/restock jobs (Owner, Porter, chores Off, re-post), exact save/reload mid-order/delivery/job, manual Pause, tutorial block, exploit resistance, Office row and Shop screens"
+      },
+      {
+        "id": "tcap1_office_minutes",
+        "command": [
+          "@node",
+          "tests/headless/tcap1_office_minutes.mjs",
+          "@export:c165ef192924c7747e6f45977e09ca48d417e5be"
+        ],
+        "completion": "ALL PASS: 8 CAP-1 office minute groups; native headless only, rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 8,
+        "timeout": 900,
+        "required_objects": [
+          "c165ef192924c7747e6f45977e09ca48d417e5be"
+        ],
+        "evidence": "native Sim, officePanelState, production saveCode/prepareLoad in a vm; A1 c165ef1 export for attribution; no rendered, Safari or physical-device claim",
+        "scope": "CAP-1 (OCS Rev 1, C1-C3): whole-minute Owner office charges (25-minute service, no 30-minute minimum), exact boundary and refusal, real counter rentals charged once, no field work while serving, minute-exact capacity/bookings/refunds with unchanged task durations, no overbooking or double charge, cancel/stale refund/rollover, save/reload mid-service and mid-task, manual Pause, time display, legacy-accounting attribution byte-identical to c165ef1 in every mode plus listed no-shop deltas"
+      },
+      {
+        "id": "tretail_a2",
+        "command": [
+          "@node",
+          "tests/headless/tretail_a2.mjs",
+          "@export:2d765a0ca86e8d0016f50b27b18575c4b942c788"
+        ],
+        "completion": "ALL PASS: 13 retail A2 groups; native headless only, rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 13,
+        "timeout": 1200,
+        "required_objects": [
+          "2d765a0ca86e8d0016f50b27b18575c4b942c788"
+        ],
+        "evidence": "native Sim, retail and retail-visit modules, shop UI HTML and production saveCode/prepareLoad in a vm; CAP-1 2d765a0 export for no-shop identity; no rendered, Safari or physical-device claim",
+        "scope": "Office Retail A2 (Rev 1.3 §§8-9, OCS Rev 1): no-shop 10-day identity to CAP-1 in every mode, persistent visit stop lists, public-office/frontage routing (no shopper in the secured yard), legacy yard office gets no shop trips (OR-17), checkout 3+1/line+2/backroom line with exact Owner minutes, signer checkout once after the 25-minute rental and lease kept on failure, Leasing first on/off and FIFO, 30-minute retail patience as a retail loss, parking retries and crowd cap, exactly-once commit with stock/price revalidation and reload mid-checkout, walk-ins without new leases, money/stock/COGS conservation, tenant event groups, D16 no satisfaction effect, save/reload with shoppers queued, manual Pause"
+      },
+      {
+        "id": "tretail_a3",
+        "command": [
+          "@node",
+          "tests/headless/tretail_a3.mjs",
+          "@export:13e70304f5fca1c8813b58f560cb054044d7ac27"
+        ],
+        "completion": "ALL PASS: 9 retail A3 groups; native headless only \\(scene graph with GPU stubbed\\), rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 9,
+        "timeout": 1500,
+        "required_objects": [
+          "13e70304f5fca1c8813b58f560cb054044d7ac27"
+        ],
+        "evidence": "native Sim, shop floor geometry, production renderer scene graph (GPU/Canvas stubbed), shop UI HTML and click handler, production saveCode/prepareLoad in a vm; A2 13e7030 export for identity; no rendered, Safari or physical-device claim",
+        "scope": "Office Retail A3 visible shop (Rev 1.3 section 7, D13, D17, Q-8): no-shop 10-day identity to A2 in every mode; with a shop the simulation matches A2 except placement fields; sales-floor placement over 36+9 door configurations with only door landing, one-cell aisle, staff route, bench, footprint and wall rules; move/turn/add/remove with no game time and conserved stock and money; save/reload, A2-era migration and rebuilt office; fixtures on the sales floor below the walls in four door directions; stock fill, window stack, SUPPLIES sign, counter cartons and delivery van; people in line, served customer, staff behind the counter and +N waiting; checkout box and till event; compact Shop screen and tappable floor plan; Pause"
+      },
+      {
+        "id": "tretail_a4",
+        "command": [
+          "@node",
+          "tests/headless/tretail_a4.mjs"
+        ],
+        "completion": "ALL PASS: 9 retail A4 groups; native headless only, rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 9,
+        "timeout": 900,
+        "evidence": "native Sim, retail module, economics views, shop UI HTML and production saveCode/prepareLoad in a vm; protected data.js hash checked; no rendered, Safari or physical-device claim",
+        "scope": "Office Retail A4 staffing (Rev 1.3 section 10, OCS Rev 1 CAP-2..CAP-5, OCS-04..06): retail work class and role eligibility outside data.js, A1-A3 job migration, Clerk counter-first with progress kept and one job at a time, Owner fallback after the Clerk first refusal, Porter takes jobs, Owner restocking toggle narrower than Owner chores, manual assignment, bounded restock plan and stale-plan replacement, 10-minute supplier call on order days only (Owner or Manager) with deferral and reason, Owner used/booked/available/backlog ledger, exhaustion diagnostic names retail, hire preview measured retail work without promised savings, exact save/reload mid-job with deferred call and identical continuation, manual Pause"
+      },
+      {
+        "id": "tretail_a5",
+        "command": [
+          "@node",
+          "tests/headless/tretail_a5.mjs"
+        ],
+        "completion": "ALL PASS: 8 retail A5 groups; native headless only, rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 8,
+        "timeout": 1500,
+        "evidence": "native Sim, retail module, shop UI HTML and production saveCode/prepareLoad in a vm; no rendered, Safari or physical-device claim",
+        "scope": "Office Retail A5 Stage A gameplay tuning: full starting assortment (small/medium/large box stacks), reserve scaled to cash, A4 save migration; strict reorder point; delivery-fee combining with top-up, 3-day hold with reason, urgent and Off; 30-day demand budget never passed by a new order; mover kits packed from the backroom as a visible deal; what-limited-sales feedback with root causes first, display only; floor-plan can/cannot marks matching real moves; save/reload during a hold with identical continuation, Pause, 60-day conservation in three shops"
+      },
+      {
+        "id": "tretail_a6",
+        "command": [
+          "@node",
+          "tests/headless/tretail_a6.mjs"
+        ],
+        "completion": "ALL PASS: 10 retail A6 groups; native headless only, rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 10,
+        "timeout": 1800,
+        "evidence": "native Sim, retail module, shop UI HTML and production saveCode/prepareLoad in a vm; no rendered, Safari or physical-device claim",
+        "scope": "Office Retail A6 demand-aware purchasing: days-of-stock mode by default with A5 migration and fixed cases kept; orders sized from observed demand (sold plus wanted while sold out); slow or unsold stocked lines not reordered; opening stock outside the 30-day budget; combining adds only lines due within a week (one case, never past 35 days) and extra cases within 21 days; a budget-limited line gets the cases that fit, with the reason; reserve holds; price refusals at market not a limit, percent over market shown; sold-out days from the closing check; kits over singles flagged; delivery fee shown apart in the log; Auto-buy screen explains each line; receiving space shared one case per due line then best sellers first; a line due within a week joins with one case only within 35 days of stock; display-empty with stock in the backroom or at the counter reported as receiving or restocking, not sold out; sell-outs, restocking gaps and under-market prices always shown; space message counts deliveries on the way and names the lines holding space; demand counted from the first delivery in a new shop; a held order reports no cuts; under-market prices ranked by gap; 60 days in three shops with every learned order due or due within a week, audits clean, save/reload mid-run identical, Pause"
+      },
+      {
+        "id": "tocs07a_admin_ledger",
+        "command": [
+          "@node",
+          "tests/headless/tocs07a_admin_ledger.mjs",
+          "@export:cd6b85961164700f221b76f26b64d7b5997f6448"
+        ],
+        "completion": "ALL PASS: 8 OCS-07A administrative ledger groups; native headless only, rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 8,
+        "timeout": 1200,
+        "required_objects": [
+          "cd6b85961164700f221b76f26b64d7b5997f6448"
+        ],
+        "evidence": "native Sim, adminwork module, economics and office panel views, production saveCode/prepareLoad in a vm; accepted A6 cd6b859 export for lockstep identity; protected file hashes checked; no rendered, Safari or physical-device claim",
+        "scope": "OCS-07 Design Rev 1 Stage 07A (section 11): one keyed record per administrative obligation (AUTO at 0 minutes or DONE by a named person); Owner taps charged once on the next minute into the CAP-1 ledger without exceeding used plus reserved capacity, remainder held as after-hours work; Clerk and Manager policy work observed only; distinct same-minute actions kept apart; duplicates, rejected and no-op taps charge nothing; pruning keeps open obligations and unapplied charges; Pause and save/load neither lose nor repeat a charge; passive play identical to cd6b859 apart from the records; active differences attributable only to the Owner ledger"
+      },
+      {
+        "id": "tocs07c_delegation",
+        "command": [
+          "@node",
+          "tests/headless/tocs07c_delegation.mjs"
+        ],
+        "completion": "ALL PASS: 5 OCS-07C delegation groups",
+        "minimum_pass_lines": 5,
+        "timeout": 120
+      },
+      {
+        "id": "tocs07d1_relocation",
+        "command": [
+          "@node",
+          "tests/headless/tocs07d1_relocation.mjs"
+        ],
+        "completion": "ALL PASS: 10 OCS-07D1 relocation groups",
+        "minimum_pass_lines": 10,
+        "timeout": 120,
+        "evidence": "production game methods in VM and native Sim; rendered and economic comparisons run separately"
+      },
+      {
+        "id": "tocs07b_presentation",
+        "command": [
+          "@node",
+          "tests/headless/tocs07b_presentation.mjs"
+        ],
+        "completion": "ALL PASS: 4 presentation groups",
+        "minimum_pass_lines": 4,
+        "timeout": 120
+      },
+      {
+        "id": "tocs07b_correction",
+        "command": [
+          "@node",
+          "tests/headless/tocs07b_correction.mjs"
+        ],
+        "completion": "ALL PASS: 3 correction groups",
+        "minimum_pass_lines": 3,
+        "timeout": 120
+      },
+      {
+        "id": "tocs07b_property_walks",
+        "command": [
+          "@node",
+          "tests/headless/tocs07b_property_walks.mjs",
+          "@export:151da2e35ec3cf109271ecc4f709f4bc7cd1dc58"
+        ],
+        "completion": "ALL PASS: 8 OCS-07B property walk groups; native headless only, rendered checks separate, physical Safari NOT TESTED",
+        "minimum_pass_lines": 8,
+        "timeout": 1500,
+        "required_objects": [
+          "151da2e35ec3cf109271ecc4f709f4bc7cd1dc58"
+        ],
+        "evidence": "native Sim, walks module, production saveCode/prepareLoad in a vm; accepted 07A 151da2e export for lockstep identity and fault-to-task timing; protected file hashes checked; no rendered, Safari or physical-device claim",
+        "scope": "OCS-07 Design Rev 1 Stage 07B (inspection rounds): degraded equipment (0.2 to 0.45) and dirt detected only when a walker reaches the checkpoint; walk minutes are the walker's minutes (1 per checkpoint plus 1 per find) charged one at a time; Off records nothing; counter priority, used-up days and policy changes pause or close the walk at its index, never doubling; unreachable and elevator-out checkpoints skipped with reasons, stairs used when available; five save points continue identically; faults below 0.2 and critical events immediate in every policy (PB-11); instant detection (Creative, tutorial) identical to 151da2e"
+      },
+      {
+        "id": "tcomplaint_reload",
+        "command": [
+          "@node",
+          "tests/headless/tcomplaint_reload.mjs"
+        ],
+        "completion": "ALL PASS: 4 complaint reload checks; native headless only, no rendered or physical-device claim",
+        "minimum_pass_lines": 4,
+        "timeout": 600,
+        "evidence": "native Sim and production saveCode/prepareLoad in a vm; no rendered or physical-device claim",
+        "scope": "per-visitor complaint keys and 20-minute complaint grouping survive the save sanitizer: canonical comparison equals the sanitizer, 0 of 20 reloaded visitors repeat a complaint, live keys keep the JSON format (at most 32), apostrophe complaints group after reload and different complaints are still recorded"
+      },
+      {
+        "id": "tpx02d5",
+        "command": [
+          "@node",
+          "tests/headless/tpx02d5.mjs"
+        ],
+        "completion": "4 PX-02D5 groups passed",
+        "minimum_pass_lines": 4,
+        "timeout": 120,
+        "evidence": "career advancement and claim state"
+      },
+      {
+        "id": "tcompany_goals",
+        "command": [
+          "@node",
+          "tests/headless/tcompany_goals.mjs"
+        ],
+        "completion": "4 company goal groups passed",
+        "minimum_pass_lines": 4,
+        "timeout": 240,
+        "evidence": "native simulation and serialized goal state",
+        "scope": "graduation eligibility, pin limit, all build and lease rungs, irreversible earned markers, one-time rewards and operating result isolation, regional acquisition unlock"
+      },
+      {
+        "id": "tfrontage",
+        "command": [
+          "@node",
+          "tests/headless/tfrontage.mjs"
+        ],
+        "completion": "15 frontage descriptor groups passed",
+        "minimum_pass_lines": 15,
+        "timeout": 300,
+        "required_files": [
+          "tests/fixtures/frontage/mapleaccess_7e906d8.mjs",
+          "tests/fixtures/frontage/synthetic.mjs"
+        ],
+        "evidence": "native Sim, accessState and production buildFence in Node against a frozen 7e906d8 copy of mapleaccess.js; no Safari or physical-device claim",
+        "scope": "public-office frontage descriptors: exhaustive Maple edge and accessState equivalence with 7e906d8, layout-id lint, unknown-layout load refusal, validator, test-only synthetic layout (office, bays, gate moved), keep-clear refusals, save round trip and fence render runs"
+      },
+      {
+        "id": "tgv01_elevator_goal",
+        "command": [
+          "@node",
+          "tests/headless/tgv01_elevator_goal.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 17\\ GV\\-01/GV\\-02\\ elevator\\ goal\\ checks",
+        "minimum_pass_lines": 17,
+        "timeout": 180,
+        "evidence": "native production methods, real two-floor and sweep-v1 dispatchers, production saveCode/prepareLoad in a vm; no rendered or physical-device claim",
+        "scope": "Go Vertical elevator-wait goal needs live service: no elevator, zero riders, broken/unpowered/extension-closed cab, no boarding for over 7 days; GV-02: the wait is the 3-day passenger average across every cab plus people still queuing (a quiet second cab no longer blocks; slow rides and stuck queues still fail); goal card reason text; save/reload of the passenger log"
+      },
+      {
+        "id": "tnewscenarios",
+        "command": [
+          "@node",
+          "tests/headless/tnewscenarios.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 7\\ new\\-scenario\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED",
+        "minimum_pass_lines": 7,
+        "timeout": 240,
+        "evidence": "native headless Sim, production saveCode/prepareLoad in a vm, scenario panel HTML builder; no rendered or physical-device claim",
+        "scope": "Nov 22 prototype scenarios (Harborview Rate Reset, Ironworks Lofts, Campus Crunch): builds, per-run seeds and variants, rules only on the three new starts, goal hold, elevator uptime and upper-floor fail, crew log and demand curve, save/reload, passive smoke"
+      },
+      {
+        "id": "tgraduation_baseline",
+        "command": [
+          "@node",
+          "tests/headless/tgraduation_baseline.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 2\\ real\\-graduation\\ baseline\\ checks;\\ physical\\ Safari\\ NOT\\ TESTED",
+        "minimum_pass_lines": 2,
+        "timeout": 240,
+        "evidence": "native headless: the real 20-beat Maple tutorial completed through ordinary dispatches (tests/headless/gradrun.mjs); state digests recorded on master 8d19cf4",
+        "scope": "Maple graduation and four post-graduation days are byte-identical to master 8d19cf4 for seeds 11 and 12"
+      },
+      {
+        "id": "tcampus_turnover_cap",
+        "command": [
+          "@node",
+          "tests/headless/tcampus_turnover_cap.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 8\\ Campus\\ turnover\\ capacity\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED",
+        "minimum_pass_lines": 8,
+        "timeout": 240,
+        "evidence": "native headless Sim: real endLease move-out and auction paths, staff/Owner automation, vendor booking, production saveCode/prepareLoad in a vm; no rendered or physical-device claim",
+        "scope": "PR #60 repair: Campus Crunch turnover work capped at one worker day (auction clean-out 15 h -> 7.5 h); ordinary move-outs keep 7.5 h; staff completion, capacity accounting and crew log, Owner automation, vendor alternative, save/reload mid-task; existing scenarios and Maple keep exact base work"
+      },
+      {
+        "id": "tscenario_op30",
+        "command": [
+          "@node",
+          "tests/headless/tscenario_op30.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 8\\ op30\\ operating\\-result\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED",
+        "minimum_pass_lines": 8,
+        "timeout": 240,
+        "evidence": "native headless Sim; production game.transfer/game.acquire/prepareLoad/saveCode in a vm; act_loan, act_sbFunds; no rendered or physical-device claim",
+        "scope": "PR #60 candidate repair: scenario op30 excludes miscellaneous other (property transfers, opening working cash), loans, sandbox funds, capex and debt principal; rent/fees/opex/payroll/service/marketing/interest unchanged; op30 equals opResult(30) daily; save/reload; older scenarios do not use op30"
+      },
+      {
+        "id": "tnewscenarios_bugfix",
+        "command": [
+          "@node",
+          "tests/headless/tnewscenarios_bugfix.mjs"
+        ],
+        "completion": "ALL\\ PASS:\\ 7\\ new\\-scenario\\ bugfix\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED",
+        "minimum_pass_lines": 7,
+        "timeout": 240,
+        "evidence": "native headless Sim and panel HTML (scenarioRulesHtml/holdLine/rushLine); ui.js scenario_end source check; no rendered or physical-device claim",
+        "scope": "PR #60 bug-test round 1: Ironworks uptime counts the lift in service while any cab works; rules-scenario outcome opens the panel; -$ wording on rules scenarios only; crew-log day count; Ironworks fail rule shown from Day 1 and hidden after the outcome; hold last-start-day line; Campus rush line; older scenarios unchanged"
+      },
+      {
+        "id": "tscenario_kit",
+        "command": [
+          "@node",
+          "tests/headless/tscenario_kit.mjs"
+        ],
+        "completion": "17\\ scenario\\ kit\\ groups\\ passed",
+        "minimum_pass_lines": 17,
+        "timeout": 300,
+        "evidence": "native production methods and kit actions, production saveCode/prepareLoad in a vm; scripted players on fixed seeds; no rendered or physical-device claim",
+        "scope": "SK-01 Grand Opening, Storm Season, The Chain Next Door: seeded starts, held goals, decisions and defaults, lender checks with cure, storms/insurance/projects, adaptive rival, result record, save/reload continuity, older scenarios unchanged, Pause"
+      },
+      {
+        "id": "tharborview",
+        "command": [
+          "@node",
+          "tests/headless/tharborview.mjs",
+          "@export:ccc5cf2565ba2a43b2333b0b1a2e8e00a1995ca8"
+        ],
+        "completion": "ALL\\ PASS:\\ 11\\ Harborview\\ groups;\\ physical\\ Safari\\ NOT\\ TESTED",
+        "minimum_pass_lines": 11,
+        "timeout": 600,
+        "required_objects": [
+          "ccc5cf2565ba2a43b2333b0b1a2e8e00a1995ca8"
+        ],
+        "evidence": "native headless Sim and kit actions, production saveCode/prepareLoad in a vm, master ccc5cf2 export for old saves and byte-identity; no rendered or physical-device claim",
+        "scope": "Harborview redevelopment: Pier Road site, routes, saves (old master save, reload, master refusal), other scenarios byte-identical to master; harbor business on the kit: groups and labels, co-op decisions against pending notices (billing, accounts, Hold equivalence, applied consequence), save/reload with a card open, boat bays outside the rent goal, Bayside, marina, theft wave, stars; harbor scenery (CPU scene construction) outside the parcel"
+      },
+      {
+        "id": "tunit_upgrades",
+        "command": [
+          "@node",
+          "tests/headless/tunit_upgrades.mjs"
+        ],
+        "completion": "ALL\\ PASS\\:\\ unit\\ upgrades\\b.*",
+        "minimum_pass_lines": 7,
+        "timeout": 300,
+        "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
+      },
+      {
+        "id": "tunit_upgrade_render_save",
+        "command": [
+          "@node",
+          "tests/headless/tunit_upgrade_render_save.mjs"
+        ],
+        "completion": "PASS\\ existing\\ split\\ renovation\\ preserves\\ attachment\\ ownership\\ without\\ disabling\\ renovation",
+        "minimum_pass_lines": 3,
+        "timeout": 300,
+        "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
+      },
+      {
+        "id": "tunit_upgrade_review_fixes",
+        "command": [
+          "@node",
+          "tests/headless/tunit_upgrade_review_fixes.mjs"
+        ],
+        "completion": "ALL\\ PASS\\:\\ three\\ reviewed\\ paths\\b.*",
+        "minimum_pass_lines": 5,
+        "timeout": 300,
+        "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"
+      },
+      {
+        "id": "tunit_upgrades_modes",
+        "command": [
+          "@node",
+          "tests/headless/tunit_upgrades_modes.mjs",
+          "@export:d5e7cc32e578aa955bad69b66c56ac6e0d0b7062"
+        ],
+        "completion": "ALL\\ PASS\\:\\ 6\\ unit\\ lighting/camera\\ mode\\ groups\\b.*",
+        "minimum_pass_lines": 6,
+        "timeout": 900,
+        "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim",
+        "required_objects": [
+          "d5e7cc32e578aa955bad69b66c56ac6e0d0b7062"
+        ],
+        "scope": "Career, Sandbox business, Free Build, Creative lot and every scenario; tutorial/lesson refusals; 10-day identity vs parent d5e7cc3"
+      },
+      {
+        "id": "tunit_lighting_display",
+        "command": [
+          "@node",
+          "tests/headless/tunit_lighting_display.mjs",
+          "@export:deb16a9e0f79215f1c0fecd9b1c685c981f22007"
+        ],
+        "completion": "ALL\\ PASS\\:\\ 6\\ unit\\ lighting\\ display\\ groups\\b.*",
+        "minimum_pass_lines": 6,
+        "timeout": 1200,
+        "evidence": "native production methods and Three.js CPU meshes; DOM stubbed; no physical-device claim",
+        "required_objects": [
+          "deb16a9e0f79215f1c0fecd9b1c685c981f22007"
+        ],
+        "scope": "UL-2 display-only: quotes/costs/stamps equal deb16a9 in every mode; omission reasons (off, installed, covered, pending, no wall to mount); compact quote panel, retrofit reason without rental-hold sentence, unit Equipment row; fixture heads at or below wall top with soft radial glow; 10-day identity vs deb16a9 for every mode with and without equipment"
+      },
+      {
+        "id": "tunit_equipment_mobile",
+        "command": [
+          "@node",
+          "tests/headless/tunit_equipment_mobile.mjs",
+          "@export:008c40bb29a3f7da19ef788b64f6abd613e4698b"
+        ],
+        "completion": "ALL\\ PASS\\:\\ 4\\ unit\\ equipment\\ mobile\\ groups\\b.*",
+        "minimum_pass_lines": 4,
+        "timeout": 1200,
+        "evidence": "native production methods; DOM stubbed; production source/CSS text; no rendered or physical-device claim",
+        "required_objects": [
+          "008c40bb29a3f7da19ef788b64f6abd613e4698b"
+        ],
+        "scope": "UL-3 display-only: retrofit review order (choices, quote, result and cash beside Cancel/Confirm; rental hold only when fixtures install); construction choices before quote and two-column financial summary with unchanged wording; unit equipment list with per-fixture state and the same Remove… review; 10-day identity vs 008c40b for every mode with and without equipment"
+      },
+      {
+        "id": "tsecurity_integrity",
+        "command": [
+          "@node",
+          "tests/headless/tsecurity_integrity.mjs",
+          "@export:fd648bf48954be72470ef9cc432bbbd18045c921"
+        ],
+        "completion": "ALL\\ PASS:\\ 8\\ security\\ integrity\\ groups\\b.*",
+        "minimum_pass_lines": 8,
+        "timeout": 1200,
+        "required_objects": [
+          "fd648bf48954be72470ef9cc432bbbd18045c921"
+        ],
+        "evidence": "native production methods; DOM stubbed; production saveCode/prepareLoad in a vm; fd648bf export for theft timing and 10-day identity; no rendered or physical-device claim",
+        "scope": "SI-1 door-based security: shared door rule (full/partial/exposed), Harborview and ordinary break-in eligibility by door frontage with unchanged attempts and days, occupied-unit outside retrofit without hold (lease/tenant/account/visits unchanged, no interior light), vacant retrofit and cancel unchanged, save/reload mid-install, gate/keypad unchanged, 10-day identity vs fd648bf"
+      },
+      {
+        "id": "tkit_hvac_feedback",
+        "command": [
+          "@node",
+          "tests/headless/tkit_hvac_feedback.mjs"
+        ],
+        "completion": "5\\ HVAC\\ feedback\\ groups\\ passed",
+        "minimum_pass_lines": 5,
+        "timeout": 300,
+        "evidence": "native production methods, production saveCode/prepareLoad in a vm; fixed seeds; no rendered or physical-device claim",
+        "scope": "SK-02 The Chain Next Door HVAC feedback: briefing sentence, one over-capacity warning naming the Tech or vendor and the Operate path, Coming up line, no repeats while short or across save/reload, same-day warning after reload, all-clear after a vendor repair, no warning in the other kit scenarios"
+      },
+      {
+        "id": "tderived_freshness",
+        "command": [
+          "@node",
+          "tests/headless/tderived_freshness.mjs"
+        ],
+        "completion": "4\\ derived\\ freshness\\ groups\\ passed",
+        "minimum_pass_lines": 4,
+        "timeout": 300,
+        "evidence": "native production methods, production saveCode/prepareLoad in a vm; fixed seeds; no rendered or physical-device claim",
+        "scope": "SK-02 C1: lights and HVAC plants wearing past 45% refresh derived lighting/HVAC values at once; stored values equal a fresh recompute daily in Grand Opening, Chain, Storm Season and Cedar Creek; uninterrupted and reloaded runs stay identical"
+      },
+      {
+        "id": "tkit_hvac_access",
+        "command": [
+          "@node",
+          "tests/headless/tkit_hvac_access.mjs"
+        ],
+        "completion": "4\\ kit\\ HVAC\\ access\\ groups\\ passed",
+        "minimum_pass_lines": 4,
+        "timeout": 300,
+        "evidence": "native production methods, production saveCode/prepareLoad in a vm; fixed seeds; no rendered or physical-device claim",
+        "scope": "SK-02 kit HVAC access: every kit HVAC plant (Grand Opening, The Chain Next Door; Storm Season has none) has a Tech service spot route-reachable from the office as startTask walks it; Grand Opening Tech-only repairs (forced wear on seeds 4401, 3, 99 and natural wear) are generated once, started on shift by the Tech and completed with no refusal, unreachable mark or vendor; a save and reload mid-repair completes it"
+      },
+      {
+        "id": "tmobile_panels",
+        "command": [
+          "@node",
+          "tests/headless/tmobile_panels.mjs"
+        ],
+        "completion": "ALL\\ PASS\\:\\ 6\\ mobile\\ panel\\ groups\\b.*",
+        "minimum_pass_lines": 6,
+        "timeout": 900,
+        "evidence": "native production methods; DOM stubbed; production CSS text; no rendered or physical-device claim",
+        "scope": "MP-1 UI only: every mode and selectable object has no removal outside the header More menu, which holds the full removal set naming each exact target; Lights & cameras on the action rail for eligible vacant and occupied units with a status metric; collections on the rail; every removal route opens its paused review and Cancel changes nothing; More closes on select/tab/session/review; phone CSS caps"
+      },
+      {
+        "id": "tct01_construction_price",
+        "command": [
+          "@node",
+          "tests/headless/tct01_construction_price.mjs",
+          "@export:1cc84cfcf75ae1f08c36d542acfcef012a44e6d3"
+        ],
+        "completion": "ALL\\ PASS\\:\\ 11\\ CT\\-01\\ construction\\ price\\ checks\\b.*",
+        "minimum_pass_lines": 11,
+        "timeout": 600,
+        "evidence": "native production planner, payable and act_build charge; production saveCode/prepareLoad round trip; review table HTML from the production UI with DOM stubbed; 1cc84cf export for quote and charge identity; no rendered or physical-device claim",
+        "required_objects": [
+          "1cc84cfcf75ae1f08c36d542acfcef012a44e6d3"
+        ],
+        "scope": "CT-01 construction cost transparency: itemised lines from the planner's own terms sum to the native quote (units, climate premium, equipment, shell floors, office area, gate width, paving, elevator/stairs); payable total equals the cash charged with and without rush, Creative charges nothing, cancel/undo refunds unchanged, saved state quotes the same; every sampled quote and charge identical to 1cc84cf"
+      },
+      {
+        "id": "tmi2_corrections",
+        "command": [
+          "@node",
+          "tests/headless/tmi2_corrections.mjs"
+        ],
+        "completion": "11\\ MI\\ R2\\ correction\\ checks\\ passed\\ \\(native\\ production\\ methods,\\ DOM\\ stubbed,\\ not\\ Safari\\)",
+        "minimum_pass_lines": 11,
+        "timeout": 300,
+        "evidence": "native production attentionItems/stripHtml/fullListHtml/collectionsHtml/dockSummary/onClick over a Maple save with synthetic display set-up; DOM stubbed; no rendered or physical-device claim",
+        "scope": "MI R2 corrections: urgent jobs, owner decisions, lien-notice/auction deadlines and bills above cash never dismissible (handler refuses direct keys); dismissed waiting items recoverable when nothing is active (strip path, open list, Restore); multi-unit customer accounts list every rental when one is late and the late row names the others; Business compact dock shows Available after bills & recommended reserve, Cash, Owed to you; no UI state saved; coach steps whose control sits in another view (or the compact panel) ring that view's switcher button"
+      },
+      {
+        "id": "tvt01_upstairs_door",
+        "command": [
+          "@node",
+          "tests/headless/tvt01_upstairs_door.mjs"
+        ],
+        "completion": "ALL\\ 8\\ VT\\-01\\ CHECKS\\ PASSED",
+        "minimum_pass_lines": 8,
+        "timeout": 300,
+        "evidence": "live new-game Maple (secured yard) via gradrun dispatches: Beat 13 wrong-facing 5x10 refused with no charge, coached and rotated placements green, beat completes; pre-correction door-into-wall unit kept, coach recovers to a free spot, save round trip; wait-step blocker card with Pause kept; secured-yard amber rule unchanged outside the coached beats; Act III climate row"
+      },
+      {
+        "id": "tpx02c1_progression",
+        "command": [
+          "@node",
+          "tests/headless/tpx02c1_progression.mjs"
+        ],
+        "completion": "12\\ PX\\-02C1\\ progression\\ test\\ groups\\ passed",
+        "minimum_pass_lines": 12,
+        "timeout": 300,
+        "evidence": "native production portfolioCareer/syncTier (main.js game object), companyGoals/claimCompanyGoal, sim.milestone, UI onEvent/pollProgress/renderCareerGoal/growthSheet/showCompanyGoals/renderScenario/renderComeback and kitEndHtml with DOM stubbed; real Comeback v1/v2, kit and ordinary scenario sims; no rendered or physical-device claim",
+        "scope": "PX-02C1 progression visibility: goal/career/milestone notice identities hydrate on start, load and switch (no false announcements); career announced only when an already-counting property is promoted (not tier sync of an acquired property or a joining Comeback); readable milestone requirements and scenario names in Growth > Progress; HUD unclaimed-reward indicator; company goals in Progress; modal property rows by goal slot; career-eligibility lines agree with careerEligibility on kit results, ordinary win/loss and Comeback states"
+      },
+      {
+        "id": "tpx02c1_successor",
+        "command": [
+          "@node",
+          "tests/headless/tpx02c1_successor.mjs"
+        ],
+        "completion": "3\\ PX\\-02C1\\ successor\\ test\\ groups\\ passed",
+        "minimum_pass_lines": 3,
+        "timeout": 300,
+        "evidence": "native production portfolioCareer/syncTier (main.js game object), companyGoals/claimCompanyGoal, UI hydrateProgress/pollProgress/renderCareerGoal/growthSheet/showCompanyGoals/onClick with DOM stubbed; no rendered or physical-device claim",
+        "scope": "PX-02C1 successor: notice identities seeded synchronously at the session boundary (a reward earned before the first poll is announced; load stays silent); a property switch within the company keeps due-but-unshown goal and career notices; another company never inherits them; a reward earned at another property is listed with its claim button in Company goals and named in Growth > Progress, credited to the earning property under the unchanged claim rules"
+      },
+      {
+        "id": "tpx02c2_results",
+        "command": [
+          "@node",
+          "tests/headless/tpx02c2_results.mjs"
+        ],
+        "completion": "12\\ PX\\-02C2\\ results\\ test\\ groups\\ passed",
+        "minimum_pass_lines": 12,
+        "timeout": 300,
+        "evidence": "native production catalogueScenario/newGame/saveJSON/prepareLoad/applyLoad (main.js game object), Sim batch and poll capture, ensureScenarioResult/SCORE/recordScenarioResult, scenarioEndHtml and UI showScenarioEnd/closeModal/renderScenario with DOM stubbed; Campus seeds 11 and 15 played to a win by player actions; one Turnaround deadline moved to Day 1 as a declared fixture; Cedar v2 win reached with synthetic cash as tcedar_creek does; CSS cascade read from css/game.css; no rendered or physical-device claim",
+        "scope": "PX-02C2 scenario results: start stamp and run id; capture only in the call where the run ends (deadline loss Day N+1 kept); approved star matrix at its boundaries, every earned and unearned note stating the achieved value and threshold, kit Grand Opening plan victory notes (Turnaround 2-star maximum, Cedar unscored, old Vertical/Climate definitions unscored); snapshot unchanged by play, raw and compressed save/load; older ended saves not reconstructed; per-device classic records deduped across reopen and reload, new run counted, kit key untouched; Cedar v1 and live v2 rescues captured unscored with the existing end day and end cash, acknowledgment unchanged; results modal pauses and restores the prior speed; five objective states with no red on selection cards or unmet result goals; no next-challenge line"
+      },
+      {
+        "id": "tpx02c3_selection",
+        "command": [
+          "@node",
+          "tests/headless/tpx02c3_selection.mjs"
+        ],
+        "completion": "9\\ PX\\-02C3\\ selection\\ test\\ groups\\ passed",
+        "minimum_pass_lines": 9,
+        "timeout": 300,
+        "evidence": "native production scenariocatalog/scenarioselectui renderers, score functions (star-guide drift guard), UI showScenarios/showScenarioDetail/guardNew/showScenarioEnd with DOM stubbed, main.js newGame launches; records read-only; group 9 rechecks each-run lines against six starts"
+      },
+      {
+        "id": "tpx02d2_portfolio",
+        "command": [
+          "@node",
+          "tests/headless/tpx02d2_portfolio.mjs"
+        ],
+        "completion": "20\\ PX\\-02D2\\ portfolio\\ test\\ groups\\ passed",
+        "minimum_pass_lines": 20,
+        "timeout": 1800,
+        "evidence": "native main.js company + portfolio.js derivations with UI renderers (DOM stubbed): purchase/transfer/sale reconciliation in cents, read-only render and sort, capital options (hold, restore, repay, acquire now/conditional/locked), excluded modes, monthly focus recheck, valuation story, stale-card identity guard, save/load structural round trip, weekly-settlement sale window"
+      },
+      {
+        "id": "tpx02d3_pricing",
+        "command": [
+          "@node",
+          "tests/headless/tpx02d3_pricing.mjs"
+        ],
+        "completion": "20\\ PX\\-02D3\\ pricing\\ policy\\ test\\ groups\\ passed",
+        "minimum_pass_lines": 20,
+        "timeout": 900,
+        "evidence": "native main.js company with UI renderers (DOM stubbed): career-only scope and no default activation, read-only previews, Fill/Balanced/Premium decision matrix and bounded $5 steps, revalidated apply and stale refusal, legacy Manager bands unchanged, delegated monthly posture via managerTick (3 min/product, waiting, fired, manual stop), per-lease standing review proposals (180/270-day, floored cap, target <= ask), delegated notices (3 min each, capacity-bounded, pending/resume, Hold/off, no reissue), exact billing effect, hold/retention outcomes, manual override, save/load round trip and malformed defaults, Portfolio line and stale guard"
+      },
+      {
+        "id": "tops01_reliability",
+        "command": [
+          "@node",
+          "tests/headless/tops01_reliability.mjs"
+        ],
+        "completion": "6\\ OPS\\-01\\ reliability\\ test\\ groups\\ passed",
+        "minimum_pass_lines": 6,
+        "timeout": 300,
+        "evidence": "native main.js with UI renderers (DOM stubbed): c99f79d Starter Facility exit deadlock recording recovers by normal driving after the 30-minute stall rule (continuous movement, no teleport/removal), Day-211 company lane-claim standoff recording drives clear (stalled claimant short of the gate row yields its claim), fresh $120k Custom start to Day 41 without day-long waits or stalls, transient stall marks never saved and recounted after load, bought-property walker advice (reason, choices present, Needs-you item, no automatic change, chosen walker walks), single-property Manager/Porter reasons and invalid walker refused"
+      },
+      {
+        "id": "trel02_designer_gate",
+        "command": [
+          "@node",
+          "tests/headless/trel02_designer_gate.mjs"
+        ],
+        "completion": "ALL PASS: 12 REL-02 Designer journal and compact gate groups",
+        "minimum_pass_lines": 12,
+        "timeout": 300,
+        "evidence": "native Designer (DOM stubbed) and Sim: Designer Demolish and gate-removal commands journal the exact target without the transient review stamp and replay identically (Menu audit, reload, Undo); a 78b9b16 draft with a stale stamp resumes; live Demolish validation still refuses missing/forged/other-session/reused stamps and a mismatched journaled target; an unreplayable command keeps Menu/Undo/Exit reachable with Save refused; four compact 10 ft gate states captured on 78b9b16 two hours before a permanent visitor/arrival deadlock drive 12 hours with no 240-minute two-vehicle hold, no moving hull overlap at the gate or between the pair, no teleport, and the pair clears the approach; save/load mid-approach continues identically; visitor/arrival arbitration holds only across a compact two-way throat (15 ft unchanged)"
+      },
+      {
+        "id": "tpx02d4_reinvestment",
+        "command": [
+          "@node",
+          "tests/headless/tpx02d4_reinvestment.mjs",
+          "@export:550fbf2016e0034ecbce181f7d9a680af5dbf987"
+        ],
+        "completion": "ALL PASS: 20 PX-02D4 reinvestment groups",
+        "minimum_pass_lines": 20,
+        "timeout": 300,
+        "required_objects": [
+          "550fbf2016e0034ecbce181f7d9a680af5dbf987"
+        ],
+        "evidence": "native main.js game and UI handlers (DOM stubbed) from a public Business starter: development scope (Free Build, scenarios, lessons, tutorials, closed sites excluded), existing evidence thresholds per product and environment, absent products investigate-only, pending construction per product, price/competitor/service confounders routed to pricing, live-failure and cushion gates, read-only purity and stable ranking, split and climate conversion through a reviewed quote (charged once, numbering, HVAC, preparation, stale/refused quotes, Cancel keeps Pause), worker release on replaced preparation, security modernization through the retrofit review with cancel refund, Business drive-up expansion preview with a real site, cross-property capital decision with stale tokens, development records beside real rent and save/load, acquired-property improvement credit, 20-day default play byte-identical to 550fbf2 (Business starter, Maple), phone HTML; integration corrections: funding summary names the paying property when the recommendation is at another property, climate donor served by HVAC preferred over the lowest-id unit in an unserved building, Career expansion held by live failure/cushion/same-product construction like Business"
+      },
+      {
+        "id": "ttr01_traffic_recovery",
+        "command": [
+          "@node",
+          "tests/headless/ttr01_traffic_recovery.mjs"
+        ],
+        "completion": "ALL PASS: 5 TR-01 traffic recovery groups",
+        "minimum_pass_lines": 5,
+        "timeout": 300,
+        "evidence": "native Sim from saves recorded on 2ddcf97 (released 550fbf2 locks the same way): the Custom Business Starter Day 93 public-drive lock of four departing cars clears by continuous driving once a car has been held RECOVER_MIN minutes, every car leaves, arrivals keep passing the gate for a day, cash changes only through ledger entries; waits shorter than the threshold keep their hold; an easing vehicle still stops at a closed gate and cannot leave through an entry-only gate; transient recovery/stall marks never saved, exact reload mid-recovery still clears; two one-way entry/exit gate layouts with office visitors nose-to-nose on the public drive clear with no overlap inside a gate lane"
+      }
     ],
     "historical": [
       {

@@ -3866,7 +3866,7 @@ export class UI {
   sandboxHtml() {
     const sim = this.sim, s = sim.s, B = s.sb, free = B.unlimited;
     const R = sim.opResult(30), P = sim.sbGoalProgress();
-    const wear = s.opts.wear ?? 1, gl = (k, label) => `<button class="btn sm ${B.goal && B.goal.k === k ? 'pri' : ''}" data-a="sbSet" data-k="goal" data-v='${JSON.stringify(k)}'>${label}</button>`;
+    const wear = s.opts.wear ?? 1, gl = (k, label) => { const on = (B.goal ? B.goal.k : null) === k; return `<button class="btn sm ${on ? 'pri' : ''}" aria-pressed="${on}" data-a="sbSet" data-k="goal" data-v='${JSON.stringify(k)}'>${label}</button>`; };
     const flags = [free ? 'Unlimited funds' : `Started with ${money(B.cash0 || 0)}`, `Demand ×${s.opts.demand ?? 1}`, `Costs ×${s.opts.costs ?? 1}`, wear ? `Wear ×${wear}` : 'Maintenance off', (B.tiers === 'all' ? 'All perks unlocked' : 'Perks earned'), B.instant ? 'Instant construction ON' : 'Normal build times'];
     let h = `<div class="sb-panel"><h3>${free ? 'Free Build' : 'Business sandbox'}${B.modified ? ' <span class="sb-mod">Modified</span>' : ''}</h3><p class="note">${flags.join(' · ')}</p>
       <div class="kv"><span>Operating result, last ${R.n || 0} days</span><span class="${R.amt < 0 ? 'neg' : ''}">${money(R.amt)}</span></div>
@@ -5018,12 +5018,12 @@ export class UI {
       <h3>Optional goal</h3><div class="row wrap">${opt('goal', null, 'None')}${opt('goal', 'occ', '90% leased')}${opt('goal', 'profit', '$3k in 30 days')}${opt('goal', 'units', '40 units')}${opt('goal', 'backlog', 'No backlog')}</div>
       <p class="note">${b.goal ? esc(goals[b.goal]) + ' After the goal is met, keep playing.' : 'Play for whatever you want. You can set a goal later in Business.'}</p>
       <button class="btn sm" data-a="sbAdv" style="margin-top:6px">${this.sbAdv ? 'Hide' : 'Show'} advanced settings</button>${adv}
-      <div class="row sb-launch"><button class="btn pri" data-a="sbStart">Start ${free ? 'Free Build' : 'Business sandbox'}</button><span class="note" style="margin:0 0 0 10px">${b.start==='starter'?'Starter facility':'Empty lot'} · Paused until 1×</span></div>
       <details class="fo-demos"><summary>Demonstration facilities (finished layouts to try)</summary>
       <button class="btn" data-a="new" data-v="fo:maple">Maple Street tutorial</button>
       <button class="btn" data-a="new" data-v="fo:ratereset">Harborview Rate Reset</button>
       <button class="btn" data-a="new" data-v="fo:chainnextdoor">Chain Next Door</button>
-      <button class="btn" data-a="new" data-v="fo:starter">Sandbox Starter</button></details></div></div>`;
+      <button class="btn" data-a="new" data-v="fo:starter">Sandbox Starter</button></details>
+      <div class="row sb-launch"><button class="btn pri" data-a="sbStart">Start ${free ? 'Free Build' : 'Business sandbox'}</button><span class="note" style="margin:0 0 0 10px">${b.start==='starter'?'Starter facility':'Empty lot'} · Paused until 1×</span></div></div></div>`;
     for (const input of this.root.querySelectorAll('[data-parcel-dimension]')) {
       input.addEventListener('change', () => { if (input.checkValidity()) b[input.dataset.parcelDimension] = input.valueAsNumber; });
     }

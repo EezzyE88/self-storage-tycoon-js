@@ -215,7 +215,7 @@ canvas.chart { width: 100%; height: 120px; display: block; background: #fff; bor
 .title h1 { font-size: clamp(30px, 7vw, 54px); font-weight: 900; letter-spacing: -0.03em; margin: 10px 0 2px; line-height: 1; }
 .title p { margin: 4px 0 18px; color: #cfd6dc; font-size: 15px; max-width: 460px; }
 .title .choices { display: grid; gap: 8px; width: min(420px, 100%); }
-.title .choices .btn { height: auto; min-height: 54px; font-size: 16px; justify-content: space-between; padding: 6px 16px; }
+.title .choices .btn { height: auto; min-height: 54px; font-size: 16px; justify-content: space-between; text-align: left; gap: 12px; padding: 6px 16px; }
 .title .choices .btn small { font-weight: 500; font-size: 12px; line-height: 1.25; opacity: 0.8; text-align: right; }
 
 
@@ -2102,12 +2102,13 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 @media(max-height:740px){#ui .desk-panel footer button{padding:4px}}
 
 /* Keep the selected sandbox launch action reachable at short heights. */
+.sb-setup .fo-demos {margin:10px 0 8px}
 .sb-setup .sb-launch {position:sticky;bottom:0;background:#fff5df;padding:8px;box-shadow:0 -4px 12px #30281b21;align-items:center;gap:6px;border-radius:12px}
 .sb-launch .note {flex:1}
-#ui .desk-panel {max-height:min(60dvh,560px);margin-top:auto}
+#ui .desk-panel {max-height:min(72dvh,620px);margin-top:auto}
 #ui .desk-panel footer [data-a="deskLook"] {background:#155451;color:white}
-#ui .desk-panel .move-body {scroll-padding-block:10px}
-@media(max-height:700px){#ui .desk-panel{max-height:66dvh}.sb-launch .note{font-size:12px}}
+#ui .desk-panel .move-body {scroll-padding-block:10px;padding-bottom:4px}
+@media(max-height:700px){#ui .desk-panel{max-height:74dvh}.sb-launch .note{font-size:12px}}
 #rhythm #liveLook {min-width:44px;border-radius:12px;background:#f6cc75;color:#173332}
 #rhythm #timeToggle {flex-shrink:0;max-width:36vw}
 .sb-setup {scroll-padding-bottom:96px}
