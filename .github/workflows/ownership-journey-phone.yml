@@ -1,0 +1,37 @@
+name: Ownership cart journey phone qualification
+on:
+  push:
+    branches: [qa/ownership-journey-7c86f9f]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7c86f9f1d81fb8e1b6afab573df024d9bbad976d
+      - uses: actions/checkout@v4
+        with:
+          ref: 215edcce257fc4445866c2538c299c6d190deeb9
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Render exact candidate and baseline
+        run: |
+          test "$(git rev-parse HEAD)" = "7c86f9f1d81fb8e1b6afab573df024d9bbad976d"
+          test "$(git -C baseline rev-parse HEAD)" = "215edcce257fc4445866c2538c299c6d190deeb9"
+          npm install --no-save --no-package-lock playwright
+          export SST_ART_BROWSER="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$SST_ART_BROWSER" ]; then
+            npx playwright install chromium
+            export SST_ART_BROWSER="$(node -p 'require("playwright").chromium.executablePath()')"
+          fi
+          node tests/browser-qa/ownership-journey.cjs "$RUNNER_TEMP/journey-phone" baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ownership-journey-phone-evidence
+          path: ${{ runner.temp }}/journey-phone
