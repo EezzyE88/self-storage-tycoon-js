@@ -727,7 +727,7 @@ export class UI {
       case 'livingDuplicate': this.editLivingComponent(Number(v),true); break;
       case 'livingNudge': {const [i,dx,dy]=v.split(',').map(Number);const result=translateLivingItem(this.sim,i,dx,dy);if(result.ok)this.livingAction(()=>true);else this.toast(result.msg,'bad');break;}
       case 'livingIdentity': { const name=this.$('livingName')?.value,finish=this.$('livingFinish')?.value;this.livingAction(()=>setLivingIdentity(this.sim,name,finish));break; }
-      case 'livingLocate': {const o=this.sim.s.objects[+v];if(o){this.setTab(null);this.setView(o.f||0);this.rend.lookAt(o.x+(o.w||1)/2-.5,o.y+(o.h||1)/2-.5);this.select(o.id);}break;}
+      case 'livingLocate': {const o=this.sim.s.objects[+v];if(o){this.setTab(null);this.setView(o.f||0);this.rend.lookAt(o.x+(o.w||1)/2-.5,o.y+(o.h||1)/2-.5);this.select(o.id);this.sheetTall=true;this.renderSheet(true);}break;}
       case 'livingVisit': {const a=this.sim.s.agents.find(a=>a.id===+v&&!a.hidden);if(a){this.setTab(null);this.select(null);this.visitLens(a,true);}break;}
       case 'livingReturn': this.setTab('build');if(!this.isLiving())this.toggleLiving();break;
       case 'livingReview': this.livingPhase=livingPhaseQuote(this.sim,Number(v)||1); this.renderSheet(true); break;
@@ -2207,7 +2207,7 @@ export class UI {
   }
   canSurvey() {
     const s=this.sim.s;
-    return (s.mode==='sandbox'||this.isLiving()) && !s.lesson && !s.tut?.on &&
+    return (s.mode==='sandbox'||this.isLiving?.()) && !s.lesson && !s.tut?.on &&
       !this.g.designer?.active && !this.currentBlueprintPlan() && !this.projectProposal &&
       !this.reserveWait?.pending && !s.orders.some(o=>o.vertical&&o.st==='construction');
   }
