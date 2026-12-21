@@ -1355,6 +1355,13 @@ export class Renderer {
       case 'corral': {
         const cx = o.x + 0.5, cz = o.y + 0.5;
         if (inConst) { this.scaffold(o, cx, cz, 0.9, 0.9, 0.5, f); break; }
+        // A compact, legible loading-service station within the existing
+        // footprint. The carts themselves remain the live inventory.
+        this.box(.92,.025,.92,this.mat.roofTrim,cx,.015,cz,f,{obj:o.id});
+        for(const dx of [-.34,0,.34])this.box(.035,.012,.52,this.mat.yellow,cx+dx,.034,cz+.11,f);
+        this.box(.76,.21,.06,this.mat.darkMetal,cx,.64,o.y+.055,f,{obj:o.id});
+        const cartSign=this.plaque('CARTS');
+        for(const d of [-1,1])this.faceMesh(.66,.19,cartSign,cx,.64,o.y+.055+d*.033,[0,d],f,{obj:o.id});
         this.box(0.9, 0.05, 0.05, this.mat.yellow, cx, 0.5, o.y + 0.05, f, { obj: o.id });
         this.box(0.05, 0.05, 0.9, this.mat.yellow, o.x + 0.05, 0.5, cz, f, { obj: o.id });
         this.box(0.05, 0.05, 0.9, this.mat.yellow, o.x + 0.95, 0.5, cz, f, { obj: o.id });

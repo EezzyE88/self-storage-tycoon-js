@@ -3968,6 +3968,11 @@ export class Sim {
       case 'waitCart': {
         ag.exp.cart++;
         if (this.claimCart(ag)) { if (ag.exp.cart > 8) this.thought(ag, 'Finally, a cart.', 'neutral'); this.walkToUnit(ag, u); break; }
+        if (ag.exp.cart === 2 && !ag.cartRerouted && u) {
+          const alternatives=this.objs('corral').filter(c=>c.cstate==='operating'&&c.id!==ag.corral&&this.cartsAt(c.id).length);
+          const other=this.cartCircuit(ag,u,alternatives,10);
+          if(other){ag.cartRerouted=true;ag.corral=other.id;ag.st='toCorral';break;}
+        }
         if (ag.exp.cart === 2) {
           const c = s.objects[ag.corral];
           this.thought(ag, `No carts at ${c ? c.name : 'the corral'}.`, 'bad');
@@ -4101,6 +4106,44 @@ export class Sim {
     }, 3000);
     return p ? p[p.length - 1] : null;
   }
+  // Compare the whole stocked-cart circuit, not merely the first walk from
+  // the vehicle. Cart travel is slower than walking; the freight graph excludes
+  // stairs. Only consider operating stations and never reserve stock here.
+  cartCircuit(ag,u,corrals,maxPickup=44) {
+    const s=this.s,f=u.f||0;
+    const front=this.unitFront(u).find(c=>s.hall[f][this.idx(c.x,c.y)]===1);
+    if(!front||!corrals.length)return null;
+    const start=this.node(ag.f,Math.floor(ag.x),Math.floor(ag.y));
+    const finish=this.node(f,front.x,front.y);
+    const node=c=>this.node(c.f||0,c.x,c.y);
+    const prior=this.navCart;
+    let foot,freight;
+    try {
+      this.navCart=false;foot=this.distField([start],n=>this.pedNbr(n,ag));
+      this.navCart=true;freight=this.distField([finish],n=>this.pedNbr(n,ag));
+    } finally {this.navCart=prior;}
+    const rows=[];
+    for(const station of corrals){
+      const cart=this.cartsAt(station.id)[0];if(!cart)continue;
+      const home=s.objects[cart.home];
+      const ret=home?.type==='corral'&&home.cstate==='operating'?home:this.objs('corral').find(c=>c.cstate==='operating');
+      if(!ret)continue;
+      const a=foot.get(node(station)),b=freight.get(node(station)),c=freight.get(node(ret)),d=foot.get(node(ret));
+      if(a==null||a>maxPickup||b==null||c==null||d==null)continue;
+      rows.push({station,ret,score:a+d+(.21/.17)*(b+c)});
+    }
+    rows.sort((a,b)=>a.score-b.score||a.station.id-b.station.id);
+    for(const {station,ret} of rows){
+      // The real multi-floor path must also satisfy the existing direct
+      // freight-elevator planner, which is stricter than the distance field.
+      const probe={...ag,cart:1,f:station.f||0,x:station.x+.5,y:station.y+.5};
+      if((station.f||0)!==f&&!this.goTo(probe,f,front.x,front.y))continue;
+      Object.assign(probe,{f,x:front.x+.5,y:front.y+.5});
+      if((ret.f||0)!==f&&!this.goTo(probe,ret.f||0,ret.x,ret.y))continue;
+      if(this.goTo(ag,station.f||0,station.x,station.y))return station;
+    }
+    return null;
+  }
   afterPark(ag, u) {
     const s = this.s;
     if (officeBound(ag.vt)) {
@@ -4113,6 +4156,8 @@ export class Sim {
     if (ag.needCart) {
       const corrals = this.objs('corral').filter((c) => c.cstate === 'operating');
       const withCart = corrals.filter((c) => this.cartsAt(c.id).length);
+      const station=withCart.length>1?this.cartCircuit(ag,u,withCart):null;
+      if(station){ag.corral=station.id;ag.st='toCorral';return;}
       let p = withCart.length ? this.goToAny(ag, withCart.map((c) => this.node(c.f || 0, c.x, c.y))) : null;
       if (p && p.length > 45) p = null; // too far to bother
       if (p) { const n = this.unnode(p[p.length - 1]); ag.corral = corrals.find((c) => (c.f || 0) === n.f && c.x === n.x && c.y === n.y).id; ag.st = 'toCorral'; return; }
@@ -4844,6 +4889,24 @@ export class Sim {
       const clean=cands.filter(t=>t.type==='clean').sort((a,b)=>b.pri-a.pri||rank(a)-rank(b));
       let j=0;
       for(let i=0;i<cands.length;i++)if(cands[i].type==='clean')cands[i]=clean[j++];
+    }
+    // Keep cart recovery local when jobs are equally urgent and recently
+    // created. Older work cannot be indefinitely leapfrogged. No effect on
+    // assigned work, work-hour accounting or manual owner orders.
+    if(!ag.hidden&&Number.isFinite(ag.x)&&Number.isFinite(ag.y)&&this.objs('corral').length>1){
+      const recover=cands.filter(t=>t.type==='carts'&&t.phase===1);
+      if(recover.length>1){
+        const first=recover[0],near=recover.filter(t=>t.pri===first.pri&&t.created<=first.created+20);
+        if(near.length>1){
+          const prior=this.navCart;let field;
+          try{this.navCart=false;field=this.distField([this.node(ag.f||0,Math.floor(ag.x),Math.floor(ag.y))],n=>this.pedNbr(n,ag));}
+          finally{this.navCart=prior;}
+          const rank=t=>{const cell=this.taskCell(t,ag);return cell?field.get(this.node(cell.f,cell.x,cell.y))??Infinity:Infinity;};
+          const ranked=near.map(t=>({t,d:rank(t)})).sort((a,b)=>a.d-b.d||a.t.created-b.t.created);
+          const set=new Set(near);let j=0;
+          for(let i=0;i<cands.length;i++)if(set.has(cands[i]))cands[i]=ranked[j++].t;
+        }
+      }
     }
     for (const t of cands) {
       // Hired hands get first refusal before the Owner leaves the desk for automatic chores.

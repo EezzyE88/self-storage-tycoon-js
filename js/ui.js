@@ -1340,6 +1340,15 @@ export class UI {
     const side=o.x+o.w/2<s.W/2?'West':'East';
     return {cells,parked,incoming,side};
   }
+  cartStation(o){
+    const sim=this.sim,s=sim.s;
+    const home=s.carts.filter(c=>c.home===o.id);
+    return {ready:sim.cartsAt(o.id).length,inuse:home.filter(c=>c.st==='inuse').length,
+      recovery:home.filter(c=>c.st==='stranded'||c.st==='damaged'||c.st==='corral'&&c.cond<.2).length,
+      arriving:s.agents.filter(a=>a.kind==='cust'&&a.corral===o.id&&a.st==='toCorral').length,
+      waiting:s.agents.filter(a=>a.kind==='cust'&&a.corral===o.id&&a.st==='waitCart').length,
+      total:home.length};
+  }
   dockSummary(title,sub) {
     const sim=this.sim,s=sim.s;
     if(title==='Build') return '';
@@ -1352,6 +1361,10 @@ export class UI {
       if(o?.type==='canopy'){
         const {cells,parked,incoming,side}=this.loadingCourt(o);
         if(cells.length)pairs=[[side+' loading court',cells.length+' covered'],['Loading now',parked+' parked · '+incoming+' arriving']];
+      }
+      if(o?.type==='corral'&&o.cstate==='operating'){
+        const q=this.cartStation(o);
+        pairs=[['Available carts',q.ready],['On the way / waiting',q.arriving+' / '+q.waiting],['Home carts to recover',q.recovery]];
       }
       if(o?.type==='unit'&&o.cstate==='operating'&&upgradesEnabled(sim))pairs.push(['Lights & cameras',this.unitEquipmentSummary(o)]);
       if(o?.type==='unit'&&o.access==='drive'&&o.cstate==='construction'){
@@ -2845,10 +2858,10 @@ export class UI {
         return this.sheet('HVAC Plant', 'Climate control', `${this.condBar(o.cond)}<div class="kv"><span>Zone capacity</span><span>${hv ? Math.round(hv.cap) : 0} cells</span><span>Climate load</span><span>${hv ? Math.round(hv.load) : 0} cells</span></div><p class="note">${esc(repairOutlook)}</p>${this.taskActions(o)}<p class="note">Each climate unit loads the plant by its area. Over capacity, climate customers are unhappy.</p>`);
       }
       case 'corral': {
-        const at = sim.cartsAt(o.id).length, all = s.carts.filter((c) => c.home === o.id).length, stranded = s.carts.filter((c) => (c.st === 'stranded' || c.st === 'damaged')).length, inuse = s.carts.filter((c) => c.st === 'inuse').length;
-        return this.sheet(o.name, `Floor ${(o.f || 0) + 1}`, `<div class="stats"><div class="stat"><small>At corral</small><b>${at}</b></div><div class="stat"><small>In use</small><b>${inuse}</b></div><div class="stat"><small>Stranded (all)</small><b>${stranded}</b></div><div class="stat"><small>Homed here</small><b>${all}</b></div></div>
+        const q=this.cartStation(o);
+        return this.sheet(o.name, `Floor ${(o.f || 0) + 1}`, `<div class="stats"><div class="stat"><small>Available here</small><b>${q.ready}</b></div><div class="stat"><small>Home carts in use</small><b>${q.inuse}</b></div><div class="stat"><small>Home carts to recover</small><b>${q.recovery}</b></div><div class="stat"><small>Arriving / waiting</small><b>${q.arriving} / ${q.waiting}</b></div></div>
           <div class="row wrap" style="margin-top:10px"><button class="btn pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'buyCarts', corral: o.id, n: 1 })}'>Buy 1 cart (${money(CART_COST)})</button><button class="btn" data-a="cmd" data-cmd='${JSON.stringify({ type: 'buyCarts', corral: o.id, n: 2 })}'>Buy 2 (${money(CART_COST * 2)})</button></div>
-          <p class="note">Interior customers park at loading, take a cart here, go through the wide door and down the hallway. Empty corral = waiting or carrying by hand.</p>`);
+          <p class="note">Customers compare stocked stations along their full trip, including the cart return. Place corrals between loading and interior units; long or blocked routes can mean waiting or carrying by hand.</p>`);
       }
       case 'office': {
         const action = { type:'expandOffice', id:o.id };
@@ -2910,7 +2923,7 @@ export class UI {
       }
       case 'light': return inside ? 1.6 : D.unitAt[0] && D.unitAt[0][o.y * s.W + o.x] ? 1.55 : 2.6;
       case 'camera': return inside ? 1.55 : 2.3;
-      case 'hvac': return 0.82; case 'gate': return 1.5; case 'canopy': return 1.6; case 'elevator': return 2 * FLOOR_H;
+      case 'corral': return .75; case 'hvac': return 0.82; case 'gate': return 1.5; case 'canopy': return 1.6; case 'elevator': return 2 * FLOOR_H;
       default: return 0;
     }
   }

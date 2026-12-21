@@ -30,7 +30,7 @@ export const BUILD_GUIDE = {
   restroom: { how: 'Place it in an empty building cell beside a hallway. The building needs water service.', why: 'Improves customer comfort but adds cleaning and operating needs.', when: 'Use in developed interior facilities where customer experience justifies the space and upkeep.' },
   fountain: { how: 'Place it on a built hallway in a building with water service.', why: 'Adds a small customer-comfort amenity.', when: 'Use after core storage and access needs are handled and you want to improve the interior experience.' },
 
-  corral: { how: 'Place on a walkway, loading pad or hallway near where carts are used.', why: 'Gives carts a home and reduces wasted walking and search time.', when: 'Use near loading entrances and elevators once interior customers begin using carts.' },
+  corral: { how: 'Place on a walkway, loading pad or hallway near where carts are used.', why: 'Customers compare the whole stocked-cart journey, including returning the cart. A nearby stocked alternative can save a wait.', when: 'Place along the route between loading, entrances and elevators, not simply beside parking.' },
 
   demolish: { how: 'Select Demolish, then press and hold the removable asset. The game shows consequences before confirmation.', why: 'Lets you correct or redevelop the property.', when: 'Use when an unoccupied asset is misplaced, obsolete or blocking a better layout.' },
 };
