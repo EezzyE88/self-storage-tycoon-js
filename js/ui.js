@@ -1335,14 +1335,24 @@ export class UI {
   dockSummary(title,sub) {
     const sim=this.sim,s=sim.s;
     if(title==='Build') return '';
-    let pairs=[];
+    let pairs=[],siteSummary='';
     if(title==='Operate') {const oldest=s.tasks.length?Math.max(0,...s.tasks.map(t=>sim.day-dayOf(t.created))):null;pairs=[[oldest==null?'Jobs':'Jobs · oldest',oldest==null?0:`${s.tasks.length} · ${oldest?oldest+'d':'<1d'}`],['Staff',s.staff.length],['Office queue',s.officeQ.length]];}
     else if(title==='Business') {const {P,m}=this.positionParts(),rcv=sim.receivables();pairs=[['Available after bills & recommended reserve',m(P.available)],['Cash',money(s.cash)],['Owed to you',rcv.n?`${money(rcv.amt)} · ${rcv.n} behind`:money(rcv.amt)]];} // MI R2 §3: compact financial triage (same figures as the Money position strip)
     else if(title==='Growth') {const review=growthReview(sim,this.g.company,careerDriveOpportunity(sim,this.g.company)),R=sim.growthReadiness(null);pairs=[['Next improvement',review?.title||'None yet'],['Ready to grow',`${R.checks.filter(c=>c.ok).length}/${R.checks.length}`],['Reputation',pct(sim.reputation())]];}
     else if(title==='Customer feedback') pairs=[['Recent reports',s.thoughts.filter(t=>t.kind==='bad').length],['Requests',s.convos.filter(c=>!this.sim.reviewHeld(c)).length]];
     else {const o=typeof this.sel==='number'&&s.objects[this.sel];const status=o?.cstate==='built'?'Built · not ready':o?.cstate==='ready'?'Opening automatically':o?.type==='unit'?UNIT_STATUS[unitStatus(o)].label:null;pairs=o?.type==='unit'?[['Status',status],['Size',o.access==='drive'?o.size:`${o.size} · ${floorName(o.f)}`]]:[['Selected',sub||title]];
-      if(o?.type==='unit'&&o.cstate==='operating'&&upgradesEnabled(sim))pairs.push(['Lights & cameras',this.unitEquipmentSummary(o)]);}
-    return `<div class="dock-metrics${title==='Business'?' fin':''}">${pairs.map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(String(v))}</b></div>`).join('')}</div>`;
+      if(o?.type==='unit'&&o.cstate==='operating'&&upgradesEnabled(sim))pairs.push(['Lights & cameras',this.unitEquipmentSummary(o)]);
+      if(o?.type==='unit'&&o.access==='drive'&&o.cstate==='construction'){
+        const ord=s.orders.find(q=>q.id===o.order);
+        if(ord){const waiting=ord.waiting||sim.groundPredecessor(ord);
+          pairs[0]=['Construction',waiting?'Waiting':DRIVE_BUILD_STAGES[driveBuildStage(ord)].label+' · '+pct(ord.prog)];
+        }
+      } else {
+        const build=localBuildOutcome(sim,o);
+        if(build)siteSummary=`<small class="note" data-qa="build-dock-outcome">Your build: ${build.leased}/${build.members.length} leased · ${money(build.rent)}/mo contracted rent</small>`;
+      }
+    }
+    return `<div class="dock-metrics${title==='Business'?' fin':''}">${pairs.map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(String(v))}</b></div>`).join('')}</div>${siteSummary}`;
   }
   // ------------------------------------------------------------ BUILD
   buildSheet() {
@@ -2761,7 +2771,7 @@ export class UI {
         if (tn && L && s.tenantExperience===2) h+=this.personHtml(L,false);
         const build=localBuildOutcome(sim,o);
         if(build){
-          const next=build.members.find(m=>m.id!==o.id);
+          const next=build.members.length>1?build.members[(build.members.findIndex(m=>m.id===o.id)+1)%build.members.length]:null;
           h+=`<div class="note" data-qa="local-build-outcome"><b>Your construction · Day ${build.record.day}</b><p>${build.leased} of ${build.members.length} retained units leased · ${money(build.rent)}/mo contracted rent · ${build.ready} ready and vacant${build.opening?' · '+build.opening+' not open yet':''}</p><small>${money(build.record.cost)} original construction cost · ${money(build.record.rent)} rent collected (not profit)${build.record.removed?' · '+build.record.removed+' removed':''}</small>${next?`<button class="btn sm" data-a="yardUnit" data-v="${next.id}">View Unit ${next.num} in this build</button>`:''}</div>`;
         }
         if (L?.rentNotice) {

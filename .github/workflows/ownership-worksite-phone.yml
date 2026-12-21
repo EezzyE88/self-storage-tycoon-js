@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 606e20ad43972c66202687a740ece471231b3d61
+          ref: a0e727e765dcf5ba37a65e8d9b646e4b36b56a3b
       - uses: actions/checkout@v4
         with:
           ref: 189cafda4707b658df9b6686683022348d7a2ba3
@@ -21,7 +21,7 @@ jobs:
           node-version: 22
       - name: Render exact candidate and baseline
         run: |
-          test "$(git rev-parse HEAD)" = "606e20ad43972c66202687a740ece471231b3d61"
+          test "$(git rev-parse HEAD)" = "a0e727e765dcf5ba37a65e8d9b646e4b36b56a3b"
           test "$(git -C baseline rev-parse HEAD)" = "189cafda4707b658df9b6686683022348d7a2ba3"
           npm install --no-save --no-package-lock playwright
           export SST_ART_BROWSER="$(command -v google-chrome || command -v chromium || true)"
