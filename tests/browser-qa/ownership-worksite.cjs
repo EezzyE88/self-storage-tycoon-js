@@ -69,7 +69,7 @@ if(label==='after'){
    return {rent:l.rent,minute:g.sim.s.t,speed:g.sim.s.speed,lease:g.sim.s.objects[ids[0]].lease,record:g.sim.s.unitBuilds[u.order]};
  },fixture);
  assert.equal(lease.speed,0);assert.equal(lease.record.r,lease.rent);
- const copy=await page.locator('[data-qa=local-build-outcome]').innerText();assert(copy.includes('1 of 2 retained units leased'));assert(copy.includes('$'+lease.rent));
+ const copy=await page.locator('[data-qa=local-build-outcome]').innerText();assert(copy.includes('1 of 2 retained units leased'));assert(copy.includes('$'+Number(lease.rent).toLocaleString(undefined,{maximumFractionDigits:0})));
  await page.locator('[data-qa=local-build-outcome]').scrollIntoViewIfNeeded();
  await page.screenshot({path:path.join(out,label+'-'+width+'-leased.png')});
  await page.locator('[data-qa=local-build-outcome] [data-a=yardUnit]').tap();
