@@ -1480,7 +1480,7 @@ export class UI {
   }
   livingHtml(){
     if(!livingEligible(this.sim))return '';
-    if(!this.isLiving())return '<div class="living-entry"><button class="btn pri" data-a="livingToggle">Plan your property</button><span>Design without spending money.</span></div>';
+    if(!this.isLiving())return '<div class="living-entry"><button class="btn pri" data-a="livingToggle">A Place of Their Own</button><span>Sketch, phase and own your facility — no cost until you commit.</span></div>';
     const b=livingBook(this.sim),a=b.alternatives[b.active],p=this.livingProjection(),q=this.livingPhase;
     const other=b.alternatives[1-b.active];
     const otherKey=JSON.stringify([1-b.active,other.commands,this.sim.s.structV,this.sim.s.t]);
@@ -1492,14 +1492,14 @@ export class UI {
     const alternatives='<div class="living-alts">'+[0,1].map(i=>btn('livingAlt','Design '+(i?'B':'A'),i,b.active===i?'pri':'')).join('')+'<button class="btn sm" data-a="livingUndo" '+(!a.undo.length?'disabled':'')+'>Undo</button><button class="btn sm" data-a="livingRedo" '+(!a.redo.length?'disabled':'')+'>Redo</button></div>';
     let body='';
     if(page==='map'){
-      const status=this.livingSpatialMode?'Tap a new anchor tile to '+(this.livingSpatialMode==='copy'?'copy':'move')+' the entire component.':selected?(r?.ok?(r.units?r.units+' units · ':'')+money(r.cost):r?.msg||'Needs changes'):a.commands.length?'Tap a colored draft on the map to edit it.':'Add components to sketch your property.';
+      const status=this.livingSpatialMode?'Tap a new anchor tile to '+(this.livingSpatialMode==='copy'?'copy':'move')+' the entire component.':selected?(r?.ok?(r.units?r.units+' units · ':'')+money(r.cost):r?.msg||'Needs changes'):a.commands.length?'Tap a colored draft on the map to edit it.':'Add components (including multi-story shells) to sketch your place. Phase and commit when ready.';
       body=alternatives+'<p class="living-status'+(this.livingFeedback?' neg':'')+'" role="status">'+esc(this.livingFeedback?this.livingFeedback.message+' Choose another tile or cancel.':status)+'</p>';
       if(this.livingSpatialMode)body+=btn('livingSpatialCancel','Cancel move/copy',null);
       else if(selected)body+='<div class="living-selected"><b>'+esc(TOOLS[selected.tool].name)+'</b><div class="living-nav">'+btn('livingSpatial','Move','move')+btn('livingSpatial','Copy','copy')+btn('livingEdit','Edit',this.livingSelected)+btn('livingRemove','Remove',this.livingSelected)+'</div></div>';
       else body+='<div class="living-chips">'+a.commands.map((c,i)=>btn('livingSelect',esc(TOOLS[c.tool].name),i)).join('')+'</div>';
     }else if(page==='compare'){
       const describe=p=>{const m=p.metrics;return '<b>'+p.units+' units · '+money(p.cost)+'</b><small>'+m.sqft.toLocaleString()+' sq ft · '+m.cells+' layout cells · '+m.ready+'/'+p.units+' meet opening requirements'+(m.freightAverage==null?'':' · '+m.freightAverage+' freight graph steps avg')+(m.siteCovered?' · '+m.siteCovered+' property units served by nearby shelter':'')+(m.power?' · '+m.power.demand.toFixed(1)+' / '+m.power.capacity+' kW':'')+'</small><small>'+esc(Object.entries(m.mix).map(([k,n])=>n+' × '+k).join(' · '))+'</small><small>Cash after estimate: '+money(p.cashAfter)+(p.valid?'':' · some components invalid')+'</small>';};
-      body='<div class="living-compare"><div><small>Design '+(b.active?'B':'A')+'</small>'+describe(p)+'</div><div><small>Design '+(b.active?'A':'B')+'</small>'+describe(comparison)+'</div></div><p class="note">Hypothetical completed layout, not a revenue forecast.</p>'+alternatives+'<div class="living-item"><label for="livingName">Area name</label><input id="livingName" maxlength="24" value="'+esc(a.name||('Design '+(b.active?'B':'A')))+'"><label for="livingFinish">Trim and signage</label><select id="livingFinish">'+Object.entries(LIVING_FINISHES).map(([k,v])=>'<option value="'+k+'" '+((a.finish||'classic')===k?'selected':'')+'>'+v+'</option>').join('')+'</select>'+btn('livingIdentity','Save area identity',null,'pri')+'</div>';
+      body='<div class="living-compare"><div><small>Design '+(b.active?'B':'A')+'</small>'+describe(p)+'</div><div><small>Design '+(b.active?'A':'B')+'</small>'+describe(comparison)+'</div></div><p class="note">Hypothetical completed layout, not a revenue forecast.</p>'+alternatives+'<div class="living-item"><label for="livingName">Place name</label><input id="livingName" maxlength="24" value="'+esc(a.name||('Design '+(b.active?'B':'A')))+'"><label for="livingFinish">Architectural finish</label><select id="livingFinish">'+Object.entries(LIVING_FINISHES).map(([k,v])=>'<option value="'+k+'" '+((a.finish||'classic')===k?'selected':'')+'>'+v+'</option>').join('')+'</select>'+btn('livingIdentity','Claim this place',null,'pri')+'</div>';
     }else if(page==='orders'){
       const rows=a.commands.map((c,i)=>{const r=p.rows[i];return '<div class="living-item"><b>'+esc(TOOLS[c.tool].name)+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(r.units?r.units+' planned units':'Planned component'):r.msg)+'</small>'+(this.livingFeedback?.index===i?'<p class="living-status neg" role="status">'+esc(this.livingFeedback.message)+'</p>':'')+'<div class="row wrap">'+btn('livingSelect','Locate draft',i)+btn('livingEarlier','Earlier',i)+btn('livingLater','Later',i)+btn('livingRemove','Remove',i)+'</div><div class="row wrap">'+[[0,-1,'North'],[-1,0,'West'],[1,0,'East'],[0,1,'South']].map(([dx,dy,label])=>btn('livingNudge',label,i+','+dx+','+dy)).join('')+'</div></div>';}).join('');
       const outcomes=livingOutcome(this.sim).slice(-6).map(r=>'<p class="note">'+esc(r.label)+' · '+esc(r.status)+' · '+money(r.cost)+(r.refund==null?'':' · '+money(r.refund)+' refunded')+(r.units?' · '+r.usable+'/'+r.units+' operating · '+r.leased+' leased':'')+(r.rent==null?'':' · '+money(r.rent)+' received rent')+(r.objects.some(id=>this.sim.s.objects[id])?' '+btn('livingLocate','Locate',r.objects.find(id=>this.sim.s.objects[id])):'')+'</p>').join('');
@@ -1520,7 +1520,7 @@ export class UI {
     }).join('');
     if(this.isLiving()){
       const add=this.livingPage==='add';
-      return this.sheet('Plan property','Draft · no money spent',this.livingHtml()+(add?'<div class="tools">'+cards+'</div>':''),add?catHtml:'');
+      return this.sheet('A Place of Their Own','Draft · no money spent',this.livingHtml()+(add?'<div class="tools">'+cards+'</div>':''),add?catHtml:'');
     }
     return this.sheet('Build', s.creative ? 'Creative mode: instant and free' : s.sb && (s.sb.unlimited || s.sb.instant) ? [s.sb.unlimited ? 'Free Build funds' : '', s.sb.instant ? 'Instant construction' : ''].filter(Boolean).join(' · ') + '. Costs are still recorded.' : 'Place, preview, then confirm', `${this.livingHtml()}<div class="build-help"><button class="btn sm" data-a="handbook">Builder's handbook</button><span>How, why and when to use every build item</span></div><div class="tools">${cards}</div>`, catHtml);
   }
