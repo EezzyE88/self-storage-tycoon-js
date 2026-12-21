@@ -4344,6 +4344,16 @@ export class Sim {
   recordExperience(ag) {
     if (ag.recorded || ag.kind !== 'cust') return; ag.recorded = true;
     const s = this.s, e = ag.exp, u = ag.unit && s.objects[ag.unit];
+    // Observational only: the existing once-per-visit guard above prevents
+    // duplicated settlements when an exit lane requires retries.
+    if(u&&s.livingPlan){
+      const rec=s.livingPlan.alternatives.flatMap(a=>a.orders).find(r=>r.id===u.order);
+      if(rec){
+        const v=rec.visits ||= {count:0,failed:0};
+        v.count++;if(ag.failed)v.failed++;
+        v.last={day:this.day,walk:e.walk||0,cartWait:e.cart||0,elevatorWait:e.elev||0,noCart:!!e.noCart,dark:!!e.dark,failed:!!ag.failed};
+      }
+    }
     const dims = {};
     dims.access = clamp(1 - Math.max(0, e.gate - 6) / 40, 0, 1);
     if (u && u.access === 'interior') {

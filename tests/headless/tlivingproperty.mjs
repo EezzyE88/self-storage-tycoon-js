@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import {catalogueStarter} from '../../js/fo1catalogue.js';
+import {UI} from '../../js/ui.js';
 import {Sim} from '../../js/sim.js';
 import {existingBankRow} from '../../js/flow.js';
-import {livingBook,chooseLivingAlternative,editLivingPlan,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,setLivingIdentity} from '../../js/livingplan.js';
+import {livingBook,chooseLivingAlternative,editLivingPlan,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,setLivingIdentity,translateLivingItem,undoLiving} from '../../js/livingplan.js';
 const start=()=>{const sim=catalogueStarter({kind:'business',start:'starter',cash:60000});sim.joinCompany();sim.s.speed=0;return sim};
 const sim=start();
 const row1=existingBankRow(sim,{x:13,y:4},'10x10',2),row2={tool:'du5x5',a:{x:10,y:3},b:{x:11,y:3},rotation:2,f:0};
 const draft=s=>{assert(editLivingPlan(s,row1).ok);assert(editLivingPlan(s,row2).ok);assert(setLivingIdentity(s,'North Court','sage'));};
 draft(sim);
+assert(translateLivingItem(sim,0,1,0).ok);assert.equal(livingBook(sim).alternatives[0].commands[0].a.x,row1.a.x+1);assert(undoLiving(sim));
+assert(UI.prototype.canSurvey.call({sim:{s:{mode:'career',orders:[]}},isLiving:()=>true,g:{},currentBlueprintPlan:()=>null}));
 const snapshot=()=>{const s=structuredClone(sim.s);delete s.livingPlan;return JSON.stringify(s)};
 const before=snapshot(),p=projectLiving(sim),q=livingPhaseQuote(sim,8);
 assert.equal(p.metrics.sqft,250);assert.deepEqual(p.metrics.mix,{'10x10 standard':2,'5x5 standard':2});assert.equal(p.metrics.ready,4);
@@ -35,4 +38,11 @@ assert.equal(court.s.cash,orig);assert(chooseLivingAlternative(court,0));const s
 for(let i=0;i<800;i++){court.step();court.events.length=0;}
 court.s.weather='rain';const sheltered=court.chooseDest({unit:unit.id,vt:'access',exp:{walk:0}},null,true);court.s.weather='fair';const regular=court.chooseDest({unit:unit.id,vt:'access',exp:{walk:0}},null,true);
 assert.notEqual(sheltered,regular);assert(court.D.courtCells.has(sheltered));assert(!court.D.courtCells.has(regular));
+const inside=start();assert(editLivingPlan(inside,{tool:'iu5x5',a:{x:20,y:4},b:{x:20,y:4},rotation:2,f:0}).ok);
+const ip=projectLiving(inside);assert.equal(ip.metrics.freightAverage,10);
+const iq=livingPhaseQuote(inside);assert(confirmLivingPhase(inside,iq.stamp).ok);
+let outcome;for(let i=0;i<100000;i++){inside.step();inside.events.length=0;outcome=livingOutcome(inside)[0];if(outcome.visits?.count&&outcome.rent>0&&!outcome.visits.last.failed)break;}
+assert(outcome.visits?.count&&outcome.rent>0);assert.equal(outcome.usable,1);
+assert.deepEqual(livingOutcome(new Sim(JSON.parse(JSON.stringify(inside.s))))[0].visits,outcome.visits);
+console.log('PASS naturally occurring paid interior rental, observed completed visit, freight projection, durable once-per-visit record');
 console.log('PASS actual completed plan affects rainy-day destination through ordinary customer routing, with unbuilt alternative retained');
