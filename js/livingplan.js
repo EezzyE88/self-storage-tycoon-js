@@ -1,10 +1,11 @@
 // Career development journal. Speculative commands never run on the live Sim.
 // Only confirmLivingPhase dispatches a real order and records its actual ID.
-import { TOOLS } from './data.js';
+import { TOOLS, SIZES } from './data.js';
 import { Sim } from './sim.js';
 import { toolUnlocked } from './tutorial.js';
 import { unitBuildRecord } from './investmentresults.js';
-const MAX=32, HISTORY=12;
+const MAX=32, HISTORY=12, PHASE_MAX=8;
+export const LIVING_FINISHES={classic:'Classic',slate:'Slate',sage:'Sage'};
 const clone=x=>structuredClone(x);
 const refuse=msg=>({ok:false,msg});
 const tools=new Set(['aisle','walk','loading','parking','canopy','shell1','shell2','hall','doorStd','doorWide','doorAuto','elevator','stairs','light','camera','keypad','hvac','power','water','restroom','fountain','corral',...Object.keys(TOOLS).filter(k=>TOOLS[k].unit)]);
@@ -26,6 +27,10 @@ function command(sim,a){
  if(['x','y'].includes(a.axis))c.axis=a.axis;
  if(Array.isArray(a.trace)&&a.trace.length<=6400&&a.trace.every(p=>Number.isInteger(p?.x)&&Number.isInteger(p?.y)&&sim.inParcel(p.x,p.y)))c.trace=a.trace.map(({x,y})=>({x,y}));
  return c;
+}
+export function setLivingIdentity(sim,name,finish){
+ if(!livingEligible(sim)||!Object.hasOwn(LIVING_FINISHES,finish))return false;
+ const a=chosen(sim);a.name=String(name||'').trim().slice(0,24);a.finish=finish;return true;
 }
 function chosen(sim,alt){const b=livingBook(sim,true);return b?.alternatives[alt??b.active];}
 export function chooseLivingAlternative(sim,i){if(!livingEligible(sim)||![0,1].includes(i))return false;livingBook(sim,true).active=i;return true;}
@@ -49,53 +54,96 @@ export function projectLiving(sim,alt=null,exclude=null){
  const book=livingBook(sim),source=book?.alternatives[alt??book.active], commands=(source?.commands||[]).filter((_,i)=>i!==exclude);
  const shadow=new Sim(clone(sim.s));delete shadow.s.livingPlan;
  const originalCash=sim.s.cash;shadow.s.cash=Math.max(shadow.s.cash,1e9);
- let cost=0,units=0;const rows=[],items=[],creates=[],ghostUnits=[];
+ let cost=0,units=0;const rows=[],items=[],creates=[],ghostUnits=[],unitIds=[];
  for(const a0 of commands){
   const a=command(shadow,a0);if(!a){rows.push({ok:false,msg:'Unsupported component'});continue;}
   const r=shadow.plan(a);
-  if(r.status==='invalid'){rows.push({ok:false,msg:r.reasons[0]||'Invalid location'});continue;}
+  if(r.status==='invalid'){rows.push({ok:false,msg:r.reasons[0]||'Invalid location'});items.push(...(r.items||[]).map(i=>({...i,ok:false})));continue;}
   if(r.upgradeStamp)a.upgradeStamp=r.upgradeStamp;
   const result=shadow.dispatch(a);
   if(!result.ok){rows.push({ok:false,msg:result.msg});continue;}
   const order=shadow.s.orders.find(o=>o.id===result.order);
   if(order?.st==='construction')shadow.completeOrder(order);
+  unitIds.push(...(order?.objs||[]).filter(id=>shadow.s.objects[id]?.type==='unit'));
   const n=(r.creates||[]).filter(o=>o.type==='unit').length;
-  const payable=shadow.payable(r,a).total;
+  const payable=order?.cost??shadow.payable(r,a).total;
   cost+=payable;units+=n;rows.push({ok:true,cost:payable,units:n,label:r.label,status:r.status,warnings:r.warn||[]});
   items.push(...(r.items||[]));creates.push(...(r.creates||[]));ghostUnits.push(...(r.units||[]));
  }
- return {shadow,rows,cost,units,valid:rows.every(r=>r.ok),cashAfter:originalCash-cost,ghost:{status:'valid',proposed:true,items,creates,units:ghostUnits}};
+ shadow.ensure();
+ const planned=unitIds.map(id=>shadow.s.objects[id]).filter(Boolean),mix={};
+ let sqft=0,ready=0,covered=0,freightTotal=0,freightCount=0;
+ for(const u of planned){
+  const key=u.size+(u.env==='climate'?' climate':' standard');mix[key]=(mix[key]||0)+1;
+  sqft+=SIZES[u.size]?.sqft||0;
+  if(!u.missing?.length)ready++;
+  if(shadow.D.courtUnits?.has(u.id))covered++;
+  if(u.access==='interior'&&!u.missing?.some(m=>/route|access|elevator/i.test(m))){
+   const f=u.f||0,front=shadow.unitFront(u).find(c=>shadow.s.hall[f][shadow.idx(c.x,c.y)]===1);
+   if(front&&shadow.D.dAccess.has(shadow.node(f,front.x,front.y))){freightCount++;freightTotal+=u.dist;}
+  }
+ }
+ const cells=new Set(items.filter(i=>!i.skip).map(i=>i.f+':'+i.x+','+i.y));
+ const metrics={sqft,mix,ready,covered,siteCovered:shadow.D.courtUnits?.size||0,freightCount,freightAverage:freightCount?Math.round(freightTotal*10/freightCount)/10:null,cells:cells.size,power:shadow.D.power?{demand:shadow.D.power.demand,capacity:shadow.D.power.cap}:null};
+ return {shadow,rows,cost,units,metrics,valid:rows.every(r=>r.ok),cashAfter:originalCash-cost,ghost:{status:'valid',proposed:true,items,creates,units:ghostUnits}};
 }
-// A phase is a single explicit normal order. The projected total is never authority.
-export function livingPhaseQuote(sim){
- if(!livingEligible(sim))return null;
- const b=livingBook(sim),a=b?.alternatives[b.active]?.commands[0];if(!a)return null;
- const clean=command(sim,a);if(!clean)return null;
+// Quote a contiguous prefix of ordinary orders, using pending rather than
+// magically completed prerequisites. Default is one; a player may review up to eight.
+function quoteOne(sim,clean){
  const p=sim.plan(clean),cost=Number.isFinite(p.cost)?sim.payable(p,clean).total:0;
- return {alt:b.active,command:clean,status:p.status,cost,reason:p.reasons?.[0],label:p.label,stamp:JSON.stringify([b.active,clean,p.status,cost,p.items,p.creates,p.tiles,p.warn]),affordable:sim.s.cash>=cost,available:sim.financialPosition({spend:cost}).available};
+ return {command:clean,status:p.status,cost,reason:p.reasons?.[0],label:p.label,signature:JSON.stringify([clean,p.status,cost,p.items,p.creates,p.tiles,p.warn,p.upgradeStamp]),upgradeStamp:p.upgradeStamp};
 }
-export function confirmLivingPhase(sim,stamp){
+export function livingPhaseQuote(sim,limit=1){
+ if(!livingEligible(sim))return null;
+ const b=livingBook(sim),a=b?.alternatives[b.active];if(!a?.commands.length)return null;
+ const shadow=new Sim(clone(sim.s));delete shadow.s.livingPlan;
+ let cost=0;const rows=[];let blocked=null;
+ for(const raw of a.commands.slice(0,Math.max(1,Math.min(PHASE_MAX,limit|0)))){
+  const clean=command(shadow,raw);if(!clean){blocked='Unsupported component';break;}
+  const q=quoteOne(shadow,clean);
+  if(q.status!=='valid'||shadow.s.cash<q.cost){blocked=q.reason||'Not enough cash or prerequisites incomplete';if(!rows.length)return {...q,alt:b.active,rows:[],blocked,stamp:null,affordable:shadow.s.cash>=q.cost,available:sim.financialPosition({spend:q.cost}).available};break;}
+  const r=shadow.dispatch({...clean,upgradeStamp:q.upgradeStamp});if(!r.ok){blocked=r.msg;break;}
+  rows.push(q);cost+=q.cost;
+ }
+ if(!rows.length)return null;
+ const stamp=JSON.stringify([b.active,a.name||'',a.finish||'classic',rows.map(q=>q.signature)]);
+ return {alt:b.active,command:rows[0].command,rows,limit,status:'valid',cost,label:rows.length===1?rows[0].label:rows.length+' construction orders',blocked,stamp,affordable:sim.s.cash>=cost,available:sim.financialPosition({spend:cost}).available};
+}
+export function confirmLivingPhase(sim,stamp,limit=1){
  if(!livingEligible(sim))return refuse('Planning is not available.');
- const q=livingPhaseQuote(sim);if(!q||q.stamp!==stamp)return refuse('The review changed. Check the current quote again.');
- if(q.status!=='valid')return refuse(q.reason||'Complete prerequisites first.');
- if(!q.affordable)return refuse('Not enough cash for this phase.');
- const a=chosen(sim),p=sim.plan(q.command),result=sim.dispatch({...q.command,upgradeStamp:p.upgradeStamp});
- if(!result.ok)return result;
- const o=sim.s.orders.find(o=>o.id===result.order);
- a.orders.push({id:result.order,cost:q.cost,label:q.label,day:sim.day,objects:[...(o?.objs||[])]});
- // Retain all pending orders and the most recent 64 completed/cancelled phases.
+ const q=livingPhaseQuote(sim,limit);if(!q||!stamp||q.stamp!==stamp)return refuse('The review changed. Check the current quote again.');
+ if(q.status!=='valid'||!q.affordable)return refuse(q.reason||'Complete prerequisites first.');
+ const a=chosen(sim),ids=[];let charged=0,stopped=null;
+ for(const expected of q.rows){
+  const next=command(sim,a.commands[0]),fresh=next&&quoteOne(sim,next);
+  if(!fresh||fresh.signature!==expected.signature||sim.s.cash<fresh.cost){stopped='The next order changed. Review again.';break;}
+  const result=sim.dispatch({...next,upgradeStamp:fresh.upgradeStamp});
+  if(!result.ok){stopped=result.msg;break;}
+  const o=sim.s.orders.find(o=>o.id===result.order);
+  const objects=[...(o?.objs||[])],name=a.name||'Design '+(q.alt===0?'A':'B'),finish=a.finish||'classic';
+  a.orders.push({id:result.order,cost:o?.cost??fresh.cost,label:fresh.label,day:sim.day,objects,name,finish,status:o?.st||'construction',cells:clone(o?.cells||[])});
+  for(const id of objects){const u=sim.s.objects[id];if(u?.type==='unit'){u.livingArea=name;u.livingFinish=finish;}}
+  ids.push(result.order);charged+=o?.cost??fresh.cost;
+  a.commands.shift();a.undo=[];a.redo=[];
+ }
  const current=new Set(sim.s.orders.filter(o=>o.st==='construction').map(o=>o.id));
  const older=a.orders.filter(r=>!current.has(r.id)).slice(-64);
  const keep=new Set([...current,...older.map(r=>r.id)]);a.orders=a.orders.filter(r=>keep.has(r.id));
- // A confirmed phase is not reversible by draft history. Normal cancellation remains authoritative.
- a.commands.shift();a.undo=[];a.redo=[];
- return result;
+ return ids.length?{ok:true,order:ids[0],orders:ids,charged,partial:!!stopped,msg:stopped?ids.length+' committed. '+stopped:ids.length+' construction order'+(ids.length===1?'':'s')+' committed'}:refuse(stopped||'No orders committed.');
+}
+export function livingRecord(sim,id){
+ return sim.s.livingPlan?.alternatives.flatMap(a=>a.orders).find(o=>o.id===id)||null;
+}
+export function livingLocal(sim,object){
+ const record=livingRecord(sim,object?.order);if(!record)return null;
+ const index=sim.s.livingPlan.alternatives.findIndex(a=>a.orders.includes(record));
+ return livingOutcome(sim,index).filter(r=>r.name===record.name&&r.finish===record.finish);
 }
 export function livingOutcome(sim,alt=null){
  const b=livingBook(sim),a=b?.alternatives[alt??b.active];if(!a)return [];
  return a.orders.map(r=>{
   const o=sim.s.orders.find(o=>o.id===r.id),units=r.objects.map(id=>sim.s.objects[id]).filter(u=>u?.type==='unit');
   const record=unitBuildRecord(sim,r.id);
-  return {...r,status:o?.st??'record unavailable',usable:units.filter(u=>u.cstate==='operating'&&!u.blocked).length,leased:units.filter(u=>u.lease!=null).length,units:units.length,rent:record?.rent??null};
+  return {...r,status:o?.st??r.status??(units.length?'done':'record unavailable'),usable:units.filter(u=>u.cstate==='operating'&&!u.blocked).length,leased:units.filter(u=>u.lease!=null).length,units:units.length,rent:record?.rent??null};
  });
 }

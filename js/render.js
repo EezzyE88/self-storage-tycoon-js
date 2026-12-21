@@ -1125,6 +1125,14 @@ export class Renderer {
         this.anim.push({ k: 'rollup', mesh: door, o, H });
         const band=this.box(o.dir[0] ? .16 : along*.78, .08, o.dir[0] ? along*.78 : .16, this.statusMaterials[unitStatus(o)], fx+o.dir[0]*.055, H+.18, fz+o.dir[1]*.055, f, {obj:o.id});
         band.castShadow=false; this.anim.push({k:'unitStatus',mesh:band,o});
+        // Area identity is cosmetic and uses the same physical doorway in both perspectives.
+        if(o.livingArea){
+          const color={classic:0x394959,slate:0x536e84,sage:0x677e68}[o.livingFinish]||0x394959;
+          this.livingTrim ||= {};
+          const mat=this.livingTrim[color] ||= new THREE.MeshStandardMaterial({color,roughness:.64,metalness:.2});
+          this.box(o.dir[0] ? .08 : along*.9,.09,o.dir[0]?along*.9:.08,mat,fx+o.dir[0]*.035,H*.96,fz+o.dir[1]*.035,f,{obj:o.id});
+          this.faceMesh(Math.min(.88,along*.7),.15,this.plaque(o.livingArea),fx+o.dir[0]*.048,H*1.035,fz+o.dir[1]*.048,o.dir,f,{obj:o.id});
+        }
         this.faceMesh(0.42, 0.17, this.plaque(String(o.num)), fx + o.dir[0] * 0.012, H * 0.87, fz + o.dir[1] * 0.012, o.dir, f, { plaque: true });
         const side=[-o.dir[1],o.dir[0]],mark=this.faceMesh(.27,.27,this.statusMarks[unitStatus(o)],fx+o.dir[0]*.02-side[0]*along*.33,H*.83,fz+o.dir[1]*.02-side[1]*along*.33,o.dir,f,{obj:o.id,statusMark:true});
         // Reuse this transform in shared state batches, not a draw per unit.
@@ -1927,8 +1935,15 @@ export class Renderer {
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
     const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:c.type==='camera'?0x7fb7ff:0xffdf83,transparent:true,opacity,depthWrite:false,side:THREE.DoubleSide}));m.position.y=(c.f||0)*FLOOR_H+.065;m.renderOrder=32;m.castShadow=false;return m;
   }
-  setPreview(R, anchor = null) {
+  setPreview(R, anchor = null, earlier = null) {
     this.clearGroup(this.previewG);
+    if(earlier?.items?.length){
+      const mat=new THREE.MeshBasicMaterial({color:0x7adbe8,transparent:true,opacity:.22,depthWrite:false,depthTest:false});
+      const bad=new THREE.MeshBasicMaterial({color:0xd2452f,transparent:true,opacity:.22,depthWrite:false,depthTest:false});
+      const seen=new Set();
+      for(const it of earlier.items){const key=(it.f||0)+':'+it.x+','+it.y;if(seen.has(key))continue;seen.add(key);
+        const m=new THREE.Mesh(this.geo.plane,it.ok?mat:bad);m.rotation.x=-Math.PI/2;m.scale.set(.92,.92,1);m.position.set(it.x+.5,(it.f||0)*FLOOR_H+.045,it.y+.5);m.renderOrder=29;this.previewG.add(m);}
+    }
     if (!R) return;
     const col = R.proposed ? 0x7adbe8 : R.status === 'invalid' ? 0xd2452f : R.status === 'incomplete' ? 0xe8a91f : 0x39b36b; // proposed floor: blueprint cyan, never the built look
     const okMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, depthWrite: false, depthTest: false });

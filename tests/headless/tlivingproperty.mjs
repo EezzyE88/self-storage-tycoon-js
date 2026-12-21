@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {catalogueStarter} from '../../js/fo1catalogue.js';
+import {Sim} from '../../js/sim.js';
+import {existingBankRow} from '../../js/flow.js';
+import {livingBook,chooseLivingAlternative,editLivingPlan,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,setLivingIdentity} from '../../js/livingplan.js';
+const start=()=>{const sim=catalogueStarter({kind:'business',start:'starter',cash:60000});sim.joinCompany();sim.s.speed=0;return sim};
+const sim=start();
+const row1=existingBankRow(sim,{x:13,y:4},'10x10',2),row2={tool:'du5x5',a:{x:10,y:3},b:{x:11,y:3},rotation:2,f:0};
+const draft=s=>{assert(editLivingPlan(s,row1).ok);assert(editLivingPlan(s,row2).ok);assert(setLivingIdentity(s,'North Court','sage'));};
+draft(sim);
+const snapshot=()=>{const s=structuredClone(sim.s);delete s.livingPlan;return JSON.stringify(s)};
+const before=snapshot(),p=projectLiving(sim),q=livingPhaseQuote(sim,8);
+assert.equal(p.metrics.sqft,250);assert.deepEqual(p.metrics.mix,{'10x10 standard':2,'5x5 standard':2});assert.equal(p.metrics.ready,4);
+assert.equal(q.rows.length,2);assert.equal(snapshot(),before);assert.equal(q.cost,p.cost);
+assert(setLivingIdentity(sim,'New North','slate'));assert(!confirmLivingPhase(sim,q.stamp,8).ok);assert.equal(snapshot(),before);
+const next=livingPhaseQuote(sim,8),cash=sim.s.cash,result=confirmLivingPhase(sim,next.stamp,8);
+assert(result.ok);assert.equal(result.orders.length,2);assert.equal(sim.s.cash,cash-next.cost);assert(!confirmLivingPhase(sim,next.stamp,8).ok);
+const first=sim.s.orders.find(o=>o.id===result.orders[0]);const u=sim.s.objects[first.objs[0]];
+assert.equal(u.livingArea,'New North');assert.equal(u.livingFinish,'slate');assert.equal(livingLocal(sim,u).length,2);
+const cancelled=sim.dispatch({type:'cancelOrder',id:result.orders[1]});assert(cancelled.ok);
+assert.equal(livingOutcome(sim)[1].refund,cancelled.refund);assert.equal(livingOutcome(sim)[1].status,'cancelled');
+for(let i=0;i<6000;i++){sim.step();sim.events.length=0;}
+assert.equal(livingOutcome(sim)[0].status,'done');assert.equal(livingOutcome(sim)[0].usable,2);assert.equal(livingOutcome(sim)[1].status,'cancelled');
+const restored=new Sim(JSON.parse(JSON.stringify(sim.s)));assert.equal(restored.s.speed,0);assert.deepEqual(livingOutcome(restored),livingOutcome(sim));
+console.log('PASS batch quote purity, exact mixed area, stale identity, one-time charges, cancellation, durable completion and reload');
+const partial=start();draft(partial);const pq=livingPhaseQuote(partial,8),pc=partial.s.cash;
+const dispatch=partial.dispatch.bind(partial);let calls=0;
+partial.dispatch=a=>++calls===2?{ok:false,msg:'Controlled second-order refusal'}:dispatch(a);
+const pr=confirmLivingPhase(partial,pq.stamp,8);assert(pr.ok&&pr.partial);assert.equal(pr.orders.length,1);assert.equal(partial.s.cash,pc-pq.rows[0].cost);assert.equal(livingBook(partial).alternatives[0].commands.length,1);
+console.log('PASS forced later-order refusal preserves earlier ordinary settlement and editable remainder');
+const court=start(),orig=court.s.cash,unit=court.s.objects[26];
+const shelter={tool:'canopy',a:{x:18,y:13},b:{x:19,y:15},f:0};
+assert(editLivingPlan(court,shelter).ok);const projection=projectLiving(court);assert(projection.metrics.siteCovered>0);assert(chooseLivingAlternative(court,1));assert.equal(projectLiving(court).metrics.siteCovered,0);
+assert.equal(court.s.cash,orig);assert(chooseLivingAlternative(court,0));const sq=livingPhaseQuote(court);assert(confirmLivingPhase(court,sq.stamp).ok);
+for(let i=0;i<800;i++){court.step();court.events.length=0;}
+court.s.weather='rain';const sheltered=court.chooseDest({unit:unit.id,vt:'access',exp:{walk:0}},null,true);court.s.weather='fair';const regular=court.chooseDest({unit:unit.id,vt:'access',exp:{walk:0}},null,true);
+assert.notEqual(sheltered,regular);assert(court.D.courtCells.has(sheltered));assert(!court.D.courtCells.has(regular));
+console.log('PASS actual completed plan affects rainy-day destination through ordinary customer routing, with unbuilt alternative retained');

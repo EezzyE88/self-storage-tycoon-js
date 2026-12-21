@@ -1547,6 +1547,7 @@ export class Sim {
     const refund = undo ? ord.cost : Math.round(ord.cost * (1 - ord.prog) * 0.6);
     if (!s.creative) this.money(refund, 'capex', (undo ? 'Undo: ' : 'Cancelled: ') + ord.label);
     dropUnitBuild(this, ord);
+    for(const a of s.livingPlan?.alternatives||[])for(const r of a.orders)if(r.id===ord.id){r.status='cancelled';r.refund=s.creative?0:refund;}
     this.removeEquipment(new Set(ord.objs));
     // SL-1 §2 (GAT-10c): cancelling the order that set the line restores the previous line once no gate
     // remains, unless that would expose storage or enclose an office door built since; then the line stays.
@@ -1603,6 +1604,7 @@ export class Sim {
     }
     const reimburse = completing && !s.creative && ord.objs.some(id => ['unit','shell'].includes(s.objects[id]?.type));
     ord.st = 'done'; ord.prog = 1;
+    for(const a of s.livingPlan?.alternatives||[])for(const r of a.orders)if(r.id===ord.id)r.status='done';
     if(ord.retrofit && s.objects[ord.retrofit]?.retrofitOrder===ord.id)delete s.objects[ord.retrofit].retrofitOrder;
     for (const tl of ord.tiles) {
       if (tl.k === 'ground') s.ground[tl.i] = tl.v;

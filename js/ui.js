@@ -1,4 +1,4 @@
-import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome} from './livingplan.js';
+import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,setLivingIdentity,LIVING_FINISHES} from './livingplan.js';
 import { DRIVE_BUILD_STAGES, driveBuildStage, localBuildOutcome } from './worksite.js';
 import {matchingOffer,traceTo,bankRow,existingBankRow} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
@@ -725,7 +725,11 @@ export class UI {
       case 'livingLater': this.livingAction(()=>moveLivingItem(this.sim,Number(v),1)); break;
       case 'livingEdit': this.editLivingComponent(Number(v)); break;
       case 'livingDuplicate': this.editLivingComponent(Number(v),true); break;
-      case 'livingReview': this.livingPhase=livingPhaseQuote(this.sim); this.renderSheet(true); break;
+      case 'livingIdentity': { const name=this.$('livingName')?.value,finish=this.$('livingFinish')?.value;this.livingAction(()=>setLivingIdentity(this.sim,name,finish));break; }
+      case 'livingLocate': {const o=this.sim.s.objects[+v];if(o){this.setTab(null);this.setView(o.f||0);this.rend.lookAt(o.x+(o.w||1)/2-.5,o.y+(o.h||1)/2-.5);this.select(o.id);}break;}
+      case 'livingVisit': {const a=this.sim.s.agents.find(a=>a.id===+v&&!a.hidden);if(a){this.setTab(null);this.select(null);this.visitLens(a,true);}break;}
+      case 'livingReturn': this.setTab('build');if(!this.isLiving())this.toggleLiving();break;
+      case 'livingReview': this.livingPhase=livingPhaseQuote(this.sim,Number(v)||1); this.renderSheet(true); break;
       case 'livingCommit': this.commitLiving(); break;
       case 'cat': this.cat = v; this.renderSheet(true); this.sfx('click'); break;
       case 'tool': this.pickTool(v); break;
@@ -1415,13 +1419,13 @@ export class UI {
   editLivingComponent(i,copy=false){
     if(!this.isLiving())return;
     const a=livingBook(this.sim).alternatives[livingBook(this.sim).active].commands[i];if(!a)return;
-    this.pickTool(a.tool);this.livingEditIndex=copy?null:i;this.buildRotation=a.rotation??null;this.climate=!!a.climate;this.wideFace=!!a.wideFace;
+    this.pickTool(a.tool);this.livingEditIndex=copy?null:i;this.buildRotation=a.rotation??null;this.climate=!!a.climate;this.wideFace=!!a.wideFace;this.flip=!!a.flip;this.shellFloors=a.shellFloors??2;this.upgradeOptions={lighting:a.lighting||'none',outsideCameras:!!a.outsideCameras,excludedFixtures:[]};
     this.setView(this.validView(a.f));this.planArgs={a:{...a.a},b:{...a.b},dir:a.dir,axis:a.axis,...(a.trace?{trace:structuredClone(a.trace)}:{})};
     this.traceMode=!!a.trace;this.replan();
   }
   commitLiving(){
     if(!this.isLiving()||!this.livingPhase)return;
-    const result=confirmLivingPhase(this.sim,this.livingPhase.stamp);
+    const result=confirmLivingPhase(this.sim,this.livingPhase.stamp,this.livingPhase.limit);
     this.toast(result.msg||'Phase confirmed',result.ok?'good':'bad');this.livingAction(()=>true);
   }
   livingHtml(){
@@ -1433,8 +1437,9 @@ export class UI {
     if(this.livingOther?.sim!==this.sim||this.livingOther.key!==otherKey)this.livingOther={sim:this.sim,key:otherKey,projection:projectLiving(this.sim,1-b.active)};
     const comparison=this.livingOther.projection;
     const rows=a.commands.map((c,i)=>{const r=p.rows[i];return '<div class="living-item"><b>'+esc(TOOLS[c.tool].name)+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(r.units?r.units+' planned units':'Planned component'):r.msg)+'</small><div class="row wrap"><button class="btn sm" data-a="livingEdit" data-v="'+i+'">Edit</button><button class="btn sm" data-a="livingDuplicate" data-v="'+i+'">Copy</button><button class="btn sm" data-a="livingEarlier" data-v="'+i+'">↑</button><button class="btn sm" data-a="livingLater" data-v="'+i+'">↓</button><button class="btn sm" data-a="livingRemove" data-v="'+i+'">Remove</button></div></div>';}).join('');
-    const outcomes=livingOutcome(this.sim).slice(-6).map(r=>'<p class="note">'+esc(r.label)+' · '+esc(r.status)+' · '+money(r.cost)+(r.units?' · '+r.usable+'/'+r.units+' operating · '+r.leased+' leased':'')+(r.rent==null?'':' · '+money(r.rent)+' received rent')+'</p>').join('');
-    return '<section class="living-plan"><div class="row"><h3 style="flex:1">Your development plan</h3><button class="btn sm" data-a="livingToggle">Exit plan</button></div><p class="note">Draft only. Choose a build tool and place it on the property; add it to your plan instead of buying.</p><div class="row wrap"><button class="btn '+(b.active===0?'pri':'')+'" data-a="livingAlt" data-v="0">Design A</button><button class="btn '+(b.active===1?'pri':'')+'" data-a="livingAlt" data-v="1">Design B</button><button class="btn sm" data-a="livingUndo" '+(!a.undo.length?'disabled':'')+'>Undo</button><button class="btn sm" data-a="livingRedo" '+(!a.redo.length?'disabled':'')+'>Redo</button></div><p><b>'+p.units+' planned units · '+money(p.cost)+'</b><small> · '+a.commands.length+' components; other design: '+comparison.units+' units · '+money(comparison.cost)+(comparison.valid?'':' · needs changes')+'. Estimated only.</small></p>'+rows+(a.commands.length?'<button class="btn pri" data-a="livingReview">Review next construction phase</button>':'')+(q?'<div class="living-item"><b>'+esc(q.label||'Next phase')+' · '+money(q.cost)+'</b><p class="note">'+esc(q.status==='valid'?'Available after bills and reserve: '+money(q.available):q.reason||'Complete prerequisites first.')+'</p><button class="btn pri" data-a="livingCommit" '+(q.status!=='valid'||!q.affordable?'disabled':'')+'>Commit this phase · '+money(q.cost)+'</button></div>':'')+outcomes+'</section>';
+    const describe=p=>{const m=p.metrics;return '<b>'+p.units+' units · '+money(p.cost)+'</b><small>'+m.sqft.toLocaleString()+' sq ft storage · '+m.cells+' layout cells · '+m.ready+'/'+p.units+' meet opening requirements'+(m.freightAverage==null?'':' · '+m.freightAverage+' freight graph steps avg (nearest loading/access)')+(m.siteCovered?' · '+m.siteCovered+' property units served by nearby shelter':'')+(m.power?' · '+m.power.demand.toFixed(1)+' / '+m.power.capacity+' kW':'')+'</small><small>'+esc(Object.entries(m.mix).map(([k,n])=>n+' × '+k).join(' · '))+'</small><small>Cash after estimate: '+money(p.cashAfter)+(p.valid?'':' · some components invalid')+'</small>';};
+    const outcomes=livingOutcome(this.sim).slice(-6).map(r=>'<p class="note">'+esc(r.label)+' · '+esc(r.status)+' · '+money(r.cost)+(r.refund==null?'':' · '+money(r.refund)+' refunded')+(r.units?' · '+r.usable+'/'+r.units+' operating · '+r.leased+' leased':'')+(r.rent==null?'':' · '+money(r.rent)+' received rent')+(r.objects.some(id=>this.sim.s.objects[id])?' <button class="btn sm" data-a="livingLocate" data-v="'+r.objects.find(id=>this.sim.s.objects[id])+'">Locate</button>':'')+'</p>').join('');
+    return '<section class="living-plan"><div class="row"><h3 style="flex:1">Your development plan</h3><button class="btn sm" data-a="livingToggle">Exit plan</button></div><p class="note">Draft only. Choose a build tool and place it on the property; add it to your plan instead of buying.</p><div class="row wrap"><button class="btn '+(b.active===0?'pri':'')+'" data-a="livingAlt" data-v="0">Design A</button><button class="btn '+(b.active===1?'pri':'')+'" data-a="livingAlt" data-v="1">Design B</button><button class="btn sm" data-a="livingUndo" '+(!a.undo.length?'disabled':'')+'>Undo</button><button class="btn sm" data-a="livingRedo" '+(!a.redo.length?'disabled':'')+'>Redo</button></div><div class="living-item"><label for="livingName">Area name</label><input id="livingName" maxlength="24" value="'+esc(a.name||('Design '+(b.active?'B':'A')))+'"><label for="livingFinish">Trim and signage</label><select id="livingFinish">'+Object.entries(LIVING_FINISHES).map(([k,v])=>'<option value="'+k+'" '+((a.finish||'classic')===k?'selected':'')+'>'+v+'</option>').join('')+'</select><button class="btn sm" data-a="livingIdentity">Save area identity</button></div><div class="living-compare"><div><small>Selected design</small>'+describe(p)+'</div><div><small>Other design</small>'+describe(comparison)+'</div></div><p class="note">Hypothetical completed layout; not a revenue forecast.</p>'+rows+(a.commands.length?'<button class="btn pri" data-a="livingReview">Review next construction phase</button><button class="btn" data-a="livingReview" data-v="8">Review up to 8 ready orders</button>':'')+(q?'<div class="living-item"><b>'+esc(q.label||'Next phase')+' · '+money(q.cost)+'</b><p class="note">'+esc(q.status==='valid'?'Available after bills and reserve: '+money(q.available):q.reason||'Complete prerequisites first.')+'</p>'+(q.rows?.length?'<small>'+q.rows.map(row=>esc(row.label)+' · '+money(row.cost)).join(' / ')+'</small>':'')+(q.blocked?'<p class="note">Remaining orders: '+esc(q.blocked)+'</p>':'')+'<button class="btn pri" data-a="livingCommit" '+(q.status!=='valid'||!q.affordable||!q.stamp?'disabled':'')+'>Commit this phase · '+money(q.cost)+'</button></div>':'')+outcomes+'</section>';
   }
   buildSheet() {
     const s = this.sim.s; const cats = CATEGORIES.filter((c) => Object.values(TOOLS).some((t) => t.cat === c.id));
@@ -2285,7 +2290,7 @@ export class UI {
     this.plan.args = a;
     if(this.rowLane?.sim===this.sim && this.plan.status==='valid' && T.access==='drive')
       this.plan.surveyFront=this.plan.units.flatMap(u=>this.sim.unitFront(u)).filter(c=>this.sim.groundAt(this.sim.idx(c.x,c.y))===G.ASPHALT);
-    this.rend.setPreview(this.plan, this.planArgs.a); this.renderActionBar();
+    this.rend.setPreview(this.plan, this.planArgs.a,projection?.ghost); this.renderActionBar();
   }
   // D5: after a tutorial or lesson Confirm, is the coach's next step a category, or a different tool's card? Then the
   // finished tool is put away (as the player would with X). Free play and repeat building with the same tool keep it.
@@ -2815,6 +2820,8 @@ export class UI {
     }
     const o = s.objects[this.sel]; if (!o) { this.sel = null; return ''; }
     const nm = sim.objName(o);
+    const area=livingLocal(sim,o);
+    const areaHtml=area?.length?'<section class="living-item"><b>'+esc(o.livingArea||area[0].name)+'</b><p class="note">'+area.reduce((n,r)=>n+r.usable,0)+' operating · '+area.reduce((n,r)=>n+r.leased,0)+' leased · '+money(area.reduce((n,r)=>n+r.cost,0))+' committed'+(area.some(r=>r.refund!=null)?' · '+money(area.reduce((n,r)=>n+(r.refund||0),0))+' refunded':'')+'</p>'+area.filter(r=>r.rent!=null).map(r=>'<small>'+esc(r.label)+' · '+money(r.rent)+' received rent</small>').join('')+sim.s.agents.filter(a=>!a.hidden&&area.some(r=>r.objects.includes(a.unit)||r.objects.includes(sim.s.tasks.find(t=>t.id===a.task)?.obj))).slice(0,4).map(a=>'<button class="btn sm" data-a="livingVisit" data-v="'+a.id+'">Watch '+esc(a.kind==='staff'?'worker':sim.custName(a))+'</button>').join('')+'<button class="btn sm" data-a="livingReturn">Return to plan</button></section>':'';
     if (o.cstate === 'construction') {
       const ord = s.orders.find((q) => q.id === o.order);
       if (!ord) return this.sheet(nm, 'Under construction', '');
@@ -2825,10 +2832,10 @@ export class UI {
       const count=drive?ord.objs.filter(id=>s.objects[id]?.type==='unit').length:0;
       const site=drive?'<p class="note" data-qa="worksite-phase"><b>'+esc(waiting?'Awaiting earlier construction':phase.label)+'</b> · '+count+' unit'+(count===1?'':'s')+' · '+(waiting?'Work has not started on the next stage.':fmtHours(Math.max(0,Math.ceil((1-ord.prog)*ord.dur))/60)+' of construction remaining.')+' No rentals until units open.</p>':'';
       return this.sheet(nm, 'Under construction', `<div class="kv"><span>Order</span><span>${esc(ord.label)}</span><span>Progress</span><span>${waiting ? (sim.groundPredecessor(ord) ? 'Waiting for earlier paving' : 'Waiting for building shell') : pct(ord.prog)}</span><span>Cost</span><span>${money(ord.cost)}</span></div>
-        <div class="bar"><i style="width:${Math.round(ord.prog * 100)}%"></i></div>${site}
+        <div class="bar"><i style="width:${Math.round(ord.prog * 100)}%"></i></div>${site}${areaHtml}
         <div class="danger-zone"><h3>Cancel construction</h3><p class="note">${undo ? 'Undo refunds everything within 30 game-minutes of committing.' : 'Cancelling mid-build refunds 60% of the unbuilt share.'} You will be asked to confirm.</p><button class="btn danger" data-qa="cancel-construction" data-a="cmd" data-cmd='${JSON.stringify({ type: 'cancelOrder', id: ord.id })}'>${undo ? 'Undo construction…' : 'Cancel construction…'} (refund ${money(refund)})</button></div>`);
     }
-    const html = this.objSheet(o, nm).replace('<div class="body">', '<div class="body">' + this.diagnosticHtml(o.id));
+    const html = this.objSheet(o, nm).replace('<div class="body">', '<div class="body">' + areaHtml + this.diagnosticHtml(o.id));
     if (!o.unpowered) return html;
     const P = D.power; const warnBox = `<div class="status invalid" style="margin-bottom:10px"><span class="ic">!</span><span>No power - demand ${P ? P.demand.toFixed(1) + ' kW exceeds ' + P.cap + ' kW' : 'exceeds'} service. Add an Electrical Service Upgrade or remove other loads.</span></div>`;
     return html.replace('<div class="body">', '<div class="body">' + warnBox);
@@ -3327,6 +3334,7 @@ export class UI {
       if(task && s.tasks.includes(task) && task.assigned===a.sid && (task.queued||a.task===task.id))sub=(task.unreachable!=null?'Route blocked':task.queued?'Queued':a.st==='work'?pct(task.prog||0)+' done':'On the way')+' · '+(s.objects[task.obj]?.num||task.label);
       else if(w.unit && s.objects[w.unit.id]===w.unit && w.unit.commercial==='ready')sub='Unit '+w.unit.num+' ready';
       else if(offer)sub=offer.name+' · '+(offer.id===6?'Cart load':offer.id===17?'Room change':'Unpacking');
+      else if(present&&a.path?.length&&a.pi<a.path.length)sub+=' · '+(a.path.length-a.pi)+' route steps left'+(a.cart?' with cart':'');
       else if(!a&&unit?.num)sub='Unit '+unit.num+' · '+(unit.commercial==='ready'?'Ready':unit.lease?'Leased':'Inspect');
     }else{
       const scene=this.deskScene(),{guest,worker,job,person}=scene;

@@ -5,6 +5,14 @@
   "profiles": {
     "current": [
       {
+        "id": "tlivingproperty",
+        "command": ["@node", "tests/headless/tlivingproperty.mjs"],
+        "completion": "PASS actual completed plan affects rainy-day destination through ordinary customer routing, with unbuilt alternative retained",
+        "minimum_pass_lines": 3,
+        "timeout": 60,
+        "evidence": "Exact batch reviews, identity and unit mix, partial ordinary settlement, alternate geometry, actual shelter route, cancellation and save."
+      },
+      {
         "id": "tlivingplan",
         "command": ["@node", "tests/headless/tlivingplan.mjs"],
         "completion": "PASS actual single settlement, stale quote refusal, normal opening, retained alternative, saved draft and Pause",
