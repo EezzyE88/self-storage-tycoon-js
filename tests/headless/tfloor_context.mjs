@@ -1,5 +1,6 @@
 // Real Three.js scene graph; GPU/Canvas stubbed. No physical-device claim.
 import assert from 'node:assert/strict';
+import {withoutCartStationArtwork} from './cart_station_geometry.mjs';
 import {durableBaseline} from './durable_baseline.mjs';
 import {atHistoricalChainHead} from './source_reader.mjs';
 import {readFileSync} from 'node:fs';
@@ -28,8 +29,8 @@ const warn=console.warn;console.warn=(...a)=>warnings.push(a.join(' '));
 const r=new Renderer({clientWidth:393,clientHeight:720},sim);r.rebuildStatic();
 console.warn=warn;assert.deepEqual(warnings,[]);
 const parent=new Parent({clientWidth:393,clientHeight:720},sim);parent.rebuildStatic();
-const originalScene=renderer=>renderer.staticG.children.map(m=>({visible:m.visible,position:m.position.toArray(),scale:m.scale.toArray()}));
-for(const view of ['ext',0]){r.setView(view);parent.setView(view);assert.deepEqual(originalScene(r),originalScene(parent),'Exterior/F1 retained geometry matches numbering parent');assert.ok(r.contextG.children.every(g=>!g.visible));}
+const originalScene=meshes=>meshes.map(m=>({visible:m.visible,position:m.position.toArray(),scale:m.scale.toArray()}));
+for(const view of ['ext',0]){r.setView(view);parent.setView(view);assert.deepEqual(originalScene(withoutCartStationArtwork(r)),originalScene(parent.staticG.children),'Exterior/F1 retained geometry matches numbering parent');assert.ok(r.contextG.children.every(g=>!g.visible));}
 const drive=sim.objs('unit').find(o=>!sim.D.shellAt[o.y*sim.s.W+o.x]);
 assert.ok(drive);assert.ok(sim.objs('office').length);
 const contextFor=o=>r.contextG.children.find(g=>g.userData.contextIds.includes(o.id));
@@ -42,6 +43,7 @@ for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
  const pose=camera();
  for(const view of ['ext',0,1,2]) {
   ui.sel=null;ui.setView(view);r.openHouse.update();
+  withoutCartStationArtwork(r);
   assert.equal(camera(),pose,'floor change preserves manual camera');
   for(const sh of shells) {
    assert.equal(contextFor(sh).visible,Number.isInteger(view)&&view>=sh.floors,'only below-view shells become context');

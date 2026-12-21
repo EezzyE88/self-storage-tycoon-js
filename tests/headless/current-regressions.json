@@ -655,7 +655,7 @@
           "@node",
           "tests/headless/topenhouse.mjs"
         ],
-        "completion": "\\{\"environment\":\"CPU\\ scene\\ graph;\\ Canvas/GPU\\ stubbed;\\ WebGL\\ and\\ physical\\ iPhone\\ NOT\\ TESTED\",\"units\":23,\"batches\":12,\"counts\":\\{\"candidate\":\\{\"meshes\":270,\"instances\":475,\"casters\":111\\}\\}\\}",
+        "completion": "\\{\"environment\":\"CPU\\ scene\\ graph;\\ Canvas/GPU\\ stubbed;\\ WebGL\\ and\\ physical\\ iPhone\\ NOT\\ TESTED\",\"units\":23,\"batches\":12,\"counts\":\\{\"candidate\":\\{\"meshes\":277,\"instances\":475,\"casters\":112\\}\\}\\}",
         "minimum_pass_lines": 2,
         "timeout": 180,
         "evidence": "native production methods; GPU/Canvas/DOM may be stubbed; no physical-device claim"

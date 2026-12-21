@@ -1,6 +1,7 @@
 // GP-10 Immersion, Presentation & Facility Identity. Real Three.js scene construction under the existing CPU
 // harness (tests/performance/renderer-fixture.mjs): no rendered, GPU, frame-rate or enjoyment claim here.
 import assert from 'node:assert/strict';
+import {withoutCartStationArtwork} from './cart_station_geometry.mjs';
 import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
 import {loadRenderer} from '../performance/renderer-fixture.mjs';
@@ -94,11 +95,11 @@ await test('living facility: OPEN/CLOSED sign and evening glow follow the real c
   s.open = false; assert.equal(at(10.5, 0).open, false, 'a property not yet open shows CLOSED');
 });
 
-await test('built facility untouched: the 4aee584 static and context geometry is identical; the office sign and glow live in their own group', async () => {
+await test('historical facility geometry preserved plus exact cart-station artwork; the office sign and glow live in their own group', async () => {
   for (const make of [() => makeMaple(3), () => makeScenario('comeback'), () => makeScenario('chainnextdoor', 5101)]) {
     const a = mk(Renderer, make()), b = mk(Base, make()), offices = a.sim.objs('office').filter(o => o.cstate !== 'construction').length;
-    const geo = g => g.staticG.children.map(m => [m.visible, m.position.toArray(), m.scale.toArray(), m.userData.obj ?? null]);
-    assert.deepEqual(geo(a), geo(b), 'static meshes identical to 4aee584'); assert.equal(a.officeG.children.length, 2 * offices, 'one sign and one glow per office');
+    const geo = meshes => meshes.map(m => [m.visible, m.position.toArray(), m.scale.toArray(), m.userData.obj ?? null]);
+    assert.deepEqual(geo(withoutCartStationArtwork(a)), geo(b.staticG.children), 'every historical static mesh and pick target is identical to 4aee584'); assert.equal(a.officeG.children.length, 2 * offices, 'one sign and one glow per office');
     assert.equal(a.contextG.children.length, b.contextG.children.length);
   }
 });
