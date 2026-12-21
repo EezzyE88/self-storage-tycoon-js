@@ -166,11 +166,12 @@ export function staffingEvidence(sim, role) {
   const hours = sum(tasks, t => sim.taskHours(t)), unassignedHours = sum(pending, t => sim.taskHours(t));
   const assignedHours = sum(covered, t => sim.taskHours(t));
   const workload = `${unassignedHours}h unassigned; ${assignedHours}h assigned/queued or in progress (nominal task requirements, not hours saved). ${pending.length ? 'Matching backlog may warrant review.' : 'No matching unassigned task backlog evidenced.'}`;
+  const openRepairs = o.tasks.filter(t => t.type === 'repair' && !t.assigned && !t.queued).length;
   const evidence = {
-    porter: `${o.makeReady} units await preparation. Cleaning, cart and unit-preparation work: ${workload} $${Math.round(o.askingOffline)}/mo of new-tenant rent waits on unprepared units; this is not promised income.`,
-    tech: `Repair work: ${workload} ${o.equipmentRisk.length} access/climate assets failed or unreliable.`,
+    porter: `${o.makeReady} ${o.makeReady === 1 ? 'unit awaits' : 'units await'} preparation. Cleaning, cart and unit-preparation work: ${workload} $${Math.round(o.askingOffline)}/mo of new-tenant rent waits on unprepared units; this is not promised income.`,
+    tech: `Repair work: ${workload} ${o.equipmentRisk.length} access/climate ${o.equipmentRisk.length === 1 ? 'asset' : 'assets'} failed or unreliable.`,
     clerk: `${o.officeWaiting} waiting now; ${o.officeServing} being served. Owner office service: ${fmtHours(o.officeHours)} over ${o.workDays.length} measured days. Current waits and historical work do not prove a shortage.`,
-    manager: `${o.tasks.filter(t => t.type === 'repair' && !t.assigned && !t.queued).length} repairs await assignment. Adds eight hours a day for delegated work and does not add task-hours for on-site repairs.`,
+    manager: `${openRepairs} ${openRepairs === 1 ? 'repair awaits' : 'repairs await'} assignment. Adds eight hours a day for delegated work and does not add task-hours for on-site repairs.`,
   }[role];
   const rows = staffWorkCategories(sim);
   const categories = Object.fromEntries(eligibleCategories[role].map(kind => {

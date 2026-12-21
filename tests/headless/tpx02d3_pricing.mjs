@@ -366,7 +366,7 @@ await test('Portfolio: each property shows its own strategy; Pricing opens that 
 await test('strategy card: property-named posture, one recommended move, review button, evidence and trade-off behind disclosures', async () => {
   const H = await due(); H.g.switchProperty(1); const sim = H.g.sim;
   click(H, 'ppView', 'balanced'); const html = PPUI.strategyCardHtml(H.ui);
-  assert.match(html, /<b>Oak Ridge Storage<\/b> · Manual · Manual · Manager band review on/);
+  assert.match(html, /<b>Oak Ridge Storage<\/b> · Manual · Manager band review on/);
   assert.match(html, /If you choose Balanced:<\/b> \d+ price change/); assert.match(html, /data-a="ppApply">Review \d+ price change/); assert.match(html, /Let Manager review monthly/);
   assert.match(html, /<details class="explanation pp-products"><summary>Products &amp; evidence/); assert.match(html, /<details class="explanation pp-reviews"/);
   assert.match(html, /Results are recorded from the day you first choose/);

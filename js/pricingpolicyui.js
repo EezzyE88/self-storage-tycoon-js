@@ -21,7 +21,8 @@ export function strategyCardHtml(ui) {
   const S = policySummary(sim), V = ppPreviewMode(ui), mode = V.mode, P = s.pp;
   const chosen = S.mode, rec = mode === 'manual' ? null : recommendation(sim, mode);
   let h = `<h3>Pricing strategy</h3><section class="pp-card" data-pp-card="${esc(ui.propToken ? ui.propToken(sim) : '')}">`;
-  h += `<p class="pp-head"><b>${esc(propertyName(ui))}</b> · ${STRATEGIES[chosen].label} · ${esc(S.control)}</p>`;
+  const headStatus = chosen === 'manual' ? S.control : `${STRATEGIES[chosen].label} · ${S.control}`;
+  h += `<p class="pp-head"><b>${esc(propertyName(ui))}</b> · ${esc(headStatus)}</p>`;
   h += `<div class="row wrap pp-modes" role="group" aria-label="Preview a pricing posture">${STRATEGY_IDS.map(id => `<button class="btn sm${id === mode ? ' pri' : ''}" data-a="ppView" data-v="${id}" aria-pressed="${id === mode}">${STRATEGIES[id].label}${id === chosen ? ' ✓' : ''}</button>`).join('')}</div>`;
   h += `<p class="note pp-text">${esc(STRATEGIES[mode].text)}</p>`;
   if (mode === 'manual') {
@@ -51,7 +52,7 @@ function productDetailsHtml(ui, mode) {
   const rows = plan.rows.map(r => {
     const d = r.d, notReady = r.blocked + r.prep, held = !!s.pp?.holds?.[r.k];
     const move = mode === 'manual' ? '' : d.dir ? ` → <b>${money(d.to)}</b>` : ' · no change';
-    const cut = mode !== 'manual' && d.dir < 0 ? `<small class="pp-tradeoff">Trade-off: each new tenant at ${money(d.to)} pays ${money(d.from - d.to)}/mo less than at ${money(d.from)}; ${plural(r.ready, 'ready unit')} earn nothing while empty. Existing tenants keep their rent.</small>` : '';
+    const cut = mode !== 'manual' && d.dir < 0 ? `<small class="pp-tradeoff">Trade-off: each new tenant at ${money(d.to)} pays ${money(d.from - d.to)}/mo less than at ${money(d.from)}; ${plural(r.ready, 'ready unit')} ${r.ready === 1 ? 'earns' : 'earn'} nothing while empty. Existing tenants keep their rent.</small>` : '';
     return `<div class="item pp-product"><div class="grow"><b>${esc(label(r))}</b> <span class="num">${money(r.ask)}</span> (${pctOf(r.ask, r.mk)} of ${money(r.mk)} market)${move}
       <small>${r.leased}/${r.n} leased · ${r.ready} ready${notReady ? ` · ${notReady} not rent-ready` : ''} · last 30 days: ${r.signed} signed and still renting, ${r.turned} ${esc(r.size)} shoppers turned down the price</small>
       ${mode === 'manual' ? '' : `<small>${esc(d.reason)}</small>`}${cut}</div>

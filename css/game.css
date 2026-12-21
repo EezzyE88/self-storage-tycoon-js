@@ -1335,6 +1335,9 @@ body.photo-mode #ui > :not(#modal), body.photo-mode #bubbles { opacity: 0; point
 }
 /* AG-01: the operating-facility details open full width under the offer row. */
 .item.acq-facility { flex-wrap: wrap; } .item.acq-facility > .facility-details { flex: 1 1 100%; margin-top: 2px; }
+.item.acq-facility small { display: block; margin-top: 3px; }
+.item.acq-facility .acq-facts { margin-top: 4px; }
+#modal .modal [data-a="requestMode"] { margin-top: 8px; }
 
 /* RN-01 owner iPhone review: keep rent-review details above full-width action row.
    Scoped to this card only; preserve generic item/lease and other Business layouts. */

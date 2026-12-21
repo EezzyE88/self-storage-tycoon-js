@@ -16,6 +16,17 @@
         "timeout": 30
       },
       {
+        "id": "tbugfix_pass2",
+        "command": [
+          "@node",
+          "tests/headless/tbugfix_pass2.mjs"
+        ],
+        "completion": "PASS tbugfix_pass2 \\(4/4\\)",
+        "minimum_pass_lines": 5,
+        "evidence": "Pass 2 bugfix regressions (acq-facility block layout, pricing Manual header dedupe, staffing/pricing singular-plural grammar, requestMode button spacing)",
+        "timeout": 30
+      },
+      {
         "id": "townership_journey",
         "command": [
           "@node",
