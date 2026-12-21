@@ -34,13 +34,15 @@ function command(sim,a){
  }
  return c;
 }
-// Lightweight renovation: apply the current area finish to existing operating units at a fixed cost.
-// Uses the same finishRentMultiplier on subsequent leases. No new simulation coefficients.
+// Selective renovation: improve condition of chosen operating vacant units.
+// Cost scales with current wear. Improved condition feeds existing readiness, leasing and customer systems.
+// Finish is recorded for ownership identity only; it does not invent a rent coefficient.
 export function renovationCommand(sim, unitIds, finish) {
  if (!livingEligible(sim) || !Array.isArray(unitIds) || !unitIds.length || !Object.hasOwn(LIVING_FINISHES, finish)) return null;
  const units = unitIds.map(id => sim.s.objects[id]).filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease);
- if (units.length !== unitIds.length) return null;
- const cost = units.length * 180; // modest fixed renovation cost per unit
+ if (units.length !== unitIds.length || !units.length) return null;
+ // Cost scales with wear: more worn units cost more to restore. Justified by existing condition system.
+ const cost = units.reduce((s, u) => s + Math.round(120 + 220 * (1 - (u.cond || 0.75))), 0);
  return { type: 'renovate', tool: 'renovate', units: unitIds.slice(), finish, cost, a: {x: units[0].x, y: units[0].y}, b: {x: units[0].x, y: units[0].y}, f: units[0].f || 0 };
 }
 export function setLivingIdentity(sim,name,finish){
@@ -121,7 +123,7 @@ export function projectLiving(sim,alt=null,exclude=null){
  }
  const cells=new Set(items.filter(i=>!i.skip).map(i=>i.f+':'+i.x+','+i.y));
  const finish = source?.finish || 'classic';
- const metrics={sqft,mix,ready,covered,siteCovered:shadow.D.courtUnits?.size||0,freightCount,freightAverage:freightCount?Math.round(freightTotal*10/freightCount)/10:null,cells:cells.size,power:shadow.D.power?{demand:shadow.D.power.demand,capacity:shadow.D.power.cap}:null,finish,finishRent:finishRentMultiplier(finish)};
+ const metrics={sqft,mix,ready,covered,siteCovered:shadow.D.courtUnits?.size||0,freightCount,freightAverage:freightCount?Math.round(freightTotal*10/freightCount)/10:null,cells:cells.size,power:shadow.D.power?{demand:shadow.D.power.demand,capacity:shadow.D.power.cap}:null,finish};
  return {shadow,rows,cost,units,metrics,valid:rows.every(r=>r.ok),cashAfter:originalCash-cost,ghost:{status:'valid',proposed:true,items,creates,units:ghostUnits}};
 }
 // Quote a contiguous prefix of ordinary orders, using pending rather than
@@ -142,7 +144,9 @@ export function livingPhaseQuote(sim,limit=1){
   const clean=command(shadow,raw);if(!clean){blocked='Unsupported component';break;}
   const q=quoteOne(shadow,clean);
   if(q.status!=='valid'||shadow.s.cash<q.cost){blocked=q.reason||'Not enough cash or prerequisites incomplete';if(!rows.length)return {...q,alt:b.active,rows:[],blocked,stamp:null,affordable:shadow.s.cash>=q.cost,available:sim.financialPosition({spend:q.cost}).available};break;}
-  const r=shadow.dispatch({...clean,upgradeStamp:q.upgradeStamp});if(!r.ok){blocked=r.msg;break;}
+  if (clean.type !== 'renovate') {
+   const r=shadow.dispatch({...clean,upgradeStamp:q.upgradeStamp});if(!r.ok){blocked=r.msg;break;}
+  }
   rows.push(q);cost+=q.cost;
  }
  if(!rows.length)return null;
@@ -163,10 +167,15 @@ export function confirmLivingPhase(sim,stamp,limit=1){
   const next=command(sim,a.commands[0]),fresh=next&&quoteOne(sim,next);
   if(!fresh||fresh.signature!==expected.signature||sim.s.cash<fresh.cost){stopped='The next order changed. Review again.';break;}
   if (next?.type === 'renovate') {
-   // Apply finish to existing units and charge. No construction order.
+   // Improve condition of selected units (feeds existing systems) and record finish for identity.
    for (const id of next.units) {
     const u = sim.s.objects[id];
-    if (u?.type === 'unit') { u.livingArea = a.name || 'Design'; u.livingFinish = next.finish; }
+    if (u?.type === 'unit') {
+     u.livingArea = a.name || 'Design';
+     u.livingFinish = next.finish;
+     u.cond = Math.min(1, (u.cond || 0.7) + 0.18); // realistic condition lift
+     if (u.missing) u.missing = u.missing.filter(m => !/wear|condition|clean/i.test(m));
+    }
    }
    sim.s.cash -= next.cost;
    a.orders.push({id: 'renovate-' + Date.now(), cost: next.cost, label: fresh.label, day: sim.day, objects: next.units.slice(), name: a.name || 'Design', finish: next.finish, status: 'operating', cells: []});
@@ -206,10 +215,3 @@ export function livingOutcome(sim,alt=null){
  });
 }
 
-// Architectural individuality consequences (A Place of Their Own).
-// Classic is baseline. Slate and Sage carry small, explicit rent effects that
-// appear in projection and actual leases. No other simulation coefficients change.
-export const FINISH_RENT = { classic: 1, slate: 1.04, sage: 1.02 };
-export function finishRentMultiplier(finish) {
-  return FINISH_RENT[finish] || 1;
-}
