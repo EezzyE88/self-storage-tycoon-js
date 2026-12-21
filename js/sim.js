@@ -684,6 +684,13 @@ export class Sim {
     else { const fy = dy > 0 ? u.y + u.h : u.y - 1; for (let x = u.x; x < u.x + u.w; x++) out.push({ x, y: fy }); }
     return out.filter((c) => this.inb(c.x, c.y));
   }
+  // A short detour under cover is worthwhile, but not a trek across the lot.
+  shelteredLoading(i) {
+    return this.s.ground[i]===G.LOADING && (this.D.at.get(i)||[]).some(id=>{
+      const roof=this.s.objects[id];
+      return roof?.type==='canopy' && roof.cstate==='operating';
+    });
+  }
   computeUnitReqs() {
     const s = this.s, D = this.D, WH = s.W * s.H;
     // distance field from loading/parking/asphalt vehicle-reachable ped cells (exterior access)
@@ -693,6 +700,11 @@ export class Sim {
     const loadStarts = accessStarts.filter((i) => s.ground[i] === G.LOADING);
     this.navCart = true; // units must be reachable with a cart (freight path), not just by stairs
     const dAccess = this.distField(accessStarts, (n) => this.pedNbr(n));
+    const covered=loadStarts.filter(i=>this.shelteredLoading(i)&&(!s.secure||
+      !D.security.lanes.some(l=>laneNear(l,i%s.W+.5,Math.floor(i/s.W)+.5,2.5))));
+    D.courtCells=new Set(covered);
+    D.courtUnits=new Set();
+    const dryRoutes=covered.length?this.distField(covered,n=>this.pedNbr(n)):null;
     const dLoad = loadStarts.length ? this.distField(loadStarts, (n) => this.pedNbr(n)) : new Map();
     this.navCart = false;
     D.dAccess = dAccess;
@@ -743,6 +755,7 @@ export class Sim {
         }
         const dl = dLoad.get(n), da = dAccess.get(n);
         u.dist = dl ?? da ?? 99;
+        if(dl!=null && dryRoutes?.get(n)<=dl+4)D.courtUnits.add(u.id);
         u.conv = clamp(1.04 - u.dist * 0.011, 0.55, 1) * (f > 0 ? 0.93 : 1) * (loadStarts.length ? 1 : 0.9);
       }
       u.missing = miss;
@@ -3292,7 +3305,10 @@ export class Sim {
     const ratio = this.askFor(u) / this.marketRent(u) / clamp(0.72 + 0.34 * rep, 0.85, 1.02); // a poorly kept facility has to charge less to sign
     let pPrice = ratio <= 0.9 ? 0.95 : 0.95 * Math.exp(-4.2 * (ratio - 0.9));
     if (v.keen) pPrice = ratio > 1.25 ? pPrice : 0.97;
-    const conv = v.keen ? 1 : u.conv * (u.f > 0 ? this.elevatorFactor(u) : 1);
+    // A nearby dry unloading option offsets up to four cells of the normal
+    // walking penalty in wet weather. Never exceed full convenience.
+    const cover=s.weather==='rain'&&u.access==='interior'&&this.D.courtUnits?.has(u.id);
+    const conv = v.keen ? 1 : (cover?Math.min(1,u.conv+.044):u.conv) * (u.f > 0 ? this.elevatorFactor(u) : 1);
     let p = pPrice * clamp(conv, 0.4, 1) * (v.keen ? 1 : 0.72 + 0.35 * rep) * (settling ? 0.35 : 1) * clamp(0.42 + 1.0 * s.exp.access, 0.42, 1); // shoppers who see a broken gate walk away
     if (cp != null && !v.keen && ratio > cp + 0.04) p *= clamp(1 - (ratio - cp) * 2.2, 0.35, 1);
     return p;
@@ -3707,7 +3723,8 @@ export class Sim {
         }
         ag.x = tx; ag.y = ty; rem -= d; ag.pi++;
         if (d > 0.01) { ag.hx = dx / d; ag.hy = dy / d; }
-        const dirtAdd = ag.cart ? 0.0018 : 0.001;
+        const sheltered=f===0 && s.weather==='rain' && this.D.courtCells?.has(i);
+        const dirtAdd = (ag.cart ? 0.0018 : 0.001)*(sheltered ? .5:1);
         if (this.D.shellAt[i] || s.ground[i] === G.LOADING) { s.dirt[f][i] = Math.min(1, s.dirt[f][i] + dirtAdd); ag.exp.dirt += s.dirt[f][i]; ag.exp.dirtN++; }
         if (ag.kind === 'cust') { ag.exp.walk++; if (this.D.shellAt[i] && this.D.lit[f][i] < 0.4) ag.exp.dark = true; }
       } else { ag.x += dx / d * rem; ag.y += dy / d * rem; ag.hx = dx / d; ag.hy = dy / d; rem = 0; }
@@ -3891,7 +3908,7 @@ export class Sim {
             this.present('chatter', { ag: ag.id, why: R.id, text: R.text, x: ag.x, y: ag.y, f: 0 });
           }
           const i = veh.dest;
-          if (s.weather === 'rain' && (this.D.at.get(i) || []).some((id) => s.objects[id].type === 'canopy')) this.thought(ag, 'Nice covered loading area.', 'good');
+          if (s.weather === 'rain' && (this.D.at.get(i) || []).some((id) => s.objects[id].type === 'canopy' && s.objects[id].cstate==='operating')) this.thought(ag, 'Nice covered loading area.', 'good');
           else if (s.weather === 'rain' && s.ground[i] === G.LOADING && ag.needCart) ag.exp.rain = true;
           this.afterPark(ag, u);
         }
@@ -4064,7 +4081,14 @@ export class Sim {
       if (s.ground[i] === G.LOADING) load.push(i); else if (s.ground[i] === G.PARKING || s.ground[i] === G.ASPHALT) park.push(i);
     }
     load.sort((a, b) => d.get(a) - d.get(b)); park.sort((a, b) => d.get(a) - d.get(b));
-    const l = load.find(free); if (l != null) return l;
+    const l = load.find(free);
+    if(l!=null){
+      if(s.weather==='rain' && D.courtCells?.size){
+        const dry=load.find(i=>d.get(i)<=d.get(l)+4 && D.courtCells.has(i) && free(i));
+        if(dry!=null)return dry;
+      }
+      return l;
+    }
     const pk = park.filter((i) => s.ground[i] === G.PARKING).find(free);
     if (pk != null) { ag.exp.walk += 10; return pk; }
     const any = park.find(free); if (any != null) { ag.exp.walk += 10; return any; }
@@ -4813,6 +4837,14 @@ export class Sim {
     const ownerRetailSkip = (t) => ownerAuto && RETAIL_TASKS.includes(t.type) && ((t.type === 'retail_restock' && s.shop?.ownerRestock === false) || (this.clerkOnDuty() && s.t - t.created < RETAIL.work.clerkFirst)); // CAP-5 toggle; the Clerk's first refusal
     const cands = s.tasks.filter((t) => !t.assigned && !t.vendor && !t.unreachable && this.roleCan(ag.role, t) && (!retailOnly || RETAIL_TASKS.includes(t.type)) && !ownerRetailSkip(t) && this.taskHours(t) <= left && (t.need !== 'carts' || s.policies.porterCarts || ownerAuto) && (!ownerAuto || ((t.need !== 'office' && (!t.need.startsWith('repair') || this.ownerAutoRepairCovered(t))) && !this.staffCanCover(t))))
       .sort((a, b) => (b.pri - a.pri) || (a.created - b.created));
+    // Give wet-day courts a head start of at most 30 minutes within the
+    // same cleaning priority. Leave non-cleaning slots and manual orders alone.
+    if(s.weather==='rain' && this.D.courtCells?.size && cands.length>1){
+      const rank=t=>t.created-(t.f===0&&this.D.courtCells.has(this.idx(t.x,t.y))?30:0);
+      const clean=cands.filter(t=>t.type==='clean').sort((a,b)=>b.pri-a.pri||rank(a)-rank(b));
+      let j=0;
+      for(let i=0;i<cands.length;i++)if(cands[i].type==='clean')cands[i]=clean[j++];
+    }
     for (const t of cands) {
       // Hired hands get first refusal before the Owner leaves the desk for automatic chores.
       if (ownerAuto && this.taskDelegation(t)?.status === 'available') continue;

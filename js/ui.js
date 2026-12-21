@@ -1332,6 +1332,14 @@ export class UI {
     if(!lights&&!cams)return 'None';
     return [lights?`${lights} light${lights>1?'s':''}`:'',cams?`${cams} camera${cams>1?'s':''}`:''].filter(Boolean).join(' · ');
   }
+  loadingCourt(o){
+    const s=this.sim.s,D=this.sim.D;
+    const cells=[...D.courtCells].filter(i=>i%s.W>=o.x&&i%s.W<o.x+o.w&&Math.floor(i/s.W)>=o.y&&Math.floor(i/s.W)<o.y+o.h);
+    const parked=s.vehicles.filter(v=>cells.includes(v.parked)).length;
+    const incoming=s.vehicles.filter(v=>cells.includes(v.dest)&&!cells.includes(v.parked)).length;
+    const side=o.x+o.w/2<s.W/2?'West':'East';
+    return {cells,parked,incoming,side};
+  }
   dockSummary(title,sub) {
     const sim=this.sim,s=sim.s;
     if(title==='Build') return '';
@@ -1341,6 +1349,10 @@ export class UI {
     else if(title==='Growth') {const review=growthReview(sim,this.g.company,careerDriveOpportunity(sim,this.g.company)),R=sim.growthReadiness(null);pairs=[['Next improvement',review?.title||'None yet'],['Ready to grow',`${R.checks.filter(c=>c.ok).length}/${R.checks.length}`],['Reputation',pct(sim.reputation())]];}
     else if(title==='Customer feedback') pairs=[['Recent reports',s.thoughts.filter(t=>t.kind==='bad').length],['Requests',s.convos.filter(c=>!this.sim.reviewHeld(c)).length]];
     else {const o=typeof this.sel==='number'&&s.objects[this.sel];const status=o?.cstate==='built'?'Built · not ready':o?.cstate==='ready'?'Opening automatically':o?.type==='unit'?UNIT_STATUS[unitStatus(o)].label:null;pairs=o?.type==='unit'?[['Status',status],['Size',o.access==='drive'?o.size:`${o.size} · ${floorName(o.f)}`]]:[['Selected',sub||title]];
+      if(o?.type==='canopy'){
+        const {cells,parked,incoming,side}=this.loadingCourt(o);
+        if(cells.length)pairs=[[side+' loading court',cells.length+' covered'],['Loading now',parked+' parked · '+incoming+' arriving']];
+      }
       if(o?.type==='unit'&&o.cstate==='operating'&&upgradesEnabled(sim))pairs.push(['Lights & cameras',this.unitEquipmentSummary(o)]);
       if(o?.type==='unit'&&o.access==='drive'&&o.cstate==='construction'){
         const ord=s.orders.find(q=>q.id===o.order);
@@ -2762,6 +2774,8 @@ export class UI {
         let h = `<div class="row wrap">${state}<span class="pill">${o.access === 'drive' ? 'Drive-up' : 'Interior'}</span>${o.env === 'climate' ? '<span class="pill b">Climate</span>' : ''}${o.access === 'drive' ? '' : `<span class="pill">${floorName(o.f)}</span>`}</div>`;
         if (doorState(o)) h += `<p class="note">Roll-up door: ${doorJam(o) ? 'jammed since Day ' + doorJam(o).day + ' (the tenant can’t get in)' : pct(doorState(o).c) + ' condition' + (doorState(o).quickFix ? ' · temporary Owner fix' : '')}. Doors wear with every opening; worn doors jam more often.</p>${doorJam(o) ? this.taskActions(o) : ''}`; // MG-HUB-4
         h += `<div class="kv"><span>Size</span><span>${o.size} (${SIZES[o.size].sqft} sq ft)</span><span>New-tenant rent</span><span>${money(ask)}/mo</span><span>Market rent</span><span>${money(Math.round(sim.marketRent(o)))}/mo</span>`;
+        if(o.access==='interior'&&o.cstate==='operating'&&!o.blocked&&D.courtUnits?.has(o.id))
+          h+=`<span>Covered loading</span><span>${s.weather==='rain'?'Wet-day leasing advantage':'Within four extra steps'}</span>`;
         if (o.access === 'interior' && o.cstate === 'operating') h += `<span>Convenience</span><span>${pct(o.conv ?? 1)}</span>`;
         h += `<span>Security</span><span>${pct(sim.unitSecurity(o))}</span>`;
         // SI-1: the door line uses the same rule thieves use (every door cell lit or on camera).
@@ -2847,7 +2861,13 @@ export class UI {
         const hv = D.hvac[o.id];
         return this.sheet(nm, `${o.w}x${o.h} cells`, `<div class="kv"><span>Completed floors</span><span>${this.floorState(o).done}${this.floorState(o).ord ? ` · F${this.floorState(o).f + 1} ${this.floorState(o).pct}% (${this.floorState(o).stage})` : ''}</span><span>Units</span><span>${units.length}</span><span>Occupied</span><span>${units.filter((u) => u.lease).length}</span><span>HVAC</span><span>${hv && hv.cap ? Math.round(hv.load) + ' / ' + Math.round(hv.cap) : 'None'}</span></div>${this.floorState(o).ord?`<button class="btn" disabled>Plan next floor · after F${this.floorState(o).f+1} handover</button>`:`<button class="btn pri" data-a="verticalReview" data-v="${o.id}" ${o.floors >= 5 ? 'disabled' : ''}>${o.floors >= 5 ? 'Five floors complete' : 'Plan next floor'}</button>`}${s.orders.filter(q=>q.vertical?.shell===o.id&&q.st==='construction').map(q=>`<p class="note">${esc(q.label)} · ${this.floorState(o).pct}% · ${esc(this.floorState(o).stage)}</p>${q.vertical.phase<2?`<div class="danger-zone"><h3>Cancel construction</h3><p class="note">Stops the unfinished package. You will see the exact refund and what is retained before anything changes.</p><button class="btn danger" data-qa="cancel-construction" data-a="cmd" data-cmd='${JSON.stringify({type:'cancelOrder',id:q.id})}'>Cancel construction… (refund ${money(sim.cancelRefund(q).refund)})</button></div>`:'<p class="note">Structure is complete; this package must finish.</p>'}`).join('')}${this.buildingCommissionHtml(o)}<p class="note">Choose Floors to see inside. Upper-floor rentals require working freight access; stairs are optional.</p>`);
       }
-      case 'canopy': return this.sheet('Covered Canopy', '', '<p class="note">Loading under cover keeps interior customers dry on rainy days.</p>');
+      case 'canopy': {
+        const {cells,parked,incoming,side}=this.loadingCourt(o);
+        if(!cells.length)return this.sheet('Covered Canopy','', '<p class="note">Cover connected loading pavement beside a building to give customers a sheltered unloading spot.</p>');
+        return this.sheet(side+' loading court',s.weather==='rain'?'Rain · shelter in demand':'Fair weather',
+          `<p><b>${cells.length} sheltered loading cells</b> · ${parked} parked · ${incoming} approaching</p>
+           <p class="note">In rain, customers will walk up to four extra steps for cover. Less dirt comes in with each trip. Staff clean these bays sooner among similar jobs.</p>`);
+      }
       default: return this.sheet(nm, '', '');
     }
   }

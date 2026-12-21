@@ -1365,7 +1365,40 @@ export class Renderer {
         const cx = o.x + o.w / 2, cz = o.y + o.h / 2;
         if (inConst) { this.scaffold(o, cx, cz, o.w, o.h, 1.5, 0); break; }
         const roof = this.box(o.w, 0.06, o.h, this.mat.canopy, cx, 1.55, cz, 0, { obj: o.id, canopy: true });
-        for (const [px, pz] of [[o.x + 0.1, o.y + 0.1], [o.x + o.w - 0.1, o.y + 0.1], [o.x + 0.1, o.y + o.h - 0.1], [o.x + o.w - 0.1, o.y + o.h - 0.1]]) this.box(0.07, 1.55, 0.07, this.mat.darkMetal, px, 0.78, pz, 0);
+        // Wrap the eaves in the property's roof trim. Gold caps mark only
+        // loading pavement, so a walkway canopy reads differently from a dock.
+        for(const sign of [-1,1]){
+          this.box(o.w,.12,.065,this.mat.roofTrim,cx,1.52,cz+sign*(o.h/2-.035),0);
+          this.box(.065,.12,o.h-.13,this.mat.roofTrim,cx+sign*(o.w/2-.035),1.52,cz,0);
+        }
+        let loading=false;
+        for(let x=o.x;x<o.x+o.w;x++)for(let y=o.y;y<o.y+o.h;y++){
+          if(S.ground[y*S.W+x]!==G.LOADING)continue;
+          loading=true;
+          this.box(.88,.035,.8,this.mat.roofTrim,x+.5,1.602,y+.5,0,{roof:true});
+          this.box(.6,.02,.115,this.mat.yellow,x+.5,1.63,y+.5,0,{roof:true});
+        }
+        if(loading){
+          for(let x=1;x<o.w;x++)this.box(.034,.04,o.h-.1,this.mat.metal,o.x+x,1.6,cz,0,{roof:true});
+          const sign=this.plaque(cx<S.W/2?'WEST':'EAST');
+          for(const d of [-1,1]){
+            this.faceMesh(.68,.22,sign,cx,1.46,cz+d*(o.h/2+.006),[0,d],0,{roof:true});
+            this.faceMesh(.68,.22,sign,cx+d*(o.w/2+.006),1.46,cz,[d,0],0,{roof:true});
+          }
+        }
+        for (const [px, pz] of [[o.x + 0.1, o.y + 0.1], [o.x + o.w - 0.1, o.y + 0.1], [o.x + 0.1, o.y + o.h - 0.1], [o.x + o.w - 0.1, o.y + o.h - 0.1]]) {
+          // Cantilever the loading edge from overhead beams. A parked car
+          // can extend beyond its destination cell, so leave that edge open.
+          if(S.ground[Math.floor(pz)*S.W+Math.floor(px)]===G.LOADING){
+            this.box(.09,.10,o.h-.12,this.mat.darkMetal,px,1.45,cz,0);
+            continue;
+          }
+          this.box(.07,1.55,.07,this.mat.darkMetal,px,.78,pz,0);
+          if(loading){
+            this.box(.115,.42,.115,this.mat.yellow,px,.21,pz,0);
+            this.box(.12,.075,.12,this.mat.darkMetal,px,.31,pz,0);
+          }
+        }
         break;
       }
     }
