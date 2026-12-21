@@ -1,3 +1,4 @@
+import { DRIVE_BUILD_STAGES, driveBuildStage, localBuildOutcome } from './worksite.js';
 import {matchingOffer,traceTo,bankRow,existingBankRow} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
 import {Rhythm} from './rhythm.js';
@@ -2716,8 +2717,13 @@ export class UI {
       const ord = s.orders.find((q) => q.id === o.order);
       if (!ord) return this.sheet(nm, 'Under construction', '');
       const { undo, refund } = sim.cancelRefund(ord);
-      return this.sheet(nm, 'Under construction', `<div class="kv"><span>Order</span><span>${esc(ord.label)}</span><span>Progress</span><span>${ord.waiting ? (sim.groundPredecessor(ord) ? 'Waiting for earlier paving' : 'Waiting for building shell') : pct(ord.prog)}</span><span>Cost</span><span>${money(ord.cost)}</span></div>
-        <div class="bar"><i style="width:${Math.round(ord.prog * 100)}%"></i></div>
+      const drive=o.type==='unit'&&o.access==='drive'&&(o.f||0)===0;
+      const waiting=ord.waiting||sim.groundPredecessor(ord);
+      const phase=DRIVE_BUILD_STAGES[driveBuildStage(ord,waiting)];
+      const count=drive?ord.objs.filter(id=>s.objects[id]?.type==='unit').length:0;
+      const site=drive?'<p class="note" data-qa="worksite-phase"><b>'+esc(waiting?'Awaiting earlier construction':phase.label)+'</b> · '+count+' unit'+(count===1?'':'s')+' · '+(waiting?'Work has not started on the next stage.':fmtHours(Math.max(0,Math.ceil((1-ord.prog)*ord.dur))/60)+' of construction remaining.')+' No rentals until units open.</p>':'';
+      return this.sheet(nm, 'Under construction', `<div class="kv"><span>Order</span><span>${esc(ord.label)}</span><span>Progress</span><span>${waiting ? (sim.groundPredecessor(ord) ? 'Waiting for earlier paving' : 'Waiting for building shell') : pct(ord.prog)}</span><span>Cost</span><span>${money(ord.cost)}</span></div>
+        <div class="bar"><i style="width:${Math.round(ord.prog * 100)}%"></i></div>${site}
         <div class="danger-zone"><h3>Cancel construction</h3><p class="note">${undo ? 'Undo refunds everything within 30 game-minutes of committing.' : 'Cancelling mid-build refunds 60% of the unbuilt share.'} You will be asked to confirm.</p><button class="btn danger" data-qa="cancel-construction" data-a="cmd" data-cmd='${JSON.stringify({ type: 'cancelOrder', id: ord.id })}'>${undo ? 'Undo construction…' : 'Cancel construction…'} (refund ${money(refund)})</button></div>`);
     }
     const html = this.objSheet(o, nm).replace('<div class="body">', '<div class="body">' + this.diagnosticHtml(o.id));
@@ -2753,6 +2759,11 @@ export class UI {
         h += `</div>`;
         if (L) h += `<h3>Tenant</h3><div class="kv"><span>Name</span><span>${esc(tn ? tn.name : '—')}</span>${harborGroup(s, L) ? `<span>Customer</span><span>${esc(harborGroup(s, L))}</span>` : ''}<span>Rent</span><span>${money(L.rent)}/mo</span><span>Next bill</span><span>Day ${L.nextBill}</span><span>Satisfaction</span><span>${tn ? pct(tn.sat) : '—'}</span>${tn && tn.leaving ? '<span>Status</span><span>Moving out</span>' : ''}${L.status !== 'current' ? `<span>Owes</span><span>${money(sim.owed(L))} · ${sim.day - L.dueSince} days late</span>` : ''}${tn && tn.cramped ? '<span>Note</span><span>Feels cramped in this size</span>' : ''}</div>`;
         if (tn && L && s.tenantExperience===2) h+=this.personHtml(L,false);
+        const build=localBuildOutcome(sim,o);
+        if(build){
+          const next=build.members.find(m=>m.id!==o.id);
+          h+=`<div class="note" data-qa="local-build-outcome"><b>Your construction · Day ${build.record.day}</b><p>${build.leased} of ${build.members.length} retained units leased · ${money(build.rent)}/mo contracted rent · ${build.ready} ready and vacant${build.opening?' · '+build.opening+' not open yet':''}</p><small>${money(build.record.cost)} original construction cost · ${money(build.record.rent)} rent collected (not profit)${build.record.removed?' · '+build.record.removed+' removed':''}</small>${next?`<button class="btn sm" data-a="yardUnit" data-v="${next.id}">View Unit ${next.num} in this build</button>`:''}</div>`;
+        }
         if (L?.rentNotice) {
           const billDay = nextRentNoticeBill(sim, L);
           const timing = L.status !== 'current' ? 'Suspended while rent is overdue'
@@ -2860,7 +2871,13 @@ export class UI {
     switch (o.type) {
       case 'shell': return (o.floors || 1) * FLOOR_H;
       case 'office': return 1.8;
-      case 'unit': return o.access === 'drive' ? 1.25 : 1.05;
+      case 'unit': {
+        if(o.access==='drive'&&o.cstate==='construction'&&(o.f||0)===0){
+          const ord=s.orders.find(q=>q.id===o.order);
+          return DRIVE_BUILD_STAGES[driveBuildStage(ord,ord&&(ord.waiting||this.sim.groundPredecessor(ord)))].top;
+        }
+        return o.access === 'drive' ? 1.25 : 1.05;
+      }
       case 'light': return inside ? 1.6 : D.unitAt[0] && D.unitAt[0][o.y * s.W + o.x] ? 1.55 : 2.6;
       case 'camera': return inside ? 1.55 : 2.3;
       case 'hvac': return 0.82; case 'gate': return 1.5; case 'canopy': return 1.6; case 'elevator': return 2 * FLOOR_H;
