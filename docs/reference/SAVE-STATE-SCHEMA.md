@@ -2,6 +2,8 @@
 
 **DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
+> **December 20, 2026 reconciliation:** Save envelope and generation were checked in current main.js and savegeneration.js: same generation and company fields, with review-route storage isolation. Detailed property field catalogue below is historical; newer account/story/investment state is source-defined. No exhaustive schema inventory or save migration performed. Current-version save/load and designated saves/fixtures protected by v4.1.
+
 ## Save envelope (source-read)
 - Save generation: `sst-redevelopment-1` ([js/savegeneration.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/savegeneration.js)); every property state carries `saveGeneration`, and `saveJSON` in [js/main.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/main.js) refuses to save a property from a different generation. Loading rejects any other generation (`main.js`, generation check before restore).
 - Company save (any company with at least one property in `C.props`): `{ company: 1, saveGeneration, active, ownerSite, feed, propertySales?, props: [{ name, s }] }`. Otherwise a bare property state is saved.

@@ -1,5 +1,7 @@
 # Deployment and workflow history
 
+> **December 20, 2026 reconciliation:** Historical API extraction below is retained, not a current complete workflow count. Current verified release 50712748837 reached 274/274, build/deploy success, six served-file matches; 50710966759 failed and deployed nothing; 50710778459 controlled phone QA passed. See RECOVERY-INDEX and INTEGRATION-SUMMARY. No exhaustive workflow API retrieval performed.
+
 **DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
 
 All 132 GitHub Actions workflow runs reported by the repository API at DOC-02 preparation on December 12, 2026. DOC-01 extracted the first 127 runs on December 10; DOC-02 incrementally added the five later successful master runs from retained release evidence and API total-count verification. Conclusions are GitHub's. "In history" = the run's head commit is reachable from `e29da8c`. Times UTC. Run logs may expire under GitHub retention; logs were not re-downloaded for DOC-02.

@@ -1,6 +1,11 @@
 # Current numerical catalogue
 
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
+
+## Current-source reconciliation
+Current clock verified directly in data.js: 6 ticks/sec at 1×, 1,440 game minutes/day (240 real seconds); 2× and 4× give 120 and 60 seconds under uninterrupted normal simulation. Other older tables remain pinned to DOC-02 and must be checked against exact current source before use; no exhaustive recalculation was performed.
+
+The sections below retain DOC-02 source-pinned design and numeric evidence where not explicitly updated. Historical values and older scope statements must not override this current-source note or exact code.
 
 ## Authority and use
 Values below were read from released `e29da8c` source, principally [js/data.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/data.js), [js/security.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/security.js), [js/sim.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/sim.js), [js/vertical.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/vertical.js), [js/companygoals.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/companygoals.js), [js/scenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenarios.js) and [js/finance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/finance.js). These are static/default or specifically scoped values. **Do not treat base catalogue prices as final effective quotes**: quote calculations, dimensions, construction modifiers, condition, costs, inflation and scope can alter them. No values changed by DOC-02.
@@ -9,7 +14,7 @@ Values below were read from released `e29da8c` source, principally [js/data.js](
 | Value | Specification |
 |---|---|
 | Game minute | 1 tick |
-| 1× speed | 60 ticks/sec, 24 real sec/game day |
+| 1× speed | 6 ticks/sec, 240 real sec/game day (source data.js at e61b16d) |
 | Calendar day | 1,440 minutes |
 | Billing cycle | 30 days |
 | Finance processing | 07:00 game time |
