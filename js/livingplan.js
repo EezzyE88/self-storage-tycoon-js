@@ -17,6 +17,7 @@ export function livingBook(sim,create=false){
  return s.livingPlan||null;
 }
 function command(sim,a){
+ if (a?.type === 'renovate') return a; // renovation commands are pre-validated
  if(!a||!livingTool(sim,a.tool)||![a.a,a.b].every(p=>Number.isInteger(p?.x)&&Number.isInteger(p?.y)&&sim.inParcel(p.x,p.y)))return null;
  const c={type:'build',tool:a.tool,a:{x:a.a.x,y:a.a.y},b:{x:a.b.x,y:a.b.y},f:Number.isInteger(a.f)?a.f:0};
  if(c.f<0||c.f>=5)return null;
@@ -32,6 +33,15 @@ function command(sim,a){
   c.trace=a.trace.map(({x,y})=>({x,y}));
  }
  return c;
+}
+// Lightweight renovation: apply the current area finish to existing operating units at a fixed cost.
+// Uses the same finishRentMultiplier on subsequent leases. No new simulation coefficients.
+export function renovationCommand(sim, unitIds, finish) {
+ if (!livingEligible(sim) || !Array.isArray(unitIds) || !unitIds.length || !Object.hasOwn(LIVING_FINISHES, finish)) return null;
+ const units = unitIds.map(id => sim.s.objects[id]).filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease);
+ if (units.length !== unitIds.length) return null;
+ const cost = units.length * 180; // modest fixed renovation cost per unit
+ return { type: 'renovate', tool: 'renovate', units: unitIds.slice(), finish, cost, a: {x: units[0].x, y: units[0].y}, b: {x: units[0].x, y: units[0].y}, f: units[0].f || 0 };
 }
 export function setLivingIdentity(sim,name,finish){
  if(!livingEligible(sim)||!Object.hasOwn(LIVING_FINISHES,finish))return false;
@@ -78,6 +88,11 @@ export function projectLiving(sim,alt=null,exclude=null){
  let cost=0,units=0;const rows=[],items=[],creates=[],ghostUnits=[],unitIds=[];
  for(const a0 of commands){
   const a=command(shadow,a0);if(!a){rows.push({ok:false,msg:'Unsupported component'});continue;}
+  if (a.type === 'renovate') {
+   rows.push({ok:true,cost:a.cost,units:0,label:'Finish renovation',status:'valid',warnings:[],cells:[]});
+   cost += a.cost;
+   continue;
+  }
   const r=shadow.plan(a);
   if(r.status==='invalid'){rows.push({ok:false,msg:r.reasons[0]||'Invalid location',cells:r.items||[]});items.push(...(r.items||[]).map(i=>({...i,ok:false})));continue;}
   if(r.upgradeStamp)a.upgradeStamp=r.upgradeStamp;
@@ -112,6 +127,9 @@ export function projectLiving(sim,alt=null,exclude=null){
 // Quote a contiguous prefix of ordinary orders, using pending rather than
 // magically completed prerequisites. Default is one; a player may review up to eight.
 function quoteOne(sim,clean){
+ if (clean?.type === 'renovate') {
+  return {command:clean,status:'valid',cost:clean.cost,reason:null,label:'Finish renovation · ' + clean.units.length + ' units',signature:JSON.stringify(clean),upgradeStamp:null};
+ }
  const p=sim.plan(clean),cost=Number.isFinite(p.cost)?sim.payable(p,clean).total:0;
  return {command:clean,status:p.status,cost,reason:p.reasons?.[0],label:p.label,signature:JSON.stringify([clean,p.status,cost,p.items,p.creates,p.tiles,p.warn,p.upgradeStamp]),upgradeStamp:p.upgradeStamp};
 }
@@ -144,6 +162,19 @@ export function confirmLivingPhase(sim,stamp,limit=1){
  for(const expected of q.rows){
   const next=command(sim,a.commands[0]),fresh=next&&quoteOne(sim,next);
   if(!fresh||fresh.signature!==expected.signature||sim.s.cash<fresh.cost){stopped='The next order changed. Review again.';break;}
+  if (next?.type === 'renovate') {
+   // Apply finish to existing units and charge. No construction order.
+   for (const id of next.units) {
+    const u = sim.s.objects[id];
+    if (u?.type === 'unit') { u.livingArea = a.name || 'Design'; u.livingFinish = next.finish; }
+   }
+   sim.s.cash -= next.cost;
+   a.orders.push({id: 'renovate-' + Date.now(), cost: next.cost, label: fresh.label, day: sim.day, objects: next.units.slice(), name: a.name || 'Design', finish: next.finish, status: 'operating', cells: []});
+   a.commands.shift();
+   charged += next.cost;
+   ids.push('renovate');
+   continue;
+  }
   const result=sim.dispatch({...next,upgradeStamp:fresh.upgradeStamp});
   if(!result.ok){stopped=result.msg;break;}
   const o=sim.s.orders.find(o=>o.id===result.order);
