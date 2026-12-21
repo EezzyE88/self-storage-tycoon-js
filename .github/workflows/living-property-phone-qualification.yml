@@ -1,0 +1,161 @@
+name: Living Property focused phone qualification
+on:
+  push:
+    branches: [qa/living-property-556cc24]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ba7f42983aceac98cbb2081e55dc9af1dc2b9686
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify candidate identity
+        run: |
+          test "$(git rev-parse HEAD)" = ba7f42983aceac98cbb2081e55dc9af1dc2b9686
+          test "$(git rev-parse HEAD^{tree})" = e123c5bb707520747fe1e680c9ba7761a0f4065c
+      - name: Prepare browser
+        run: |
+          python -m pip install playwright
+          if command -v google-chrome; then
+            echo "SST_ART_BROWSER=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+      - name: Run candidate phone interaction
+        run: |
+          set -o pipefail
+          python -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/site.log" 2>&1 &
+          cat > "$RUNNER_TEMP/phone.py" <<'PYTHON'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import json,os
+          out=Path(os.environ.get("RUNNER_TEMP",str(Path(__file__).parent)))/"spatial-phone";out.mkdir(exist_ok=True)
+          results=[]
+          with sync_playwright() as pw:
+           b=pw.chromium.launch(executable_path=os.environ.get('SST_ART_BROWSER') or None,args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+           for w,h in [(375,667),(390,844)]:
+            page=b.new_page(viewport={'width':w,'height':h},is_mobile=True,has_touch=True,device_scale_factor=1)
+            errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto('http://127.0.0.1:8765/',wait_until='domcontentloaded');page.wait_for_function('()=>!!window.__game?.ui')
+            page.locator('.title [data-a=sandboxSetup]').tap();page.get_by_role('button',name='Starter facility',exact=False).first.tap();page.locator('[data-a=sbStart]').tap()
+            page.wait_for_function('()=>!__game.ui.title && !!__game.sim')
+            page.locator('#tabs [data-v=build]').tap();page.locator('[data-a=livingToggle]').tap()
+            page.wait_for_timeout(350)
+            initial=page.evaluate('({cash:__game.sim.s.cash,orders:__game.sim.s.orders.length,t:__game.sim.s.t})')
+            page.screenshot(path=str(out/f'{w}-map.png'))
+            a=page.evaluate("async()=>{const g=__game,{existingBankRow}=await import('/js/flow.js');return existingBankRow(g.sim,{x:13,y:4},'10x10',2)}")
+            print(w,a,flush=True)
+            page.locator('[data-a=livingPanel][data-v=add]').tap()
+            tool=page.locator('[data-a=tool][data-v="'+a['tool']+'"]')
+            if not tool.is_visible():
+             for cat in page.locator('.cats button').all():
+              cat.tap()
+              if tool.is_visible():break
+            tool.tap()
+            # Determine screen coords for known valid geometry; move camera only when needed.
+            def scene(c):
+             result=page.evaluate("""c=>{const g=__game,r=g.rend,p=r.project(c.x+.5,c.y+.5,0);return {x:p.x,y:p.y,cell:r.cellAt(p.x,p.y),tag:document.elementFromPoint(p.x,p.y)?.tagName,safe:g.ui.safeRect()}}""",c)
+             if result['tag']!='CANVAS':
+              page.evaluate("c=>__game.rend.lookAt(c.x,c.y)",c);page.wait_for_timeout(180)
+              result=page.evaluate("""c=>{const r=__game.rend,p=r.project(c.x+.5,c.y+.5,0);return {x:p.x,y:p.y,cell:r.cellAt(p.x,p.y),tag:document.elementFromPoint(p.x,p.y)?.tagName,safe:__game.ui.safeRect()}}""",c)
+             print('scene',result,flush=True)
+             assert result['tag']=='CANVAS' and result['cell']['x']==c['x'] and result['cell']['y']==c['y'],result
+             return result
+            def tap(c):
+             p=scene(c);page.touchscreen.tap(p['x'],p['y']);page.wait_for_timeout(400)
+            # Set rotation via UI actions, not by changing source state.
+            tap(a['a'])
+            for _ in range(4):
+             if page.evaluate("__game.ui.buildRotation")==a['rotation']:break
+             page.locator('[data-a=rotateBuild]').tap()
+            # Re-anchor after rotate and place end using delivered touch.
+            # Rotate may alter the existing endpoint; first anchor already correct.
+            tap(a['b'])
+            print('review',page.evaluate('({status:__game.ui.plan?.status, args:__game.ui.plan?.args, units:__game.ui.plan?.units?.length})'),flush=True)
+            assert page.evaluate('__game.ui.plan?.status')=='valid'
+            page.screenshot(path=str(out/f'{w}-placement.png'))
+            page.locator('[data-a=confirm]').tap()
+            assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands.length')==1
+            assert page.evaluate('__game.sim.s.cash')==initial['cash']
+            # locate draft via delivered map tap, not a programmatic select
+            tap(a['a'])
+            assert page.evaluate('__game.ui.livingSelected')==0
+            page.screenshot(path=str(out/f'{w}-selected.png'))
+            page.locator('[data-a=livingSpatial][data-v=copy]').tap()
+            tap({'x':a['a']['x']+2,'y':a['a']['y']})
+            assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands.length')==2
+            page.locator('[data-a=livingUndo]').tap()
+            assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands.length')==1
+            tap(a['a'])
+            assert page.evaluate('__game.ui.livingSelected')==0
+            page.locator('[data-a=livingSpatial][data-v=move]').tap()
+            tap({'x':a['a']['x']+2,'y':a['a']['y']})
+            assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands[0].a.x')==a['a']['x']+2
+            assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands.length')==1
+            page.locator('[data-a=livingUndo]').tap()
+            assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands[0].a.x')==a['a']['x']
+            page.locator('[data-a=livingPanel][data-v=compare]').tap()
+            page.locator('#livingName').fill('North Court');page.locator('#livingFinish').select_option('sage');page.locator('[data-a=livingIdentity]').tap()
+            page.locator('[data-a=livingAlt][data-v="1"]').tap()
+            assert page.evaluate('__game.sim.s.livingPlan.active')==1
+            # Controlled bent trace fixture. The actual reject operations below use browser-delivered taps.
+            edge=page.evaluate("""async()=>{const g=__game,{editLivingPlan}=await import('/js/livingplan.js');const x=Array.from({length:g.sim.s.W},(_,i)=>i).find(i=>g.sim.inParcel(i,10));const a={tool:'walk',f:0,a:{x:x+2,y:10},b:{x:x+3,y:10},trace:[{x:x+2,y:10},{x:x+1,y:10},{x:x+1,y:11},{x:x+2,y:11},{x:x+3,y:11},{x:x+3,y:10}]};const r=editLivingPlan(g.sim,a);if(!r.ok)throw Error(r.msg);g.ui.livingAction(()=>true);return x;}""")
+            original=page.evaluate('JSON.stringify(__game.sim.s.livingPlan.alternatives[1])')
+            page.locator('[data-a=livingSelect][data-v="0"]').tap()
+            for op in ['move','copy']:
+             page.locator('[data-a=livingSpatial][data-v="'+op+'"]').tap()
+             tap({'x':edge,'y':10})
+             notice=page.locator('.living-map [role=status]')
+             assert notice.is_visible() and 'Every tile of the component must stay inside the parcel' in notice.inner_text(),notice.inner_text()
+             bounds=notice.bounding_box();print('boundary notice',op,bounds,flush=True)
+             assert bounds and bounds['y']>=0 and bounds['y']+bounds['height']<=h,bounds
+             assert page.evaluate('JSON.stringify(__game.sim.s.livingPlan.alternatives[1])')==original
+             page.screenshot(path=str(out/f'{w}-boundary-{op}.png'))
+             page.locator('[data-a=livingSpatialCancel]').tap()
+             assert 'Every tile' not in page.locator('.living-map [role=status]').inner_text()
+            page.locator('[data-a=livingAlt][data-v="0"]').tap()
+            page.locator('[data-a=livingPanel][data-v=orders]').tap()
+            page.locator('[data-a=livingReview][data-v="8"]').tap()
+            page.screenshot(path=str(out/f'{w}-phase.png'))
+            page.locator('[data-a=livingCommit]').tap()
+            committed=page.evaluate('({cash:__game.sim.s.cash,orders:__game.sim.s.orders.length,records:__game.sim.s.livingPlan.alternatives[0].orders.length})')
+            assert committed['cash']<initial['cash'] and committed['orders']==initial['orders']+1 and committed['records']==1,committed
+            cam=page.evaluate('__game.rend.camState()')
+            page.locator('[data-a=livingLocate]').first.tap()
+            page.locator('[data-a=livingReturn]').wait_for(state='visible')
+            assert 'North Court' in page.locator('.living-item').first.inner_text()
+            page.screenshot(path=str(out/f'{w}-area.png'))
+            page.locator('[data-a=livingReturn]').tap()
+            assert page.evaluate('__game.ui.isLiving()')
+            assert page.evaluate('__game.rend.camState()')==cam
+            page.locator('[data-a=livingToggle]').tap()
+            page.locator('#tabs [data-v=build]').tap()
+            # Real foreground clock: use normal 1x and give time to run, with no direct sim.step.
+            t0=page.evaluate('__game.sim.s.t')
+            page.locator('#speed [data-v="1"]').tap()
+            page.wait_for_timeout(45000 if w==375 else 12000)
+            t1=page.evaluate('__game.sim.s.t')
+            print('ordinary foreground minutes',t0,t1,flush=True)
+            assert t1>t0,(t0,t1)
+            save=page.evaluate("""async()=>{const g=__game;g.ui.requestSpeed(0);const code=await g.saveCode(),p=await g.prepareLoad(code);if(!p.ok)throw Error(p.msg);g.applyLoad(p);return {speed:g.sim.s.speed,orders:g.sim.s.livingPlan.alternatives[0].orders.length};}""")
+            assert save=={'speed':0,'orders':1},save
+            assert not errors,errors
+            results.append({'width':w,'height':h,'initial':initial,'committed':committed,'save':save,'page_errors':errors,'camera_return':True,'move':True,'ordinary_minutes':t1-t0,'boundary_move_copy_notice':True})
+            page.close()
+           b.close()
+          (out/'results.json').write_text(json.dumps(results,indent=2));print(json.dumps(results,indent=2))
+          PYTHON
+          python "$RUNNER_TEMP/phone.py" 2>&1 | tee "$RUNNER_TEMP/phone.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: living-property-phone-556cc24
+          path: |
+            ${{ runner.temp }}/spatial-phone
+            ${{ runner.temp }}/phone.log
