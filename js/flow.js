@@ -1,4 +1,4 @@
-import { SIZES } from './data.js';
+import { G, SIZES } from './data.js';
 // Presentation only: all opportunities come from current authoritative state.
 export function matchingOffer(offers, actor, declined = () => false) {
   return actor && offers.find(q => q.key.split('-')[0] === String(actor.id) && !declined(q));
@@ -82,6 +82,34 @@ export function bankRow(sim, trace, cell, size='10x10', limit=6) {
       }
       if(!best||best.length<hi-lo+1)best={...proposal(),length:hi-lo+1};
     }
+  }
+  return best;
+}
+
+
+// Survey an existing bank without drawing or buying pavement again. Scan only
+// straight runs of actual/pending drive aisle; all footprints still go through plan().
+export function existingBankRow(sim, cell, size='10x10', limit=6) {
+  if(!Object.hasOwn(SIZES,size)||!Number.isInteger(limit)||limit<1||limit>6||
+    ![cell?.x,cell?.y].every(Number.isSafeInteger))return null;
+  const p=sim.s.parcel, span=limit*SIZES[size].w;
+  const paved=(x,y)=>{
+    if(x<p.x0||x>p.x1||y<p.y0||y>p.y1)return false;
+    const i=sim.idx(x,y);
+    return !sim.D.solid[i]&&sim.groundAt(i)===G.ASPHALT;
+  };
+  let best=null;
+  for(const [dx,dy] of [[0,-1],[1,0],[0,1],[-1,0]]){
+    const x=cell.x+dx,y=cell.y+dy,ax=Math.abs(dy),ay=Math.abs(dx);
+    if(!paved(x,y))continue;
+    const trace=[{x,y}];
+    for(const sign of [-1,1])for(let i=1;i<span;i++){
+      const a=x+sign*i*ax,b=y+sign*i*ay;
+      if(!paved(a,b))break;
+      trace.push({x:a,y:b});
+    }
+    const row=bankRow(sim,trace,cell,size,limit);
+    if(row&&(!best||row.length>best.length))best=row;
   }
   return best;
 }

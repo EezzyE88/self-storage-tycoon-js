@@ -4,6 +4,7 @@
   "accepted_game": "ee39e0986718ce33fb84018a2c108249f793e3f8",
   "profiles": {
     "current": [
+      {"id":"townership_frontage","command":["@node","tests/headless/townership_frontage.mjs"],"completion":"PASS natural inquiry day","minimum_pass_lines":2,"timeout":180,"evidence":"Existing and ordered drive-aisle bank preview, natural additional-unit request, exact capex, no reservation or altered prospect count, story history and normal opening after reload."},
       {"id":"thygiene","command":["@node","tests/headless/thygiene.mjs"],"completion":"ALL PASS: Hygiene","minimum_pass_lines":2,"timeout":30,"evidence":"Boot script and CSP digest, font and gesture source contracts. Browser enforcement tested separately."},
       {"id":"townership","command":["@node","tests/headless/townership.mjs"],"completion":"ALL PASS: Ownership","minimum_pass_lines":5,"timeout":90,"evidence":"GP-CAPITAL-01 controlled Starter decisions, pure quotes, constraints and two-site sale window reconciliation"},
       {"id":"tmghub8","command":["@node","tests/headless/tmghub8.mjs","@export:ef578079f9a9d36cadbeb96968ba58ef71940900"],"completion":"ALL PASS: 12 welcome groups","minimum_pass_lines":12,"timeout":600,"evidence":"Starter lease, rescheduled arrival, quiet daily equivalence, claims, staff coverage, stale terms, rollover, save and Pause, interior turnover and cart, replicated property contention."},

@@ -1,4 +1,4 @@
-import {matchingOffer,traceTo,bankRow} from './flow.js';
+import {matchingOffer,traceTo,bankRow,existingBankRow} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
 import {Rhythm} from './rhythm.js';
 import { writePrefs } from './presentprefs.js'; // VA-01 device-local presentation settings
@@ -54,7 +54,7 @@ import { priceAdviceText, pricingActivityHtml } from './pricingguidance.js';
 import { diagnoseComplaint, diagnoseRequest, complaintKey, reportedTarget, reviewRemedy } from './complaints.js';
 import { complaintCopy, requestCopy } from './feedbackcopy.js';
 // HTML UI: HUD, modes, build palette + PLACE→PREVIEW→CONFIRM, inspector, feed, tutorial, overlays, save/load.
-import { TOOLS, CATEGORIES, ROLES, SIZES, MARKETS, CART_COST, OFFICE_HOURS, TIERS, FLOOR_H, WORK, BILLING_CYCLE_DAYS, CLIMATE_COST_MULT } from './data.js';
+import { G, TOOLS, CATEGORIES, ROLES, SIZES, MARKETS, CART_COST, OFFICE_HOURS, TIERS, FLOOR_H, WORK, BILLING_CYCLE_DAYS, CLIMATE_COST_MULT } from './data.js';
 import { fmtTime, dayOf, productKey } from './sim.js';
 import { fmtHours, OFFICE_SERVE_MIN } from './worktime.js';
 import {unitStatus, UNIT_STATUS, loadingStatus} from './status.js';
@@ -738,6 +738,12 @@ export class UI {
         }
         break;
       }
+      case 'surveyLane':
+        if(this.tool==='aisle'&&this.canTrace()&&!this.plan&&!this.buildPlacing){
+          this.drawnLane={sim:this.sim,existing:true,size:'10x10',limit:6};
+          this.traceMode=true;this.renderActionBar();
+        }
+        break;
       case 'traceLane':
         if(this.canTrace()&&!this.plan&&!this.buildPlacing){
           this.traceMode=!this.traceMode;this.renderActionBar();
@@ -842,6 +848,22 @@ export class UI {
       case 'leaseOfferQuiet': this.leaseQuietDay = this.sim.day; this.closeModal(); break;
       case 'leaseOfferOff': saveHubSettings({ counter: false }); this.closeModal(); this.toast('Counter offers are off. Turn them back on in the Activity Hub.'); break;
       case 'hubSet': { const k = el.dataset.k, cur = hubSettings(); const val = k === 'sens' ? +v : k === 'turn' || k === 'hand' ? v : !cur[k]; saveHubSettings({ [k]: val }); this.showHub(); this.renderFeed(true); this.renderSheet(true); this.sfx('click'); break; }
+      case 'returnPlanSpace': {
+        const p=this.sim.s.cr01?.pending;
+        if(!p||p.id!==el.dataset.request||!this.requestPanel||p.prospect.climate||
+          this.sim.returnOptions().length||!this.canSurvey())break;
+        const a=this.sim.s.customerAccounts[p.accountId];
+        const current=a?.leaseIds.map(id=>this.sim.s.objects[this.sim.s.leases[id]?.unit]).find(Boolean);
+        if(!current)break;
+        this.requestSpeed(0);this.leaveRequests(false);this.setTab(null);this.setView('ext');
+        this.pickTool('aisle');
+        if(this.tool==='aisle'&&this.canTrace()){
+          this.drawnLane={sim:this.sim,existing:true,size:p.prospect.size,limit:1,request:{id:p.id,name:a.name}};
+          this.traceMode=true;this.rend.lookAt(current.x+current.w/2,current.y+current.h/2);
+          this.renderActionBar();
+        }
+        break;
+      }
       case 'returnOffer':
         this.answerConversation(+el.dataset.id,0,el.dataset.quote);
         break;
@@ -1891,7 +1913,8 @@ export class UI {
       ${a.bookmark?'<small>Following in Career Stories</small>':`<button class="btn sm" data-a="returnFollow" data-request="${esc(p.id)}"${site}>Follow in Career Stories</button>`}
       ${a.bookmark&&!a.bookmark.goal?`<button class="btn sm" data-a="returnGoal" data-request="${esc(p.id)}"${site}>Set goal · Sign another rental</button>`:''}
       ${a.bookmark?.goal?.kind==='lease_opened'&&!a.bookmark.goal.result?'<small>Goal · Sign another rental</small>':''}
-      ${buttons?'<p>Choose one offer or let the office pick. Each rental has its own bill.</p>'+buttons:'<p>No suitable vacancy ready. An offer now will count as a turnaway.</p>'}</div>`;
+      ${buttons?'<p>Choose one offer or let the office pick. Each rental has its own bill.</p>'+buttons:'<p>No suitable vacancy ready. An offer now will count as a turnaway.</p>'+
+        (!p.prospect.climate&&this.canSurvey()?`<button class="btn sm" data-a="returnPlanSpace" data-request="${esc(p.id)}"${site}>Plan more space in the yard</button><small>Planning does not hold a unit or extend this request.</small>`:'' )}</div>`;
   }
   answerConversation(id, i, quote) {
     const c=this.sim.s.convos.find(c=>c.id===id), response=c?.actions[i];
@@ -2072,7 +2095,7 @@ export class UI {
   previewBank(lane,cell){
     if(!lane||this.drawnLane!==lane||lane.sim!==this.sim||this.tool!=='aisle'||
        !this.traceMode||this.plan||this.buildPlacing||!this.canTrace())return;
-    const row=bankRow(this.sim,lane.cells,cell,lane.size,lane.limit);
+    const row=lane.existing?existingBankRow(this.sim,cell,lane.size,lane.limit):bankRow(this.sim,lane.cells,cell,lane.size,lane.limit);
     if(!row){this.toast('No fit here. Try another spot or a smaller size.');return;}
     this.pickTool(row.tool);
     if(this.tool!==row.tool)return;
@@ -2081,12 +2104,13 @@ export class UI {
     this.planArgs={a:row.a,b:row.b};
     this.replan();
   }
-  canTrace() {
+  canSurvey() {
     const s=this.sim.s;
-    return s.mode==='sandbox' && (this.tool==='aisle'||this.tool==='walk') && !s.lesson && !s.tut?.on &&
+    return s.mode==='sandbox' && !s.lesson && !s.tut?.on &&
       !this.g.designer?.active && !this.currentBlueprintPlan() && !this.projectProposal &&
       !this.reserveWait?.pending && !s.orders.some(o=>o.vertical&&o.st==='construction');
   }
+  canTrace() { return (this.tool==='aisle'||this.tool==='walk')&&this.canSurvey(); }
   rotationHtml() {
     if(this.rowLane?.sim===this.sim&&!this.reserveWait?.pending)
       return '<button class="btn sm" data-a="backToLane">Back to aisle</button>'+this.unitRotationHtml();
@@ -2094,7 +2118,7 @@ export class UI {
   }
   unitRotationHtml() {
     if(this.planArgs?.trace)return '';
-    if(!this.plan && this.canTrace())return `<button class="btn sm" data-a="traceLane" aria-pressed="${!!this.traceMode}">${this.traceMode?'Rectangle':'Draw path'}</button>`;
+    if(!this.plan && this.canTrace())return `<button class="btn sm" data-a="traceLane" aria-pressed="${!!this.traceMode}">${this.traceMode?'Rectangle':'Draw path'}</button>${this.tool==='aisle'?'<button class="btn sm" data-a="surveyLane">Fit rows</button>':''}`;
     if (this.tool === 'shell2') return `<button class="btn sm" data-a="shellFloors">Floors · ${this.shellFloors ?? 2}</button>`;
     const T=TOOLS[this.tool];
     if(!T || this.tool==='secure' || !(T.unit || T.shape==='rect' || this.tool==='office'))return '';
@@ -2162,6 +2186,8 @@ export class UI {
     this.plan = this.sim.plan(a); a.upgradeStamp=this.plan.upgradeStamp;
     if (this.tool === 'demolish' && this.plan.operation) { a.targetId = this.plan.target; a.quoteStamp = this.plan.operation?.stamp; a.removalTarget = this.plan.operation?.descriptor; }
     this.plan.args = a;
+    if(this.rowLane?.sim===this.sim && this.plan.status==='valid' && T.access==='drive')
+      this.plan.surveyFront=this.plan.units.flatMap(u=>this.sim.unitFront(u)).filter(c=>this.sim.groundAt(this.sim.idx(c.x,c.y))===G.ASPHALT);
     this.rend.setPreview(this.plan, this.planArgs.a); this.renderActionBar();
   }
   // D5: after a tutorial or lesson Confirm, is the coach's next step a category, or a different tool's card? Then the
@@ -2209,7 +2235,11 @@ export class UI {
     const lessonBuild = guided && guided.tool === this.tool && (guided.f || 0) === this.toolFloor()
       ? { sim: this.sim, lesson: this.sim.s.lesson, step: stepState(this.sim, this).cur, floor: this.toolFloor() } : null;
     const submittedTrace=this.plan.args.trace;
-    const r = this.sim.dispatch({ type: 'build', ...this.plan.args, ...(projectKey ? { projectKey } : {}) });
+    const request=this.rowLane?.sim===this.sim&&this.rowLane.request;
+    const pending=this.sim.s.cr01?.pending;
+    const growthRequest=request&&pending?.id===request.id&&this.plan.status==='valid'&&
+      this.plan.units?.length&&this.plan.creates.filter(u=>u.type==='unit').every(u=>u.size===pending.prospect.size&&u.env==='std')?request.id:null;
+    const r = this.sim.dispatch({ type: 'build', ...this.plan.args, ...(projectKey ? { projectKey } : {}), ...(growthRequest?{growthRequest}:{}) });
     if (r.ok) this.g.autosavePaused?.();
     if(r.ok&&finishesWait)this.reserveWait.stop('Selected investment confirmed.');
     if(r.ok&&(finishesWait||finishesResult)){this.reserveResult=null;this.reserveNotice=null;this.renderTut(true);}
@@ -2356,9 +2386,9 @@ export class UI {
       const choices=['5x5','5x10','10x10','10x20'].map(k=>
         `<button class="btn sm" data-a="rowSize" data-v="${k}" aria-pressed="${k===size}">${k.replace('x','×')}</button>`).join('');
       box.innerHTML=`<div class="actionbar lane-mix">
-        <div><b>Tap beside your aisle</b><button class="btn sm" data-a="traceLane">Rectangle</button><button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div>
+        <div><b>${this.drawnLane.existing?'Tap beside a drive aisle':'Tap beside your aisle'}</b><button class="btn sm" data-a="traceLane">Rectangle</button><button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div>
         <div>${choices}<button class="btn sm" data-a="rowLimit" aria-label="Cycle maximum row length, up to ${limit} units">Up to ${limit} ↻</button></div>
-        <small>Standard ${size.replace('x','×')} · ${stock?.readyVacancies||0} ready · ${stock?.losses||0} turnaways (days ${period.start}–${period.end})</small>
+        <small>${this.drawnLane.request && this.sim.s.cr01?.pending?.id===this.drawnLane.request.id ? esc(this.drawnLane.request.name)+' asked for space · no reservation<br>' : ''}Standard ${size.replace('x','×')} · ${stock?.readyVacancies||0} ready · ${stock?.losses||0} turnaways (days ${period.start}–${period.end})</small>
       </div>`;
       return;
     }
@@ -2419,6 +2449,10 @@ export class UI {
     // CT-01 short screens: only what decides Confirm stays pinned beside it (a blocking climate step and the cash lines);
     // the climate explanation, matching-demand line and authorization sentence follow the itemised price in the
     // scrolling review body, so the placement status and the payable total stay in view on a 375 x 667 phone.
+    if(this.rowLane?.sim===this.sim&&R.status==='valid'&&R.surveyFront?.length){
+      const request=this.rowLane.request, active=request&&this.sim.s.cr01?.pending?.id===request.id&&R.creates.filter(u=>u.type==='unit').every(u=>u.size===this.sim.s.cr01.pending.prospect.size&&u.env==='std');
+      demandSummary+=`<p class="note placement-demand">Doors face the aisle. Highlighted apron is existing or ordered pavement, not an extra purchase.${active?' Planned capacity for '+esc(request.name)+'’s inquiry, not a reservation.':''}</p>`;
+    }
     const pinnedClimate = climateNeeded ? climateNote : '', bodyNotes = (climateNeeded ? '' : climateNote) + demandSummary + authorization;
     const commitment = `<div class="review-commitment">${pinnedClimate}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}</div>`;
     const wasOpen = !!box.firstChild;

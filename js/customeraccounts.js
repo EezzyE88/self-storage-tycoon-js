@@ -11,7 +11,7 @@ export function customerHistory(account, day, kind, note, leaseId = null, extra 
   const b=account.bookmark;
   if(b?.v===1){
     const event={day,kind,note,leaseId,...extra};
-    if(['lock_service','consultation','help','return','request','tenant_call','deferred','lease_opened','unfilled','transfer','lease_closed'].includes(kind)){
+    if(['lock_service','consultation','help','return','request','capacity_ordered','tenant_call','deferred','lease_opened','unfilled','transfer','lease_closed'].includes(kind)){
       (b.memory ||= {})[kind]=event;
       if(kind===b.goal?.kind && !b.goal.result)b.goal.result=event;
     }

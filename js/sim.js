@@ -1482,6 +1482,17 @@ export class Sim {
     }
     for (const tl of R.tiles) if (tl.k === 'hall') s.hall[tl.f][tl.i] = 2;
     s.orders.push(ord);
+    // A confirmed investment may acknowledge the actual inquiry, but it never
+    // reserves a door, changes the shopper deadline, or creates extra demand.
+    const inquiry=s.cr01?.pending;
+    if(a.growthRequest&&inquiry?.id===a.growthRequest&&!inquiry.prospect.climate&&R.status==='valid'){
+      const units=ord.objs.map(id=>s.objects[id]).filter(o=>o?.type==='unit');
+      const account=s.customerAccounts?.[inquiry.accountId];
+      if(account?.leaseIds.some(id=>s.leases[id])&&units.length&&units.every(u=>u.size===inquiry.prospect.size&&u.env==='std')){
+        customerHistory(account,this.day,'capacity_ordered',
+          `Ordered ${units.length} additional ${inquiry.prospect.size} unit${units.length===1?'':'s'} (${units.map(u=>u.num).join(', ')}) after the inquiry. Not reserved.`,null,{orderId:ord.id});
+      }
+    }
     recordUnitBuild(this, ord, R.creates.some((c) => c.type === 'unit'));
     if (a.projectKey) startProject(this, a.projectKey, ord);
     if (s.lesson) s.lesson.built.push({ tool: a.tool, f: a.f || 0, id: ord.id }); else if (s.tut && s.tut.on) (s.tut.built || (s.tut.built = [])).push({ tool: a.tool, f: a.f || 0, id: ord.id });

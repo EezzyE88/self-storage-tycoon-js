@@ -135,6 +135,8 @@ export function pages(s,a){
   if(call)add(call.day,'A conversation',call.note);
   const ask=last('request');
   if(ask)add(ask.day,'A change of plans',path[2]+' '+ask.note);
+  const build=last('capacity_ordered');
+  if(build)add(build.day,'Making room',build.note);
   const change=events.findLast(e=>['transfer','unfilled','deferred','lease_opened'].includes(e.kind));
   if(change&&(change.kind==='transfer'||ask&&change.day>=ask.day))add(change.day,change.kind==='transfer'?'A different door':
     change.kind==='lease_opened'?'A new rental':'No additional rental',change.note+

@@ -1898,6 +1898,14 @@ export class Renderer {
       ar.position.set(u.x + u.w / 2 + u.dir[0] * (u.w / 2 + 0.25), (u.f || 0) * FLOOR_H + 0.25, u.y + u.h / 2 + u.dir[1] * (u.h / 2 + 0.25));
       ar.rotation.set(u.dir[1] * Math.PI / 2, 0, -u.dir[0] * Math.PI / 2); ar.renderOrder = 33; this.previewG.add(ar);
     }
+    if (R.surveyFront?.length) {
+      const mat = new THREE.MeshBasicMaterial({color:0x52e0dc,transparent:true,opacity:.48,depthWrite:false,depthTest:false});
+      for(const {x,y} of R.surveyFront){
+        const m=new THREE.Mesh(this.geo.plane,mat);
+        m.rotation.x=-Math.PI/2;m.scale.set(.84,.84,1);m.position.set(x+.5,.09,y+.5);
+        m.renderOrder=31;this.previewG.add(m);
+      }
+    }
     if (anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.y)) {
       const f = R.args && Number.isFinite(R.args.f) ? R.args.f : 0;
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.43, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.98, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
