@@ -27,6 +27,17 @@
         "timeout": 30
       },
       {
+        "id": "tbugfix_pass3",
+        "command": [
+          "@node",
+          "tests/headless/tbugfix_pass3.mjs"
+        ],
+        "completion": "PASS tbugfix_pass3 \\(4/4\\)",
+        "minimum_pass_lines": 5,
+        "evidence": "Pass 3 bugfix regressions (Growth Operational stability pluralization, View a floor & vertical-review close alignment, Menu button stacking/alignment, Desk Locate button flex-shrink/padding)",
+        "timeout": 30
+      },
+      {
         "id": "townership_journey",
         "command": [
           "@node",

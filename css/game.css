@@ -188,7 +188,8 @@ canvas.chart { width: 100%; height: 120px; display: block; background: #fff; bor
 .modal h2 { margin: 0 0 4px; font-size: 20px; font-weight: 900; }
 .modal textarea { width: 100%; height: 110px; border-radius: 10px; border: 1px solid var(--line); padding: 8px; font: 11px/1.3 ui-monospace, monospace; resize: vertical; user-select: text; -webkit-user-select: text; }
 .menu-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.menu-list .btn { justify-content: flex-start; height: 48px; }
+.menu-list .btn { flex-direction: column; align-items: flex-start; justify-content: center; text-align: left; min-height: 48px; height: auto; gap: 2px; padding-block: 8px; }
+.menu-list .btn small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); line-height: 1.3; }
 .slider { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 8px; font-size: 13px; margin: 6px 0; }
 .slider input { width: 100%; accent-color: var(--ink); }
 
@@ -2078,7 +2079,7 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 .career-story .chapter button { min-height:44px; white-space:normal; margin-block:3px }
 
 #ui #rhythm:has(#desk:not([hidden])) {display:flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:16px}
-#rhythm #desk:not([hidden]) {display:grid;align-content:center;text-align:left;min-width:0;padding:3px 9px;border-right:1px solid #74928b}
+#rhythm #desk:not([hidden]) {display:grid;flex:1 1 auto;align-content:center;text-align:left;min-width:0;padding:3px 9px;border-right:1px solid #74928b}
 #desk b,#desk small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #desk small {color:#c9e3de;font-size:12px;font-weight:500}
 #desk b {color:#ffd991;font-size:15px}
@@ -2112,7 +2113,7 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 #ui .desk-panel footer [data-a="deskLook"] {background:#155451;color:white}
 #ui .desk-panel .move-body {scroll-padding-block:10px;padding-bottom:4px}
 @media(max-height:700px){#ui .desk-panel{max-height:74dvh}.sb-launch .note{font-size:12px}}
-#rhythm #liveLook {min-width:44px;border-radius:12px;background:#f6cc75;color:#173332}
+#rhythm #liveLook {flex-shrink:0;min-width:44px;padding-inline:10px;border-radius:12px;background:#f6cc75;color:#173332}
 #rhythm #timeToggle {flex-shrink:0;max-width:36vw}
 .sb-setup {scroll-padding-bottom:96px}
 @media(min-width:360px) { .sb-setup .sb-cards {grid-template-columns:repeat(2,minmax(0,1fr))} .sb-setup .sb-card{overflow-wrap:anywhere;padding:8px} }
@@ -2131,7 +2132,7 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
   #ui .desk-panel nav button {flex-basis:0}
 }
 
-#rhythm #flowAction {min-width:44px;border-radius:12px;background:#f6cc75;color:#173332}
+#rhythm #flowAction {flex-shrink:0;min-width:44px;padding-inline:10px;border-radius:12px;background:#f6cc75;color:#173332}
 #yardVisit:not([hidden]) {position:absolute;top:0;left:0;pointer-events:auto;min-height:44px;padding:0 12px;background:#134841;color:white;border:2px solid #ffd080;border-radius:22px;font-weight:bold;box-shadow:0 3px 8px #14373552}
 #yardVisit::after {content:"";position:absolute;top:100%;left:calc(50% - 6px);border:6px solid transparent;border-top-color:#ffd080}
 #yardPrep:not([hidden]) {display:flex;position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);gap:4px;width:min(90vw,355px)}
