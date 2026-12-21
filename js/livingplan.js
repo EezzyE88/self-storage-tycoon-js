@@ -45,12 +45,18 @@ export function editLivingPlan(sim,a,index=null){
 }
 export function removeLivingItem(sim,i){const a=livingEligible(sim)&&chosen(sim);if(!a||!Number.isInteger(i)||i<0||i>=a.commands.length)return false;const n=clone(a.commands);n.splice(i,1);change(a,n);return true;}
 // Move the entire draft geometry, including every point of a traced road.
+export function relocateLivingItem(sim,i,x,y,copy=false){
+ if(!livingEligible(sim)||!Number.isInteger(i)||!Number.isInteger(x)||!Number.isInteger(y))return refuse("Choose a draft and destination.");
+ const a=chosen(sim),c=a.commands[i];if(!c)return refuse("Draft component changed.");
+ const dx=x-c.a.x,dy=y-c.a.y;
+ if(!copy&&!dx&&!dy)return {ok:true};
+ const shift=p=>({x:p.x+dx,y:p.y+dy});
+ return editLivingPlan(sim,{...c,a:shift(c.a),b:shift(c.b),...(c.trace?{trace:c.trace.map(shift)}:{})},copy?null:i);
+}
 export function translateLivingItem(sim,i,dx,dy){
  if(!livingEligible(sim)||!Number.isInteger(i)||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return refuse('Choose a direction.');
  const a=chosen(sim),c=a.commands[i];if(!c)return refuse('Draft component changed.');
- const shift=p=>({x:p.x+dx,y:p.y+dy});
- const next={...c,a:shift(c.a),b:shift(c.b),...(c.trace?{trace:c.trace.map(shift)}:{})};
- return editLivingPlan(sim,next,i);
+ return relocateLivingItem(sim,i,c.a.x+dx,c.a.y+dy);
 }
 export function undoLiving(sim,redo=false){const a=livingEligible(sim)&&chosen(sim);if(!a)return false;const from=redo?a.redo:a.undo,to=redo?a.undo:a.redo;if(!from.length)return false;to.push(clone(a.commands));a.commands=from.pop();return true;}
 export function moveLivingItem(sim,i,delta){const a=livingEligible(sim)&&chosen(sim),j=i+delta;if(!a||!Number.isInteger(i)||!Number.isInteger(delta)||i<0||j<0||i>=a.commands.length||j>=a.commands.length)return false;const n=clone(a.commands);[n[i],n[j]]=[n[j],n[i]];change(a,n);return true;}
@@ -66,7 +72,7 @@ export function projectLiving(sim,alt=null,exclude=null){
  for(const a0 of commands){
   const a=command(shadow,a0);if(!a){rows.push({ok:false,msg:'Unsupported component'});continue;}
   const r=shadow.plan(a);
-  if(r.status==='invalid'){rows.push({ok:false,msg:r.reasons[0]||'Invalid location'});items.push(...(r.items||[]).map(i=>({...i,ok:false})));continue;}
+  if(r.status==='invalid'){rows.push({ok:false,msg:r.reasons[0]||'Invalid location',cells:r.items||[]});items.push(...(r.items||[]).map(i=>({...i,ok:false})));continue;}
   if(r.upgradeStamp)a.upgradeStamp=r.upgradeStamp;
   const result=shadow.dispatch(a);
   if(!result.ok){rows.push({ok:false,msg:result.msg});continue;}
@@ -75,7 +81,7 @@ export function projectLiving(sim,alt=null,exclude=null){
   unitIds.push(...(order?.objs||[]).filter(id=>shadow.s.objects[id]?.type==='unit'));
   const n=(r.creates||[]).filter(o=>o.type==='unit').length;
   const payable=order?.cost??shadow.payable(r,a).total;
-  cost+=payable;units+=n;rows.push({ok:true,cost:payable,units:n,label:r.label,status:r.status,warnings:r.warn||[]});
+  cost+=payable;units+=n;rows.push({ok:true,cost:payable,units:n,label:r.label,status:r.status,warnings:r.warn||[],cells:r.items||[]});
   items.push(...(r.items||[]));creates.push(...(r.creates||[]));ghostUnits.push(...(r.units||[]));
  }
  shadow.ensure();

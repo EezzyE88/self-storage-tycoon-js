@@ -845,18 +845,18 @@ const mapTap = (e) => {
     const lane=game.ui.drawnLane;
     const cell=lane && game.rend.cellAt(tap.x,tap.y);
     mapTapTimer = setTimeout(() => {
-      if(lastMapTap===tap && lane && mapOpen())game.ui.previewBank(lane,cell);
+      if(lastMapTap===tap && mapOpen()){if(game.ui.isLiving())game.ui.livingMapTap(game.rend.cellAt(tap.x,tap.y));else if(lane)game.ui.previewBank(lane,cell);}
       if (lastMapTap === tap) lastMapTap = null;
       mapTapTimer = null;
     }, DOUBLE_TAP_MS);
     return;
   }
   // Delay selection until a second tap is ruled out. A double-tap never opens an inspector.
-  if (prev) { clearTimeout(mapTapTimer); game.ui.tapMap(game.rend.cellAt(prev.x, prev.y), prev.x, prev.y); }
+  if (prev) { clearTimeout(mapTapTimer); const c=game.rend.cellAt(prev.x,prev.y);if(!game.ui.livingMapTap(c))game.ui.tapMap(c,prev.x,prev.y); }
   const tap = { t: now, x: e.clientX, y: e.clientY }; lastMapTap = tap;
   mapTapTimer = setTimeout(() => {
     mapTapTimer = null;
-    if (lastMapTap === tap && normalMap()) game.ui.tapMap(game.rend.cellAt(tap.x, tap.y), tap.x, tap.y);
+    if (lastMapTap === tap && normalMap()) {const c=game.rend.cellAt(tap.x,tap.y);if(!game.ui.livingMapTap(c))game.ui.tapMap(c,tap.x,tap.y);}
     lastMapTap = null;
   }, DOUBLE_TAP_MS);
 };
@@ -867,7 +867,7 @@ canvas.addEventListener('pointerdown', (e) => {
   game.audio.unlock(); canvas.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
   game.ui.pointerBusy = true;
-  if (ptrs.size >= 2) { cancelMapTap(); cancelBuildHold(); const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; drag = null; return; }
+  if (ptrs.size >= 2) { if(game.ui.isLiving()&&game.ui.buildPlacing)game.ui.cancelPlacement(); cancelMapTap(); cancelBuildHold(); const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; drag = null; return; }
   const panBtn = e.button === 1 || e.button === 2 || e.shiftKey;
   const building = !!game.ui.tool && !panBtn;
   if (panBtn || !mapOpen()) cancelMapTap();

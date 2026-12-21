@@ -5,6 +5,14 @@
   "profiles": {
     "current": [
       {
+        "id": "tlivingspatial",
+        "command": ["@node", "tests/headless/tlivingspatial.mjs"],
+        "completion": "PASS spatial copy and move preserve whole geometry, boundaries, alternative isolation, undo and ordinary live state",
+        "minimum_pass_lines": 1,
+        "timeout": 30,
+        "evidence": "Whole-shape move and copy, traced geometry, boundary rejection, undo, distinct alternatives and no live-state mutation."
+      },
+      {
         "id": "tlivingproperty",
         "command": ["@node", "tests/headless/tlivingproperty.mjs"],
         "completion": "PASS actual completed plan affects rainy-day destination through ordinary customer routing, with unbuilt alternative retained",

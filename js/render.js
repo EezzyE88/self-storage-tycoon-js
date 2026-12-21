@@ -1948,10 +1948,11 @@ export class Renderer {
     const col = R.proposed ? 0x7adbe8 : R.status === 'invalid' ? 0xd2452f : R.status === 'incomplete' ? 0xe8a91f : 0x39b36b; // proposed floor: blueprint cyan, never the built look
     const okMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, depthWrite: false, depthTest: false });
     const badMat = new THREE.MeshBasicMaterial({ color: 0xd2452f, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false });
+    const selectedMat=R.proposed?new THREE.MeshBasicMaterial({color:0xffd16a,transparent:true,opacity:.72,depthWrite:false,depthTest:false}):null;
     const seen = new Set();
     for (const it of R.items || []) {
       const k = (it.f || 0) + ':' + it.x + ',' + it.y; if (seen.has(k)) continue; seen.add(k);
-      const m = new THREE.Mesh(this.geo.plane, it.ok ? okMat : badMat); m.rotation.x = -Math.PI / 2; m.scale.set(0.94, 0.94, 1);
+      const m = new THREE.Mesh(this.geo.plane, it.selected&&selectedMat ? selectedMat : it.ok ? okMat : badMat); m.rotation.x = -Math.PI / 2; m.scale.set(0.94, 0.94, 1);
       m.position.set(it.x + 0.5, (it.f || 0) * FLOOR_H + 0.06, it.y + 0.5); m.renderOrder = 30; this.previewG.add(m);
     }
     const ghost = new THREE.MeshStandardMaterial({ color: col, transparent: true, opacity: 0.35, depthWrite: false });

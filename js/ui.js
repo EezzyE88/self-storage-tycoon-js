@@ -1,4 +1,4 @@
-import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,translateLivingItem,setLivingIdentity,LIVING_FINISHES} from './livingplan.js';
+import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,translateLivingItem,relocateLivingItem,setLivingIdentity,LIVING_FINISHES} from './livingplan.js';
 import { DRIVE_BUILD_STAGES, driveBuildStage, localBuildOutcome } from './worksite.js';
 import {matchingOffer,traceTo,bankRow,existingBankRow} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
@@ -718,19 +718,23 @@ export class UI {
       case 'section': this.sectionMenuKey = null; this.sheetTall = true; this.renderSheet(true); this.jumpSection(v); this.sfx('click'); break;
       case 'livingToggle': this.toggleLiving(); break;
       case 'livingAlt': this.livingAction(()=>chooseLivingAlternative(this.sim,Number(v))); break;
+      case 'livingPanel': this.livingPanel(v); break;
+      case 'livingSelect': this.livingSelect(Number(v),true); break;
+      case 'livingSpatial': this.livingSpatialMode=v;this.livingPanel('map');break;
+      case 'livingSpatialCancel': this.livingSpatialMode=null;this.renderSheet(true);break;
       case 'livingUndo': this.livingAction(()=>undoLiving(this.sim)); break;
       case 'livingRedo': this.livingAction(()=>undoLiving(this.sim,true)); break;
       case 'livingRemove': this.livingAction(()=>removeLivingItem(this.sim,Number(v))); break;
-      case 'livingEarlier': this.livingAction(()=>moveLivingItem(this.sim,Number(v),-1)); break;
-      case 'livingLater': this.livingAction(()=>moveLivingItem(this.sim,Number(v),1)); break;
+      case 'livingEarlier': this.livingAction(()=>moveLivingItem(this.sim,Number(v),-1)); this.livingPanel('orders');break;
+      case 'livingLater': this.livingAction(()=>moveLivingItem(this.sim,Number(v),1)); this.livingPanel('orders');break;
       case 'livingEdit': this.editLivingComponent(Number(v)); break;
       case 'livingDuplicate': this.editLivingComponent(Number(v),true); break;
       case 'livingNudge': {const [i,dx,dy]=v.split(',').map(Number);const result=translateLivingItem(this.sim,i,dx,dy);if(result.ok)this.livingAction(()=>true);else this.toast(result.msg,'bad');break;}
       case 'livingIdentity': { const name=this.$('livingName')?.value,finish=this.$('livingFinish')?.value;this.livingAction(()=>setLivingIdentity(this.sim,name,finish));break; }
-      case 'livingLocate': {const o=this.sim.s.objects[+v];if(o){this.setTab(null);this.setView(o.f||0);this.rend.lookAt(o.x+(o.w||1)/2-.5,o.y+(o.h||1)/2-.5);this.select(o.id);this.sheetTall=true;this.renderSheet(true);}break;}
+      case 'livingLocate': {const o=this.sim.s.objects[+v];if(o){this.livingReturnView={sim:this.sim,view:this.rend.view,cam:this.rend.camState()};this.setTab(null);this.setView(o.f||0);this.rend.lookAt(o.x+(o.w||1)/2-.5,o.y+(o.h||1)/2-.5);this.select(o.id);this.sheetTall=true;this.renderSheet(true);}break;}
       case 'livingVisit': {const a=this.sim.s.agents.find(a=>a.id===+v&&!a.hidden);if(a){this.setTab(null);this.select(null);this.visitLens(a,true);}break;}
-      case 'livingReturn': this.setTab('build');if(!this.isLiving())this.toggleLiving();break;
-      case 'livingReview': this.livingPhase=livingPhaseQuote(this.sim,Number(v)||1); this.renderSheet(true); break;
+      case 'livingReturn': {const r=this.livingReturnView;this.setTab('build');if(!this.isLiving())this.toggleLiving();if(r?.sim===this.sim){this.setView(this.validView(r.view));this.rend.applyCamState(r.cam);}this.livingReturnView=null;break;}
+      case 'livingReview': this.livingPhase=livingPhaseQuote(this.sim,Number(v)||1); this.livingPanel('orders'); break;
       case 'livingCommit': this.commitLiving(); break;
       case 'cat': this.cat = v; this.renderSheet(true); this.sfx('click'); break;
       case 'tool': this.pickTool(v); break;
@@ -823,7 +827,7 @@ export class UI {
         }
         const k = el.dataset.k; const sel = k === 'cart' ? { kind: 'cart', id: +el.dataset.id } : k === 'dirt' ? { kind: 'dirt', f: +el.dataset.f, x: +el.dataset.x, y: +el.dataset.y } : +el.dataset.id; if (this.tool) this.pickTool(null); this.sfx('click'); this.select(sel); break; }
       case 'sheetMore': this.moreOpen = !this.moreOpen; this.renderSheet(true); this.sfx('click'); break;
-      case 'sheetGrow': if (performance.now() - (this.swipedAt || 0) < 350) break; this.sheetTall = !this.sheetTall; this.applySheetSize(); break;
+      case 'sheetGrow': if(this.isLiving()&&!this.tool){this.livingPanel(this.sheetTall?'map':'compare');break;} if (performance.now() - (this.swipedAt || 0) < 350) break; this.sheetTall = !this.sheetTall; this.applySheetSize(); break;
       case 'overlay': { this.rend.setOverlay(this.rend.overlay === v ? null : v); this.renderSheet(true); this.sfx('click'); const L = { security: 'Security map: cross = dark and unwatched, stripe = lit only, dot = camera only, no mark = lit and on camera.', clean: 'Cleanliness map: cross = dirty, stripe = getting dirty.', carts: 'Cart map: cross = empty corral, stripe = running low, check = stocked.', hvac: 'HVAC map: cross = overloaded, stripe = no HVAC.', power: 'Power map: cross = shut off, over electrical capacity.' }; if (this.rend.overlay && !this.tab && L[v]) this.toast(L[v]); break; }
       case 'feedback': this.select(null); this.feedbackFocus=null; this.feedbackRequest=null; this.sheetKey=null; this.setTab('feedback',true); break;
       case 'requestHelp': this.select(null); this.feedbackFocus=null; this.feedbackRequest=+el.dataset.id; this.sheetKey=null; this.setTab('feedback',true); break;
@@ -1133,7 +1137,7 @@ export class UI {
 
   // ------------------------------------------------------------ tabs / sheets
   setTab(t, expanded = t === 'growth') {
-    if(t!=='build'&&this.livingMode){this.livingMode=null;this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.plan=null;this.planArgs=null;this.rend.setPreview(null);}
+    if(t!=='build'&&this.livingMode){this.livingMode=null;this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.livingSelected=null;this.livingSpatialMode=null;this.plan=null;this.planArgs=null;this.rend.setPreview(null);}
     this.moreOpen = false;
     if(this.retrofitReview)this.endRetrofit();
     this.reserveWait?.interrupt('Navigation paused waiting.');
@@ -1154,7 +1158,7 @@ export class UI {
     this.rend.setView(v);
     if (this.sel != null && !this.selectionOnActiveFloor(this.sel)) this.select(null);
     this.syncFloorUi();
-    if (this.tool) this.replan();
+    if (this.tool) this.replan();else if(this.isLiving())this.livingPreview();
   }
   // One source of truth: the renderer's view drives EXT/F1/Floors highlights and the chooser label.
   syncFloorUi() {
@@ -1171,6 +1175,7 @@ export class UI {
   }
   // A different game/property starts from clean transient UI. Only the save-owned view is carried over (validated).
   resetSession(view) {
+    this.livingMode=null;this.livingCache=null;this.livingOther=null;this.livingSelected=null;this.livingSpatialMode=null;this.livingTapAnchor=false;this.livingPage='map';this.livingReturnView=null;
     this.rowLane=null;this.drawnLane=null;this.traceMode=false;
     if(this.$?.("modal")?.querySelector?.(".move-panel")) { cancelMoving(this); this.$("modal").innerHTML=""; this.resumePopup("modal"); }
     cancelWelcome(this); this.welcomeQuiet=null;
@@ -1409,13 +1414,57 @@ export class UI {
     if(this.isLiving()){this.livingMode=null;this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.pickTool(null);return;}
     if(!livingEligible(this.sim))return;
     this.requestSpeed(0);this.pickTool(null);this.livingMode=this.sim;livingBook(this.sim,true);
-    this.livingCache=null;this.livingPhase=null;this.g.autosavePaused?.();this.livingAction(()=>true);
+    this.livingCache=null;this.livingPhase=null;this.livingPage='map';this.livingSelected=null;this.livingSpatialMode=null;this.g.autosavePaused?.();this.livingAction(()=>true);
   }
   livingAction(fn){
     if(!this.isLiving())return;
-    fn();this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.pickTool(null);this.sheetTall=true;
-    const p=this.livingProjection(); if(p?.rows.length)this.rend.setPreview(p.ghost);
+    fn();this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.livingSelected=null;this.livingSpatialMode=null;this.livingPage='map';this.pickTool(null);this.sheetTall=false;
+    this.livingPreview();
     this.g.autosavePaused?.();this.renderSheet(true);
+  }
+  livingPanel(page){
+    if(!this.isLiving())return;
+    this.livingPage=page;this.sheetTall=page!=='map';this.renderSheet(true);
+    const body=this.$('sheet').querySelector('.body');if(body)body.scrollTop=0;
+  }
+  livingPreview(){
+    const p=this.livingProjection();if(!p)return;
+    const f=this.toolFloor(),row=p.rows[this.livingSelected];
+    const selected=new Set((row?.cells||[]).map(c=>(c.f||0)+':'+c.x+','+c.y));
+    const visible=c=>(c.f||0)===f;
+    this.rend.setPreview({...p.ghost,items:p.ghost.items.filter(visible).map(c=>({...c,selected:selected.has((c.f||0)+':'+c.x+','+c.y)})),units:p.ghost.units.filter(visible),creates:p.ghost.creates.filter(visible)});
+  }
+  livingSelect(i,locate=false){
+    if(!this.isLiving())return;
+    const b=livingBook(this.sim),c=b.alternatives[b.active].commands[i];if(!c)return;
+    this.livingSelected=i;this.livingSpatialMode=null;this.livingPage='map';this.sheetTall=false;
+    if(locate){this.setView(this.validView(c.f));this.rend.lookAt(c.a.x,c.a.y);}
+    this.livingPreview();this.renderSheet(true);
+  }
+  livingMapTap(cell){
+    if(!this.isLiving()||!cell)return false;
+    if(this.tool){
+      if(this.livingTapAnchor&&this.planArgs&&TOOLS[this.tool].shape!=='tap'){
+        this.placeMove(cell);this.finishPlacement();this.livingTapAnchor=false;
+      }else{
+        this.placeStart(cell);this.finishPlacement();this.livingTapAnchor=TOOLS[this.tool].shape!=='tap';
+      }
+      this.renderActionBar();return true;
+    }
+    const b=livingBook(this.sim),a=b.alternatives[b.active],p=this.livingProjection();
+    if(this.livingSpatialMode&&this.livingSelected!=null){
+      const c=a.commands[this.livingSelected];
+      if(!c||c.f!==this.toolFloor()){this.toast('Choose a destination on the same floor.','bad');return true;}
+      const copy=this.livingSpatialMode==='copy',i=this.livingSelected;
+      const r=relocateLivingItem(this.sim,i,cell.x,cell.y,copy);
+      if(!r.ok){this.toast(r.msg,'bad');return true;}
+      this.livingAction(()=>true);this.livingSelect(copy?a.commands.length-1:i);
+      return true;
+    }
+    const i=p.rows.findLastIndex(row=>(row.cells||[]).some(c=>(c.f||0)===this.toolFloor()&&c.x===cell.x&&c.y===cell.y));
+    if(i>=0)this.livingSelect(i);
+    else {this.livingSelected=null;this.livingPreview();this.renderSheet(true);}
+    return true;
   }
   editLivingComponent(i,copy=false){
     if(!this.isLiving())return;
@@ -1427,7 +1476,7 @@ export class UI {
   commitLiving(){
     if(!this.isLiving()||!this.livingPhase)return;
     const result=confirmLivingPhase(this.sim,this.livingPhase.stamp,this.livingPhase.limit);
-    this.toast(result.msg||'Phase confirmed',result.ok?'good':'bad');this.livingAction(()=>true);
+    this.toast(result.msg||'Phase confirmed',result.ok?'good':'bad');this.livingAction(()=>true);this.livingPanel('orders');
   }
   livingHtml(){
     if(!livingEligible(this.sim))return '';
@@ -1435,17 +1484,33 @@ export class UI {
     const b=livingBook(this.sim),a=b.alternatives[b.active],p=this.livingProjection(),q=this.livingPhase;
     const other=b.alternatives[1-b.active];
     const otherKey=JSON.stringify([1-b.active,other.commands,this.sim.s.structV,this.sim.s.t]);
-    if(this.livingOther?.sim!==this.sim||this.livingOther.key!==otherKey)this.livingOther={sim:this.sim,key:otherKey,projection:projectLiving(this.sim,1-b.active)};
-    const comparison=this.livingOther.projection;
-    const rows=a.commands.map((c,i)=>{const r=p.rows[i];return '<div class="living-item"><b>'+esc(TOOLS[c.tool].name)+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(r.units?r.units+' planned units':'Planned component'):r.msg)+'</small><div class="row wrap"><button class="btn sm" data-a="livingEdit" data-v="'+i+'">Edit</button><button class="btn sm" data-a="livingDuplicate" data-v="'+i+'">Copy</button><button class="btn sm" data-a="livingEarlier" data-v="'+i+'">↑</button><button class="btn sm" data-a="livingLater" data-v="'+i+'">↓</button><button class="btn sm" data-a="livingRemove" data-v="'+i+'">Remove</button></div><div class="row wrap living-nudge"><small>Shift one tile</small>'+[[0,-1,'North'],[-1,0,'West'],[1,0,'East'],[0,1,'South']].map(([dx,dy,label])=>'<button class="btn sm" data-a="livingNudge" data-v="'+i+','+dx+','+dy+'">'+label+'</button>').join('')+'</div></div>';}).join('');
-    const describe=p=>{const m=p.metrics;return '<b>'+p.units+' units · '+money(p.cost)+'</b><small>'+m.sqft.toLocaleString()+' sq ft storage · '+m.cells+' layout cells · '+m.ready+'/'+p.units+' meet opening requirements'+(m.freightAverage==null?'':' · '+m.freightAverage+' freight graph steps avg (nearest loading/access)')+(m.siteCovered?' · '+m.siteCovered+' property units served by nearby shelter':'')+(m.power?' · '+m.power.demand.toFixed(1)+' / '+m.power.capacity+' kW':'')+'</small><small>'+esc(Object.entries(m.mix).map(([k,n])=>n+' × '+k).join(' · '))+'</small><small>Cash after estimate: '+money(p.cashAfter)+(p.valid?'':' · some components invalid')+'</small>';};
-    const outcomes=livingOutcome(this.sim).slice(-6).map(r=>'<p class="note">'+esc(r.label)+' · '+esc(r.status)+' · '+money(r.cost)+(r.refund==null?'':' · '+money(r.refund)+' refunded')+(r.units?' · '+r.usable+'/'+r.units+' operating · '+r.leased+' leased':'')+(r.rent==null?'':' · '+money(r.rent)+' received rent')+(r.objects.some(id=>this.sim.s.objects[id])?' <button class="btn sm" data-a="livingLocate" data-v="'+r.objects.find(id=>this.sim.s.objects[id])+'">Locate</button>':'')+'</p>').join('');
-    return '<section class="living-plan"><div class="row"><h3 style="flex:1">Your development plan</h3><button class="btn sm" data-a="livingToggle">Exit plan</button></div><p class="note">Draft only. Choose a build tool and place it on the property; add it to your plan instead of buying.</p><div class="row wrap"><button class="btn '+(b.active===0?'pri':'')+'" data-a="livingAlt" data-v="0">Design A</button><button class="btn '+(b.active===1?'pri':'')+'" data-a="livingAlt" data-v="1">Design B</button><button class="btn sm" data-a="livingUndo" '+(!a.undo.length?'disabled':'')+'>Undo</button><button class="btn sm" data-a="livingRedo" '+(!a.redo.length?'disabled':'')+'>Redo</button></div><div class="living-item"><label for="livingName">Area name</label><input id="livingName" maxlength="24" value="'+esc(a.name||('Design '+(b.active?'B':'A')))+'"><label for="livingFinish">Trim and signage</label><select id="livingFinish">'+Object.entries(LIVING_FINISHES).map(([k,v])=>'<option value="'+k+'" '+((a.finish||'classic')===k?'selected':'')+'>'+v+'</option>').join('')+'</select><button class="btn sm" data-a="livingIdentity">Save area identity</button></div><div class="living-compare"><div><small>Selected design</small>'+describe(p)+'</div><div><small>Other design</small>'+describe(comparison)+'</div></div><p class="note">Hypothetical completed layout; not a revenue forecast.</p>'+rows+(a.commands.length?'<button class="btn pri" data-a="livingReview">Review next construction phase</button><button class="btn" data-a="livingReview" data-v="8">Review up to 8 ready orders</button>':'')+(q?'<div class="living-item"><b>'+esc(q.label||'Next phase')+' · '+money(q.cost)+'</b><p class="note">'+esc(q.status==='valid'?'Available after bills and reserve: '+money(q.available):q.reason||'Complete prerequisites first.')+'</p>'+(q.rows?.length?'<small>'+q.rows.map(row=>esc(row.label)+' · '+money(row.cost)).join(' / ')+'</small>':'')+(q.blocked?'<p class="note">Remaining orders: '+esc(q.blocked)+'</p>':'')+'<button class="btn pri" data-a="livingCommit" '+(q.status!=='valid'||!q.affordable||!q.stamp?'disabled':'')+'>Commit this phase · '+money(q.cost)+'</button></div>':'')+outcomes+'</section>';
+    if(this.livingPage==='compare'&&(this.livingOther?.sim!==this.sim||this.livingOther.key!==otherKey))this.livingOther={sim:this.sim,key:otherKey,projection:projectLiving(this.sim,1-b.active)};
+    const comparison=this.livingOther?.projection;
+    const page=this.livingPage||'map', selected=a.commands[this.livingSelected], r=p.rows[this.livingSelected];
+    const btn=(action,label,value,extra='')=>'<button class="btn sm '+extra+'" data-a="'+action+'"'+(value==null?'':' data-v="'+value+'"')+'>'+label+'</button>';
+    const nav='<div class="living-nav">'+[['map','Map'],['add','Add'],['compare','Compare'],['orders','Orders']].map(([id,label])=>btn('livingPanel',label,id,page===id?'pri':'')).join('')+'</div>';
+    const alternatives='<div class="living-alts">'+[0,1].map(i=>btn('livingAlt','Design '+(i?'B':'A'),i,b.active===i?'pri':'')).join('')+'<button class="btn sm" data-a="livingUndo" '+(!a.undo.length?'disabled':'')+'>Undo</button><button class="btn sm" data-a="livingRedo" '+(!a.redo.length?'disabled':'')+'>Redo</button></div>';
+    let body='';
+    if(page==='map'){
+      const status=this.livingSpatialMode?'Tap a new anchor tile to '+(this.livingSpatialMode==='copy'?'copy':'move')+' the entire component.':selected?(r?.ok?(r.units?r.units+' units · ':'')+money(r.cost):r?.msg||'Needs changes'):a.commands.length?'Tap a colored draft on the map to edit it.':'Add components to sketch your property.';
+      body=alternatives+'<p class="living-status">'+esc(status)+'</p>';
+      if(this.livingSpatialMode)body+=btn('livingSpatialCancel','Cancel move/copy',null);
+      else if(selected)body+='<div class="living-selected"><b>'+esc(TOOLS[selected.tool].name)+'</b><div class="living-nav">'+btn('livingSpatial','Move','move')+btn('livingSpatial','Copy','copy')+btn('livingEdit','Edit',this.livingSelected)+btn('livingRemove','Remove',this.livingSelected)+'</div></div>';
+      else body+='<div class="living-chips">'+a.commands.map((c,i)=>btn('livingSelect',esc(TOOLS[c.tool].name),i)).join('')+'</div>';
+    }else if(page==='compare'){
+      const describe=p=>{const m=p.metrics;return '<b>'+p.units+' units · '+money(p.cost)+'</b><small>'+m.sqft.toLocaleString()+' sq ft · '+m.cells+' layout cells · '+m.ready+'/'+p.units+' meet opening requirements'+(m.freightAverage==null?'':' · '+m.freightAverage+' freight graph steps avg')+(m.siteCovered?' · '+m.siteCovered+' property units served by nearby shelter':'')+(m.power?' · '+m.power.demand.toFixed(1)+' / '+m.power.capacity+' kW':'')+'</small><small>'+esc(Object.entries(m.mix).map(([k,n])=>n+' × '+k).join(' · '))+'</small><small>Cash after estimate: '+money(p.cashAfter)+(p.valid?'':' · some components invalid')+'</small>';};
+      body='<div class="living-compare"><div><small>Design '+(b.active?'B':'A')+'</small>'+describe(p)+'</div><div><small>Design '+(b.active?'A':'B')+'</small>'+describe(comparison)+'</div></div><p class="note">Hypothetical completed layout, not a revenue forecast.</p>'+alternatives+'<div class="living-item"><label for="livingName">Area name</label><input id="livingName" maxlength="24" value="'+esc(a.name||('Design '+(b.active?'B':'A')))+'"><label for="livingFinish">Trim and signage</label><select id="livingFinish">'+Object.entries(LIVING_FINISHES).map(([k,v])=>'<option value="'+k+'" '+((a.finish||'classic')===k?'selected':'')+'>'+v+'</option>').join('')+'</select>'+btn('livingIdentity','Save area identity',null,'pri')+'</div>';
+    }else if(page==='orders'){
+      const rows=a.commands.map((c,i)=>{const r=p.rows[i];return '<div class="living-item"><b>'+esc(TOOLS[c.tool].name)+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(r.units?r.units+' planned units':'Planned component'):r.msg)+'</small><div class="row wrap">'+btn('livingSelect','Locate draft',i)+btn('livingEarlier','Earlier',i)+btn('livingLater','Later',i)+btn('livingRemove','Remove',i)+'</div><div class="row wrap">'+[[0,-1,'North'],[-1,0,'West'],[1,0,'East'],[0,1,'South']].map(([dx,dy,label])=>btn('livingNudge',label,i+','+dx+','+dy)).join('')+'</div></div>';}).join('');
+      const outcomes=livingOutcome(this.sim).slice(-6).map(r=>'<p class="note">'+esc(r.label)+' · '+esc(r.status)+' · '+money(r.cost)+(r.refund==null?'':' · '+money(r.refund)+' refunded')+(r.units?' · '+r.usable+'/'+r.units+' operating · '+r.leased+' leased':'')+(r.rent==null?'':' · '+money(r.rent)+' received rent')+(r.objects.some(id=>this.sim.s.objects[id])?' '+btn('livingLocate','Locate',r.objects.find(id=>this.sim.s.objects[id])):'')+'</p>').join('');
+      body=(a.commands.length?'<div class="living-nav">'+btn('livingReview','Review next order',1)+btn('livingReview','Review ready phase',8,'pri')+'</div>':'<p class="note">No uncommitted orders.</p>')+(q?'<div class="living-item"><b>'+esc(q.label||'Next phase')+' · '+money(q.cost)+'</b><p class="note">'+esc(q.status==='valid'?'Available after bills and reserve: '+money(q.available):q.reason||'Complete prerequisites first.')+'</p>'+(q.rows?.length?'<small>'+q.rows.map(row=>esc(row.label)+' · '+money(row.cost)).join(' / ')+'</small>':'')+(q.blocked?'<p class="note">Remaining orders: '+esc(q.blocked)+'</p>':'')+'<button class="btn pri" data-a="livingCommit" '+(q.status!=='valid'||!q.affordable||!q.stamp?'disabled':'')+'>Commit this phase · '+money(q.cost)+'</button></div>':'')+rows+outcomes;
+    }
+    return '<section class="living-plan living-'+page+'"><div class="living-head"><b>'+esc(a.name||'Design '+(b.active?'B':'A'))+' · '+p.units+' units · '+money(p.cost)+'</b>'+btn('livingToggle','Exit',null)+'</div>'+nav+body+'</section>';
   }
   buildSheet() {
     const s = this.sim.s; const cats = CATEGORIES.filter((c) => Object.values(TOOLS).some((t) => t.cat === c.id));
     const catHtml = `<div class="cats">${cats.map((c) => `<button data-a="cat" data-v="${c.id}" class="${c.id === this.cat ? 'on' : ''}">${c.name}</button>`).join('')}</div>`;
-    const tools = Object.entries(TOOLS).filter(([, t]) => t.cat === this.cat);
+    const tools = Object.entries(TOOLS).filter(([k, t]) => t.cat === this.cat&&(!this.isLiving()||livingTool(this.sim,k)));
     const focus = this.tutFocus();
     const cards = tools.map(([k, t]) => {
       const locked = !toolUnlocked(this.sim, k)||(this.isLiving()&&!livingTool(this.sim,k));
@@ -1453,6 +1518,10 @@ export class UI {
       const cost = k === 'gate' && s.secure ? gatePriceRange() : t.unit ? `${money(t.cost)} base each${t.access === 'interior' ? ' · climate +' + Math.round((CLIMATE_COST_MULT - 1) * 100) + '%' : ''}` : k === 'shell2' && !s.tut?.on ? `${money(t.costPerCell)} / cell · +$26 / cell per floor above 2` : k === 'office' && s.secure && !s.tut?.on ? `${money(t.cost)} for ${t.fw} × ${t.fd} · other sizes priced by area` : t.cost != null ? money(t.cost) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
       return `<button class="tool ${locked ? 'locked' : ''} ${focus && focus.tool === k ? 'pulse' : ''}" data-a="tool" data-v="${k}"><b>${k === 'shell2' && !s.tut?.on ? 'Building Shell (2–5 floors)' : t.name}</b><span class="c">${locked ? (s.tut.on && (k === 'office' || k === 'gate') ? 'Built' : 'Unlocks after the tutorial') : cost}</span><span class="d">${t.desc}</span></button>`;
     }).join('');
+    if(this.isLiving()){
+      const add=this.livingPage==='add';
+      return this.sheet('Plan property','Draft · no money spent',this.livingHtml()+(add?'<div class="tools">'+cards+'</div>':''),add?catHtml:'');
+    }
     return this.sheet('Build', s.creative ? 'Creative mode: instant and free' : s.sb && (s.sb.unlimited || s.sb.instant) ? [s.sb.unlimited ? 'Free Build funds' : '', s.sb.instant ? 'Instant construction' : ''].filter(Boolean).join(' · ') + '. Costs are still recorded.' : 'Place, preview, then confirm', `${this.livingHtml()}<div class="build-help"><button class="btn sm" data-a="handbook">Builder's handbook</button><span>How, why and when to use every build item</span></div><div class="tools">${cards}</div>`, catHtml);
   }
   returnGrowthProposal() {
@@ -2130,7 +2199,7 @@ export class UI {
     if (k) { this.growthProposal = null; this.growthPlanArgs = null; }
     if(k) {this.sheetTall=false;this.tutMin=true;this.resumePopup('tutorial');}
     if(k&&this.isLiving()&&!livingTool(this.sim,k)){this.toast('Exit your plan to use this tool directly.','bad');return;}
-    this.livingEditIndex=null;
+    this.livingEditIndex=null;this.livingTapAnchor=false;
     if (k && !toolUnlocked(this.sim, k)) { this.toast(this.sim.s.tut.on && (k === 'office' || k === 'gate') ? 'Maple Street already has this' : 'Unlocks when you finish the tutorial', 'bad'); this.sfx('refuse'); return; }
     // Capture the visible paused state before selecting a tool closes the Build panel.
     // Otherwise its remembered 1x can leak back into placement and Confirm.
@@ -2139,6 +2208,7 @@ export class UI {
     }
     if (!k) this.resumePopup('sandboxBuild');
     this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.tool = k; this.rowLane=null;this.drawnLane=null; this.traceMode=false; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]}; this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.flip = false; this.buildRotation = k === 'office' ? 2 : null; this.rend.setPreview(null);
+    if(this.isLiving())this.livingPreview();
     if (k === 'shell2') this.shellFloors = 2;
     if (k) { this.sel = null; this.rend.setSelection(null); this.sfx('click'); }
     this.renderSheet(true); this.renderActionBar();
@@ -2246,13 +2316,13 @@ export class UI {
     if (this.tool === 'secure') this.secureArea = null;
     const door = this.lessonDoorTarget(cell), target = door?.a || cell;
     this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.upgradeOptions={lighting:'none',outsideCameras:false,excludedFixtures:[]};
-    this.buildPlacing = true; this.root?.classList.add('is-placing');
+    this.livingTapAnchor=false;this.buildPlacing = true; this.root?.classList.add('is-placing');
     this.planArgs = { a: { ...target }, b: { ...target }, dir: door?.dir };
     if(this.traceMode&&this.canTrace())this.planArgs.trace=[{x:target.x,y:target.y}];
     this.replan(); this.sfx('place');
   }
   finishPlacement() { if (!this.buildPlacing) return; this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.renderActionBar(); }
-  cancelPlacement() { this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.rend.setPreview(null); this.renderActionBar(); }
+  cancelPlacement() { this.livingTapAnchor=false;this.buildPlacing = false; this.root?.classList.remove('is-placing'); this.plan = null; this.planArgs = null; this.placementPeek = false; this.recoCompact = false; this.recoKey = null; this.rend.setPreview(null); this.renderActionBar(); }
   placeMove(cell) {
     if (!this.tool || !this.planArgs || !cell) return; const T = TOOLS[this.tool]; if (T.shape === 'tap') { const door = this.lessonDoorTarget(cell); this.planArgs.a = this.planArgs.b = { ...(door?.a || cell) }; this.planArgs.dir = door?.dir; this.replan(); return; }
     if (this.planArgs.b.x === cell.x && this.planArgs.b.y === cell.y) return;
@@ -2471,6 +2541,12 @@ export class UI {
       this.autoAccess = false;
     }
     const box = this.$('abar'); if (this.verticalPreviewing && !this.tool) { const h = this.verticalBarHtml(); if (box.innerHTML !== h) box.innerHTML = h; return; } if (!this.tool) { box.innerHTML = ''; return; }
+    if(this.isLiving()){
+      const T=TOOLS[this.tool],R=this.plan,valid=R&&R.status!=='invalid';
+      const hint=this.buildPlacing?'Release to review':this.livingTapAnchor?'Tap the end of the row, or add this placement':R?(R.status==='invalid'?(R.reasons?.[0]||'Invalid placement'):R.status==='incomplete'?'Requires supporting infrastructure':'Ready to add to draft'):'Tap start, then end · swipe to pan';
+      box.innerHTML='<div class="actionbar living-placement'+(R?' unit-review':'')+'"><div class="top"><div class="nm">'+esc(T.name)+'<small>'+esc(hint)+'</small></div><button class="x" data-a="cancelTool" aria-label="Cancel placement">'+I.x+'</button></div><div class="bot">'+this.rotationHtml()+(T.access==='interior'&&T.unit?'<button class="btn sm" data-a="climate">Climate '+(this.climate?'on':'off')+'</button>':'')+(this.sim.s.secure&&T.access==='drive'&&['5x10','10x20'].includes(T.size)?'<button class="btn sm" data-a="wideFace">'+(this.wideFace?'Long-side door':'Short-side door')+'</button>':'')+(R?'<button class="btn pri" data-a="confirm" '+(!valid||this.buildPlacing?'disabled':'')+'>'+(this.livingEditIndex!=null?'Save edit':'Add to draft')+' · '+money(R.cost||0)+'</button>':'')+'</div></div>';
+      return;
+    }
     const designing = this.g.designer?.mode === 'build';
     const unitOptionsOpen = !!box.querySelector?.('.unit-options[open]');
     const secureControls = this.secureControls();

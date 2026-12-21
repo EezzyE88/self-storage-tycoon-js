@@ -2175,3 +2175,28 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 .living-compare>div{min-width:0;padding:8px;border:1px solid #a9b9af;border-radius:8px}
 .living-compare small,.living-compare b{display:block;overflow-wrap:anywhere;margin-bottom:5px}
 .living-item input,.living-item select{display:block;width:100%;min-height:44px;margin:4px 0 8px;font:inherit}
+
+/* Career planning: map first, dedicated inspection and order pages. */
+#ui .sheet:has(.living-plan) .body{padding:5px 8px}
+#ui .sheet:has(.living-plan) header{min-height:36px;padding-block:3px}
+#ui .sheet:has(.living-plan) header h2{font-size:14px}
+#ui .sheet.compact:has(.living-map){max-height:34dvh}
+#ui .sheet:has(.living-map) .living-plan{margin:0;padding:5px;border:0;background:transparent}
+.living-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.living-head b{font-size:13px;min-width:0;overflow-wrap:anywhere}
+.living-nav,.living-alts{display:flex;gap:4px;align-items:center;margin:4px 0}
+.living-nav>.btn,.living-alts>.btn{flex:1;min-width:0;padding:4px 3px;font-size:12px;min-height:44px}
+.living-head .btn{min-height:36px}
+.living-status{font-size:12px;color:var(--muted);line-height:1.3}
+.living-chips{display:flex;gap:5px;overflow-x:auto;touch-action:pan-x}
+.living-chips .btn{flex:none;white-space:nowrap}
+.living-selected>b{font-size:13px}
+#ui .sheet:has(.living-map) .living-head .btn{min-height:40px}
+#ui #abar .living-placement{padding:6px 8px}
+#ui #abar .living-placement .nm small{line-height:1.25;font-size:12px}
+#ui #abar .living-placement .bot{display:flex;flex-wrap:wrap;gap:4px}
+#ui #abar .living-placement .bot .pri{flex:1}
+@media(max-height:720px) and (orientation:portrait){
+  #ui .sheet.compact:has(.living-map){max-height:39dvh}
+  #ui .sheet:has(.living-map) header{display:none}
+}
