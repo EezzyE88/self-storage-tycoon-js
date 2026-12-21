@@ -1,5 +1,13 @@
 # Native test manifest
 
+**Consolidation supplement:** The exact bug-fix manifest at [a08fd83](https://github.com/EezzyE88/self-storage-tycoon-js/blob/a08fd83cd95345c8a84fa5bed919d76f65e274d1/tests/headless/current-regressions.json) retains all 274 original entries unchanged and adds three suites (277 total). Historical, stress and observation profiles are unchanged. The original extraction below remains a dated baseline.
+
+| Added suite | Min PASS | Timeout s | Evidence |
+|---|---:|---:|---|
+| `tbugfix_pass1` | 5 | 30 | Pass 1 bugfix regressions (sandbox goal None highlight, sticky launch bar ordering, title multi-line alignment, phone Desk height) |
+| `tbugfix_pass2` | 5 | 30 | Pass 2 bugfix regressions (acq-facility block layout, pricing Manual header dedupe, staffing/pricing singular-plural grammar, requestMode button spacing) |
+| `tbugfix_pass3` | 5 | 30 | Pass 3 bugfix regressions (Growth Operational stability pluralization, View a floor & vertical-review close alignment, Menu button stacking/alignment, Desk Locate button flex-shrink/padding) |
+
 **Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
 
 Read-only extraction of [exact manifest](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/tests/headless/current-regressions.json), SHA-256 `0d36aebc04bc06efc4831653d1072b91a1fd12a7050991c0408e0dc8d118997e`. Counts are manifest entries, not new execution. Gate evidence is E-OWN-02. Exact commands, completion patterns, prerequisites, allowed notes and exclusions remain in source JSON. Earlier DOC-02 extraction remains recoverable in Git.

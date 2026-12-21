@@ -1,5 +1,7 @@
 # Current project status
 
+**Consolidation update (December 20, 2026):** Eddie authorized combining the preserved bug-fix successor [a08fd83](https://github.com/EezzyE88/self-storage-tycoon-js/commit/a08fd83cd95345c8a84fa5bed919d76f65e274d1) and documentation candidate 23774b2, retaining both histories, with conditional integration after required qualification. See [reconciliation record](OWNERSHIP-CONSOLIDATION.md). The dated Ownership baseline below remains historical; references to the separate documentation branch or pending Grok sweep describe the earlier snapshot. No acceptance or HOLD changed.
+
 **Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
 
 ## Verified source and release
