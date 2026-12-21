@@ -44,10 +44,14 @@ with sync_playwright() as pw:
   page.screenshot(path=str(out/f'{w}-area-open.png'))
   save=page.evaluate("""async()=>{const g=__game;g.ui.requestSpeed(0);const code=await g.saveCode(),p=await g.prepareLoad(code);if(!p.ok)throw Error(p.msg);g.applyLoad(p);return {speed:g.sim.s.speed,orders:g.sim.s.livingPlan.alternatives[0].orders.length};}""")
   assert save=={'speed':0,'orders':2},save
-  page.evaluate("()=>{const g=__game;g.ui.setTab(null);g.ui.select(null);g.ui.requestSpeed(1);}")
+  page.evaluate("()=>{const g=__game;g.ui.closeModal();g.ui.setTab(null);g.ui.select(null);g.autoQ=false;g.rend.setQuality(0);g.ui.requestSpeed(1);}")
   start=page.evaluate("__game.sim.s.t")
-  page.wait_for_timeout(5000)
-  assert page.evaluate("__game.sim.s.t")>start
+  for i in range(15):
+   page.wait_for_timeout(2000)
+   if page.evaluate("__game.sim.s.t")>start: break
+  clock=page.evaluate("()=>({t:__game.sim.s.t,speed:__game.sim.s.speed,modal:__game.ui.modalOpen(),blocks:[...__game.ui.popupBlocks],hidden:document.hidden,qaHold:!!window.__qaHold,title:__game.ui.title})")
+  print("CLOCK",w,start,clock,flush=True)
+  assert clock['t']>start,clock
   page.evaluate("()=>__game.ui.requestSpeed(0)")
   assert not errors,errors
   results.append({'width':w,'height':h,'initial':initial,'draft':after,'committed':committed,'save':save,'page_errors':errors})
