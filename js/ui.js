@@ -1330,7 +1330,7 @@ export class UI {
       if (panel) lead = (this.attnList === panel ? '' : stripHtml(this.attnFor(panel), this.attnCap(), this.attnDismissedItems(panel).length)) + `<div class="panel-nav">${this.sheetTall ? (opts.strip || '') : ''}${switcherHtml(panel, this.panelView(panel))}</div>`;
       if (panel && this.attnList === panel) body = fullListHtml(this.attnFor(panel), this.attnDismissedItems(panel), this.panelView(panel)) + body.replace(/<div class="view-pane" data-view="([^"]*)">/g, '<div class="view-pane" data-view="$1" hidden>');
     }
-    const build=title==='Build', office=title==='Office';
+    const build=title==='Build'||title==='Plan property', office=title==='Office';
     // Keep completion and work assignment controls outside the collapsible information body.
     const actions = [];
     if (this.sel != null && !office) body = body.replace(/<button\b[^>]*>[\s\S]*?<\/button>/g, button => {

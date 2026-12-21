@@ -840,7 +840,7 @@ const mapTap = (e) => {
     return;
   }
   if (game.ui.tool) {
-    if (prev) clearTimeout(mapTapTimer);
+    if (prev) {clearTimeout(mapTapTimer);if(game.ui.isLiving())game.ui.livingMapTap(game.rend.cellAt(prev.x,prev.y));}
     const tap = { t: now, x: e.clientX, y: e.clientY }; lastMapTap = tap;
     const lane=game.ui.drawnLane;
     const cell=lane && game.rend.cellAt(tap.x,tap.y);
