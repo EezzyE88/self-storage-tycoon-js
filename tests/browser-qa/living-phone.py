@@ -45,6 +45,10 @@ with sync_playwright() as pw:
   save=page.evaluate("""async()=>{const g=__game;g.ui.requestSpeed(0);const code=await g.saveCode(),p=await g.prepareLoad(code);if(!p.ok)throw Error(p.msg);g.applyLoad(p);return {speed:g.sim.s.speed,orders:g.sim.s.livingPlan.alternatives[0].orders.length};}""")
   assert save=={'speed':0,'orders':2},save
   page.evaluate("()=>{const g=__game;g.ui.closeModal();g.ui.setTab(null);g.ui.select(null);g.autoQ=false;g.rend.setQuality(0);g.ui.requestSpeed(1);}")
+  # A naturally generated request holds the clock on purpose. Exercise the
+  # real answer path instead of removing the conversation or its pause.
+  answers=page.evaluate("""()=>{const g=__game,out=[];for(let i=0;i<30;i++){const c=g.sim.s.convos.find(c=>!c.staffHandling&&!g.sim.reviewHeld(c));if(!c)break;const opts=c.actions||[];let k=opts.findIndex(a=>!g.sim.requestActionDisabled(a)&&/dismiss|decline|pass|ignore|not now|let.*leave|no thanks/i.test(a.label));if(k<0)k=opts.findIndex(a=>!g.sim.requestActionDisabled(a)&&!a.action);if(k<0)break;out.push({id:c.id,label:opts[k].label});g.ui.answerConversation(c.id,k);}g.ui.requestSpeed(1);return out;}""")
+  print("Ordinary request answers",w,answers,flush=True)
   start=page.evaluate("__game.sim.s.t")
   for i in range(15):
    page.wait_for_timeout(2000)
