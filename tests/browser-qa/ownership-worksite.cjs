@@ -47,6 +47,11 @@ for(const [name,target,phase] of (label==='before'?[['frame',.48,2]]:[['marked',
    console.log('TOUCH',label,width,name,JSON.stringify({point:step.point,hit}));
    assert.equal(hit.tag,'CANVAS','touch must reach map');
    await page.touchscreen.tap(step.point.x,step.point.y);
+   await page.waitForFunction(id=>__game.ui.sel===id,step.picked);
+   const compact=await page.locator('.sheet .dock-summary').innerText();
+   assert(compact.includes(phase===2?'Steel framing':'0/2 leased'));
+   await page.screenshot({path:path.join(out,label+'-'+width+'-'+name+'-compact.png')});
+   await page.locator('.sheet [data-a=sheetGrow]').tap();
    const locator=page.locator(phase===2?'[data-qa=worksite-phase]':'[data-qa=local-build-outcome]');
    try{await locator.waitFor({timeout:15000});}catch(e){await page.screenshot({path:path.join(out,label+'-'+width+'-'+name+'-failed-touch.png')});console.log('AFTER TOUCH',await page.evaluate(()=>({sel:__game.ui.sel,tool:__game.ui.tool,modal:__game.ui.modalOpen(),view:__game.rend.view,body:document.querySelector('#sheet')?.innerText})));throw e;}
    const copy=await locator.innerText();assert(copy.includes(phase===2?'Steel framing':'0 of 2 retained units leased'));
@@ -60,7 +65,7 @@ if(label==='after'){
    const g=__game,sim=g.sim,u=sim.s.objects[ids[0]],l=sim.signLease(u,{kind:'online'});
    g.ui.select(u.id);g.ui.update(.016);g.rend.frame(.016);
    const code=await g.saveCode(),prepared=await g.prepareLoad(code);if(!prepared.ok)throw Error(prepared.msg);g.applyLoad(prepared);
-   g.ui.select(ids[0]);g.ui.update(.016);g.rend.frame(.016);
+   g.ui.select(ids[0]);g.ui.sheetTall=true;g.ui.renderSheet(true);g.ui.update(.016);g.rend.frame(.016);
    return {rent:l.rent,minute:g.sim.s.t,speed:g.sim.s.speed,lease:g.sim.s.objects[ids[0]].lease,record:g.sim.s.unitBuilds[u.order]};
  },fixture);
  assert.equal(lease.speed,0);assert.equal(lease.record.r,lease.rent);
@@ -68,7 +73,7 @@ if(label==='after'){
  await page.locator('[data-qa=local-build-outcome]').scrollIntoViewIfNeeded();
  await page.screenshot({path:path.join(out,label+'-'+width+'-leased.png')});
  await page.locator('[data-qa=local-build-outcome] [data-a=yardUnit]').tap();
- assert.equal(await page.evaluate(()=>__game.ui.sel),fixture.ids[1]);
+ await page.waitForFunction(id=>__game.ui.sel===id,fixture.ids[1]);
  series.push({name:'leased reload',lease,copy});
 }
 assert.deepEqual(errors,[]);results.push({label,width,height,fixture,series,errors});await context.close();console.log('PASS',label,width,height);
