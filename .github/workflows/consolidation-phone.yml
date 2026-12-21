@@ -1,0 +1,28 @@
+name: Consolidation phone qualification
+on:
+  push:
+    branches: [qa/consolidation-phone-d08f5f2]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Copy test and check out exact candidate
+        run: |
+          cp tests/browser-qa/consolidation-phone.py "$RUNNER_TEMP/phone.py"
+          git checkout --detach d08f5f24bd1beed2a050e8090e204b1501ee2cf7
+          test "$(git rev-parse HEAD)" = d08f5f24bd1beed2a050e8090e204b1501ee2cf7
+          python3 -m pip install playwright
+          export SST_ART_BROWSER="$(command -v google-chrome || command -v chromium)"
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+          python3 "$RUNNER_TEMP/phone.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consolidation-phone
+          path: ${{ runner.temp }}/consolidation-phone
