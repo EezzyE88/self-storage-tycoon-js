@@ -15,8 +15,8 @@ jobs:
       - name: Test exact source with delivered touch
         run: |
           cp tests/browser-qa/spatial-phone.py "$RUNNER_TEMP/phone.py"
-          git checkout --detach 8bc6495bf499014b3615854c1e981b183b2e211a
-          test "$(git rev-parse HEAD)" = 8bc6495bf499014b3615854c1e981b183b2e211a
+          git checkout --detach 68d0647ab1d64c1ab93ea9cd016eeaf27a32fcc1
+          test "$(git rev-parse HEAD)" = 68d0647ab1d64c1ab93ea9cd016eeaf27a32fcc1
           python3 -m pip install playwright
           export SST_ART_BROWSER="$(command -v google-chrome || command -v chromium)"
           python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &

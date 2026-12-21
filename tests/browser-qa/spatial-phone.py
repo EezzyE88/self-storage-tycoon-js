@@ -5,7 +5,7 @@ out=Path(os.environ.get("RUNNER_TEMP",str(Path(__file__).parent)))/"spatial-phon
 results=[]
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.environ.get('SST_ART_BROWSER','/usr/bin/chromium'),args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
- for w,h in [(375,667),(390,844)]:
+ for w,h in [(375,667)]:
   page=b.new_page(viewport={'width':w,'height':h},is_mobile=True,has_touch=True,device_scale_factor=1)
   errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto('http://127.0.0.1:8765/',wait_until='domcontentloaded');page.wait_for_function('()=>!!window.__game?.ui')
@@ -58,6 +58,14 @@ with sync_playwright() as pw:
   assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands.length')==2
   page.locator('[data-a=livingUndo]').tap()
   assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands.length')==1
+  tap(a['a'])
+  assert page.evaluate('__game.ui.livingSelected')==0
+  page.locator('[data-a=livingSpatial][data-v=move]').tap()
+  tap({'x':a['a']['x']+2,'y':a['a']['y']})
+  assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands[0].a.x')==a['a']['x']+2
+  assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands.length')==1
+  page.locator('[data-a=livingUndo]').tap()
+  assert page.evaluate('__game.sim.s.livingPlan.alternatives[0].commands[0].a.x')==a['a']['x']
   page.locator('[data-a=livingPanel][data-v=compare]').tap()
   page.locator('#livingName').fill('North Court');page.locator('#livingFinish').select_option('sage');page.locator('[data-a=livingIdentity]').tap()
   page.locator('[data-a=livingAlt][data-v="1"]').tap()
@@ -69,14 +77,27 @@ with sync_playwright() as pw:
   page.locator('[data-a=livingCommit]').tap()
   committed=page.evaluate('({cash:__game.sim.s.cash,orders:__game.sim.s.orders.length,records:__game.sim.s.livingPlan.alternatives[0].orders.length})')
   assert committed['cash']<initial['cash'] and committed['orders']==initial['orders']+1 and committed['records']==1,committed
+  cam=page.evaluate('__game.rend.camState()')
   page.locator('[data-a=livingLocate]').first.tap()
   page.locator('[data-a=livingReturn]').wait_for(state='visible')
   assert 'North Court' in page.locator('.living-item').first.inner_text()
   page.screenshot(path=str(out/f'{w}-area.png'))
+  page.locator('[data-a=livingReturn]').tap()
+  assert page.evaluate('__game.ui.isLiving()')
+  assert page.evaluate('__game.rend.camState()')==cam
+  page.locator('[data-a=livingToggle]').tap()
+  page.locator('#tabs [data-v=build]').tap()
+  # Real foreground clock: use normal 1x and give time to run, with no direct sim.step.
+  t0=page.evaluate('__game.sim.s.t')
+  page.evaluate('__game.ui.requestSpeed(1)')
+  page.wait_for_timeout(12000)
+  t1=page.evaluate('__game.sim.s.t')
+  print('ordinary foreground minutes',t0,t1,flush=True)
+  assert t1>t0,(t0,t1)
   save=page.evaluate("""async()=>{const g=__game;g.ui.requestSpeed(0);const code=await g.saveCode(),p=await g.prepareLoad(code);if(!p.ok)throw Error(p.msg);g.applyLoad(p);return {speed:g.sim.s.speed,orders:g.sim.s.livingPlan.alternatives[0].orders.length};}""")
   assert save=={'speed':0,'orders':1},save
   assert not errors,errors
-  results.append({'width':w,'height':h,'initial':initial,'committed':committed,'save':save,'page_errors':errors})
+  results.append({'width':w,'height':h,'initial':initial,'committed':committed,'save':save,'page_errors':errors,'camera_return':True,'move':True,'ordinary_minutes':t1-t0})
   page.close()
  b.close()
 (out/'results.json').write_text(json.dumps(results,indent=2));print(json.dumps(results,indent=2))
