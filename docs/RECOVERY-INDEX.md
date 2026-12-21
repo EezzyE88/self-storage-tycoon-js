@@ -1,25 +1,21 @@
 # Recovery and evidence index
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
 
 ## Current checkpoint
-- Repository: https://github.com/EezzyE88/self-storage-tycoon-js (public).
-- Master and live Pages were `e29da8cceb7f4d9ab7af3e31590b46da569cb589` when DOC-02 was prepared on December 12, 2026; tree `19c71efe7be6461d2492efeece498852e96d4da1`; parent `7b07b288b4e1827deadcafb911b2f25c7d89eee9`.
-- Review branch `review/mghub2t-e29da8c` = `e29da8c`. Prior production and rollback checkpoint `df4070322eb09a5e4eaeb2f836d188fb70a2a216` (also `review/mghub1r1-df40703`).
-- Hosted workflow [49055901791](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/49055901791): gate 255/255, build and deploy success. Retained evidence records 134/134 served files identical.
-- `git archive e29da8c | sha256sum` is recorded in retained release evidence as `f6a4214a93a07881cf3d8d17d6a34c31dbd890392701c7f519a4b872351fb6a6`. DOC-02 did not regenerate the archive from its shallow checkout.
+- Source [`e61b16d`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/e61b16db6c2b93391275836e05f29f2d8faf71cd); tree `ba91d683532f84bf24753a28f76abc0963ab8641`; parent `7c86f9f1d81fb8e1b6afab573df024d9bbad976d`; 643 reachable commits.
+- Review branch `review/ownership-journey-qualification-e61b16d` preserves exact source. Prior live checkpoint `215edcc`; `7c86f9f` is preserved parent with original production implementation; its failed gate did not deploy.
+- [Hosted gate and Pages run 50712748837](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/50712748837): 274/274 PASS, build/deploy succeeded, six served-file matches. [Original failed gate 50710966759](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/50710966759); [phone QA 50710778459](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/50710778459).
+- GitHub recovery: clone `https://github.com/EezzyE88/self-storage-tycoon-js.git`, checkout `e61b16db6c2b93391275836e05f29f2d8faf71cd`, verify HEAD and tree above. Prior exact remote fetch and connectivity check passed. No remote action is needed to recover the baseline.
 
-## Recovery paths (in order of preference)
-1. **GitHub (normal path):**
-   ```
-   git clone https://github.com/EezzyE88/self-storage-tycoon-js sst && cd sst
-   git checkout e29da8cceb7f4d9ab7af3e31590b46da569cb589
-   git rev-parse HEAD 'HEAD^{tree}'   # expect e29da8c… and 19c71ef…
-   ```
-2. **Review branch:** `review/mghub2t-e29da8c` preserves the same exact commit if master later advances.
-3. **Prior production:** checkout `df4070322eb09a5e4eaeb2f836d188fb70a2a216` for MG-HUB-1. Any rollback or push requires Eddie's explicit authorization.
-4. **Native gate (optional; not needed for documentation):** `python3 tests/headless/run_current_regressions.py --profile current --output <new empty dir>` from a clean full-history checkout at `e29da8c`; retained hosted evidence records 255/255.
+## Retained current evidence
+| ID | Artifact and retained location | SHA-256 |
+|---|---|---|
+| E-OWN-01 | Ownership-Connected-Journeys-7c86f9f-evidence.zip; owner’s retained Library evidence (private) | `6c2b721436f41843ae048a9575f009350340a41c0453e6cca02e9b2cd73a2407` |
+| E-OWN-02 | Ownership-Connected-Journeys-e61b16d-live-record.zip; owner’s retained Library evidence (private) | `258c0aca94d5b4786f764fec27f0a65eaea76bb57bd08c757fc64b801280fd95` |
+| E-RT-41 | SST_RT_v4.1_ADOPTED(2).txt; canonical project file | `c74a74b6bc462cf6160e2a8a1122e16222188b5696304ec07ae16bb4c92897c0` |
 
-DOC-02 creates no gameplay source backup because it changes no gameplay source. Its own documentation candidate identity, bundle and checksums belong in the DOC-02 completion record and continuation starter, not in a self-referential commit message.
+Both Ownership ZIP files were present in the working environment and hashed during this reconciliation. Private retrieval links belong in the owner’s recovery package, not the public Git repository. Recipient Library access is not asserted. Earlier evidence references below are retained from DOC-02, not freshly recovered.
 
 ## Earlier recovery artifacts (recorded, not re-verified in DOC-02)
 - GP-10: master/live checkpoint was `cef8ccb528fa7be601326750f6fbb499e0bdd482`, tree `d4e22a9d4b66d4c713b256265fde7cb98e2cbdd8`, review branch `review/gp10-cef8ccb`, rollback `4aee584`, archive SHA-256 `1b2738ac51c995e6048e5fbbe682a2b5ea7db3cc431f7838a326c9c49307da0f`. DOC-01 verified its full and incremental bundles; DOC-02 preserves those recorded hashes without rerunning recovery.

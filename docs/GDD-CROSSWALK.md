@@ -1,6 +1,11 @@
 # Historical Master GDD crosswalk
 
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
+
+## Current-source reconciliation
+Historical target crosswalk preserved; read [Ownership systems](OWNERSHIP-SYSTEMS.md) for later implementation changes. Do not equate an earlier target or checklist with present acceptance.
+
+The sections below retain DOC-02 source-pinned design and numeric evidence where not explicitly updated. Historical values and older scope statements must not override this current-source note or exact code.
 
 ## Source of the target design
 Original: [docs/design/SST_Master_GDD_v1_1_Art_Audio_Complete.pdf](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/docs/design/SST_Master_GDD_v1_1_Art_Audio_Complete.pdf) at the exact released commit. 104 pages, 3,404,385 bytes, SHA-256 `5155d0016f8e611dac234d7659787e86974d9e0db4f7036c02fd54885b96e966` (computed in DOC-01 r2 from a fresh clone). DOC-02 pins the original target to released `e29da8c` for retrieval; the GDD remains target design, not implementation evidence.
@@ -13,14 +18,14 @@ Revision 1 compared against a Library text copy (`SST_Master_GDD_v1_1_Art_Audio_
 - **Implemented**: source at `e29da8c` contains the mechanism (module named). Source-read, not a gameplay certification.
 - **Implemented, differs**: implemented with a recorded, intentional difference from the target text.
 - **Partial**: some target elements present, named target elements not found.
-- **Process**: a production/governance section, mapped to RT v4 and QA documents rather than to code.
+- **Process**: a production/governance section, mapped to RT v4.1 and QA documents rather than to code.
 - "Not found" results come from identifier/keyword DOC-01 searches over the then-current 121 `js/` modules; DOC-02 did not rerun that probe over all 127 modules and records only the verified deltas below. A miss means "not found by these searches", not proof of absence.
 
 ## Section-level crosswalk (all 63 numbered sections)
 | § | Section (PDF page) | Status | Current reference and source anchors |
 |---:|---|---|---|
 | 1 | The Game in One Mental Picture (4) | Implemented | GAME-DESIGN; `sim.js`, `main.js`, `maple.js` |
-| 2 | Design North Star and Non-Negotiables (4) | Implemented, differs | Pause/1x/2x/4x and manual Pause protected (RT v4). Difference: 9 of 10 authored scenarios have deadlines (target: no normal countdown). |
+| 2 | Design North Star and Non-Negotiables (4) | Implemented, differs | Pause/1x/2x/4x and manual Pause protected (RT v4.1). Difference: 9 of 10 authored scenarios have deadlines (target: no normal countdown). |
 | 3 | Game Modes (5) | Implemented | Career/tutorial, scenarios, Business and Free Build sandbox; Scenario Designer is an addition (`designer.js`, `sdk-*.js`) |
 | 4 | New Game: The Empty-Lot Experience (8) | Implemented | `makeEmptyLot` (`maple.js`), SB-1 opening guidance (`openingguide.js`), raw-land offers (`main.js`) |
 | 5 | Maple Street Storage (10) | Implemented | `maple.js`, `tutorial.js` |
@@ -74,10 +79,10 @@ Revision 1 compared against a Library text copy (`SST_Master_GDD_v1_1_Art_Audio_
 | 53 | Save / Resume (93) | Implemented | SAVE-STATE-SCHEMA; durable save and recovery |
 | 54 | Developer Diagnostics and Proof (93) | Implemented | `performance.js`, test harnesses (TEST-MANIFEST) |
 | 55 | Complete Causal Matrix (95) | Process | GAME-DESIGN decisions; not a single source artifact |
-| 56 | Feature Definition of Done (95) | Process | RT v4 verification levels; TEST-MAINTENANCE |
-| 57 | Signature-System Acceptance Tests (96) | Process | Native gate, 255 entries (TEST-MANIFEST); owner acceptance separate |
-| 58 | Production Sequence (98) | Process | ROADMAP (GP-11, GP-12, MG-HUB-1, MG-HUB-2 closed; MG-HUB-3 onward future) |
-| 59 | Scope Protection (99) | Process | RT v4 scope boundary; DECISIONS-AND-HOLDS |
+| 56 | Feature Definition of Done (95) | Process | RT v4.1 verification levels; TEST-MAINTENANCE |
+| 57 | Signature-System Acceptance Tests (96) | Process | Native gate, 274 current entries (TEST-MANIFEST); owner acceptance separate |
+| 58 | Production Sequence (98) | Process | ROADMAP (GP-11, GP-12, MG-HUB-1, MG-HUB-2 closed; later integrated milestones and current Ownership roadmap) |
+| 59 | Scope Protection (99) | Process | RT v4.1 scope boundary; DECISIONS-AND-HOLDS |
 | 60 | Deliberately Not Simulated (100) | Process | Exclusions respected by the current design; no conflict found |
 | 61 | Open Tuning Questions (100) | Process | Current values in NUMERICAL-SPEC answer these provisionally |
 | 62 | What the Player Should Be Able to Say (102) | Process | Final readiness review criteria (ROADMAP) |
@@ -91,11 +96,11 @@ Summary (63 rows): 50 implemented (42 plain; 6 with a recorded difference: §2, 
 - Move-out turnaround: immersive first-person MG-01 is live; classic MG-01 remains available.
 - Management guidance: GP-11 decisions/month explanation and GP-12 lifecycle are released.
 - Physical-device evidence: MG-HUB-1 six owner iPhone checks were reported successful; MG-HUB-2 has general owner observations only, no per-step certification.
-- Art/audio: graphical quality and sound remain partial and are retained for a future comprehensive Visual & Audio Overhaul.
+- Art/audio: Premium Miniature and later integrated artwork/audio are implemented; complete quality and gameplay acceptance are not established.
 
 ## Material target/current differences (DOC-01 baseline, qualified by DOC-02 deltas)
 - Deadlines: the target suggests no normal countdown; 9 of 10 public scenarios have deadlines (Cedar Creek has none). Preserve accepted playable definitions.
-- Opening: the target narrative has the player commissioning a wing; RT v4 specifies automatic eligible-unit opening and separate property opening. RT v4 governs.
+- Opening: the target narrative has the player commissioning a wing; RT v4.1 specifies automatic eligible-unit opening and separate property opening. RT v4.1 governs.
 - Art/audio: the target remains direction; GP-10 improved presentation within its scope; fidelity is not certified here.
 - Catalog and tuning: the target's catalog and tuning tables are not price authority. Current static values and effective formulas are in NUMERICAL-SPEC.
 

@@ -1,241 +1,158 @@
-# Module inventory and import graph
+# JavaScript module inventory
 
-**DOC-02 | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | generated reference, read-only extraction.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
 
-All 127 files under `js/` at the exact released source, with lines, blob id, imported-by and import counts, direct test-file imports, and exported names. Regenerated for DOC-02 by read-only source extraction. This is a structural inventory: it proves which files exist and how they connect, not what every function does. Modules changed after DOC-01 source `cef8ccb` are marked `post-DOC-01`.
+150 top-level js modules extracted from tracked source, with Git blobs and literal relative import edges. Static import scan is not a complete runtime call graph; dynamic imports, workers, vendor dependencies and computed paths still require source inspection. Previous DOC-02 inventory remains recoverable at `e29da8cceb7f4d9ab7af3e31590b46da569cb589`.
 
-Totals: 127 modules, 31,902 lines, 418 internal import edges. Entry point: `index.html` loads `js/main.js`.
-
-| Module | Lines | Blob | Imported by | Imports | Test files | Exports (first 12) |
-|---|---:|---|---:|---:|---:|---|
-| [js/adminwork.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/adminwork.js) | 153 | `965a78e203` | 7 | 2 | 3 | ADMIN_MINUTES, ADMIN_PRUNE_DAYS, ADMIN_STATES, CONVO_WORK_OPS, adminState, adminActor, asActor, adminSeq, adminRecord, pendingAdmin, closePendingAdmin, adminBacklog (+6) |
-| [js/audio.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/audio.js) | 231 | `47f27e63c9` | 1 | 0 | 2 | Audio |
-| [js/bannerplace.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/bannerplace.js) | 11 | `1d47a037d6` | 1 | 0 | 2 | BANNER_GAP, bannerTop |
-| [js/blueprint.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/blueprint.js) | 158 | `9ceb80b007` | 2 | 1 | 10 | lessonShell, verticalLayout, shaftHallState, verticalDone, verticalCheck, authoredPlacement, UP_ROUTE_STEPS, upRouteQuote |
-| [js/borrowsettle.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/borrowsettle.js) | 74 | `3876f391e6` | 1 | 0 | 2 | BORROW_SETTLE_MS, BORROW_SETTLE_EVENTS, BORROW_SETTLE_METHODS, HUD_FINANCING_CATS, operatingNet, armBorrowSettle, borrowSettleSwallow, installBorrowSettleInput, applyBorrowSettle |
-| [js/build-stamp.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/build-stamp.js) | 4 | `0616b56c53` | 1 | 0 | 1 | STAMP |
-| [js/captions.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/captions.js) | 50 | `a26cfcb38e` | 1 | 0 | 1 | CAPTION_PRIORITY, layoutCaptions, edgePoint |
-| [js/career.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/career.js) | 23 | `5c0b08dfc3` | 6 | 3 | 32 | careerEligibility, portfolioCareer |
-| [js/careerhud.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/careerhud.js) | 17 | `98f0e0662b` | 1 | 0 | 1 | careerGoalPresentation |
-| [js/careeropportunity.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/careeropportunity.js) | 102 | `fe08f8bfc0` | 4 | 2 | 4 | careerDriveEligible, reachable, driveSiteSearch, careerDriveOpportunity |
-| [js/careerscale.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/careerscale.js) | 45 | `cd8611ce96` | 4 | 0 | 1 | marketReach, shopperReach, scaleWork, capacityNeeded |
-| [js/cedarcreek.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/cedarcreek.js) | 110 | `3bff5a645c` | 3 | 1 | 6 | CEDAR_LAYOUT, CEDAR_SITE, CEDAR_FRONTAGE, CEDAR_AISLES, CEDAR_CORE, CEDAR_TARGETS, CEDAR_START, CEDAR_PADS, CEDAR, cedarTargetShape, cedarSiteOk, cedarApron |
-| [js/climateavailability.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/climateavailability.js) | 59 | `6ec05872b1` | 3 | 0 | 3 | CLIMATE_SNAPSHOT_LIMIT, climateInventory, climateCauseKey, climateInventoryText, climateRemedy, validClimateSnapshot, climateSuggestion, climateSuggestionText |
-| [js/cloud.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/cloud.js) | 40 | `7d1194adf5` | 1 | 0 | 1 | cloud |
-| [js/comeback.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/comeback.js) | 154 | `e93d019c8f` | 12 | 1 | 9 | COMEBACK_GOALS, isComeback, isCedar, cedarGoals, cedarCashMet, targetUnits, unitInService, targetInService, targetLeased, cedarCash, cedarDemand, comebackProgress (+5) |
-| [js/companygoals.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/companygoals.js) | 247 | `88b032b87a` | 3 | 0 | 14 | companyGoalsEnabled, companyGoalLevelOffer, companyGoals, toggleCompanyGoalPin, claimCompanyGoal, spendCompanyGoalCredit, recordedCredits, recordCareerCrossing, focusOptions, chooseFocus |
-| [js/complaints.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/complaints.js) | 129 | `3157551345` | 2 | 2 | 9 | COMPLAINTS, complaintKey, canonComplaintKey, supportedFloor, reportedTarget, complaintType, complaintContext, diagnoseComplaint, diagnoseRequest, reviewRemedy |
-| [js/customeraccounts.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/customeraccounts.js) post-DOC-01 | 76 | `f7b18605f1` | 7 | 0 | 6 | HISTORY_LIMIT, customerHistory, ensureCustomerAccounts, returningAccount |
-| [js/dailyops.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/dailyops.js) post-DOC-01 | 296 | `91cf32fab8` | 4 | 6 | 2 | ROUND_HOURS, ROUND_MIN, SERVICE_WEAR, opsState, validOps, turnedAway, dailyBrief, teamLoad, roundOn, managerRound, serviceable, bookService (+9) |
-| [js/data.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/data.js) | 168 | `284e245bef` | 59 | 1 | 145 | MIN_PER_DAY, TICKS_PER_SEC_1X, BILLING_CYCLE_DAYS, OFFICE_HOURS, ACCESS_HOURS, ROUTINE_VISIT_CHANCE, FLOOR_H, G, VEH_GROUND, PED_GROUND, SIZES, SIZE_KEYS (+13) |
-| [js/delegation.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/delegation.js) | 21 | `232168d160` | 5 | 2 | 0 | DELEGATED_HOURS, POLICY_MINUTES, availableDelegate, chargeStaffMinutes |
-| [js/designer.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/designer.js) | 64 | `408f037230` | 1 | 3 | 3 | Designer |
-| [js/developmentfunding.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/developmentfunding.js) | 50 | `b06a151f85` | 1 | 2 | 1 | developmentFundingSources, developmentFundingQuote, postDevelopmentFunding |
-| [js/developmentstages.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/developmentstages.js) | 67 | `a737cb2772` | 1 | 5 | 1 | developmentStages |
-| [js/durablesave.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/durablesave.js) | 198 | `dbadaa03a5` | 2 | 1 | 2 | checkpointRecord, checkpointOrder, recoverCheckpoints, recoverExitJournal, indexedCheckpointStore, createDurableSave |
-| [js/economics.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/economics.js) | 316 | `0800096f15` | 11 | 6 | 7 | EVIDENCE_MIN, staffLedger, ownerLedger, staffWorkCategories, operations, diagnostics, staffingEvidence, planDailyCost, investmentEvidence, demandEvidenceText, investment, paybackEvidenceNote (+2) |
-| [js/feedbackcopy.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/feedbackcopy.js) | 80 | `5f6a79cd00` | 1 | 0 | 1 | complaintCopy, requestCopy |
-| [js/finance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/finance.js) | 132 | `56a3dd4823` | 12 | 1 | 46 | FINANCIAL_MINUTE, cents, financialTime, financeState, committed, firstFinancialDay, routine, termBalanceFloor, termInstallment, acquisitionLoanInterest, termPayments, reserve (+8) |
-| [js/fo1catalogue.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/fo1catalogue.js) | 19 | `b62a6ea661` | 3 | 4 | 35 | catalogueScenario, catalogueMaple, catalogueStarter, cataloguePurchase |
-| [js/fo1demos.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/fo1demos.js) | 14 | `2c09200317` | 1 | 2 | 8 | foDemo, foOakRidge |
-| [js/fo1openings-data.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/fo1openings-data.js) | 976 | `8cebe47e9a` | 1 | 0 | 0 | openings |
-| [js/fo1openings.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/fo1openings.js) | 73 | `3a73abf33c` | 4 | 5 | 0 | installOpening, finishOpening, seedTurnaroundDirt |
-| [js/fo1replay.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/fo1replay.js) | 74 | `373edd5b2c` | 1 | 2 | 2 | replayFacility |
-| [js/frontage.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/frontage.js) | 221 | `01ca3edae0` | 5 | 0 | 4 | MAPLE_PUBLIC, publicDrive, registerFrontage, frontageOf, knownLayout, layoutIds, validateFrontage, MAPLE_FRONTAGE |
-| [js/fx.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/fx.js) | 104 | `326dc49d8e` | 1 | 1 | 0 | WorldFX |
-| [js/gateaccess.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/gateaccess.js) | 128 | `190030a733` | 3 | 2 | 7 | normalizeGateAccess, registerGateAccess, unregisterGateAccess, primaryGateId, gateConnection, gateQueue, gateServing, enqueueGate, shiftGate, setGateServing, removeGateAgent, gateStatus |
-| [js/gp11mgmt.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/gp11mgmt.js) post-DOC-01 | 231 | `749aa5b565` | 2 | 4 | 2 | rollSnapshot, monthReviewExtras, REVIEW_DAYS, DECISION_NAMES, managementDecisions, decisionLifecycle, act_decision, decisionBefore, decisionAfter, decisionDigest, demandNote, MOVEOUT_RULES (+6) |
-| [js/growthreview.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/growthreview.js) | 46 | `7bf5bb7b70` | 2 | 2 | 1 | growthReview |
-| [js/handbook.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/handbook.js) | 51 | `d1dc060097` | 1 | 0 | 0 | BUILD_GUIDE, guideFor |
-| [js/harborview.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/harborview.js) | 238 | `c7334b9dc2` | 3 | 3 | 2 | HV_GROUPS, HV_CREWS, HV_RUSH, HV_WINTER, HV_BAYS, isHarborview, harborGroup, harborviewSetup, HARBORVIEW_KIT |
-| [js/harborviewsite.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/harborviewsite.js) | 50 | `9f7f5aa668` | 1 | 2 | 1 | HV_SITE_LAYOUT, HARBORVIEW_SITE |
-| [js/hub.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/hub.js) post-DOC-01 | 142 | `ac62a0a3a2` | 2 | 3 | 1 | HUB_CATALOGUE, HUB_ACTIVITIES, hubActivityFor, recoverHub, hubClaimed, cartForJob, cartHome, cartJobCheck, cartJobs, startCartJob, leaveCartJob, finishCartJob |
-| [js/hubplay.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/hubplay.js) post-DOC-01 | 784 | `f3f9bac765` | 1 | 2 | 0 | enterFirstPerson, hubSettings, saveHubSettings, hubRecords |
-| [js/hubprefs.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/hubprefs.js) post-DOC-01 | 24 | `268a5f7a31` | 3 | 0 | 1 | hubSettings, saveHubSettings, hubRecords, noteRecord |
-| [js/hvacdecision.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/hvacdecision.js) | 39 | `42449a2f3d` | 1 | 0 | 1 | hvacRepairOutlook, hvacRepairOutlookText |
-| [js/inspectionpresentation.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/inspectionpresentation.js) | 36 | `56675a9e62` | 1 | 1 | 1 | InspectionPresentation |
-| [js/investmentprogress.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/investmentprogress.js) | 177 | `ff37bd6ce1` | 2 | 2 | 4 | investmentProgress, actIIProgress, investmentText, GRAD_TRANSITION, gradProgress, REMINDER_DAYS, STATEMENT_POINTER, businessProgressHtml, investmentCheckin, investmentCheckinHtml |
-| [js/investmentresults.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/investmentresults.js) | 99 | `9136aeda82` | 4 | 1 | 1 | recordUnitBuild, latestCompletedGroup, dropUnitBuild, noteUnitRent, noteUnitsRemoved, noteBuildCredit, unitBuildRecord |
-| [js/kitscenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/kitscenarios.js) | 564 | `477ae7a6a8` | 2 | 6 | 5 | addTenant, KIT_SCENARIOS, makeKitScenario |
-| [js/kitsites.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/kitsites.js) | 185 | `0b7f16f453` | 2 | 3 | 1 | GO_SITE_LAYOUT, SS_SITE_LAYOUT, CN_SITE_LAYOUT, KIT_SITES, paintSite, fitOutSite |
-| [js/kitui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/kitui.js) | 108 | `a80973feb1` | 2 | 5 | 4 | kitFmt, kitCardKey, kitCardHtml, kitEndHtml, readKitRecords, recordKitResult, kitRecordLine, kitMenuCard |
-| [js/localsave.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/localsave.js) | 78 | `2c36702fc7` | 1 | 2 | 35 | claimCheckpointWriter, createExitJournal, exitJournalRecords, localsave |
-| [js/main.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/main.js) | 909 | `4b70608971` | 0 | 25 | 0 | modeLabel |
-| [js/maple.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/maple.js) | 138 | `293a91641a` | 3 | 5 | 216 | makeMaple, makePublicMaple, makeEmptyLot |
-| [js/mapleaccess.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/mapleaccess.js) | 194 | `e45a011ae2` | 9 | 2 | 14 | recessed, pocket, publicBay, staffLanding, pedestrianEdge, vehicleEdge, accessState, lostMapleAccess, classicOfficeWalkingField, classicOfficeParking, classicOfficeAccess, classicOfficeGates (+8) |
-| [js/mgmtviews.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/mgmtviews.js) | 128 | `2e154fea32` | 1 | 3 | 3 | PANEL_VIEWS, PANEL_OF_TITLE, attentionItems, stripHtml, fullListHtml, switcherHtml, panesHtml |
-| [js/moveout.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/moveout.js) post-DOC-01 | 257 | `899367ce92` | 3 | 2 | 7 | MG01_CADENCE, recoverMoveOut, noteMoveOutJob, moveOutClaimed, moveOutCheck, startMoveOut, leaveMoveOut, finishMoveOut, MOVEOUT_DEBRIS, moveOutVacated, MG01_REWARD, moveOutRewardBasis (+4) |
-| [js/moveoutfp.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/moveoutfp.js) post-DOC-01 | 427 | `d5e7743491` | 1 | 1 | 0 | moveOutActivity |
-| [js/moveoutplay.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/moveoutplay.js) | 137 | `f6dd6f45e8` | 1 | 0 | 0 | playMoveOut |
-| [js/newscenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/newscenarios.js) | 167 | `b1d7d05cc4` | 1 | 8 | 0 | RATE_RESET_VARIANTS, makeRateReset, FREIGHT_VARIANTS, makeFreightLift, CAMPUS_VARIANTS, RUSH_DAYS, makeCampus |
-| [js/newscenarioui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/newscenarioui.js) | 41 | `0208246d11` | 1 | 1 | 3 | holdLine, rushLine, scenarioRulesHtml |
-| [js/officeexpansion.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/officeexpansion.js) | 53 | `d509194d18` | 2 | 0 | 0 | expandOffice |
-| [js/officepanel.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/officepanel.js) | 44 | `918ca1ce0d` | 1 | 3 | 3 | officePanelState |
-| [js/openhouse.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/openhouse.js) | 195 | `24bea6e7f8` | 1 | 1 | 0 | OPEN_HOUSE_SOURCE, OpenHousePresentation |
-| [js/openingguide.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/openingguide.js) | 194 | `7d3867ddeb` | 2 | 3 | 4 | OFFICE_LANDING_HINT, openNeeds, officeSiteStep, explainOfficeRefusal, openingSteps, openingStepsNote |
-| [js/performance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/performance.js) | 34 | `f394e915e8` | 1 | 0 | 2 | PerformanceStats |
-| [js/placeableops.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/placeableops.js) | 77 | `74968452f6` | 1 | 4 | 0 | analyzePlaceableRemoval |
-| [js/portfolio.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/portfolio.js) | 315 | `95b01d1555` | 2 | 8 | 5 | liveIssue, propertyFacts, companyPosition, transferableSurplus, reserveSupport, SORTS, sortOrder, monthlyFocus, UNDERPERFORM, propertyNeeds, needsAttention, capitalOptions (+3) |
-| [js/post.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/post.js) | 106 | `9583257d75` | 1 | 0 | 0 | PostFX, LOOK_NAMES |
-| [js/pricingguidance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/pricingguidance.js) | 44 | `0ceaeff2fd` | 1 | 2 | 1 | priceAdviceText, pricingActivity, pricingActivityHtml |
-| [js/pricingpolicy.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/pricingpolicy.js) post-DOC-01 | 292 | `21d7de7ee7` | 5 | 5 | 2 | STEP, STRATEGIES, STRATEGY_IDS, REVIEW_POLICIES, REVIEW_IDS, policyScope, normalizePP, ensurePP, activeStrategy, bandsOn, ppNote, qualityIssues (+12) |
-| [js/pricingpolicyui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/pricingpolicyui.js) | 163 | `bca3ef6445` | 1 | 1 | 1 | ppPreviewMode, strategyCardHtml, showPlanReview, showDelegateReview, showReviewPolicyReview, showManualOverride, confirmPP, ppAction |
-| [js/progression.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/progression.js) | 101 | `407dab4443` | 3 | 2 | 2 | MILESTONE_REQUIREMENTS, scenarioMilestoneLabel, claimableGoals, goalNoticeName, careerSnapshot, careerExplanation, ProgressNotices |
-| [js/propertyprojects.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/propertyprojects.js) | 83 | `972d888d37` | 4 | 2 | 5 | PROJECTS, normalizeProjects, authoredYard, projectStatus, projectOffers, matchesProject, startProject, reconcileProject, projectLease |
-| [js/propertysales.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/propertysales.js) | 259 | `c7dc02ad38` | 4 | 2 | 6 | propertyCondition, recordAcquiredFacility, closeInvestmentDay, recordFinishedImprovement, recordUnitRenovation, eligibleImprovementCost, calculateSale, saleBlock, investmentSummary, quotePropertySale, settlePropertySale, validPropertySales |
-| [js/redevelopment-buildout.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/redevelopment-buildout.js) | 199 | `ce026ec8e9` | 2 | 3 | 1 | REDEVELOPMENT_BUILDOUT_SCENARIOS, BUILDOUT_VARIANTS, buildoutVariant, makeRedevelopmentBuildout |
-| [js/redevelopment-frontage.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/redevelopment-frontage.js) | 72 | `196f3aede0` | 1 | 1 | 0 | frontageLayouts |
-| [js/redevelopment-portfolio.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/redevelopment-portfolio.js) | 181 | `7ceb53fe0d` | 1 | 1 | 0 | portfolioDesigns, portfolioLayouts |
-| [js/redevelopment-yards.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/redevelopment-yards.js) | 80 | `8c7c24a06d` | 1 | 1 | 0 | yardLayouts |
-| [js/regulations.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/regulations.js) | 154 | `15fe0396b6` | 0 | 0 | 1 | LIMITATION_REVIEW, REGULATIONS, regulationFor |
-| [js/reinvestment.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/reinvestment.js) | 361 | `4e0c90d89a` | 5 | 7 | 2 | SECURITY_RISK, DONOR_VACANT_DAYS, developmentScope, productStates, confounders, renovationQuote, driveExpansion, developmentOptions, normalizeDevLog, recordDevelopment, noteDevRent, noteDevCancelled (+1) |
-| [js/releaseguard.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/releaseguard.js) | 30 | `42f038d383` | 1 | 0 | 1 | RELEASE_GUARD_MS, createReleaseGuard |
-| [js/removal.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/removal.js) | 145 | `44582f156b` | 3 | 3 | 1 | assetTypeName, assetLabel, idleCorralCarts, removalTarget, applyRemovalState, analyzeRemoval |
-| [js/render.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/render.js) post-DOC-01 | 1994 | `4e3d3029f3` | 1 | 9 | 2 | Renderer |
-| [js/reporting.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/reporting.js) | 22 | `07c486e921` | 8 | 0 | 1 | rollingShopperPeriod, validPeriod, periodText, lossesInPeriod, monthlyReportPeriods |
-| [js/rescueoperations.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/rescueoperations.js) | 40 | `bc92824828` | 2 | 2 | 2 | normalizeRescueOperation, rescueVacancies, rescuePricing, chooseRescuePricing, recordRescueLease, rescueResults |
-| [js/reservewait.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/reservewait.js) | 125 | `ff93eb18a2` | 1 | 3 | 7 | sandboxReserveQuote, reserveQuote, ReserveWait |
-| [js/retail.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/retail.js) | 1024 | `cbad1bb8bc` | 6 | 6 | 6 | RETAIL, LINES, LINE_IDS, roomText, KIT_TEMPLATES, unitsLabel, fmtC, retailBlocked, shopOpen, retailRand, defaultReserve, newShop (+69) |
-| [js/retailvisits.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/retailvisits.js) | 200 | `abcb6d49f0` | 3 | 2 | 2 | VISITS, RETAIL_KINDS, isRetailKind, officeBound, eventLabel, visitStops, publicShop, retailOn, retailVisitDay, retailTenantEvent, retailLoss, shopTripStart (+10) |
-| [js/savearchive.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/savearchive.js) | 77 | `bbb9ef7b20` | 1 | 1 | 35 | ARCHIVE_MAX, savearchive |
-| [js/savegeneration.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/savegeneration.js) | 9 | `3ac8405c3b` | 4 | 0 | 4 | SAVE_GENERATION, SAVE_KEYS |
-| [js/scenariocatalog.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenariocatalog.js) post-DOC-01 | 164 | `65a5133b50` | 2 | 0 | 3 | ORDER, GROUPS, LEVELS, LEVEL_NOTE, VARIETY, EACH_RUN, eachRunLine, CATALOG, NEXT, WARMUP, maxStars, nextChallenge (+3) |
-| [js/scenariokit.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenariokit.js) | 203 | `5e9cc58dcf` | 7 | 1 | 2 | registerKit, kitDef, isKit, KIT_VERSION, kitRand, seedRand, runSeed, kitState, kitMetric, addMod, applyMods, modsFor (+11) |
-| [js/scenarioresults.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenarioresults.js) post-DOC-01 | 128 | `33cfd7e8ed` | 6 | 2 | 4 | RESULT_VERSION, stampScenarioStart, SCORE, scoreCount, resultCheck, validScenarioResult, ensureScenarioResult, CLASSIC_REC_KEY, readClassicRecords, resultKey, recordScenarioResult, WIN_TITLE (+6) |
-| [js/scenarioresultsui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenarioresultsui.js) | 76 | `9891359345` | 1 | 2 | 1 | starRow, goalValue, finalGoalsHtml, daysTile, scenarioEndHtml, noResultHtml, classicMenuRecord |
-| [js/scenariorules.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenariorules.js) | 95 | `f010260db5` | 2 | 1 | 4 | scenarioRules, demandFactor, turnWorkFactor, turnoverWork, makeReadyCapMin, elevatorCabs, elevatorInService, cashText, hourlyTick, closeDay, crewSummary, scenarioMetric (+3) |
-| [js/scenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenarios.js) | 298 | `3167e12628` | 7 | 12 | 156 | SCENARIOS, PLAYABLE_SCENARIOS, makeScenario, makeComeback, makeCedarCreek, SB_PRESETS, sbDefaults, makeSandbox, scenarioProgress, modeLabel, sandboxName |
-| [js/scenarioselectui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/scenarioselectui.js) | 99 | `f348af2760` | 1 | 4 | 1 | allRecords, ruleLines, holdLines, scenarioListHtml, scenarioDetailHtml, nextChallengeHtml |
-| [js/sdk-frontage.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/sdk-frontage.js) | 15 | `75436ddd8c` | 1 | 1 | 0 | frontagePackages, frontageSurface |
-| [js/sdk-layout.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/sdk-layout.js) | 158 | `53bf8c9ed9` | 2 | 4 | 8 | build, driveRow, interiorWing, designerAction, replayLayout, auditLayout, exampleLayout, mixedLayout, catalogueLayout, fiveFloorLayout |
-| [js/sdk-scenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/sdk-scenarios.js) | 146 | `320691a25e` | 2 | 7 | 9 | catalogueIds, openCatalogue, composeScenario, simulateScenario |
-| [js/seasons.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/seasons.js) | 295 | `cd60862bc6` | 3 | 0 | 1 | YEAR, SEASONS, doyOf, calendar, seasonStart, REGIONS, regionOf, WEATHER, LEGACY_WET, wetChance, weatherDay, kindAt (+17) |
-| [js/security.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/security.js) | 454 | `134e9dc380` | 4 | 3 | 35 | GATE_BUILD_PRICES, STEPS, gateGeom, validGate, validSecurity, buildSecurity, driveStep, boundaryLane, planArea, planGate, laneNear, updatePanels (+9) |
-| [js/securityline.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/securityline.js) | 183 | `6540697727` | 6 | 1 | 1 | lineRow, fenceRow, publicRows, yardRows, isGateLane, linePolyline, currentLine, lineState, splitAt, hasPublicLot, sideFor, secureSide (+15) |
-| [js/shopfloor.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/shopfloor.js) | 128 | `b63a2d994f` | 3 | 0 | 1 | HALF, FX_SIZE, WALL_KINDS, officeFrame, cellU, cellV, fixedCells, fxCells, checkLayout, autoPlace |
-| [js/shopui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/shopui.js) | 246 | `2bbd2efab5` | 1 | 6 | 6 | SHOP_TABS, shopRowHtml, shopModalHtml, shopClick |
-| [js/shopview.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/shopview.js) | 228 | `ab8faf786e` | 1 | 2 | 0 | ShopPresentation |
-| [js/showcase.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/showcase.js) | 481 | `3d23ed6ef4` | 1 | 8 | 0 | installShowcase, SHOW_ICONS |
-| [js/sim.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/sim.js) post-DOC-01 | 4779 | `1c8db9c3f2` | 12 | 48 | 219 | LIFT_WAIT, productKey, fmtTime, dayOf, newState, Sim |
-| [js/simulation-worker.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/simulation-worker.js) | 11 | `23578370ef` | 0 | 1 | 0 | (none; side-effect or default) |
-| [js/startup.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/startup.js) | 23 | `e23a376f07` | 1 | 0 | 1 | createStartupRenderer |
-| [js/status.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/status.js) | 27 | `21ea353232` | 3 | 1 | 5 | unitStatus, UNIT_STATUS, loadingStatus |
-| [js/supplies.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/supplies.js) | 52 | `41edaa1c88` | 2 | 2 | 1 | SUPPLIES, normalizeSupplies, suppliesBlocked, suppliesActive, basketTerms, sellAtCounter, suppliesSummary |
-| [js/sustainablegrowth.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/sustainablegrowth.js) | 36 | `fc5b80cccd` | 1 | 2 | 1 | recurringPosition, sustainableGrowth |
-| [js/tutorial.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/tutorial.js) | 811 | `c0f791dd5a` | 5 | 9 | 74 | ctx, upstairsReady, act4Eligible, authorAct4Account, financingReview, BEATS, BEAT_ALIASES, LEGACY_BEATS, beatIndex, tutBeatIndex, syncTutBeat, beatOwnsRequest (+17) |
-| [js/ui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/ui.js) post-DOC-01 | 5186 | `3f2da8a8ef` | 2 | 74 | 149 | guideLabelPlacement, storeFailText, AD_RESULT_SCOPE, adBreakEvenText, floorName, completeText, MILESTONES, UI |
-| [js/unitnumbering.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/unitnumbering.js) | 107 | `168be8a112` | 6 | 0 | 4 | NUMBERING_VERSION, floorStart, freshNumbering, numberCapacity, allocateNumber, reserveNumbers, nameUnit, tutorialUnit, currentUnitLabel, validateNumbering, normalizeNumbering |
-| [js/unitupgrades.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/unitupgrades.js) | 160 | `94c9a1ed62` | 4 | 1 | 9 | LIGHTING, UPGRADE, upgradesEnabled, retrofitEligible, unitOccupied, exteriorRetrofitEligible, upgradeEligible, mountedOn, mountFor, attachmentCoverage, upgradeStamp, addUpgrades (+2) |
-| [js/upperfloor.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/upperfloor.js) post-DOC-01 | 35 | `1b5936a516` | 3 | 1 | 1 | UPPER_MODES, upperMode, upperFloorDiscount, isUpper, upperAsk, upperPricingSummary |
-| [js/vehiclegeometry.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/vehiclegeometry.js) | 27 | `eea10b825f` | 2 | 0 | 6 | vehicleDimensions, vehicleFootprint, overlaps, overlapArea |
-| [js/version.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/version.js) | 49 | `f6c9eb119a` | 1 | 1 | 2 | UNVERIFIED_NAME, parseSourceIdentity, BUILD |
-| [js/vertical.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/vertical.js) | 173 | `9de4ffc1e3` | 4 | 3 | 14 | MAX_FLOORS, floorCount, ensureFloors, served, verticalPlan, beginVertical, tickVertical, verticalRefund, cancelVertical, sweepElevator, freightPath, EVIDENCE_MIN (+2) |
-| [js/walks.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/walks.js) | 201 | `68d971fefe` | 5 | 4 | 4 | WALK_FREQ, WALK_FREQ_LABEL, WALKERS, WALK_ITEM_TYPES, WALK_START_MIN, walkFreq, walkWho, walkDue, walkOpen, walkWorker, walkCheckpoints, walkReach (+5) |
-| [js/workreport.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/workreport.js) | 55 | `41ddccd1af` | 4 | 2 | 2 | ensureWorkReport, recordWorkCategory, recordTaskMinutes, recordWork, recordPayroll, workingYard |
-| [js/worktime.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/worktime.js) | 14 | `6513698e79` | 13 | 0 | 9 | OFFICE_SERVE_MIN, toMin, fromMin, fmtHours |
-| [js/yardinfill.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/yardinfill.js) | 32 | `ad4b8e30e0` | 1 | 1 | 2 | yardInfill |
-| [js/yardloop.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e29da8cceb7f4d9ab7af3e31590b46da569cb589/js/yardloop.js) | 120 | `48d742fdfd` | 4 | 4 | 9 | normalizeYardLoop, yardFocus, yardLease, yardProgress, updateYardLoop, yardInventory, yardQuote, yardChoices |
-
-## Import graph
-
-adminwork.js -> delegation.js, worktime.js
-blueprint.js -> data.js
-career.js -> comeback.js, data.js, finance.js
-careeropportunity.js -> data.js, economics.js
-cedarcreek.js -> frontage.js
-comeback.js -> cedarcreek.js
-complaints.js -> climateavailability.js, vertical.js
-dailyops.js -> data.js, delegation.js, economics.js, pricingpolicy.js, workreport.js, worktime.js
-data.js -> vehiclegeometry.js
-delegation.js -> data.js, worktime.js
-designer.js -> data.js, sdk-layout.js, sdk-scenarios.js
-developmentfunding.js -> finance.js, portfolio.js
-developmentstages.js -> careerscale.js, data.js, economics.js, reinvestment.js, vertical.js
-durablesave.js -> savegeneration.js
-economics.js -> adminwork.js, data.js, finance.js, reporting.js, retail.js, worktime.js
-finance.js -> data.js
-fo1catalogue.js -> maple.js, redevelopment-buildout.js, scenarioresults.js, scenarios.js
-fo1demos.js -> fo1catalogue.js, scenarios.js
-fo1openings.js -> fo1openings-data.js, redevelopment-frontage.js, redevelopment-portfolio.js, redevelopment-yards.js, sdk-frontage.js
-fo1replay.js -> data.js, sim.js
-fx.js -> data.js
-gateaccess.js -> mapleaccess.js, securityline.js
-gp11mgmt.js -> dailyops.js, data.js, pricingpolicy.js, upperfloor.js
-growthreview.js -> careeropportunity.js, economics.js
-harborview.js -> customeraccounts.js, data.js, scenariokit.js
-harborviewsite.js -> data.js, frontage.js
-hub.js -> data.js, moveout.js, worktime.js
-hubplay.js -> data.js, hubprefs.js
-inspectionpresentation.js -> walks.js
-investmentprogress.js -> investmentresults.js, status.js
-investmentresults.js -> reinvestment.js
-kitscenarios.js -> customeraccounts.js, data.js, fo1openings.js, kitsites.js, scenariokit.js, sim.js
-kitsites.js -> data.js, frontage.js, unitnumbering.js
-kitui.js -> progression.js, scenariocatalog.js, scenariokit.js, scenarioresults.js, scenarios.js
-localsave.js -> durablesave.js, savegeneration.js
-main.js -> audio.js, career.js, cloud.js, companygoals.js, data.js, designer.js, durablesave.js, finance.js, fo1catalogue.js, fo1demos.js, localsave.js, maple.js, performance.js, propertysales.js, releaseguard.js, render.js, savearchive.js, scenarios.js, security.js, showcase.js, sim.js, startup.js, tutorial.js, ui.js, version.js
-maple.js -> data.js, fo1openings.js, mapleaccess.js, sim.js, unitnumbering.js
-mapleaccess.js -> data.js, frontage.js
-mgmtviews.js -> dailyops.js, sim.js, walks.js
-moveout.js -> data.js, worktime.js
-moveoutfp.js -> hubprefs.js
-newscenarios.js -> customeraccounts.js, data.js, fo1openings.js, harborview.js, harborviewsite.js, kitsites.js, scenariokit.js, sim.js
-newscenarioui.js -> scenariorules.js
-officepanel.js -> adminwork.js, data.js, worktime.js
-openhouse.js -> data.js
-openingguide.js -> data.js, mapleaccess.js, securityline.js
-placeableops.js -> gateaccess.js, mapleaccess.js, removal.js, securityline.js
-portfolio.js -> career.js, careeropportunity.js, economics.js, finance.js, growthreview.js, propertysales.js, reinvestment.js, reporting.js
-pricingguidance.js -> data.js, reporting.js
-pricingpolicy.js -> adminwork.js, career.js, data.js, delegation.js, reporting.js
-pricingpolicyui.js -> pricingpolicy.js
-progression.js -> career.js, comeback.js
-propertyprojects.js -> comeback.js, economics.js
-propertysales.js -> adminwork.js, finance.js
-redevelopment-buildout.js -> customeraccounts.js, data.js, sim.js
-redevelopment-frontage.js -> data.js
-redevelopment-portfolio.js -> data.js
-redevelopment-yards.js -> data.js
-reinvestment.js -> careeropportunity.js, data.js, economics.js, finance.js, reporting.js, tutorial.js, unitupgrades.js
-removal.js -> data.js, gateaccess.js, mapleaccess.js
-render.js -> comeback.js, data.js, mapleaccess.js, openhouse.js, seasons.js, shopview.js, status.js, unitupgrades.js, walks.js
-rescueoperations.js -> comeback.js, propertyprojects.js
-reservewait.js -> comeback.js, data.js, yardloop.js
-retail.js -> adminwork.js, data.js, delegation.js, retailvisits.js, shopfloor.js, worktime.js
-retailvisits.js -> data.js, retail.js
-savearchive.js -> savegeneration.js
-scenariokit.js -> data.js
-scenarioresults.js -> comeback.js, scenariokit.js
-scenarioresultsui.js -> progression.js, scenarioresults.js
-scenariorules.js -> data.js
-scenarios.js -> cedarcreek.js, comeback.js, customeraccounts.js, data.js, fo1openings.js, harborview.js, kitscenarios.js, maple.js, newscenarios.js, redevelopment-buildout.js, sim.js, unitnumbering.js
-scenarioselectui.js -> kitui.js, scenariocatalog.js, scenarioresults.js, scenarios.js
-sdk-frontage.js -> data.js
-sdk-layout.js -> data.js, fo1replay.js, security.js, sim.js
-sdk-scenarios.js -> customeraccounts.js, data.js, fo1catalogue.js, kitscenarios.js, scenarios.js, sdk-layout.js, sim.js
-security.js -> data.js, securityline.js, vehiclegeometry.js
-securityline.js -> data.js
-shopui.js -> data.js, economics.js, retail.js, retailvisits.js, shopfloor.js, worktime.js
-shopview.js -> retail.js, shopfloor.js
-showcase.js -> bannerplace.js, data.js, fx.js, post.js, sim.js, tutorial.js, ui.js, yardloop.js
-sim.js -> adminwork.js, careerscale.js, climateavailability.js, comeback.js, companygoals.js, complaints.js, customeraccounts.js, dailyops.js, data.js, delegation.js, economics.js, finance.js, frontage.js, gateaccess.js, gp11mgmt.js, hub.js, investmentresults.js, mapleaccess.js, moveout.js, officeexpansion.js, openingguide.js, placeableops.js, pricingpolicy.js, propertyprojects.js, propertysales.js, reinvestment.js, removal.js, reporting.js, rescueoperations.js, retail.js, retailvisits.js, savegeneration.js, scenariokit.js, scenarioresults.js, scenariorules.js, seasons.js, security.js, securityline.js, supplies.js, tutorial.js, unitnumbering.js, unitupgrades.js, upperfloor.js, vertical.js, walks.js, workreport.js, worktime.js, yardloop.js
-simulation-worker.js -> sdk-scenarios.js
-status.js -> data.js
-supplies.js -> data.js, finance.js
-sustainablegrowth.js -> careerscale.js, finance.js
-tutorial.js -> blueprint.js, career.js, data.js, economics.js, finance.js, investmentprogress.js, investmentresults.js, mapleaccess.js, unitnumbering.js
-ui.js -> adminwork.js, blueprint.js, borrowsettle.js, captions.js, career.js, careerhud.js, careeropportunity.js, careerscale.js, cedarcreek.js, climateavailability.js, comeback.js, companygoals.js, complaints.js, dailyops.js, data.js, developmentfunding.js, developmentstages.js, economics.js, feedbackcopy.js, finance.js, gp11mgmt.js, growthreview.js, handbook.js, harborview.js, hub.js, hubplay.js, hubprefs.js, hvacdecision.js, inspectionpresentation.js, investmentprogress.js, kitui.js, mgmtviews.js, moveout.js, moveoutfp.js, moveoutplay.js, newscenarioui.js, officeexpansion.js, officepanel.js, openingguide.js, portfolio.js, pricingguidance.js, pricingpolicy.js, pricingpolicyui.js, progression.js, propertyprojects.js, propertysales.js, reinvestment.js, removal.js, reporting.js, rescueoperations.js, reservewait.js, retail.js, scenariokit.js, scenarioresults.js, scenarioresultsui.js, scenarios.js, scenarioselectui.js, seasons.js, security.js, securityline.js, shopui.js, sim.js, status.js, supplies.js, sustainablegrowth.js, tutorial.js, unitupgrades.js, upperfloor.js, vertical.js, walks.js, workreport.js, worktime.js, yardinfill.js, yardloop.js
-unitupgrades.js -> data.js
-upperfloor.js -> data.js
-version.js -> build-stamp.js
-vertical.js -> data.js, investmentresults.js, unitnumbering.js
-walks.js -> data.js, mapleaccess.js, workreport.js, worktime.js
-workreport.js -> data.js, worktime.js
-yardinfill.js -> comeback.js
-yardloop.js -> comeback.js, data.js, propertyprojects.js, reporting.js
-
-## Unreferenced by other modules
-
-Modules no other `js/` module imports (entry points, workers, deploy stamp, or modules used only by tests/tools). Not a dead-code finding: workers and HTML entries load by URL.
-
-`js/main.js`, `js/regulations.js`, `js/simulation-worker.js`
+| Module | Lines | Blob | Relative imports |
+|---|---:|---|---|
+| [js/adminwork.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/adminwork.js) | 153 | `965a78e203531f9b7de46a74a5ffa62c0df47473` | delegation.js, worktime.js |
+| [js/audio.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/audio.js) | 349 | `88ac12a55332ae1e8e78ec37e610f2a9b23caf0a` | presentprefs.js |
+| [js/bannerplace.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/bannerplace.js) | 11 | `1d47a037d68db8d37c9c59801289ebdd99de34e3` | — |
+| [js/blueprint.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/blueprint.js) | 158 | `9ceb80b00738cd890de5269559752583a3366125` | data.js |
+| [js/borrowsettle.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/borrowsettle.js) | 74 | `3876f391e6e3008d3c52b14bd525ea1589e126a4` | — |
+| [js/build-stamp.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/build-stamp.js) | 4 | `0616b56c53a289733f7761080a9ffb82f0a35464` | — |
+| [js/captions.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/captions.js) | 50 | `a26cfcb38e5139af9df8fb28bc6075feb53c90d8` | — |
+| [js/career.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/career.js) | 23 | `5c0b08dfc328502aac0edf878e5d6696bb781458` | comeback.js, data.js, finance.js |
+| [js/careerhud.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/careerhud.js) | 17 | `98f0e0662b302ee818941c74c1759763304d8a0b` | — |
+| [js/careeropportunity.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/careeropportunity.js) | 102 | `fe08f8bfc0ecb4f098e503ea930b24164de33c1f` | data.js, economics.js |
+| [js/careerrecord.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/careerrecord.js) | 121 | `0fc6bfe31954db69f057543668bdc278b268e217` | data.js |
+| [js/careerscale.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/careerscale.js) | 45 | `cd8611ce969b78dd2eda4072106b1f98d96bc466` | — |
+| [js/cedarcreek.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/cedarcreek.js) | 110 | `3bff5a645ce8d8d84702d1a51004217c72940987` | frontage.js |
+| [js/climateavailability.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/climateavailability.js) | 59 | `6ec05872b1525de42d2617eb380b5772b7bf118c` | — |
+| [js/cloud.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/cloud.js) | 40 | `7d1194adf5a35ff8f794853483fc48b1e6266276` | — |
+| [js/comeback.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/comeback.js) | 154 | `e93d019c8f11f765c18b009d81f9afd8afebda53` | cedarcreek.js |
+| [js/companygoals.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/companygoals.js) | 251 | `16f1b51a956e7b2c736c818a11f11225f20d7d7f` | — |
+| [js/complaints.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/complaints.js) | 129 | `315755134554f6f36e268bfdb300d83eac8a4eac` | climateavailability.js, vertical.js |
+| [js/connection.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/connection.js) | 238 | `e2f28f91f580718745f5171870cf195e7ef4d34b` | customeraccounts.js, packing.js |
+| [js/customeraccounts.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/customeraccounts.js) | 86 | `a7db0e96451de31b97515242a51a0dcc92aa3853` | — |
+| [js/dailyops.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/dailyops.js) | 296 | `91cf32fab8c94ad029926785bd4a80ba7e59d103` | data.js, delegation.js, economics.js, pricingpolicy.js, workreport.js, worktime.js |
+| [js/data.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/data.js) | 168 | `776563fb6392365225351a7e42ce00a99778e795` | vehiclegeometry.js |
+| [js/delegation.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/delegation.js) | 21 | `232168d16018f79a064a39289881b1e7836753a0` | data.js, worktime.js |
+| [js/designer.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/designer.js) | 64 | `408f0372305950e04eb6355f1eecf89634f67702` | data.js, sdk-layout.js, sdk-scenarios.js |
+| [js/developmentfunding.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/developmentfunding.js) | 50 | `b06a151f850a68373498a42d6e0ded40b3ce0bd2` | finance.js, portfolio.js |
+| [js/developmentstages.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/developmentstages.js) | 67 | `a737cb27720f558900fe94e597f83c464602d42e` | careerscale.js, data.js, economics.js, reinvestment.js, vertical.js |
+| [js/durablesave.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/durablesave.js) | 198 | `dbadaa03a5fdae5ce523f7dda120d290c5dafbbf` | savegeneration.js |
+| [js/economics.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/economics.js) | 316 | `0800096f150257a81f977397da13e9535956492a` | adminwork.js, data.js, finance.js, reporting.js, retail.js, worktime.js |
+| [js/feedbackcopy.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/feedbackcopy.js) | 80 | `5f6a79cd00b289e1858ffb9bb09ba14dc9bd96b0` | — |
+| [js/finance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/finance.js) | 132 | `56a3dd4823626c0475ca5b707535da7632cab8f3` | data.js |
+| [js/flow.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/flow.js) | 115 | `a77b08bb20aa976008f8eb426afb032aea54a256` | data.js |
+| [js/fo1catalogue.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/fo1catalogue.js) | 19 | `b62a6ea6610f97c79f6b33613ceb7eade8ba2d19` | maple.js, redevelopment-buildout.js, scenarioresults.js, scenarios.js |
+| [js/fo1demos.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/fo1demos.js) | 14 | `2c092003178810d1fe813eaa7a34b3e2233877d4` | fo1catalogue.js, scenarios.js |
+| [js/fo1openings-data.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/fo1openings-data.js) | 976 | `8cebe47e9a014bc465e20f7404ec973b15a0ba4c` | — |
+| [js/fo1openings.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/fo1openings.js) | 73 | `3a73abf33cb30e2a0388c5835e534a28736917d1` | fo1openings-data.js, redevelopment-frontage.js, redevelopment-portfolio.js, redevelopment-yards.js, sdk-frontage.js |
+| [js/fo1replay.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/fo1replay.js) | 74 | `373edd5b2cac0927bdf53d609c02d7311a602a85` | data.js, sim.js |
+| [js/frontage.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/frontage.js) | 221 | `01ca3edae0a6b82e9c74fbcc37e6868d5c261046` | — |
+| [js/fx.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/fx.js) | 104 | `326dc49d8e74e4103c10f0f2bd407f1dfc6eed02` | data.js |
+| [js/gateaccess.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/gateaccess.js) | 128 | `190030a7336152e607eb75857531b643b5e507a8` | mapleaccess.js, securityline.js |
+| [js/gp11mgmt.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/gp11mgmt.js) | 231 | `749aa5b5659d38e32504084e80bd5c6bcb36a755` | dailyops.js, data.js, pricingpolicy.js, upperfloor.js |
+| [js/growthreview.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/growthreview.js) | 46 | `7bf5bb7b70121db31f31ee18d6c6f9e5d4bd845b` | careeropportunity.js, economics.js |
+| [js/handbook.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/handbook.js) | 51 | `066114b62bc0f6a406d380601538e9b2907f3027` | — |
+| [js/harborview.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/harborview.js) | 238 | `c7334b9dc290c71a55d575cfd08e5f044717df71` | customeraccounts.js, data.js, scenariokit.js |
+| [js/harborviewsite.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/harborviewsite.js) | 50 | `9f7f5aa66866786dfdf59261a9972a08595005bc` | data.js, frontage.js |
+| [js/hub.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/hub.js) | 212 | `d225cecfe8ab1e5ce1be48c8651df3d877e12cce` | data.js, lostkey.js, maint.js, moveout.js, worktime.js |
+| [js/hubplay.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/hubplay.js) | 843 | `ac285df983f1319472250c83be35624917b8f972` | data.js, hubprefs.js |
+| [js/hubprefs.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/hubprefs.js) | 26 | `cc45f2b4e21fb2af21a8e8ecc09a61fbae282309` | — |
+| [js/hvacdecision.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/hvacdecision.js) | 39 | `42449a2f3d3ec309479d816a238c086862eeb786` | — |
+| [js/inspectionpresentation.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/inspectionpresentation.js) | 36 | `56675a9e62d7013be45fa2f3f03dec11fb3a76ea` | walks.js |
+| [js/investmentprogress.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/investmentprogress.js) | 177 | `ff37bd6ce15b123efda87cf1401f2f658e485b14` | investmentresults.js, status.js |
+| [js/investmentresults.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/investmentresults.js) | 99 | `9136aeda8284fc1a595719640a2ab70b042fac22` | reinvestment.js |
+| [js/kitscenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/kitscenarios.js) | 564 | `477ae7a6a88c1e27ce762cf6a6b7d89cde3185ea` | customeraccounts.js, data.js, fo1openings.js, kitsites.js, scenariokit.js, sim.js |
+| [js/kitsites.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/kitsites.js) | 185 | `0b7f16f453fd7703650baf90c46edc6c99d49858` | data.js, frontage.js, unitnumbering.js |
+| [js/kitui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/kitui.js) | 108 | `a80973feb144c28845f21d6fc004a8e0a873543a` | progression.js, scenariocatalog.js, scenariokit.js, scenarioresults.js, scenarios.js |
+| [js/leasingconsult.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/leasingconsult.js) | 152 | `4397568ba31222045eb684e394a9b9d7d83ea9f6` | customeraccounts.js, worktime.js |
+| [js/localsave.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/localsave.js) | 78 | `2c36702fc73ab8e3d4190fb3d81e6d353690aa48` | durablesave.js, savegeneration.js |
+| [js/lockfp.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/lockfp.js) | 276 | `48418ec5b0e55685b3c4f1bd919bde38a7df9f24` | hubprefs.js |
+| [js/lostkey.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/lostkey.js) | 158 | `2707a586a1e550ce7121abb8d8b422bfa2754c12` | customeraccounts.js, retailvisits.js |
+| [js/main.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/main.js) | 999 | `6443ddd217ec4f0ef4edd8d8de15c687c67787c1` | audio.js, career.js, careerrecord.js, cloud.js, companygoals.js, data.js, designer.js, durablesave.js, finance.js, flow.js, fo1catalogue.js, fo1demos.js, localsave.js, maple.js, performance.js, premium.js, presentprefs.js, propertysales.js, releaseguard.js, render.js, savearchive.js, scenarios.js, security.js, showcase.js, sim.js, startup.js, tutorial.js, ui.js, version.js |
+| [js/maint.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/maint.js) | 269 | `05d8b97558d814b5a9a73857f900ab2718e2bf4c` | data.js, worktime.js |
+| [js/maintfp.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/maintfp.js) | 334 | `1b1674c372bcb97264eadf6d338c5507a11a0013` | hubprefs.js |
+| [js/maple.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/maple.js) | 138 | `293a91641a802987e3cfcf04e72f728ac8834a5d` | data.js, fo1openings.js, mapleaccess.js, sim.js, unitnumbering.js |
+| [js/mapleaccess.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/mapleaccess.js) | 194 | `e45a011ae29d2e1f2bb29dd7992f668626651266` | data.js, frontage.js |
+| [js/mgmtviews.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/mgmtviews.js) | 128 | `2e154fea327d332f62490aa313a8c833dc64819b` | dailyops.js, sim.js, walks.js |
+| [js/miniature.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/miniature.js) | 156 | `01b0b0c48ee12b37c516e5c9afb45d574ffa1bf4` | — |
+| [js/moveout.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/moveout.js) | 257 | `c43370387e5596ad0ac2fbb5649a540c3dcfe367` | data.js, worktime.js |
+| [js/moveoutfp.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/moveoutfp.js) | 574 | `1a53346ae8016c5d30933a629b76511fcf7dbb71` | hubprefs.js, unitface.js |
+| [js/moveoutplay.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/moveoutplay.js) | 137 | `f6dd6f45e85f3ff9a78d15bee913c002d86944f9` | — |
+| [js/moving.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/moving.js) | 168 | `21d3bd0dd056f138a8186f2196bc44dd4a99775b` | connection.js, customeraccounts.js, data.js, delegation.js, lostkey.js, maint.js, packing.js, scenariorules.js, workreport.js, worktime.js |
+| [js/movingview.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/movingview.js) | 175 | `04b7b03a6575e5fda490897503f4f7efc38eabe2` | moving.js, packing.js, stories.js |
+| [js/newscenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/newscenarios.js) | 167 | `b1d7d05cc4a1bf698d1ed3cf65950b1d3274fbed` | customeraccounts.js, data.js, fo1openings.js, harborview.js, harborviewsite.js, kitsites.js, scenariokit.js, sim.js |
+| [js/newscenarioui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/newscenarioui.js) | 41 | `0208246d11ffddfa88c18fd517b58f7ce98d2d74` | scenariorules.js |
+| [js/officeexpansion.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/officeexpansion.js) | 53 | `d509194d18a14003eb30588121d27966467b5777` | — |
+| [js/officepanel.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/officepanel.js) | 44 | `918ca1ce0d5747244321161b72c7aa892beaaa4f` | adminwork.js, data.js, worktime.js |
+| [js/openhouse.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/openhouse.js) | 195 | `24bea6e7f84f0a9223ba908b5048ea598c6f5ca6` | data.js |
+| [js/openingguide.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/openingguide.js) | 194 | `7d3867ddeb3708fb132cc3891f512477c2f9cc8d` | data.js, mapleaccess.js, securityline.js |
+| [js/packing.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/packing.js) | 63 | `bfbefc44b2bc5258faf3fa3ce0089558049e8827` | — |
+| [js/performance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/performance.js) | 34 | `f394e915e86996a660d6596966d102165a9fca68` | — |
+| [js/placeableops.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/placeableops.js) | 77 | `74968452f6a11e9bf65f7bbdc65fad1ba1eadcef` | gateaccess.js, mapleaccess.js, removal.js, securityline.js |
+| [js/portfolio.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/portfolio.js) | 341 | `46d16bd0cb44ec04d448b2463aedaa595a8a3df8` | career.js, careeropportunity.js, economics.js, finance.js, growthreview.js, propertysales.js, reinvestment.js, reporting.js |
+| [js/post.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/post.js) | 135 | `3c6e2afffda8a08214ed13d7e883ba339d095636` | — |
+| [js/premium.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/premium.js) | 2196 | `5277cfe4aac830b8fd5fa4a8876cd608daa4b507` | data.js, premiumassets.js, premiumtex.js |
+| [js/premiumassets.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/premiumassets.js) | 490 | `f2f309963f2b7ca3e0d563a2c16f509dea4f80b1` | vehiclegeometry.js |
+| [js/premiumtex.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/premiumtex.js) | 125 | `04591dd3494238c92631726caf9185e209bed09c` | — |
+| [js/presentprefs.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/presentprefs.js) | 25 | `2d781e1112995143a21166cb3bee24dfb6df1b53` | — |
+| [js/pricingguidance.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/pricingguidance.js) | 44 | `0ceaeff2fdcab861161f7c07d646aeef71d385b3` | data.js, reporting.js |
+| [js/pricingpolicy.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/pricingpolicy.js) | 292 | `21d7de7ee7a95ff76fe4b8ba0cc2affb75bf7cd8` | adminwork.js, career.js, data.js, delegation.js, reporting.js |
+| [js/pricingpolicyui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/pricingpolicyui.js) | 163 | `bca3ef6445e29835a7f788dc96e144d85b76a976` | pricingpolicy.js |
+| [js/progression.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/progression.js) | 101 | `407dab44437493b85697c560bf026498ecee312b` | career.js, comeback.js |
+| [js/propertyprojects.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/propertyprojects.js) | 83 | `972d888d3793980c2a7cf3accb1554fd349df8ac` | comeback.js, economics.js |
+| [js/propertysales.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/propertysales.js) | 265 | `33216495abaa191d592c2e4f6115076eac254a70` | adminwork.js, finance.js |
+| [js/redevelopment-buildout.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/redevelopment-buildout.js) | 199 | `ce026ec8e9545da9384cf5e276b3baac66dc0cf6` | customeraccounts.js, data.js, sim.js |
+| [js/redevelopment-frontage.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/redevelopment-frontage.js) | 72 | `196f3aede0411683399ff7799739e2098e10492c` | data.js |
+| [js/redevelopment-portfolio.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/redevelopment-portfolio.js) | 181 | `7ceb53fe0dfceb115ba5d85decbeb38da4178402` | data.js |
+| [js/redevelopment-yards.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/redevelopment-yards.js) | 80 | `8c7c24a06db4a2c9a01839bdb95df7db815bb1ee` | data.js |
+| [js/regulations.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/regulations.js) | 154 | `15fe0396b6cdbb0c6daeaad64ad1bd2377e2c939` | — |
+| [js/reinvestment.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/reinvestment.js) | 361 | `4e0c90d89a6e75bb5dcd198b80f9ed1cfdf7f246` | careeropportunity.js, data.js, economics.js, finance.js, reporting.js, tutorial.js, unitupgrades.js |
+| [js/releaseguard.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/releaseguard.js) | 30 | `42f038d3836f27bbde3ea9ac612c4188f212e442` | — |
+| [js/removal.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/removal.js) | 145 | `44582f156bb82dcf0db20de1f1bbc54116be0e34` | data.js, gateaccess.js, mapleaccess.js |
+| [js/render.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/render.js) | 2197 | `dd2ef4d965797c5b9a6b76b26c7db70b89c776ce` | comeback.js, data.js, mapleaccess.js, miniature.js, openhouse.js, seasons.js, shopview.js, status.js, unitupgrades.js, walks.js, worksite.js |
+| [js/reporting.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/reporting.js) | 22 | `07c486e921a63eefa6c5c0c82f138646d8030203` | — |
+| [js/rescueoperations.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/rescueoperations.js) | 40 | `bc9282482851d9ea9a3530e2fcca7dd33cba9363` | comeback.js, propertyprojects.js |
+| [js/reservewait.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/reservewait.js) | 125 | `ff93eb18a2f08d9938024d8bc1d403c45e6a574c` | comeback.js, data.js, yardloop.js |
+| [js/retail.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/retail.js) | 1024 | `cbad1bb8bc6eeedf7e08d4dbf412e75c8368d72f` | adminwork.js, data.js, delegation.js, retailvisits.js, shopfloor.js, worktime.js |
+| [js/retailvisits.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/retailvisits.js) | 200 | `abcb6d49f035564956115b9e38d52ee75642e35d` | data.js, retail.js |
+| [js/rhythm.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/rhythm.js) | 252 | `836a13b0907aa49d23d0f441b20a5b5eab324cb0` | moving.js, movingview.js, reservewait.js, stories.js |
+| [js/savearchive.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/savearchive.js) | 77 | `bbb9ef7b206639378785f27bb2edecb78656bd0a` | savegeneration.js |
+| [js/savegeneration.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/savegeneration.js) | 17 | `d708fae51f2e59030f576c9960934d805e3512c8` | — |
+| [js/scenariocatalog.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/scenariocatalog.js) | 164 | `65a5133b509eef53bd6fad291126868a172c9281` | — |
+| [js/scenariokit.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/scenariokit.js) | 203 | `5e9cc58dcf6ba51475f26b06672289b71253dc89` | data.js |
+| [js/scenarioresults.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/scenarioresults.js) | 128 | `33cfd7e8ed48439324b3823051cd9515494ad53e` | comeback.js, scenariokit.js |
+| [js/scenarioresultsui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/scenarioresultsui.js) | 76 | `989135934580e3a0d8d4d370eb60c8653a5539d3` | progression.js, scenarioresults.js |
+| [js/scenariorules.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/scenariorules.js) | 95 | `f010260db582764fa0143dd13d51da766c96de3b` | data.js |
+| [js/scenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/scenarios.js) | 298 | `3167e12628cd323c9c9167d1e1953044e1692166` | cedarcreek.js, comeback.js, customeraccounts.js, data.js, fo1openings.js, harborview.js, kitscenarios.js, maple.js, newscenarios.js, redevelopment-buildout.js, sim.js, unitnumbering.js |
+| [js/scenarioselectui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/scenarioselectui.js) | 99 | `f348af276037828f607c30a61761acdfc6919c30` | kitui.js, scenariocatalog.js, scenarioresults.js, scenarios.js |
+| [js/sdk-frontage.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/sdk-frontage.js) | 15 | `75436ddd8c21cb5225a19d25a10571181e123184` | data.js |
+| [js/sdk-layout.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/sdk-layout.js) | 158 | `53bf8c9ed9a24234e39b6e4ca34dd0e1d0607147` | data.js, fo1replay.js, security.js, sim.js |
+| [js/sdk-scenarios.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/sdk-scenarios.js) | 146 | `320691a25ea317a5c5de4c234fedee7c42b6faa2` | customeraccounts.js, data.js, fo1catalogue.js, kitscenarios.js, scenarios.js, sdk-layout.js, sim.js |
+| [js/seasons.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/seasons.js) | 295 | `cd60862bc6ca04ac4488dc97236b7ee3f886b7e4` | — |
+| [js/security.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/security.js) | 454 | `134e9dc380d70bad4c248a8da00fe2a85ce29862` | data.js, securityline.js, vehiclegeometry.js |
+| [js/securityline.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/securityline.js) | 183 | `6540697727b912655e19926695177a9d047ce0ce` | data.js |
+| [js/shopfloor.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/shopfloor.js) | 128 | `b63a2d994fba87523e153834eadb823052ab5149` | — |
+| [js/shopui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/shopui.js) | 246 | `2bbd2efab5901b04096a3973883b7cfbc9e7bc5f` | data.js, economics.js, retail.js, retailvisits.js, shopfloor.js, worktime.js |
+| [js/shopview.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/shopview.js) | 228 | `ab8faf786ec4a3abe3c94017e2919917a0c9aeab` | retail.js, shopfloor.js |
+| [js/showcase.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/showcase.js) | 481 | `dd571109521f4a7bbacf9e52dcc1fba135a85b29` | bannerplace.js, data.js, fx.js, post.js, sim.js, tutorial.js, ui.js, yardloop.js |
+| [js/sim.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/sim.js) | 5079 | `81fc6ca298ffc14e15335070e2aa8c9cc79b46a7` | adminwork.js, careerscale.js, climateavailability.js, comeback.js, companygoals.js, complaints.js, connection.js, customeraccounts.js, dailyops.js, data.js, delegation.js, economics.js, finance.js, frontage.js, gateaccess.js, gp11mgmt.js, hub.js, investmentresults.js, leasingconsult.js, lostkey.js, maint.js, mapleaccess.js, moveout.js, moving.js, officeexpansion.js, openingguide.js, placeableops.js, pricingpolicy.js, propertyprojects.js, propertysales.js, reinvestment.js, removal.js, reporting.js, rescueoperations.js, retail.js, retailvisits.js, savegeneration.js, scenariokit.js, scenarioresults.js, scenariorules.js, seasons.js, security.js, securityline.js, supplies.js, tenantcare.js, tutorial.js, unitnumbering.js, unitupgrades.js, upperfloor.js, vertical.js, walks.js, welcome.js, workreport.js, worktime.js, yardloop.js |
+| [js/simulation-worker.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/simulation-worker.js) | 11 | `23578370eff73209635145549818e9bf657cedef` | sdk-scenarios.js |
+| [js/startup.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/startup.js) | 23 | `e23a376f07303628a1484d9ff116236b366d900a` | — |
+| [js/status.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/status.js) | 27 | `21ea353232e937d7414aeb8e4264a820d11eb16b` | data.js |
+| [js/stories.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/stories.js) | 156 | `2b450cf71160eb8ad1a16682218cf5e960e62cea` | comeback.js, connection.js |
+| [js/supplies.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/supplies.js) | 52 | `41edaa1c882514691daa95b3a4095a4806313baa` | data.js, finance.js |
+| [js/sustainablegrowth.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/sustainablegrowth.js) | 36 | `fc5b80cccd1f461f52c1425382a8669f0e3113a5` | careerscale.js, finance.js |
+| [js/tenantcare.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/tenantcare.js) | 144 | `6ec450c01aa4a3f03ad5ad754d49aaa5b0ed4047` | customeraccounts.js, dailyops.js |
+| [js/tutorial.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/tutorial.js) | 811 | `67cd702dff239b3f6ec1afbed5ea599ae1cbf9bf` | blueprint.js, career.js, data.js, economics.js, finance.js, investmentprogress.js, investmentresults.js, mapleaccess.js, unitnumbering.js |
+| [js/ui.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/ui.js) | 6692 | `5d5b6fe6294d2accf7c547eb02decb7f172bfd23` | adminwork.js, blueprint.js, borrowsettle.js, captions.js, career.js, careerhud.js, careeropportunity.js, careerrecord.js, careerscale.js, cedarcreek.js, climateavailability.js, comeback.js, companygoals.js, complaints.js, connection.js, dailyops.js, data.js, developmentfunding.js, developmentstages.js, economics.js, feedbackcopy.js, finance.js, flow.js, gp11mgmt.js, growthreview.js, handbook.js, harborview.js, hub.js, hubplay.js, hubprefs.js, hvacdecision.js, inspectionpresentation.js, investmentprogress.js, kitui.js, leasingconsult.js, lockfp.js, lostkey.js, maint.js, maintfp.js, mgmtviews.js, moveout.js, moveoutfp.js, moveoutplay.js, moving.js, movingview.js, newscenarioui.js, officeexpansion.js, officepanel.js, openingguide.js, portfolio.js, presentprefs.js, pricingguidance.js, pricingpolicy.js, pricingpolicyui.js, progression.js, propertyprojects.js, propertysales.js, reinvestment.js, removal.js, reporting.js, rescueoperations.js, reservewait.js, retail.js, rhythm.js, scenariokit.js, scenarioresults.js, scenarioresultsui.js, scenarios.js, scenarioselectui.js, seasons.js, security.js, securityline.js, shopui.js, sim.js, status.js, stories.js, supplies.js, sustainablegrowth.js, tenantcare.js, tutorial.js, unitupgrades.js, upperfloor.js, vertical.js, walks.js, welcome.js, welcomeview.js, workreport.js, worksite.js, worktime.js, yardinfill.js, yardloop.js |
+| [js/unitface.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/unitface.js) | 8 | `08890f4d1380a63d3e60b55e808bbe7b014fe482` | — |
+| [js/unitnumbering.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/unitnumbering.js) | 107 | `168be8a112b47dc95d5d0539db4d53e294a42e09` | — |
+| [js/unitupgrades.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/unitupgrades.js) | 160 | `94c9a1ed6239daf1ebfca8a356856daf4e62cb95` | data.js |
+| [js/upperfloor.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/upperfloor.js) | 35 | `1b5936a516e3d1f0ce484691432a195f00ec638b` | data.js |
+| [js/vehiclegeometry.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/vehiclegeometry.js) | 27 | `eea10b825f00e0d43e28e6753a23f200c9aa7f36` | — |
+| [js/version.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/version.js) | 49 | `f6c9eb119a58161b21ce2247f860526c836cf0c6` | build-stamp.js |
+| [js/vertical.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/vertical.js) | 173 | `9de4ffc1e38de50e64243ce4a5ab274d9114da31` | data.js, investmentresults.js, unitnumbering.js |
+| [js/walks.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/walks.js) | 201 | `68d971fefe7ac6fa09f889758e25100db1abe864` | data.js, mapleaccess.js, workreport.js, worktime.js |
+| [js/welcome.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/welcome.js) | 127 | `2c5b24a1fec11eedfd0fccf23a4f383d425e4230` | data.js, delegation.js, lostkey.js, maint.js, unitface.js, workreport.js, worktime.js |
+| [js/welcomeview.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/welcomeview.js) | 98 | `2671f4fa2f14ae1a8d5814b81582f50fe12734c8` | data.js, sim.js, welcome.js |
+| [js/workreport.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/workreport.js) | 65 | `0cf7eceb014eee9caff692e8e55c2e0915e83ab6` | data.js, worktime.js |
+| [js/worksite.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/worksite.js) | 68 | `7f695c931e69003aa031d8b219a0fd8e0d6e4d8d` | investmentresults.js, status.js |
+| [js/worktime.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/worktime.js) | 14 | `6513698e790e20f10a58aa79eaef8d5407d1e52d` | — |
+| [js/yardinfill.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/yardinfill.js) | 32 | `ad4b8e30e07ae979988f8c3e09e711c8c07c2380` | comeback.js |
+| [js/yardloop.js](https://github.com/EezzyE88/self-storage-tycoon-js/blob/e61b16db6c2b93391275836e05f29f2d8faf71cd/js/yardloop.js) | 120 | `48d742fdfdd41b5121e40fbe7bb601ae8780c06e` | comeback.js, data.js, propertyprojects.js, reporting.js |

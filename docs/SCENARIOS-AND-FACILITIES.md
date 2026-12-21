@@ -1,6 +1,11 @@
 # Playable scenarios and facility catalogue
 
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
+
+## Current-source reconciliation
+Historical scenario atlas remains a seed-specific sample, not a newly reproduced start-state catalogue. Current simulation uses four-minute days and newer presentation, tenant and construction mechanics. No claim that every historical start/goal value was revalidated.
+
+The sections below retain DOC-02 source-pinned design and numeric evidence where not explicitly updated. Historical values and older scope statements must not override this current-source note or exact code.
 
 ## Authoritative selection
 The public catalogue's order and guidance come from `scenariocatalog.js`; actual playable goals come from `PLAYABLE_SCENARIOS` and the specific constructors. `fo1catalogue.js` routes Go Vertical and Climate Boom to `redevelopment-buildout.js`. Do not use superseded `SCENARIOS` definitions for those two or for unified Turnaround's rent target. Starting facts below are the selection catalogue's standard reference, not every seed's exact starting state.

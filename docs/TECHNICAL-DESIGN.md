@@ -1,6 +1,11 @@
 # Technical design and architecture
 
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
+
+## Current-source reconciliation
+Current source keeps the JavaScript/Three.js engine and authoritative Sim. `rhythm.js` guards minute advancement, `flow.js` handles path tracing and session-only adaptive yard pacing, `stories.js` and customer accounts support persistent relationship goals, `worksite.js` draws stage-aware progress and `sim.js` validates customer routes. Current-version save generation remains sst-redevelopment-1; exact envelope remains source-defined in main.js. See [current module index](MODULE-INVENTORY.md).
+
+The sections below retain DOC-02 source-pinned design and numeric evidence where not explicitly updated. Historical values and older scope statements must not override this current-source note or exact code.
 
 ## Deployment architecture
 Static JavaScript ES modules, HTML/CSS, vendored Three.js through import map, WebAudio and browser persistence. No mandatory production server or compile-to-play dependency; Pages build tool stamps exact source. `index.html` creates `canvas#view`, `#bubbles`, `#ui` and portrait rotation alert. `main.js` imports simulation, renderer, UI, audio, startup/release guard, saves and content factories. GP-11/GP-12 guidance lives principally in `gp11mgmt.js` and `upperfloor.js`; Activity Hub registry and settlement contracts live in `hub.js`, first-person presentation in `hubplay.js`, move-out settlement/reward logic in `moveout.js`, and immersive MG-01 presentation in `moveoutfp.js`. `server/save_server.py` and cloud module exist; do not assume server is required for Pages or claim cloud service availability. `manifest.webmanifest` and icons present. Avoid inventing a service worker or PWA offline guarantee.

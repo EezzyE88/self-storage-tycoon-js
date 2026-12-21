@@ -1,6 +1,11 @@
 # Construction, operations and service mechanics
 
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
+
+## Current-source reconciliation
+Flow provides connected lane/walkway drawing and row preview; Ownership adds existing-aisle survey, local investment records and stage-aware worksites. Covered loading influences rainy-day customer routing and porter work. Cart selection evaluates complete foot/freight-legal circuits and return to home; existing job priority and settlement are protected. See [Ownership systems](OWNERSHIP-SYSTEMS.md).
+
+The sections below retain DOC-02 source-pinned design and numeric evidence where not explicitly updated. Historical values and older scope statements must not override this current-source note or exact code.
 
 ## Layout and construction
 Source-confirmed parcel dimensions 8–80 cells in each direction; 5 ft per cell. `newState` adds four columns and six rows for context, so the simulation grid is not identical to the buildable parcel. Five floors are supported (`vertical.js`); vertical expansion uses serializable staged construction plans, structural reinforcement when needed, structure, fit-out, shaft/landing and service test. Quote stamps prevent committing a changed plan; cancellation becomes locked after structural completion. Earlier cancellation: full undo within 30 game minutes at stage zero; otherwise the refund excludes a 40% penalty on unbuilt work and any work in progress, and paid reinforcement stays with the building (`vertical.js` verticalRefund).
@@ -31,7 +36,7 @@ GP-11 presents at most three optional "Decisions to consider," grounded in the p
 GP-12 gives those decisions a lifecycle. "Not now" rests a decision for 30 days, sooner on material change. Acting on the underlying decision is recognized and rests it. Monthly notices count only newly appearing decisions. Elevator-wait measurement is fairer across all cabs and the current queue; scenario thresholds were not changed by that measurement correction.
 
 ## Activity Hub and first-person work (released)
-The Activity Hub registers all 25 catalogue IDs. Only MG-01 Move-Out Turnaround and MG-10 Cart Roundup are live; the other 23 remain planned and must not be described as implemented. A live activity requires a genuine available simulation job. The Owner claims it exclusively, standard Owner hours are booked exactly as Send Owner, Leave returns the job and refunds hours, claims do not survive reload, and completion settles exactly once through the normal task path. The Hub creates no separate money, rent, reputation, RNG or Pause economy except the approved MG-01 cleanliness reward below.
+The Activity Hub registers all 25 catalogue IDs. 14 live catalogue IDs: MG-01/02/03/04/06/07/08/09/10/13/14/15/17/22; 11 planned: MG-05/11/12/16/18/19/20/21/23/24/25. A live activity requires a genuine available simulation job. The Owner claims it exclusively, standard Owner hours are booked exactly as Send Owner, Leave returns the job and refunds hours, claims do not survive reload, and completion settles exactly once through the normal task path. The Hub creates no separate money, rent, reputation, RNG or Pause economy except the approved MG-01 cleanliness reward below.
 
 MG-HUB-1 established drag-look, virtual stick, tap-to-move, Guide, Run, Stop, elevators, stairs, wall sliding, free exploration, Pause veil with held clock, and restoration of the prior camera, floor and selection. MG-10 uses a real stranded or damaged cart job: walk to the cart in first person and push it to its corral; settlement matches Porter or Owner return.
 

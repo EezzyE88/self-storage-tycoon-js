@@ -1,6 +1,11 @@
 # Economy, financing and career progression
 
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
+
+## Current-source reconciliation
+Recurring customers may request an additional unit with explicit offers, office delegation or deferral; each signed rental creates its own billing obligations and a durable career milestone. Local investment views show actual construction and rent outcomes, not synthetic revenue. Existing 750 construction and lease ambitions remain separate from stories and small-unit goals. Long-term balance is unverified. See [Ownership systems](OWNERSHIP-SYSTEMS.md).
+
+The sections below retain DOC-02 source-pinned design and numeric evidence where not explicitly updated. Historical values and older scope statements must not override this current-source note or exact code.
 
 ## Financial model
 `finance.js` is pure schedules/projections with no RNG, DOM or mutation except the explicitly named cash-record routine. Financial processing occurs at 7 AM. Routine daily forecast = property daily OPEX + staff wages + rounded revolving credit interest (balance × .0004) + applicable extra daily expense. `committed` totals accrued OPEX, payroll, interest. Recommended reserve = $500 + next 14 financial days of routine obligations + scheduled term payments in that interval. `position` reports cash after proposed spend, committed bills, reserve, available = cash − bills − reserve, and netLiquid = cash − bills − revolving loan balance. Do not confuse that last field with all-debt net worth.

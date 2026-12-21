@@ -1,5 +1,5 @@
 # Integration and release history
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
 
 ## GP-01 to MG-HUB-2 (exact release identities)
 GP-01 through GP-10 identities were observed in DOC-01 r2. DOC-02 added DOC-01 integration, GP-11, GP-12, MG-HUB-1 and MG-HUB-2 from exact Git ancestry, remote review-branch identities and retained release records. Gate counts are recorded release evidence, not rerun for documentation.
@@ -58,3 +58,33 @@ Verified by `git merge-base --is-ancestor` against `cef8ccb` in DOC-01 and, wher
 | `b7a5618`, `eec7354`, `944ce8f`, `d42fc89`, `c6941d9`, `f8a5d05`, `2b680b3` | Older review candidates, not in master | Remote review/thread branches (observed) |
 
 Historical records in the repository and project files remain the authority for each unit's acceptance; this table only reconciles identity and ancestry.
+
+## Post-DOC-02 ancestry and release reconciliation (December 20)
+
+All listed commits are ancestors of exact e61b16d, verified by Git. Ancestry is not independent verification of each historical deployment or acceptance.
+
+| Milestone | Exact source |
+|---|---|
+| MG-HUB-3 | [`721c7a4`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/721c7a4f039754dbf1d70df3bae214b3545c5fa5) |
+| MG-HUB-4 | [`58f860e`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/58f860e98441cb5ec3b535c3a5da5cfc9ba39b09) |
+| Magnate Summit | [`5b15471`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/5b1547178e830dde342b95dd92cb9cf01b4e1313) |
+| Leasing | [`59d6f2b`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/59d6f2b9eda6685bf9a38aa370939904e1602096) |
+| Retention | [`5776fbd`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/5776fbd01c86decb5c0dc140b3492021bddb94e9) |
+| Moving | [`ef57807`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/ef578079f9a9d36cadbeb96968ba58ef71940900) |
+| Welcoming | [`6bad1bb`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/6bad1bb12ff977ec91e0412bcc60b2fa4effa3f8) |
+| Hygiene | [`1e3e62d`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/1e3e62df2828130c70ab915b1689c37b3de589d7) |
+| Prior GP-FINAL | [`2ab7117`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/2ab711740369986573ec6aec14e98f4ebaed8aba) |
+| Premium Miniature R8 | [`e3d735e`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/e3d735e842ff39c3e223bd0fc222dd5ae22cb050) |
+| Human Connection | [`462cfbd`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/462cfbdc62789ac554a43d46bf93dff21375e083) |
+| Time | [`f78466d`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/f78466dc3b3c951eeefcd438cb466dd478dcfe6a) |
+| Coherence | [`5894607`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/5894607b88e1b2f8d3c96f5ff09f34c7ee7421d2) |
+| Refinement | [`c7c74aa`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/c7c74aa8627fe3c0ba1f857311500dc62c376f4f) |
+| Flow | [`57d081e`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/57d081e4cdbc9c7da763c03e82cea9c91b4b8350) |
+| Growing Together | [`5801fae`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/5801faef62a0cac7d0e3d7538f6e7bc02fdc42c7) |
+| Making Room | [`189cafd`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/189cafda4707b658df9b6686683022348d7a2ba3) |
+| From the Ground Up | [`aa56926`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/aa569261d3181c98e5d0b94b44d983cfc65b98ff) |
+| Covered Loading Courts | [`215edcc`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/215edcce257fc4445866c2538c299c6d190deeb9) |
+| Connected Journeys production source | [`7c86f9f`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/7c86f9f1d81fb8e1b6afab573df024d9bbad976d) |
+| Connected Journeys qualified successor | [`e61b16d`](https://github.com/EezzyE88/self-storage-tycoon-js/commit/e61b16db6c2b93391275836e05f29f2d8faf71cd) |
+
+Exact current release: Pages run [50712748837](https://github.com/EezzyE88/self-storage-tycoon-js/actions/runs/50712748837), 274/274 gate, build and deploy PASS, 6/6 checked served files. No final acceptance; see E-OWN-02.

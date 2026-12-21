@@ -4,6 +4,8 @@
 
 DOC-01 constructed each public scenario with `catalogueScenario(id, 12345, false)` from `js/fo1catalogue.js` in Node at `cef8ccb`. DOC-02 source-checked the post-DOC-01 scenario diff: GP-12 changed catalogue/results wording and elevator-wait measurement, while scenario starting values, goals, deadlines and failure rules in this atlas were not changed. DOC-02 therefore updates the source pin without claiming a new catalogue execution. Definitions are `PLAYABLE_SCENARIOS` from `js/scenarios.js` (the unified/playable set, including the Turnaround rent override and the Vertical/Climate buildout definitions). Seed 12345 is one deterministic sample: variable-start scenarios (Campus, Ironworks, Harborview, Vertical, Climate) and kit scenarios (Grand Opening, Chain, Storm) can start differently on other seeds. Grid W×H includes the 4-column/6-row context margin; the parcel box is the buildable area.
 
+> **December 20, 2026 reconciliation:** Scenario definitions files fo1catalogue.js, scenarios.js and scenariocatalog.js have no diff from e29da8c to e61b16d; that does not prove constructed sample state is unchanged because shared Sim and other modules evolved. The table remains the prior seed-specific result; no regeneration or replay claimed.
+
 ## Starting state at seed 12345
 
 | Scenario | Market | Grid W×H | Parcel cells | Cash | Units | Leased | Term debt | Staff |
@@ -93,4 +95,3 @@ DOC-01 constructed each public scenario with `catalogueScenario(id, 12345, false
 - Goals (label; evaluator key and threshold field `v`, whose direction and meaning the evaluator defines, e.g. `elevWait` v=6 means under 6 minutes and `upperRoll`/`yardRoll` v=0 are computed targets): Tenant satisfaction at least 72% (`sat`, v=0.72); Occupancy at least 88% (`occ`, v=0.88); All storm-damaged units repaired (`stormOpen`, v=1); Lights, cameras and gate working (`equipOk`, v=0.95); Cash after bills and debt at least $6,000 (`netLiquid`, v=6000)
 - Fail rule: `{"cashBelow": -5000, "cashDays": 14}` — "Tenant satisfaction under 55% for 10 days, or cash after bills and debt below -$5,000 for 14 days, ends the run."
 - Each run (catalogue text): Same layout every run; storm days and strength, and the starting tenants, change.
-

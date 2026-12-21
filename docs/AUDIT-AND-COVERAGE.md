@@ -1,12 +1,17 @@
 # Documentation audit and coverage register
 
-**DOC-02 incremental reconciliation | December 12, 2026 | released source `e29da8cceb7f4d9ab7af3e31590b46da569cb589` (MG-HUB-2 released and closed; tree `19c71efe7be6461d2492efeece498852e96d4da1`) | documentation-only successor; no gameplay, acceptance, HOLD, push, merge or deployment change.**
+**Ownership documentation reconciliation | December 20, 2026 | gameplay baseline `e61b16db6c2b93391275836e05f29f2d8faf71cd` | tree `ba91d683532f84bf24753a28f76abc0963ab8641` | documentation-only, not integrated.**
 
-## What changed since revision 1
-## DOC-02 coverage addendum
+## Ownership reconciliation coverage (December 20, 2026)
+- Exact `e61b16db6c2b93391275836e05f29f2d8faf71cd` source, 643-commit ancestry, current Activity Hub registry, time constants, Ownership implementation areas, manifest and module import inventory reviewed.
+- Current orientation, roadmap, governance, integration/recovery, systems/QA references and current domain supplements reconciled. Prior orientation archived verbatim. Historical numerical tables, seed atlas, detailed save-field index and historical workflow census remain source/date-pinned; not freshly regenerated. Native manifest and commit lineage were regenerated from exact source.
+- Retained E-OWN-01/02 archives hashed and current release record inspected. No gameplay, qualification, HOLD or acceptance change. Physical device not tested; bug sweep not evaluated.
+- Final pass verified living-document links, archive blob identity, current profile IDs/counts, exact source and documentation-only diff; no regression rerun or deployment.
+
+## Historical DOC-02 coverage addendum (December 12, 2026)
 DOC-02 reconciled living documentation against released `e29da8cceb7f4d9ab7af3e31590b46da569cb589` using exact Git ancestry, remote branch identities, the live build stamp, source inspection and the verified continuation starter cited as E-06 through E-13. The DOC-01 audit below is preserved as the historical `cef8ccb` record; its counts and package statements are not current where this addendum or another living document supersedes them.
 
-Current DOC-02 coverage:
+Recorded DOC-02 coverage at e29da8c (historical):
 - Status, handoff, overview, roadmap, integration history, recovery index and decisions/HOLD annotations updated for GP-11, GP-12, MG-HUB-1, MG-HUB-2, PX-REVIEW and DOC-02.
 - Game design, systems register, mechanics, economy/progression, numerical specification, scenarios/facilities, technical design, test maintenance and GDD crosswalk updated for released behavior and evidence limits.
 - Module inventory regenerated: 127 modules, 31,902 lines, 418 internal import edges.
