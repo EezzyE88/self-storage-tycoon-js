@@ -25,7 +25,12 @@ function command(sim,a){
  if(['none','inside','outside','both'].includes(a.lighting))c.lighting=a.lighting;
  if(Array.isArray(a.dir)&&a.dir.length===2&&a.dir.every(Number.isInteger))c.dir=a.dir.slice();
  if(['x','y'].includes(a.axis))c.axis=a.axis;
- if(Array.isArray(a.trace)&&a.trace.length<=6400&&a.trace.every(p=>Number.isInteger(p?.x)&&Number.isInteger(p?.y)&&sim.inParcel(p.x,p.y)))c.trace=a.trace.map(({x,y})=>({x,y}));
+ // A traced component is indivisible: never silently turn a partly out-of-bounds
+ // trace into the endpoint rectangle when moving, copying, editing or projecting.
+ if(a.trace!=null){
+  if(!Array.isArray(a.trace)||a.trace.length>6400||!a.trace.every(p=>Number.isInteger(p?.x)&&Number.isInteger(p?.y)&&sim.inParcel(p.x,p.y)))return null;
+  c.trace=a.trace.map(({x,y})=>({x,y}));
+ }
  return c;
 }
 export function setLivingIdentity(sim,name,finish){
@@ -51,7 +56,9 @@ export function relocateLivingItem(sim,i,x,y,copy=false){
  const dx=x-c.a.x,dy=y-c.a.y;
  if(!copy&&!dx&&!dy)return {ok:true};
  const shift=p=>({x:p.x+dx,y:p.y+dy});
- return editLivingPlan(sim,{...c,a:shift(c.a),b:shift(c.b),...(c.trace?{trace:c.trace.map(shift)}:{})},copy?null:i);
+ const moved={...c,a:shift(c.a),b:shift(c.b),...(c.trace?{trace:c.trace.map(shift)}:{})};
+ if(![moved.a,moved.b,...(moved.trace||[])].every(p=>sim.inParcel(p.x,p.y)))return refuse('Every tile of the component must stay inside the parcel.');
+ return editLivingPlan(sim,moved,copy?null:i);
 }
 export function translateLivingItem(sim,i,dx,dy){
  if(!livingEligible(sim)||!Number.isInteger(i)||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return refuse('Choose a direction.');

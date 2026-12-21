@@ -7,8 +7,8 @@
       {
         "id": "tlivingspatial",
         "command": ["@node", "tests/headless/tlivingspatial.mjs"],
-        "completion": "PASS spatial copy and move preserve whole geometry, boundaries, alternative isolation, undo and ordinary live state",
-        "minimum_pass_lines": 1,
+        "completion": "PASS partly out-of-parcel bent trace refuses move and copy without altering original or history",
+        "minimum_pass_lines": 2,
         "timeout": 30,
         "evidence": "Whole-shape move and copy, traced geometry, boundary rejection, undo, distinct alternatives and no live-state mutation."
       },

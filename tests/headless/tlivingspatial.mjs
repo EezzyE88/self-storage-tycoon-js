@@ -24,3 +24,18 @@ assert(relocateLivingItem(sim,0,13,12).ok);assert.deepEqual(book.alternatives[1]
 assert.deepEqual(a.commands,[canonical]);
 assert.equal(original(),pre);
 console.log('PASS spatial copy and move preserve whole geometry, boundaries, alternative isolation, undo and ordinary live state');
+
+// Endpoints can remain inside while a bent trace crosses the parcel boundary.
+const edge=Array.from({length:sim.s.W},(_,x)=>x).find(x=>sim.inParcel(x,10));
+const bend={tool:'walk',f:0,a:{x:edge+2,y:10},b:{x:edge+3,y:10},trace:[{x:edge+2,y:10},{x:edge+1,y:10},{x:edge+1,y:11},{x:edge+2,y:11},{x:edge+3,y:11},{x:edge+3,y:10}]};
+assert(editLivingPlan(sim,bend).ok);
+const saved=structuredClone(book.alternatives[1]);
+for(const copy of [false,true]){
+ const moved=relocateLivingItem(sim,1,edge,10,copy);
+ assert(!moved.ok);assert.match(moved.msg,/Every tile/);
+ assert.deepEqual(book.alternatives[1],saved);
+}
+assert(!editLivingPlan(sim,{...bend,trace:[...bend.trace,{x:edge-1,y:10}]}).ok);
+assert.deepEqual(book.alternatives[1],saved);
+assert.equal(original(),pre);
+console.log('PASS partly out-of-parcel bent trace refuses move and copy without altering original or history');
