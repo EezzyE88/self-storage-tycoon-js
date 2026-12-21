@@ -22,9 +22,9 @@ const fixture=await page.evaluate(async()=>{
  const args=existingBankRow(sim,{x:28,y:17},'10x10',2);if(!args)throw Error('No bank');
  const q=sim.plan(args),cash=sim.s.cash,r=sim.dispatch({type:'build',...args});if(!r.ok)throw Error(r.msg);
  const ids=sim.s.orders.find(o=>o.id===r.order).objs.filter(id=>sim.s.objects[id].type==='unit'),u=sim.s.objects[ids[0]];
- const g=__game;sim.s.speed=0;g.company={props:[{name:'Ownership Storage',sim}],active:0,feed:[]};g.attach(sim,'worksite');
+ const g=__game;sim.s.speed=0;g.company={props:[{name:'Ownership Storage',sim}],active:0,feed:[]};g.attach(sim,'worksite',{cam:{v:1,x:u.x+u.w/2,z:u.y+u.h/2,zoom:2.5,rot:2}});
  g.ui.title=false;g.ui.closeModal();g.ui.setTab(null);g.ui.select(null);g.autoQ=false;g.rend.setQuality(0);g.ui.requestSpeed(0);g.ui.scMin=true;g.ui.tutMin=true;
- g.ui.setView('ext');g.rend.todOverride=12;g.rend.zoom=3.4;g.rend.lookAt(u.x+u.w/2-.5,u.y+u.h/2-.5);g.rend.azimuth=g.rend.targetAz=g.rend.azBase+Math.PI;g.rend.rot=2;g.rend.updateCamera();g.rend.frame(.016);g.ui.update(.016);
+ g.ui.setView('ext');g.rend.todOverride=12;g.rend.zoom=2.5;g.rend.lookAt(u.x+u.w/2-.5,u.y+u.h/2-.5);g.rend.azimuth=g.rend.targetAz=g.rend.azBase+Math.PI;g.rend.rot=2;g.rend.updateCamera();g.rend.frame(.016);g.ui.update(.016);
  return {ids,order:r.order,charge:q.cost,cashBefore:cash,cashAfter:sim.s.cash,minute:sim.s.t};
 });
 assert.equal(fixture.cashAfter,fixture.cashBefore-fixture.charge);
@@ -43,9 +43,12 @@ for(const [name,target,phase] of (label==='before'?[['frame',.48,2]]:[['marked',
  await page.screenshot({path:path.join(out,label+'-'+width+'-'+name+'.png')});
  if(label==='after'&&[2,5].includes(phase)){
    assert(fixture.ids.includes(step.picked),'camera target must be this project');
+   const hit=await page.evaluate(({x,y})=>({tag:document.elementFromPoint(x,y)?.tagName,id:document.elementFromPoint(x,y)?.id,cam:__game.rend.camState(),sel:__game.ui.sel}),step.point);
+   console.log('TOUCH',label,width,name,JSON.stringify({point:step.point,hit}));
+   assert.equal(hit.tag,'CANVAS','touch must reach map');
    await page.touchscreen.tap(step.point.x,step.point.y);
    const locator=page.locator(phase===2?'[data-qa=worksite-phase]':'[data-qa=local-build-outcome]');
-   await locator.waitFor({timeout:15000});
+   try{await locator.waitFor({timeout:15000});}catch(e){await page.screenshot({path:path.join(out,label+'-'+width+'-'+name+'-failed-touch.png')});console.log('AFTER TOUCH',await page.evaluate(()=>({sel:__game.ui.sel,tool:__game.ui.tool,modal:__game.ui.modalOpen(),view:__game.rend.view,body:document.querySelector('#sheet')?.innerText})));throw e;}
    const copy=await locator.innerText();assert(copy.includes(phase===2?'Steel framing':'0 of 2 retained units leased'));
    await page.screenshot({path:path.join(out,label+'-'+width+'-'+name+'-inspector.png')});
    step.copy=copy;
