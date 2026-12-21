@@ -31,7 +31,7 @@ const point=await page.evaluate(()=>{
  const q=g.rend.project(13.5,4.5,0),cell=g.rend.cellAt(q.x,q.y);
  return {x:q.x,y:q.y,cell,safe:g.ui.safeRect(),tool:g.ui.tool};
 });
-assert.deepEqual(point.cell,{x:13,y:4});assert.equal(point.tool,'aisle');
+assert.equal(point.cell.x,13);assert.equal(point.cell.y,4);assert.equal(point.tool,'aisle');
 await page.screenshot({path:path.join(out,width+'-survey.png')});
 await page.touchscreen.tap(point.x,point.y);
 await page.waitForFunction(()=>__game.ui.plan?.status==='valid',{},{timeout:15000});
