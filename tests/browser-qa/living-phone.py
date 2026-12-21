@@ -35,7 +35,8 @@ with sync_playwright() as pw:
   committed=page.evaluate('({cash:__game.sim.s.cash,orders:__game.sim.s.orders.length,records:__game.sim.s.livingPlan.alternatives[0].orders.length})')
   assert committed['cash']<initial['cash'] and committed['orders']==initial['orders']+2 and committed['records']==2,committed
   page.locator('[data-a=livingLocate]').first.tap()
-  page.wait_for_function("document.body.innerText.includes('North Court')")
+  page.locator('[data-a=livingReturn]').wait_for(state="visible")
+  assert "North Court" in page.locator(".living-item").first.inner_text()
   assert page.locator('[data-a=livingReturn]').is_visible()
   page.screenshot(path=str(out/f'{w}-area-construction.png'))
   page.evaluate("""()=>{const g=__game;for(let i=0;i<6000;i++){g.sim.step();g.sim.events.length=0;}g.rend.rebuildStatic();g.ui.renderSheet(true);}""")
