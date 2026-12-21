@@ -6,7 +6,10 @@
     "current": [
       {
         "id": "tlivingspatial",
-        "command": ["@node", "tests/headless/tlivingspatial.mjs"],
+        "command": [
+          "@node",
+          "tests/headless/tlivingspatial.mjs"
+        ],
         "completion": "PASS planner renders boundary refusal in context without hidden toast or simulation mutation",
         "minimum_pass_lines": 3,
         "timeout": 30,
@@ -14,7 +17,10 @@
       },
       {
         "id": "tlivingproperty",
-        "command": ["@node", "tests/headless/tlivingproperty.mjs"],
+        "command": [
+          "@node",
+          "tests/headless/tlivingproperty.mjs"
+        ],
         "completion": "PASS actual completed plan affects rainy-day destination through ordinary customer routing, with unbuilt alternative retained",
         "minimum_pass_lines": 3,
         "timeout": 60,
@@ -22,11 +28,25 @@
       },
       {
         "id": "tlivingplan",
-        "command": ["@node", "tests/headless/tlivingplan.mjs"],
+        "command": [
+          "@node",
+          "tests/headless/tlivingplan.mjs"
+        ],
         "completion": "PASS actual single settlement, stale quote refusal, normal opening, retained alternative, saved draft and Pause",
         "minimum_pass_lines": 2,
         "timeout": 60,
         "evidence": "Career-specific alternative layout journal, pure cloned geometry projection, reversible draft edits, actual phased order settlement, preserved alternative, stale quote refusal, normal opening and reload/Pause."
+      },
+      {
+        "id": "trenovation",
+        "command": [
+          "@node",
+          "tests/headless/trenovation.mjs"
+        ],
+        "completion": "PASS ui\\.js build-dock guard covers A Place of Their Own sheet title",
+        "minimum_pass_lines": 4,
+        "timeout": 30,
+        "evidence": "Selective unit renovation: wear-scaled cost, condition lift, finish identity, ledger/capex accounting, save/load, stale-unit refusal, multi-order cash tracking, and mobile build-dock sheet guard."
       },
       {
         "id": "tbugfix_pass1",

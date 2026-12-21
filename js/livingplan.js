@@ -42,7 +42,7 @@ export function renovationCommand(sim, unitIds, finish) {
  const units = unitIds.map(id => sim.s.objects[id]).filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease);
  if (units.length !== unitIds.length || !units.length) return null;
  // Cost scales with wear: more worn units cost more to restore. Justified by existing condition system.
- const cost = units.reduce((s, u) => s + Math.round(120 + 220 * (1 - (u.cond || 0.75))), 0);
+ const cost = units.reduce((s, u) => s + Math.round(120 + 220 * (1 - (u.cond ?? 0.75))), 0);
  return { type: 'renovate', tool: 'renovate', units: unitIds.slice(), finish, cost, a: {x: units[0].x, y: units[0].y}, b: {x: units[0].x, y: units[0].y}, f: units[0].f || 0 };
 }
 export function setLivingIdentity(sim,name,finish){
@@ -91,8 +91,10 @@ export function projectLiving(sim,alt=null,exclude=null){
  for(const a0 of commands){
   const a=command(shadow,a0);if(!a){rows.push({ok:false,msg:'Unsupported component'});continue;}
   if (a.type === 'renovate') {
-   rows.push({ok:true,cost:a.cost,units:0,label:'Finish renovation',status:'valid',warnings:[],cells:[]});
-   cost += a.cost;
+   const validReno = renovationCommand(shadow, a.units, a.finish);
+   if (!validReno) { rows.push({ok:false,msg:'Selected units must still be operating and vacant.'}); continue; }
+   rows.push({ok:true,cost:validReno.cost,units:0,label:'Finish renovation',status:'valid',warnings:[],cells:[]});
+   cost += validReno.cost;
    continue;
   }
   const r=shadow.plan(a);
@@ -130,7 +132,11 @@ export function projectLiving(sim,alt=null,exclude=null){
 // magically completed prerequisites. Default is one; a player may review up to eight.
 function quoteOne(sim,clean){
  if (clean?.type === 'renovate') {
-  return {command:clean,status:'valid',cost:clean.cost,reason:null,label:'Finish renovation · ' + clean.units.length + ' units',signature:JSON.stringify(clean),upgradeStamp:null};
+  const fresh = renovationCommand(sim, clean.units, clean.finish);
+  const count = clean.units?.length || 0;
+  const label = 'Finish renovation · ' + count + (count === 1 ? ' unit' : ' units');
+  if (!fresh) return {command:clean,status:'invalid',cost:clean.cost||0,reason:'Selected units must still be operating and vacant.',label,signature:null,upgradeStamp:null};
+  return {command:fresh,status:'valid',cost:fresh.cost,reason:null,label,signature:JSON.stringify(fresh),upgradeStamp:null};
  }
  const p=sim.plan(clean),cost=Number.isFinite(p.cost)?sim.payable(p,clean).total:0;
  return {command:clean,status:p.status,cost,reason:p.reasons?.[0],label:p.label,signature:JSON.stringify([clean,p.status,cost,p.items,p.creates,p.tiles,p.warn,p.upgradeStamp]),upgradeStamp:p.upgradeStamp};
@@ -144,7 +150,9 @@ export function livingPhaseQuote(sim,limit=1){
   const clean=command(shadow,raw);if(!clean){blocked='Unsupported component';break;}
   const q=quoteOne(shadow,clean);
   if(q.status!=='valid'||shadow.s.cash<q.cost){blocked=q.reason||'Not enough cash or prerequisites incomplete';if(!rows.length)return {...q,alt:b.active,rows:[],blocked,stamp:null,affordable:shadow.s.cash>=q.cost,available:sim.financialPosition({spend:q.cost}).available};break;}
-  if (clean.type !== 'renovate') {
+  if (clean.type === 'renovate') {
+   shadow.s.cash -= q.cost;
+  } else {
    const r=shadow.dispatch({...clean,upgradeStamp:q.upgradeStamp});if(!r.ok){blocked=r.msg;break;}
   }
   rows.push(q);cost+=q.cost;
@@ -168,19 +176,20 @@ export function confirmLivingPhase(sim,stamp,limit=1){
   if(!fresh||fresh.signature!==expected.signature||sim.s.cash<fresh.cost){stopped='The next order changed. Review again.';break;}
   if (next?.type === 'renovate') {
    // Improve condition of selected units (feeds existing systems) and record finish for identity.
-   for (const id of next.units) {
+   const charge = fresh.cost;
+   for (const id of fresh.command.units) {
     const u = sim.s.objects[id];
     if (u?.type === 'unit') {
      u.livingArea = a.name || 'Design';
-     u.livingFinish = next.finish;
-     u.cond = Math.min(1, (u.cond || 0.7) + 0.18); // realistic condition lift
+     u.livingFinish = fresh.command.finish;
+     u.cond = Math.min(1, (u.cond ?? 0.7) + 0.18); // realistic condition lift
      if (u.missing) u.missing = u.missing.filter(m => !/wear|condition|clean/i.test(m));
     }
    }
-   sim.s.cash -= next.cost;
-   a.orders.push({id: 'renovate-' + Date.now(), cost: next.cost, label: fresh.label, day: sim.day, objects: next.units.slice(), name: a.name || 'Design', finish: next.finish, status: 'operating', cells: []});
+   sim.money(-charge, 'capex', fresh.label);
+   a.orders.push({id: 'renovate-' + Date.now(), cost: charge, label: fresh.label, day: sim.day, objects: fresh.command.units.slice(), name: a.name || 'Design', finish: fresh.command.finish, status: 'operating', cells: []});
    a.commands.shift();
-   charged += next.cost;
+   charged += charge;
    ids.push('renovate');
    continue;
   }

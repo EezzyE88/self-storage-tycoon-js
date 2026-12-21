@@ -2171,9 +2171,9 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 .living-entry {display:flex;align-items:center;gap:8px;padding:4px 6px 8px;font-size:11px;color:var(--muted)}
 .living-entry .btn{min-height:44px;flex:none}
 #ui .sheet.compact.build-dock:has(.living-entry){max-height:38dvh}
-.living-compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
-.living-compare>div{min-width:0;padding:8px;border:1px solid #a9b9af;border-radius:8px}
-.living-compare small,.living-compare b{display:block;overflow-wrap:anywhere;margin-bottom:5px}
+div.living-compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+div.living-compare>div{min-width:0;padding:8px;border:1px solid #a9b9af;border-radius:8px}
+div.living-compare small,div.living-compare b{display:block;overflow-wrap:anywhere;margin-bottom:5px}
 .living-item input,.living-item select{display:block;width:100%;min-height:44px;margin:4px 0 8px;font:inherit}
 
 /* Career planning: map first, dedicated inspection and order pages. */
