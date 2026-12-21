@@ -1408,7 +1408,7 @@ export class UI {
   }
   livingAction(fn){
     if(!this.isLiving())return;
-    fn();this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.pickTool(null);
+    fn();this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.pickTool(null);this.sheetTall=true;
     const p=this.livingProjection(); if(p?.rows.length)this.rend.setPreview(p.ghost);
     this.g.autosavePaused?.();this.renderSheet(true);
   }
@@ -1426,7 +1426,7 @@ export class UI {
   }
   livingHtml(){
     if(!livingEligible(this.sim))return '';
-    if(!this.isLiving())return '<div class="build-help"><button class="btn pri" data-a="livingToggle">Plan your property</button><span>Design without spending money.</span></div>';
+    if(!this.isLiving())return '<div class="living-entry"><button class="btn pri" data-a="livingToggle">Plan your property</button><span>Design without spending money.</span></div>';
     const b=livingBook(this.sim),a=b.alternatives[b.active],p=this.livingProjection(),q=this.livingPhase;
     const other=b.alternatives[1-b.active];
     const otherKey=JSON.stringify([1-b.active,other.commands,this.sim.s.structV,this.sim.s.t]);
