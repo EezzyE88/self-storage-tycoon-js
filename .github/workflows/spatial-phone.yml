@@ -1,0 +1,28 @@
+name: Spatial planner touch qualification
+on:
+  push:
+    branches: [qa/living-spatial-253b8bd]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Test exact source with delivered touch
+        run: |
+          cp tests/browser-qa/spatial-phone.py "$RUNNER_TEMP/phone.py"
+          git checkout --detach 253b8bd4b590afd6578dfa407fe949242efa532d
+          test "$(git rev-parse HEAD)" = 253b8bd4b590afd6578dfa407fe949242efa532d
+          python3 -m pip install playwright
+          export SST_ART_BROWSER="$(command -v google-chrome || command -v chromium)"
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+          python3 "$RUNNER_TEMP/phone.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spatial-phone
+          path: ${{ runner.temp }}/spatial-phone
