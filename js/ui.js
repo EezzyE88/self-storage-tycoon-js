@@ -1,3 +1,4 @@
+import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome} from './livingplan.js';
 import { DRIVE_BUILD_STAGES, driveBuildStage, localBuildOutcome } from './worksite.js';
 import {matchingOffer,traceTo,bankRow,existingBankRow} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
@@ -715,6 +716,17 @@ export class UI {
       case 'attnDismiss': { const it = PANEL_VIEWS[this.tab] && this.attnAll(this.tab).find((x) => x.key === v); if (it?.dismissible) this.attnDismissedSet().add(v); this.hAttn = null; this.renderBadges(); this.renderSheet(true); this.sfx('click'); break; }
       case 'attnRestore': this.attnDismissedSet().delete(v); this.hAttn = null; this.renderBadges(); this.renderSheet(true); this.sfx('click'); break;
       case 'section': this.sectionMenuKey = null; this.sheetTall = true; this.renderSheet(true); this.jumpSection(v); this.sfx('click'); break;
+      case 'livingToggle': this.toggleLiving(); break;
+      case 'livingAlt': this.livingAction(()=>chooseLivingAlternative(this.sim,Number(v))); break;
+      case 'livingUndo': this.livingAction(()=>undoLiving(this.sim)); break;
+      case 'livingRedo': this.livingAction(()=>undoLiving(this.sim,true)); break;
+      case 'livingRemove': this.livingAction(()=>removeLivingItem(this.sim,Number(v))); break;
+      case 'livingEarlier': this.livingAction(()=>moveLivingItem(this.sim,Number(v),-1)); break;
+      case 'livingLater': this.livingAction(()=>moveLivingItem(this.sim,Number(v),1)); break;
+      case 'livingEdit': this.editLivingComponent(Number(v)); break;
+      case 'livingDuplicate': this.editLivingComponent(Number(v),true); break;
+      case 'livingReview': this.livingPhase=livingPhaseQuote(this.sim); this.renderSheet(true); break;
+      case 'livingCommit': this.commitLiving(); break;
       case 'cat': this.cat = v; this.renderSheet(true); this.sfx('click'); break;
       case 'tool': this.pickTool(v); break;
       case 'goTool': if (TOOLS[v]) { this.select(null); this.cat = TOOLS[v].cat; this.setTab('build'); this.pickTool(v); } break; // opening checklist shortcuts
@@ -1116,6 +1128,7 @@ export class UI {
 
   // ------------------------------------------------------------ tabs / sheets
   setTab(t, expanded = t === 'growth') {
+    if(t!=='build'&&this.livingMode){this.livingMode=null;this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.plan=null;this.planArgs=null;this.rend.setPreview(null);}
     this.moreOpen = false;
     if(this.retrofitReview)this.endRetrofit();
     this.reserveWait?.interrupt('Navigation paused waiting.');
@@ -1380,18 +1393,61 @@ export class UI {
     return `<div class="dock-metrics${title==='Business'?' fin':''}">${pairs.map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(String(v))}</b></div>`).join('')}</div>${siteSummary}`;
   }
   // ------------------------------------------------------------ BUILD
+  isLiving(){return this.livingMode===this.sim&&livingEligible(this.sim);}
+  livingProjection(exclude=null){
+    if(!this.isLiving())return null;
+    const b=livingBook(this.sim),key=JSON.stringify([b.active,b.alternatives[b.active].commands,this.sim.s.structV,this.sim.s.t,exclude]);
+    if(this.livingCache?.sim!==this.sim||this.livingCache.key!==key)this.livingCache={sim:this.sim,key,projection:projectLiving(this.sim,null,exclude)};
+    return this.livingCache.projection;
+  }
+  toggleLiving(){
+    if(this.isLiving()){this.livingMode=null;this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.pickTool(null);return;}
+    if(!livingEligible(this.sim))return;
+    this.requestSpeed(0);this.pickTool(null);this.livingMode=this.sim;livingBook(this.sim,true);
+    this.livingCache=null;this.livingPhase=null;this.g.autosavePaused?.();this.livingAction(()=>true);
+  }
+  livingAction(fn){
+    if(!this.isLiving())return;
+    fn();this.livingCache=null;this.livingPhase=null;this.livingEditIndex=null;this.pickTool(null);
+    const p=this.livingProjection(); if(p?.rows.length)this.rend.setPreview(p.ghost);
+    this.g.autosavePaused?.();this.renderSheet(true);
+  }
+  editLivingComponent(i,copy=false){
+    if(!this.isLiving())return;
+    const a=livingBook(this.sim).alternatives[livingBook(this.sim).active].commands[i];if(!a)return;
+    this.pickTool(a.tool);this.livingEditIndex=copy?null:i;this.buildRotation=a.rotation??null;this.climate=!!a.climate;this.wideFace=!!a.wideFace;
+    this.setView(this.validView(a.f));this.planArgs={a:{...a.a},b:{...a.b},dir:a.dir,axis:a.axis,...(a.trace?{trace:structuredClone(a.trace)}:{})};
+    this.traceMode=!!a.trace;this.replan();
+  }
+  commitLiving(){
+    if(!this.isLiving()||!this.livingPhase)return;
+    const result=confirmLivingPhase(this.sim,this.livingPhase.stamp);
+    this.toast(result.msg||'Phase confirmed',result.ok?'good':'bad');this.livingAction(()=>true);
+  }
+  livingHtml(){
+    if(!livingEligible(this.sim))return '';
+    if(!this.isLiving())return '<div class="build-help"><button class="btn pri" data-a="livingToggle">Plan your property</button><span>Design without spending money.</span></div>';
+    const b=livingBook(this.sim),a=b.alternatives[b.active],p=this.livingProjection(),q=this.livingPhase;
+    const other=b.alternatives[1-b.active];
+    const otherKey=JSON.stringify([1-b.active,other.commands,this.sim.s.structV,this.sim.s.t]);
+    if(this.livingOther?.sim!==this.sim||this.livingOther.key!==otherKey)this.livingOther={sim:this.sim,key:otherKey,projection:projectLiving(this.sim,1-b.active)};
+    const comparison=this.livingOther.projection;
+    const rows=a.commands.map((c,i)=>{const r=p.rows[i];return '<div class="living-item"><b>'+esc(TOOLS[c.tool].name)+' · '+(r.ok?money(r.cost):'Needs changes')+'</b><small>'+esc(r.ok?(r.units?r.units+' planned units':'Planned component'):r.msg)+'</small><div class="row wrap"><button class="btn sm" data-a="livingEdit" data-v="'+i+'">Edit</button><button class="btn sm" data-a="livingDuplicate" data-v="'+i+'">Copy</button><button class="btn sm" data-a="livingEarlier" data-v="'+i+'">↑</button><button class="btn sm" data-a="livingLater" data-v="'+i+'">↓</button><button class="btn sm" data-a="livingRemove" data-v="'+i+'">Remove</button></div></div>';}).join('');
+    const outcomes=livingOutcome(this.sim).slice(-6).map(r=>'<p class="note">'+esc(r.label)+' · '+esc(r.status)+' · '+money(r.cost)+(r.units?' · '+r.usable+'/'+r.units+' operating · '+r.leased+' leased':'')+(r.rent==null?'':' · '+money(r.rent)+' received rent')+'</p>').join('');
+    return '<section class="living-plan"><div class="row"><h3 style="flex:1">Your development plan</h3><button class="btn sm" data-a="livingToggle">Exit plan</button></div><p class="note">Draft only. Choose a build tool and place it on the property; add it to your plan instead of buying.</p><div class="row wrap"><button class="btn '+(b.active===0?'pri':'')+'" data-a="livingAlt" data-v="0">Design A</button><button class="btn '+(b.active===1?'pri':'')+'" data-a="livingAlt" data-v="1">Design B</button><button class="btn sm" data-a="livingUndo" '+(!a.undo.length?'disabled':'')+'>Undo</button><button class="btn sm" data-a="livingRedo" '+(!a.redo.length?'disabled':'')+'>Redo</button></div><p><b>'+p.units+' planned units · '+money(p.cost)+'</b><small> · '+a.commands.length+' components; other design: '+comparison.units+' units · '+money(comparison.cost)+(comparison.valid?'':' · needs changes')+'. Estimated only.</small></p>'+rows+(a.commands.length?'<button class="btn pri" data-a="livingReview">Review next construction phase</button>':'')+(q?'<div class="living-item"><b>'+esc(q.label||'Next phase')+' · '+money(q.cost)+'</b><p class="note">'+esc(q.status==='valid'?'Available after bills and reserve: '+money(q.available):q.reason||'Complete prerequisites first.')+'</p><button class="btn pri" data-a="livingCommit" '+(q.status!=='valid'||!q.affordable?'disabled':'')+'>Commit this phase · '+money(q.cost)+'</button></div>':'')+outcomes+'</section>';
+  }
   buildSheet() {
     const s = this.sim.s; const cats = CATEGORIES.filter((c) => Object.values(TOOLS).some((t) => t.cat === c.id));
     const catHtml = `<div class="cats">${cats.map((c) => `<button data-a="cat" data-v="${c.id}" class="${c.id === this.cat ? 'on' : ''}">${c.name}</button>`).join('')}</div>`;
     const tools = Object.entries(TOOLS).filter(([, t]) => t.cat === this.cat);
     const focus = this.tutFocus();
     const cards = tools.map(([k, t]) => {
-      const locked = !toolUnlocked(this.sim, k);
+      const locked = !toolUnlocked(this.sim, k)||(this.isLiving()&&!livingTool(this.sim,k));
       // CT-01: catalogue prices are labelled as base prices; the review itemises premiums and options.
       const cost = k === 'gate' && s.secure ? gatePriceRange() : t.unit ? `${money(t.cost)} base each${t.access === 'interior' ? ' · climate +' + Math.round((CLIMATE_COST_MULT - 1) * 100) + '%' : ''}` : k === 'shell2' && !s.tut?.on ? `${money(t.costPerCell)} / cell · +$26 / cell per floor above 2` : k === 'office' && s.secure && !s.tut?.on ? `${money(t.cost)} for ${t.fw} × ${t.fd} · other sizes priced by area` : t.cost != null ? money(t.cost) : t.costPerCell != null ? `${money(t.costPerCell)} / cell` : 'Free';
       return `<button class="tool ${locked ? 'locked' : ''} ${focus && focus.tool === k ? 'pulse' : ''}" data-a="tool" data-v="${k}"><b>${k === 'shell2' && !s.tut?.on ? 'Building Shell (2–5 floors)' : t.name}</b><span class="c">${locked ? (s.tut.on && (k === 'office' || k === 'gate') ? 'Built' : 'Unlocks after the tutorial') : cost}</span><span class="d">${t.desc}</span></button>`;
     }).join('');
-    return this.sheet('Build', s.creative ? 'Creative mode: instant and free' : s.sb && (s.sb.unlimited || s.sb.instant) ? [s.sb.unlimited ? 'Free Build funds' : '', s.sb.instant ? 'Instant construction' : ''].filter(Boolean).join(' · ') + '. Costs are still recorded.' : 'Place, preview, then confirm', `<div class="build-help"><button class="btn sm" data-a="handbook">Builder's handbook</button><span>How, why and when to use every build item</span></div><div class="tools">${cards}</div>`, catHtml);
+    return this.sheet('Build', s.creative ? 'Creative mode: instant and free' : s.sb && (s.sb.unlimited || s.sb.instant) ? [s.sb.unlimited ? 'Free Build funds' : '', s.sb.instant ? 'Instant construction' : ''].filter(Boolean).join(' · ') + '. Costs are still recorded.' : 'Place, preview, then confirm', `${this.livingHtml()}<div class="build-help"><button class="btn sm" data-a="handbook">Builder's handbook</button><span>How, why and when to use every build item</span></div><div class="tools">${cards}</div>`, catHtml);
   }
   returnGrowthProposal() {
     const saved = this.growthProposal;
@@ -2067,6 +2123,8 @@ export class UI {
     this.yardGuide = null;
     if (k) { this.growthProposal = null; this.growthPlanArgs = null; }
     if(k) {this.sheetTall=false;this.tutMin=true;this.resumePopup('tutorial');}
+    if(k&&this.isLiving()&&!livingTool(this.sim,k)){this.toast('Exit your plan to use this tool directly.','bad');return;}
+    this.livingEditIndex=null;
     if (k && !toolUnlocked(this.sim, k)) { this.toast(this.sim.s.tut.on && (k === 'office' || k === 'gate') ? 'Maple Street already has this' : 'Unlocks when you finish the tutorial', 'bad'); this.sfx('refuse'); return; }
     // Capture the visible paused state before selecting a tool closes the Build panel.
     // Otherwise its remembered 1x can leak back into placement and Confirm.
@@ -2131,7 +2189,8 @@ export class UI {
   previewBank(lane,cell){
     if(!lane||this.drawnLane!==lane||lane.sim!==this.sim||this.tool!=='aisle'||
        !this.traceMode||this.plan||this.buildPlacing||!this.canTrace())return;
-    const row=lane.existing?existingBankRow(this.sim,cell,lane.size,lane.limit):bankRow(this.sim,lane.cells,cell,lane.size,lane.limit);
+    const basis=this.isLiving()?this.livingProjection().shadow:this.sim;
+    const row=lane.existing?existingBankRow(basis,cell,lane.size,lane.limit):bankRow(basis,lane.cells,cell,lane.size,lane.limit);
     if(!row){this.toast('No fit here. Try another spot or a smaller size.');return;}
     this.pickTool(row.tool);
     if(this.tool!==row.tool)return;
@@ -2219,7 +2278,9 @@ export class UI {
     }
     if(this.planArgs.trace)a.trace=this.planArgs.trace.slice();
     Object.assign(a,this.upgradeOptions||{});
-    this.plan = this.sim.plan(a); a.upgradeStamp=this.plan.upgradeStamp;
+    const draft=this.isLiving(), projection=draft?this.livingProjection(this.livingEditIndex??null):null;
+    const planningSim=projection?.shadow||this.sim;
+    this.plan = planningSim.plan(a); a.upgradeStamp=this.plan.upgradeStamp;
     if (this.tool === 'demolish' && this.plan.operation) { a.targetId = this.plan.target; a.quoteStamp = this.plan.operation?.stamp; a.removalTarget = this.plan.operation?.descriptor; }
     this.plan.args = a;
     if(this.rowLane?.sim===this.sim && this.plan.status==='valid' && T.access==='drive')
@@ -2252,11 +2313,17 @@ export class UI {
       this.renderActionBar();
     }
   }
-  canRush() { const s = this.sim.s; return !s.creative && (s.coTier || 1) >= 2; }
+  canRush() { const s = this.sim.s; return !this.isLiving() && !s.creative && (s.coTier || 1) >= 2; }
   // PX-02A: a guided placement that builds climate units is not confirmed while the Climate toggle is off.
   climateGuideBlocks() { const T = TOOLS[this.tool], st = this.guideStep; return !!(T && T.unit && T.access === 'interior' && !this.climate && st && st.placement && st.placement.climate && st.placement.tool === this.tool); }
   confirmPlan() {
     if (!this.plan) return;
+    if(this.isLiving()){
+      if(this.plan.status==='invalid'){this.toast('Choose a valid placement first.','bad');return;}
+      const r=editLivingPlan(this.sim,this.plan.args,this.livingEditIndex??null);
+      this.toast(r.ok?'Added to your draft, no money spent':r.msg,r.ok?'good':'bad');
+      if(r.ok)this.livingAction(()=>true);return;
+    }
     const tutorialNeedsLiveFrontage = this.sim.s.tut && this.sim.s.tut.on && (curBeat(this.sim) || {}).id === 'expand' && this.plan.status !== 'valid';
     if (tutorialNeedsLiveFrontage) {
       this.sfx('refuse');
@@ -2474,7 +2541,7 @@ export class UI {
     const costTxt = designing ? 'Free<small>Instant in design mode</small>' : R && this.sim.s.creative ? `Free<small>Creative mode: Confirm charges nothing</small>` : R ? `${money(R.cost)}<small>${this.priceFormula(R) || (R.count ? R.count + (isUnit ? ' unit' + (R.count > 1 ? 's' : '') : T.shape === 'tap' ? '' : ' cells') : '')}${R.dur ? ' · ~' + Math.max(1, Math.round(R.dur / 60)) + 'h build' : ''}${daily ? ' · running +' + money(daily, true) + '/day' : ''}</small>` : '&nbsp;';
     // Keep the same financial calculation beside Confirm, outside optional review details.
     const P = this.sim.financialPosition({ spend: R.cost, extraDaily: daily });
-    const authorization = !designing && T.unit && this.sim.autoOpenEnabled() ? '<p class="note build-authorization">Confirm authorizes construction. Units open automatically when ready. Opening the property remains your decision.</p>' : '';
+    const authorization = this.isLiving() ? '<p class="note build-authorization">Draft only. No construction is ordered or charged.</p>' : !designing && T.unit && this.sim.autoOpenEnabled() ? '<p class="note build-authorization">Confirm authorizes construction. Units open automatically when ready. Opening the property remains your decision.</p>' : '';
     // PX-02A: explain the Interior Climate toggle where it is set. A guided step that builds climate units cannot be
     // confirmed with Climate off (the tutorial would otherwise wait forever for climate units that were never ordered).
     const climateNeeded = isInterior && this.climateGuideBlocks();
@@ -2490,7 +2557,7 @@ export class UI {
       demandSummary+=`<p class="note placement-demand">Doors face the aisle. Highlighted apron is existing or ordered pavement, not an extra purchase.${active?' Planned capacity for '+esc(request.name)+'’s inquiry, not a reservation.':''}</p>`;
     }
     const pinnedClimate = climateNeeded ? climateNote : '', bodyNotes = (climateNeeded ? '' : climateNote) + demandSummary + authorization;
-    const commitment = `<div class="review-commitment">${pinnedClimate}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}</div>`;
+    const commitment = this.isLiving() ? '' : `<div class="review-commitment">${pinnedClimate}${!this.sim.s.creative && R.cost ? `<p class="note spending">Cash after ${this.tool==='demolish'?'removal':'build'}: <b>${money(P.cash)}</b><span class="spend-more"><span class="fin-sub">Bills owed ${money(P.committed)} · reserve ${money(P.reserve)} · added costs ${money(daily, true)}/day when operating</span><span class="fin-k">Available after bills &amp; reserve</span><b class="fin-v ${P.available < 0 ? 'neg' : ''}">${money(P.available)}</b></span></p>` : ''}</div>`;
     const wasOpen = !!box.firstChild;
     const canPeek = isUnit || !!this.planArgs?.trace;
     const peek = canPeek && !!this.placementPeek;
@@ -2501,7 +2568,7 @@ export class UI {
     }
     const reco = !!this.recoCompact;
     // CT-01: the payable total sits on the control that charges it (the same native total as the header and price table).
-    const confirmLabel = R && R.cost > 0 && !designing && !this.sim.s.creative && this.tool !== 'demolish' ? `Confirm · ${money(R.cost)}` : 'Confirm';
+    const confirmLabel = this.isLiving() ? 'Add to draft' : R && R.cost > 0 && !designing && !this.sim.s.creative && this.tool !== 'demolish' ? `Confirm · ${money(R.cost)}` : 'Confirm';
     box.innerHTML = `<div class="actionbar${secureControls?' fo-action':''}${isUnit?' unit-review':''}${reco?' reco-review':''}${wasOpen ? '' : ' enter'}"><div class="top"><div class="nm">${toolName}<small>${T.desc}</small><div class="cost">${costTxt}</div></div>${canPeek?'<button class="btn sm peek-toggle" data-a="placementPeek">Peek</button>':''}<button class="x" data-a="cancelTool" aria-label="Stop building">${I.x}</button></div><div class="review-body">${status.includes('<!--ct01-price-->') ? status.replace('<!--ct01-price-->', secureControls + priceTable) : secureControls + status}${this.tool==='office' ? '<p class="note access-side">Yellow edge = door/access side. Rotate to face your aisle or hallway.</p>' : ''}${this.sim.s.tut?.on && curBeat(this.sim)?.id==='expand' && R.status!=='valid' ? '<p class="note">Confirm unlocks when the doors face a connected aisle. Try Rotate or move the row beside the aisle.</p>' : ''}${bodyNotes}</div>
       ${commitment}<div class="bot">
       ${secureControls?'<button class="btn" data-a="secureReviewBack">Back</button>':''}
@@ -2511,7 +2578,7 @@ export class UI {
       ${isInterior ? `<button class="btn sm ${this.climate ? 'pri' : ''}" data-a="climate">Climate ${this.climate ? 'on' : 'off'}</button>` : ''}
       ${this.tool==='demolish'?'<button class="btn" data-a="cancelTool">Cancel review</button>':''}
       ${reco?'<button class="btn sm reco-details" data-a="recoDetails">Details</button>':''}
-      <button class="btn pri" data-a="confirm" ${!R || R.status === 'invalid' || (R.cost && !this.sim.unlimited() && this.sim.s.cash < R.cost) || (this.sim.s.tut && this.sim.s.tut.on && (curBeat(this.sim) || {}).id === 'expand' && R.status !== 'valid') || climateNeeded ? 'disabled' : ''}>${confirmLabel}</button></div></div>`;
+      <button class="btn pri" data-a="confirm" ${!R || R.status === 'invalid' || (!this.isLiving() && R.cost && !this.sim.unlimited() && this.sim.s.cash < R.cost) || (this.sim.s.tut && this.sim.s.tut.on && (curBeat(this.sim) || {}).id === 'expand' && R.status !== 'valid') || climateNeeded ? 'disabled' : ''}>${confirmLabel}</button></div></div>`;
   }
 
   // Explicit framing helper; ordinary review/layout updates preserve the player's camera.

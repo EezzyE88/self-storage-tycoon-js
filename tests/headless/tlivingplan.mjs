@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {catalogueStarter} from '../../js/fo1catalogue.js';
+import {Sim} from '../../js/sim.js';
+import {existingBankRow,traceTo} from '../../js/flow.js';
+import {livingBook,chooseLivingAlternative,editLivingPlan,projectLiving,livingPhaseQuote,confirmLivingPhase,undoLiving,livingOutcome,removeLivingItem} from '../../js/livingplan.js';
+const sim=catalogueStarter({kind:'business',start:'starter',cash:60000});sim.joinCompany();sim.s.speed=0;
+const stateWithoutDraft=()=>{const s=structuredClone(sim.s);delete s.livingPlan;return JSON.stringify(s)};
+const initial=stateWithoutDraft();const row=existingBankRow(sim,{x:13,y:4},'10x10',2);assert(row);
+assert(editLivingPlan(sim,row).ok);
+const A=projectLiving(sim);assert(A.valid);assert.equal(A.units,2);assert.equal(stateWithoutDraft(),initial);
+assert(chooseLivingAlternative(sim,1));const trace=[{x:25,y:16}];traceTo(trace,{x:32,y:16});traceTo(trace,{x:32,y:22});
+assert(editLivingPlan(sim,{tool:'aisle',a:trace[0],b:trace.at(-1),f:0,trace}).ok);
+const B=projectLiving(sim);assert(B.valid);assert(B.cost>0);const bank=existingBankRow(B.shadow,{x:28,y:17},'5x5',2);assert(bank);
+assert(editLivingPlan(sim,bank).ok);assert.equal(projectLiving(sim).units,2);assert(undoLiving(sim));assert.equal(projectLiving(sim).units,0);assert(undoLiving(sim,true));assert.equal(projectLiving(sim).units,2);
+assert.equal(stateWithoutDraft(),initial);assert.equal(livingBook(sim).alternatives[0].commands.length,1);
+console.log('PASS independent career alternatives, connected lane and row, undo/redo and pure projection');
+const restored=new Sim(JSON.parse(JSON.stringify(sim.s)));assert.deepEqual(livingBook(restored),livingBook(sim));assert.equal(restored.s.speed,0);
+chooseLivingAlternative(sim,0);const q=livingPhaseQuote(sim);assert.equal(q.status,'valid');const before=sim.s.cash;assert(!confirmLivingPhase(sim,'stale').ok);assert.equal(sim.s.cash,before);
+const r=confirmLivingPhase(sim,q.stamp);assert(r.ok,r.msg);assert.equal(sim.s.cash,before-q.cost);assert(!confirmLivingPhase(sim,q.stamp).ok);assert.equal(livingBook(sim).alternatives[0].commands.length,0);assert.equal(livingOutcome(sim)[0].id,r.order);assert(!undoLiving(sim));
+for(let i=0;i<1800;i++){sim.step();sim.events.length=0}
+assert.equal(livingOutcome(sim)[0].usable,2);
+assert.equal(livingBook(sim).alternatives[1].commands.length,2);
+console.log('PASS actual single settlement, stale quote refusal, normal opening, retained alternative, saved draft and Pause');

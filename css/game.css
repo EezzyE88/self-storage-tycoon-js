@@ -2163,3 +2163,8 @@ body.premium-ui #ui .hud #careerGoal small {color:#d5ebe1}
 #ui .return-offer .btn { display:block; width:100%; min-height:44px; margin-top:6px; white-space:normal }
 #ui .return-offer [data-a="returnOffer"] { background:#154843; color:white; text-align:left; padding:8px 12px }
 .return-offer small { display:block; margin-top:3px; font-weight:500; color:inherit }
+
+/* Career plan controls are in the existing Build surface, never a new main tab. */
+.living-plan {border:1px solid #8caaa4;background:#eef5ef;border-radius:12px;padding:10px;margin-bottom:10px}
+.living-plan h3{margin:0}.living-item{padding:8px 0;border-top:1px solid #b3c6b9}.living-item small{display:block;margin:4px 0}
+.living-plan .btn{min-height:44px}.living-plan .row{gap:5px}.living-plan p{margin:6px 0}

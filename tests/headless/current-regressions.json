@@ -5,6 +5,14 @@
   "profiles": {
     "current": [
       {
+        "id": "tlivingplan",
+        "command": ["@node", "tests/headless/tlivingplan.mjs"],
+        "completion": "PASS actual single settlement, stale quote refusal, normal opening, retained alternative, saved draft and Pause",
+        "minimum_pass_lines": 2,
+        "timeout": 60,
+        "evidence": "Career-specific alternative layout journal, pure cloned geometry projection, reversible draft edits, actual phased order settlement, preserved alternative, stale quote refusal, normal opening and reload/Pause."
+      },
+      {
         "id": "tbugfix_pass1",
         "command": [
           "@node",
