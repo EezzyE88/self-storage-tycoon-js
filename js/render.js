@@ -208,8 +208,8 @@ export class Renderer {
     this.statusMarks = Object.fromEntries(Object.keys(UNIT_STATUS).map(k=>[k,new THREE.MeshBasicMaterial({map:statusTexture(k)})]));
     Object.assign(this.mat, this.statusMaterials);
     Object.assign(this.mat, Object.fromEntries(Object.entries(this.statusMarks).map(([k,v])=>['mark'+k,v])));
-    this.geo = { box: new THREE.BoxGeometry(1, 1, 1), plane: new THREE.PlaneGeometry(1, 1), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 10), sph: new THREE.SphereGeometry(0.5, 12, 8), cone: new THREE.ConeGeometry(0.5, 1, 8) };
-    this.geo.edges = new THREE.EdgesGeometry(this.geo.box); this.mat.edgeDark = new THREE.LineBasicMaterial({ color: 0x3c4046 }); this.ringGeo = {};
+    this.geo = { box: new THREE.BoxGeometry(1, 1, 1), plane: new THREE.PlaneGeometry(1, 1), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 10), sph: new THREE.SphereGeometry(0.5, 12, 8), cone: new THREE.ConeGeometry(0.5, 1, 8), disc: new THREE.CircleGeometry(0.5, 14) };
+    this.geo.edges = new THREE.EdgesGeometry(this.geo.box); this.mat.edgeDark = new THREE.LineBasicMaterial({ color: 0x3c4046 }); this.mat.contactShadow = new THREE.MeshBasicMaterial({ color: 0x101820, transparent: true, opacity: 0.26, depthWrite: false }); this.mat.headCone = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }); this.mat.tailBrake = new THREE.MeshStandardMaterial({ color: 0xff3b2f, emissive: 0xff2a1f, emissiveIntensity: 2.2, roughness: 0.35 }); this.mat.elevMove = new THREE.MeshStandardMaterial({ color: 0xf4c542, emissive: 0xe8a825, emissiveIntensity: 0.65, roughness: 0.45 }); this.ringGeo = {};
     this.setupLights();
     this.groundCanvas = mkCanvas(sim.s.W * CELL, sim.s.H * CELL);
     this.groundTex = tex(this.groundCanvas);
@@ -833,11 +833,15 @@ export class Renderer {
         if (r2 < 0.06) { g.strokeStyle = 'rgba(12,16,22,.22)'; g.lineWidth = 0.8; g.beginPath(); let cx0 = px + C * hash(i + 5), cy0 = py + C * hash(i + 6); g.moveTo(cx0, cy0); for (let k = 0; k < 3; k++) { cx0 += (hash(i * 3 + k) - 0.5) * C * 0.6; cy0 += (hash(i * 7 + k) - 0.5) * C * 0.6; g.lineTo(cx0, cy0); } g.stroke(); }
       }
       if (gv === G.CONCRETE || gv === G.SIDEWALK) { g.fillStyle = 'rgba(70,62,48,.10)'; if (x % 2 === 0) g.fillRect(px, py, 1, C); if (y % 2 === 0) g.fillRect(px, py, C, 1); }
-      // Pale edge paint makes paved boundaries legible; it is decoration, not a route or curb object.
+      // Crafted concrete curbing & soft grounding shadow where paved surfaces meet lawn (presentation only).
       if ([G.ASPHALT,G.PARKING,G.LOADING].includes(gv)) {
-        g.fillStyle='rgba(226,217,190,.32)';
-        if(x>0 && s.ground[i-1]===G.GRASS) g.fillRect(px,py,1.5,C);
-        if(y>0 && s.ground[i-W]===G.GRASS) g.fillRect(px,py,C,1.5);
+        const isLawn = (idx) => idx >= 0 && idx < W * H && s.ground[idx] === G.GRASS;
+        if (x > 0 && isLawn(i - 1)) { g.fillStyle = '#d9d2c2'; g.fillRect(px, py, 2.5, C); g.fillStyle = 'rgba(18,26,22,.22)'; g.fillRect(px + 2.5, py, 1.5, C); }
+        if (x < W - 1 && isLawn(i + 1)) { g.fillStyle = '#cfc7b6'; g.fillRect(px + C - 2.5, py, 2.5, C); g.fillStyle = 'rgba(18,26,22,.18)'; g.fillRect(px + C - 4, py, 1.5, C); }
+        if (y > 0 && isLawn(i - W)) { g.fillStyle = '#dfd8c8'; g.fillRect(px, py, C, 2.5); g.fillStyle = 'rgba(18,26,22,.24)'; g.fillRect(px, py + 2.5, C, 1.5); }
+        if (y < H - 1 && isLawn(i + W)) { g.fillStyle = '#cbc3b2'; g.fillRect(px, py + C - 2.5, C, 2.5); g.fillStyle = 'rgba(18,26,22,.18)'; g.fillRect(px, py + C - 4, C, 1.5); }
+        // Subtle tire-wear track along drive aisles
+        if (gv === G.ASPHALT && (x + y) % 2 === 0) { g.fillStyle = 'rgba(20,24,32,.07)'; g.fillRect(px + 5, py + 5, C - 10, C - 10); }
       }
       if (gv === G.CONCRETE || gv === G.SIDEWALK) {
         // Warm the existing office forecourt; no new pavement or walkable cells.
@@ -855,7 +859,20 @@ export class Renderer {
         g.save(); g.beginPath(); g.rect(px + 2, py + 2, C - 4, C - 4); g.clip(); g.strokeStyle = 'rgba(232,185,35,0.45)'; g.lineWidth = 2;
         for (let k = -C; state==='inaccessible' && k < C; k += 8) { g.beginPath(); g.moveTo(px + k, py + C); g.lineTo(px + k + C, py); g.stroke(); } g.restore();
       }
-      if (gv === G.PARKING && !(K && K.bay(x,y)>=0)) { g.fillStyle = COL.stripe; const vert = s.ground[i - 1] === G.PARKING || s.ground[i + 1] === G.PARKING; if (vert) g.fillRect(px, py + 2, 2, C - 4); else g.fillRect(px + 2, py, C - 4, 2); }
+      if (gv === G.PARKING && !(K && K.bay(x,y)>=0)) {
+        g.fillStyle = COL.stripe;
+        const vert = s.ground[i - 1] === G.PARKING || s.ground[i + 1] === G.PARKING;
+        if (vert) {
+          g.fillRect(px, py + 2, 2, C - 4);
+          // Miniature concrete wheel stop bumper at top of stall
+          g.fillStyle = 'rgba(16,20,24,.30)'; g.fillRect(px + 6, py + 6, C - 12, 4);
+          g.fillStyle = '#dcd6c6'; g.fillRect(px + 6, py + 5, C - 12, 3);
+        } else {
+          g.fillRect(px + 2, py, C - 4, 2);
+          g.fillStyle = 'rgba(16,20,24,.30)'; g.fillRect(px + 6, py + 6, 4, C - 12);
+          g.fillStyle = '#dcd6c6'; g.fillRect(px + 5, py + 6, 3, C - 12);
+        }
+      }
       if (gv === G.STREET && y === p.y1 + 2) { if (x % 2 === 0) { g.fillStyle = COL.yellow; g.fillRect(px + 4, py + C - 2, C - 8, 3); } }
     }
     // curb line where street meets sidewalk
@@ -888,7 +905,10 @@ export class Renderer {
     const floor = Number.isInteger(this.view)&&this.view>0?this.view:1;
     const f2 = this.f2Canvas.getContext('2d'); f2.clearRect(0, 0, this.f2Canvas.width, this.f2Canvas.height);
     for (const sh of sim.objs('shell')) if (sh.floors > floor && sh.cstate !== 'construction') {
-      f2.fillStyle = COL.shellFloor; f2.fillRect(sh.x * C, sh.y * C, sh.w * C, sh.h * C);
+      f2.fillStyle = '#c8c3b8'; f2.fillRect(sh.x * C, sh.y * C, sh.w * C, sh.h * C);
+      f2.strokeStyle = 'rgba(72,68,60,.14)'; f2.lineWidth = 1;
+      for (let x = sh.x; x <= sh.x + sh.w; x++) { f2.beginPath(); f2.moveTo(x * C + 0.5, sh.y * C); f2.lineTo(x * C + 0.5, (sh.y + sh.h) * C); f2.stroke(); }
+      for (let y = sh.y; y <= sh.y + sh.h; y++) { f2.beginPath(); f2.moveTo(sh.x * C, y * C + 0.5); f2.lineTo((sh.x + sh.w) * C, y * C + 0.5); f2.stroke(); }
       for (let y = sh.y; y < sh.y + sh.h; y++) for (let x = sh.x; x < sh.x + sh.w; x++) this.drawHallCell(f2, s, floor, x, y);
     }
     this.drawDirt(f2, floor);
@@ -896,10 +916,15 @@ export class Renderer {
   }
   drawHallCell(g, s, f, x, y) {
     const i = y * s.W + x, v = s.hall[f][i], C = CELL; if (!v) return;
-    g.fillStyle = COL.hall; g.fillRect(x * C, y * C, C, C);
-    g.fillStyle = 'rgba(0,0,0,0.12)';
-    if (!s.hall[f][i - 1]) g.fillRect(x * C, y * C, 2, C); if (!s.hall[f][i + 1]) g.fillRect(x * C + C - 2, y * C, 2, C);
-    if (!s.hall[f][i - s.W]) g.fillRect(x * C, y * C, C, 2); if (!s.hall[f][i + s.W]) g.fillRect(x * C, y * C + C - 2, C, 2);
+    g.fillStyle = '#e8e3d8'; g.fillRect(x * C, y * C, C, C);
+    // Warm miniature corridor runner & crisp wall-edge trim
+    const hL = !!s.hall[f][i - 1], hR = !!s.hall[f][i + 1], hU = !!s.hall[f][i - s.W], hD = !!s.hall[f][i + s.W];
+    g.fillStyle = 'rgba(185,152,98,0.18)';
+    if (hU || hD) g.fillRect(x * C + C * 0.36, y * C, C * 0.28, C);
+    if (hL || hR) g.fillRect(x * C, y * C + C * 0.36, C, C * 0.28);
+    g.fillStyle = 'rgba(34,42,48,0.16)';
+    if (!hL) g.fillRect(x * C, y * C, 2.5, C); if (!hR) g.fillRect(x * C + C - 2.5, y * C, 2.5, C);
+    if (!hU) g.fillRect(x * C, y * C, C, 2.5); if (!hD) g.fillRect(x * C, y * C + C - 2.5, C, 2.5);
     if (v === 2) this.hatch(g, x * C, y * C, C, 'rgba(232,185,35,0.5)', 'rgba(0,0,0,0.1)');
   }
   hatch(g, px, py, C, a, b) {
@@ -1591,7 +1616,10 @@ export class Renderer {
     for (const e of [1, -1]) { const pl = new THREE.Mesh(this.geo.box, this.mat.plate); pl.scale.set(0.012, 0.05, 0.16); pl.position.set(e * (L / 2 + 0.03), 0.22, 0); pl.castShadow = false; g.add(pl); }
     const hl = new THREE.Mesh(this.geo.box, this.mat.head); hl.scale.set(0.03, 0.08, W * 0.8); hl.position.set(L / 2 + 0.01, 0.3, 0); g.add(hl);
     const tl = new THREE.Mesh(this.geo.box, this.mat.tail); tl.scale.set(0.03, 0.08, W * 0.8); tl.position.set(-L / 2 - 0.01, 0.3, 0); g.add(tl);
-    g.traverse((c) => { c.castShadow = true; });for(const w of wheels)w.traverse(c=>{c.castShadow=false;});bumper.castShadow=false;pillar.castShadow=false;grille.castShadow=false;
+    const vShad = new THREE.Mesh(this.geo.disc, this.mat.contactShadow); vShad.rotation.x = -Math.PI / 2; vShad.scale.set(L * 1.18, W * 1.25, 1); vShad.position.y = 0.025; vShad.renderOrder = 2; g.add(vShad);
+    const hCone = new THREE.Mesh(this.geo.plane, this.mat.headCone); hCone.rotation.x = -Math.PI / 2; hCone.scale.set(L * 1.15, W * 1.45, 1); hCone.position.set(L * 0.92, 0.04, 0); hCone.renderOrder = 3; hCone.visible = false; g.add(hCone);
+    g.userData.tl = tl; g.userData.hCone = hCone; g.userData.body = body;
+    g.traverse((c) => { c.castShadow = true; });for(const w of wheels)w.traverse(c=>{c.castShadow=false;});bumper.castShadow=false;pillar.castShadow=false;grille.castShadow=false;vShad.castShadow=false;hCone.castShadow=false;
     return g;
   }
   personMesh(a) {
@@ -1628,9 +1656,10 @@ export class Renderer {
       const arm = new THREE.Mesh(this.geo.cyl, shirt); arm.scale.set(.08,.27,.08);
       arm.position.set(0,.46,side*.16); arm.castShadow=false; g.add(arm); return arm;
     });
+    const pShad = new THREE.Mesh(this.geo.disc, this.mat.contactShadow); pShad.rotation.x = -Math.PI / 2; pShad.scale.set(0.46, 0.46, 1); pShad.position.y = 0.02; pShad.renderOrder = 2; g.add(pShad);
     g.userData.arms=arms;g.userData.strides=strides;
     g.userData.box = box; g.userData.legs = legs; g.userData.body = body; g.userData.head = head; g.userData.hair = hair; g.userData.reusableCustomer = reusable;
-    g.traverse((c) => { c.castShadow = true; }); for(const arm of arms) arm.castShadow=false;legs.traverse(c=>{c.castShadow=false;}); if (hair) hair.castShadow = false;
+    g.traverse((c) => { c.castShadow = true; }); for(const arm of arms) arm.castShadow=false;legs.traverse(c=>{c.castShadow=false;}); if (hair) hair.castShadow = false; pShad.castShadow = false;
     return g;
   }
   // GP-07: customers walking outdoors open an umbrella in rain or storms (hands free only).
@@ -1646,16 +1675,23 @@ export class Renderer {
     if (u) { u.visible = want; if (want) u.children[0].material = this.mat.umb[Math.floor(hash((a.look || a.id) + 11) * 4)]; }
   }
   posePerson(m, a, movement, phase) {
-    const walking=movement>.003, working=a.kind==='staff' && a.st==='work', carrying=!!a.carry && !a.cart;
-    const sway=this.sim.s.speed>0 ? Math.sin(phase*9+a.id) : 0;
-    const bob=walking ? Math.abs(sway)*.018 : 0;
-    m.userData.body.position.y=.46+bob; m.userData.head.position.y=.72+bob;
-    m.userData.box.position.y=.5+bob;
-    for(let i=0;i<m.userData.strides.length;i++)m.userData.strides[i].rotation.z=walking?sway*(i===0?-.30:.30):0;
-    for(let i=0;i<m.userData.arms.length;i++) {
-      const arm=m.userData.arms[i];
-      arm.position.y=.46+bob;
-      arm.rotation.z=carrying || a.cart ? -1.05+(a.st==='atunit'?sway*.10:0) : working ? -.65+sway*.22 : walking ? sway*(i===0?.45:-.45) : 0;
+    const walking = movement > .003, working = a.kind === 'staff' && a.st === 'work', carrying = (!!a.carry && !a.cart) || !!a.bought;
+    const conversing = !walking && (a.st === 'office' || a.st === 'wait' || a.st === 'browse' || a.st === 'atunit');
+    const sway = this.sim.s.speed > 0 ? Math.sin(phase * 9.5 + a.id) : 0;
+    const idle = this.sim.s.speed > 0 ? Math.sin(phase * 2.4 + a.id * 1.7) : 0;
+    const bob = walking ? Math.abs(sway) * .024 : working ? Math.abs(sway) * .014 : 0;
+    m.userData.body.position.y = .46 + bob;
+    m.userData.body.rotation.z = carrying ? 0.08 : working ? -0.14 + sway * 0.04 : walking ? -0.06 : 0;
+    m.userData.head.position.y = .72 + bob;
+    m.userData.head.rotation.y = conversing ? idle * 0.28 : 0;
+    m.userData.head.rotation.z = working ? -0.12 : conversing ? Math.abs(idle) * 0.06 : 0;
+    if (m.userData.hair) { m.userData.hair.position.y = .775 + bob; m.userData.hair.rotation.y = m.userData.head.rotation.y; }
+    m.userData.box.position.y = .50 + bob;
+    for (let i = 0; i < m.userData.strides.length; i++) m.userData.strides[i].rotation.z = walking ? sway * (i === 0 ? -.38 : .38) : 0;
+    for (let i = 0; i < m.userData.arms.length; i++) {
+      const arm = m.userData.arms[i];
+      arm.position.y = .46 + bob;
+      arm.rotation.z = carrying || a.cart ? -1.05 + (a.st === 'atunit' ? sway * .12 : 0) : working ? -.65 + sway * (i === 0 ? .28 : -.18) : walking ? sway * (i === 0 ? .52 : -.52) : conversing ? -.14 + idle * (i === 0 ? .08 : -.06) : 0;
     }
   }
   cartMesh() {
@@ -1737,6 +1773,11 @@ export class Renderer {
       if(!m.userData.fresh&&s.speed>0&&distance<.5){m.userData.wheelPhase+=distance/.14;for(const w of m.userData.wheels)w.rotation.z=m.userData.wheelPhase;}
       const dx = m.position.x - px, dz = m.position.z - pz;
       if (Math.abs(dx) + Math.abs(dz) > 0.002) this.face(m, dx, dz, dt); else if (m.userData.fresh) m.rotation.y = Math.atan2(-(v.hy || 0), v.hx || 1);
+      // Simulation-driven brake light glow when stopped/slowing and dusk headlight cone
+      const rolling = s.speed > 0 && distance > 0.006;
+      if (m.userData.tl) m.userData.tl.material = (!rolling && s.speed > 0 && v.st !== 'parked') ? this.mat.tailBrake : this.mat.tail;
+      if (m.userData.hCone) m.userData.hCone.visible = (this.nightK || 0) > 0.22 && v.st !== 'parked';
+      m.position.y = rolling ? Math.abs(Math.sin(m.userData.wheelPhase * 0.5)) * 0.012 : 0;
       m.visible = this.view !== 1 || true;
       if (this.fpHide && this.fpHide.has('veh' + v.id)) m.visible = false; // MG-HUB-3: a car parked where the first-person player works
     }, dt);
@@ -1806,14 +1847,14 @@ export class Renderer {
         case 'comeback': { A.mesh.material = this.comebackFinish(o,A.target); break; }
         case 'rescueRoof': { A.mesh.material=this.comebackFinish(o,A.target)===this.mat.comebackWorn?this.mat.rescueRoofTurn:this.mat.roof;break; }
         case 'unitStatus': { A.mesh.material=this.statusMaterials[unitStatus(o)]; break; }
-        case 'rollup': { A.mesh.material = this.doorFinish(o); const tgt = o.doorOpen || (this.fpOpen && this.fpCam && this.fpOpen.has(o.id)) ? 0.12 : o.rd && o.rd.jam ? 0.8 : 1; /* MG-HUB-4: a jammed roll-up door hangs stuck a little open */ /* MG-HUB-2: a door the Owner rolled up while walking (presentation only) */ const cur = A.mesh.scale.y / (A.H * 0.74); const n = cur + (tgt - cur) * Math.min(1, dt * 5); A.mesh.scale.y = A.H * 0.74 * n; A.mesh.position.y = (o.f || 0) * FLOOR_H + A.H * 0.74 - A.H * 0.74 * n / 2; break; }
+        case 'rollup': { A.mesh.material = this.doorFinish(o); const activeAgent = s.agents && s.agents.some(a => a.unit === o.id && (a.st === 'atunit' || a.st === 'work')); const tgt = o.doorOpen || activeAgent || (this.fpOpen && this.fpCam && this.fpOpen.has(o.id)) ? 0.12 : o.rd && o.rd.jam ? 0.8 : 1; const cur = A.mesh.scale.y / (A.H * 0.74); const n = cur + (tgt - cur) * Math.min(1, dt * 5.5); A.mesh.scale.y = A.H * 0.74 * n; A.mesh.position.y = (o.f || 0) * FLOOR_H + A.H * 0.74 - A.H * 0.74 * n / 2; break; }
         case 'secureGate': { A.mesh.position[A.position] = A.origin + o.open[A.panel] * A.travel; break; }
         case 'gate': { A.mesh.position.x = A.x0 - (o.open || 0) * A.travel; break; }
         case 'officeOpen': { const h=sim.hour,on=s.open!==false&&h>=OFFICE_HOURS[0]&&h<OFFICE_HOURS[1];const map=this.tx.openSign[on?1:0];if(A.mesh.material.map!==map){A.mesh.material.map=map;A.mesh.material.needsUpdate=true;}
           const g=on?Math.min(1,night*1.4)*.55:0;A.glow.material.opacity=g;A.glow.visible=g>.01&&this.view==='ext';A.mesh.visible=this.view==='ext'||this.view===0;break; }
         case 'keypadLed': { A.mesh.material = o.cond < 0.2 ? this.mat.cartDmg : this.mat.yellow; break; }
         case 'door': { const open = o.openT != null && s.t - o.openT < 3; A.cur = (A.cur || 0) + ((open ? 1 : 0) - (A.cur || 0)) * Math.min(1, dt * 8); const side = o.dir[1] ? [1, 0] : [0, 1]; A.mesh.position.x = A.cx + o.dir[0] * 0.09 + side[0] * A.cur * A.w * 0.8; A.mesh.position.z = A.cz + o.dir[1] * 0.09 + side[1] * A.cur * A.w * 0.8; break; }
-        case 'elev': { A.mesh.position.y = o.pos * FLOOR_H + 0.63; A.mesh.visible = !(this.view === 0 && o.pos > 0.5); A.mesh.material = !sim.works(o) ? this.mat.cartDmg : this.mat.elevCab; break; }
+        case 'elev': { const tgtY = o.pos * FLOOR_H + 0.63; A.curY = A.curY == null ? tgtY : A.curY + (tgtY - A.curY) * Math.min(1, dt * 8); const moving = Math.abs(tgtY - A.curY) > 0.025; A.mesh.position.y = A.curY; A.mesh.visible = !(this.view === 0 && o.pos > 0.5); A.mesh.material = !sim.works(o) ? this.mat.cartDmg : moving ? this.mat.elevMove : this.mat.elevCab; break; }
         case 'privateLight': {
           const u=s.objects[o.mount?.host],active=u&&(this.sel===u.id||this.sel===o.id||this.sim.s.agents.some(a=>a.unit===u.id));
           const on=o.cstate==='operating'&&!o.unpowered&&!!active;A.mesh.material.emissiveIntensity=on?1.2:0;A.glow.material.opacity=on?.5:0;A.glow.visible=on&&A.mesh.visible&&this.floorVisible(o.f||0);break;
@@ -1823,7 +1864,7 @@ export class Renderer {
           const lvl = (A.inside ? 0.85 : night) * (on ? 1 : 0) * flick;
           A.mesh.material.emissiveIntensity = on ? (A.inside ? 1.2 : 0.3 + night * 1.8) * flick : 0;
           A.mesh.material.color.set(on ? 0xfff4d6 : 0x444444);
-          A.glow.material.opacity = lvl * (A.inside ? (this.view === 'ext' ? 0 : 0.55) : 0.75);
+          A.glow.material.opacity = lvl * (A.inside ? (this.view === 'ext' ? 0 : 0.26) : 0.85);
           A.glow.visible = A.glow.material.opacity > 0.01 && A.mesh.visible && this.floorVisible(A.glow.userData.f || 0);
           break;
         }
@@ -1914,9 +1955,10 @@ export class Renderer {
     const flash = lf < 85 ? 1 : lf > 130 && lf < 210 ? 0.45 : 0;
     this.sun.intensity = (0.10 + dayK * 2.25) * (1 - overcast * 0.5) + flash * 2.8;
     this.sun.color.setRGB(1, 0.93 - golden * 0.2 + (kind === 'heat' ? 0.0 : 0), 0.84 - golden * 0.35 - (kind === 'heat' ? 0.08 : 0));
-    this.hemi.intensity = 0.88 + dayK * 0.32 - rain * 0.06 + flash * 1.25 + (this.snowK || 0) * dayK * 0.1;
-    this.hemi.color.setRGB(0.66 + dayK * 0.27, 0.72 + dayK * 0.23, 0.88 + dayK * 0.10);
-    this.ambient.intensity = night * 0.85 + flash * 0.75;
+    this.hemi.intensity = 0.86 + dayK * 0.34 - rain * 0.05 + flash * 1.25 + (this.snowK || 0) * dayK * 0.1;
+    this.hemi.color.setRGB(0.32 + dayK * 0.62 + golden * 0.10, 0.40 + dayK * 0.55 + golden * 0.02, 0.68 + dayK * 0.30 - golden * 0.12);
+    if (this.hemi.groundColor) this.hemi.groundColor.setRGB(0.14 + dayK * 0.40, 0.18 + dayK * 0.40, 0.28 + dayK * 0.24);
+    this.ambient.intensity = night * 0.28 + flash * 0.75;
     if (this.fpCam) { this.ambient.intensity += night * FP_NIGHT_FILL; this.hemi.intensity += night * 0.22; } // MG-HUB-1R1: eye-level night fill, walking only
     // Warm miniature daylight; retain V62's night fill and operational light cues.
     if(dayK>0)this.hemi.color.lerp(this._c1 ||= new THREE.Color(0xfff0d8),dayK*.28*(1-overcast*.6));
@@ -1933,21 +1975,42 @@ export class Renderer {
     this.scene.fog.color.copy(haze);
     const lit = Math.max(0, Math.min(1, (night - 0.2) / 0.5)); this.windowGlow = lit;
     this.skyDome.update(this.fpCam, sky, haze, this.sun.position, this.center, night, golden, overcast); // VA-01
-    this.mat.winGlow.emissiveIntensity = lit * 1.15; for (const m of this.nightMats || []) m.emissiveIntensity = lit * 1.05;
+    this.mat.winGlow.emissiveIntensity = lit * 1.95; for (const m of this.nightMats || []) m.emissiveIntensity = lit * 1.65;
+    if (this.mat.headCone) this.mat.headCone.opacity = lit * 0.28;
+    if (this.ground?.material) this.ground.material.roughness = rain ? 0.56 : 0.94;
     // Atmospheric depth: fog and precipitation soften the background, never the facility at the view centre.
-    const fogT = { fog: [66, 122], rain: [76, 150], storm: [72, 136], snow: [72, 132], heat: [78, 168] }[kind] || [80, 160];
+    const fogT = { fog: [66, 122], rain: [72, 142], storm: [68, 128], snow: [72, 132], heat: [78, 168] }[kind] || [80, 160];
     const fk = Math.min(1, dt * 0.6); this.scene.fog.near += (fogT[0] - this.scene.fog.near) * fk; this.scene.fog.far += (fogT[1] - this.scene.fog.far) * fk;
-    this.mat.head.emissiveIntensity = night * 2.2; this.mat.tail.emissiveIntensity = night * 1.2;
-    // rain particles
+    this.mat.head.emissiveIntensity = night * 3.1; this.mat.tail.emissiveIntensity = night * 1.8;
+    // Crisp slanted rain streaks (1 draw call via LineSegments)
     if (rain && !this.rain) {
-      const n = 900, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = Math.random() * 60 - 8; pos[i * 3 + 1] = Math.random() * 14; pos[i * 3 + 2] = Math.random() * 50 - 6; }
+      const n = 450, pos = new Float32Array(n * 6);
+      for (let i = 0; i < n; i++) {
+        const rx = Math.random() * 60 - 8, ry = Math.random() * 15, rz = Math.random() * 50 - 6;
+        pos[i * 6] = rx; pos[i * 6 + 1] = ry; pos[i * 6 + 2] = rz;
+        pos[i * 6 + 3] = rx - 0.16; pos[i * 6 + 4] = ry - 0.72; pos[i * 6 + 5] = rz + 0.08;
+      }
       const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      this.rain = new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xbfd2e6, size: 0.06, transparent: true, opacity: 0.55, depthWrite: false })); this.scene.add(this.rain);
+      this.rain = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0xcbe0f5, transparent: true, opacity: 0.48, depthWrite: false }));
+      this.scene.add(this.rain);
     }
     if (this.rain) {
       this.rain.visible = !!rain;
-      this.rain.geometry.setDrawRange(0, this.quality === 0 ? 420 : 900); // VA-01: Low quality draws fewer drops
-      if (rain) { const v = kind === 'storm' ? 23 : 16, a = this.rain.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * v; if (y < 0) y += 14; a.setY(i, y); } a.needsUpdate = true; this.rain.material.opacity = kind === 'storm' ? 0.7 : 0.55; }
+      const count = this.quality === 0 ? 225 : 450;
+      this.rain.geometry.setDrawRange(0, count * 2);
+      if (rain) {
+        const v = kind === 'storm' ? 24 : 17, len = kind === 'storm' ? 0.95 : 0.72, slant = kind === 'storm' ? 0.24 : 0.16;
+        const a = this.rain.geometry.attributes.position;
+        for (let i = 0; i < count; i++) {
+          let y = a.getY(i * 2) - dt * v;
+          if (y < 0.2) y += 15;
+          const x = a.getX(i * 2), z = a.getZ(i * 2);
+          a.setXYZ(i * 2, x, y, z);
+          a.setXYZ(i * 2 + 1, x - slant, y - len, z + slant * 0.5);
+        }
+        a.needsUpdate = true;
+        this.rain.material.opacity = kind === 'storm' ? 0.62 : 0.46;
+      }
     }
     // GP-07 snowfall: slow, drifting flakes (one shared point cloud, created on first snow)
     if (snow && !this.snow) {

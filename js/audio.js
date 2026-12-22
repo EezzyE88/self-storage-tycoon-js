@@ -2,9 +2,10 @@
 import { readPrefs, writePrefs } from './presentprefs.js';
 // VA-01 sound captions: meaningful non-speech sounds, always also shown in the game itself. Optional, off by default.
 export const SOUND_CAPTIONS = Object.freeze({ rollup: 'Roll-up door', latch: 'Latch clicks', gate: 'Gate motor', keypad: 'Keypad beeps', fault: 'Fault alert',
-  dumpster: 'Dumpster clang', cart: 'Cart rolls', thunder: 'Thunder', repair: 'Repair complete', complete: 'Job complete', attention: 'Needs attention' });
+  dumpster: 'Dumpster clang', cart: 'Cart rolls', thunder: 'Thunder', repair: 'Repair complete', complete: 'Job complete', attention: 'Needs attention',
+  vehArrive: 'Vehicle arrives', elev: 'Elevator arrives' });
 export class Audio {
-  constructor() { const P = readPrefs(); this.ctx = null; this.vol = { master: P.master, sfx: P.sfx, music: P.music, amb: P.amb }; this.last = {}; this.musicOn = P.musicOn; this.muted = P.muted; this.captions = P.captions; this.onCaption = null; this.out = null; this.background = false; this.sources = new Set(); this.reverbs = []; }
+  constructor() { const P = readPrefs(); this.ctx = null; this.vol = { master: P.master, sfx: P.sfx, music: P.music, amb: P.amb }; this.last = {}; this.musicOn = P.musicOn; this.muted = P.muted; this.captions = P.captions; this.onCaption = null; this.out = null; this.background = false; this.sources = new Set(); this.reverbs = []; this.lastCue = null; this.cueCount = 0; this.lastAmb = null; }
   unlock() {
     if (this.background || document.hidden) return;
     if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().then(() => { if (!this.background && !document.hidden) { this.nextNote = this.ctx.currentTime + 0.1; this.applyVol(); } else this.ctx.suspend().catch(() => {}); }).catch(() => {}); else this.applyVol(); return; }
@@ -157,10 +158,11 @@ export class Audio {
     const cooldown = {click:90, tab:140, confirm:400, refuse:650, place:100, complete:1200, rent:1800,
       lease:1100, gate:1800, keypad:1600, rollup:1500, cart:1600, chime:1400, fault:2800,
       repair:900, work:1800, kaching:700, attention:2200, milestone:2200, flourish:2200, shutter:600,
-      latch:250, dumpster:600, step:0, clink:120};
+      latch:250, dumpster:600, step:0, clink:120, vehArrive:2400, elev:2200};
     if (!(k in cooldown) || !this.throttle(k, cooldown[k])) return;
-    if (['gate','keypad','rollup','cart','chime','work'].includes(k) && !this.throttle('property', 350)) return;
+    if (['gate','keypad','rollup','cart','chime','work','vehArrive','elev'].includes(k) && !this.throttle('property', 350)) return;
     if (['rent','lease','complete','repair','milestone','flourish'].includes(k) && !this.throttle('success', 300)) return;
+    this.lastCue = k; this.cueCount++;
     if (this.captions && this.onCaption && SOUND_CAPTIONS[k]) { try { this.onCaption(SOUND_CAPTIONS[k]); } catch (_) {} }
     switch (k) {
       case 'click': this.tone(420, 0.10, { gain: 0.045 }); break;
@@ -216,6 +218,16 @@ export class Audio {
       case 'milestone': [392,494,587,784].forEach((f,i)=>this.tone(f,0.5,{gain:0.045,delay:i*0.13,rev:0.25})); break;
       case 'flourish': [392,494,587,784].forEach((f,i)=>this.tone(f,0.8,{gain:0.025,delay:0.2+i*0.11,rev:0.25})); this.lift=1; break;
       case 'shutter': this.noise(0.1, { gain: 0.03, freq: 1000, q: 0.45 }); this.tone(330, 0.13, { gain: 0.018, delay: 0.06 }); break;
+      case 'vehArrive':
+        // Restrained tire-on-asphalt hush and soft low engine settle.
+        this.noise(0.42, { gain: 0.013, freq: 340, q: 0.42, sweep: -140 });
+        this.tone(86, 0.34, { gain: 0.010, attack: 0.05, slide: -18, delay: 0.04 });
+        break;
+      case 'elev':
+        // Soft hydraulic lift hum followed by a gentle single-tone floor chime.
+        this.tone(118, 0.32, { gain: 0.009, attack: 0.05, slide: 14 });
+        this.tone(698, 0.38, { gain: 0.016, attack: 0.01, delay: 0.24, rev: 0.18 });
+        break;
     }
   }
   thunder(delay = 0) {
@@ -256,6 +268,7 @@ export class Audio {
     this.ramp(this.rainG.gain, (rain === true ? 0.025 : 0.025 * (+rain || 0)) * (inside ? 0.4 : 1), t, 0.45);
     if (this.ambF) this.ramp(this.ambF.frequency, inside ? 215 : 420, t, 0.4);
     if (this.rainF) this.ramp(this.rainF.frequency, inside ? 620 : 1100, t, 0.4);
+    this.lastAmb = { night: +(+night || 0).toFixed(2), rain: +(+rain || 0).toFixed(2), wind: +(+wind || 0).toFixed(2), inside: !!inside, muted: !!this.muted };
     this.life(t, night, rain, wind, inside);
     if (!this.musicOn || this.vol.music <= 0) return;
     this.music(t, night, mode);

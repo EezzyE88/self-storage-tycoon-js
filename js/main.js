@@ -733,7 +733,7 @@ function tick(now) {
     if (now - diagnostics.updatedAt > 1000) { const panel = document.getElementById('fps'); if (panel) panel.textContent = diagnostics.text(); diagnostics.updatedAt = now; }
   }
   perfWatch(drawInterval/1000, transition || minGap > 0 || drawInterval<=0);
-  const night = game.rend.ambient.intensity / 0.9;
+  const night = game.rend.nightK != null ? game.rend.nightK : (game.rend.ambient.intensity / 0.45);
   const sc = game.showcase, amode = game.ui.title ? 'title' : sc && sc.photo ? 'photo' : (s.speed === 0 || game.ui.modalOpen()) ? 'quiet' : game.ui.tool ? 'build' : night > 0.6 ? 'night' : 'day';
   // GP-07: rain sound for rain and storms; thunder and lightning only in storms; wind adds a little air.
   // VA-01: while walking the facility the clock is held, but the weather outside is still audible (paused walks stay quiet).
@@ -743,6 +743,17 @@ function tick(now) {
   game.audio.update({ night, rain: weatherPlaying ? (wx === 'storm' ? 1.5 : 1) : 0, wind: audible && (wx === 'wind' || wx === 'storm') ? 1 : 0, hvac: game.sim.objs('hvac').filter((h) => game.sim.works(h)).length, speed: s.speed, mode: amode, inside });
   const yardCue = game.rend.premium?.vehicles?.yard?.sound;
   if (yardCue && audible && s.speed>0 && !inside) game.audio.yardSound(yardCue);
+  if (audible && s.speed > 0 && !game.ui.title) {
+    const vIds = game._seenVeh ||= new Set();
+    if (s.vehicles.length === 0) vIds.clear();
+    else for (const v of s.vehicles) if (!vIds.has(v.id)) { vIds.add(v.id); if (vIds.size > 1 || s.t > 480) game.audio.play('vehArrive'); }
+    const ePos = game._seenElev ||= new Map();
+    for (const el of game.sim.objs('elev')) {
+      const prev = ePos.get(el.id);
+      if (prev != null && Math.abs((el.pos || 0) - prev) >= 0.45) game.audio.play('elev');
+      ePos.set(el.id, el.pos || 0);
+    }
+  }
   if (!game.ui.title && storming && now >= weatherFxNext) {
     game.rend.lightning();
     game.audio.thunder(0.45 + Math.random() * 1.25);

@@ -49,6 +49,17 @@
         "evidence": "Selective unit renovation: wear-scaled cost, condition lift, finish identity, ledger/capex accounting, save/load, stale-unit refusal, multi-order cash tracking, and mobile build-dock sheet guard."
       },
       {
+        "id": "tcraftsmanship",
+        "command": [
+          "@node",
+          "tests/headless/tcraftsmanship.mjs"
+        ],
+        "completion": "ALL 5 CRAFTSMANSHIP CHECKS PASSED",
+        "minimum_pass_lines": 5,
+        "timeout": 30,
+        "evidence": "Art of Craftsmanship: original black fencing preserved, architectural curbing/corridors/rain streaks, simulation-driven animation, synchronized audio cues & mute safety, phone-first pulse clearance, zero economy drift."
+      },
+      {
         "id": "tenterprise",
         "command": [
           "@node",
