@@ -10,6 +10,7 @@ import { Sim } from '../../js/sim.js';
 import { TOOLS } from '../../js/data.js';
 import { authoredPlacement } from '../../js/blueprint.js';
 import { BEATS, beatIndex, beatHeader, curBeat, stepState, syncTutBeat, tutorialTick, toolUnlocked, installTutorial, upstairsReady } from '../../js/tutorial.js';
+import { replay } from './tracereplay.mjs';
 
 globalThis.innerWidth = 390; globalThis.innerHeight = 844;
 let passed = 0;
@@ -26,7 +27,7 @@ const idle = (sim) => !sim.s.orders.some((o) => o.st === 'construction');
 // The ordinary Act III break (Day 18): the recorded actions at their recorded game minutes, then Continue on the break.
 function breakFixture() {
   const sim = makeMaple(TRACE.seed); installTutorial(sim); const s = sim.s;
-  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); sim.events.length = 0; } sim.dispatch(x.a); sim.events.length = 0; }
+  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); sim.events.length = 0; } replay(sim, x.a); sim.events.length = 0; }
   until(sim, () => s.tut.beatId === 'actIII_break' && s.tut.entered, 2000);
   return sim;
 }

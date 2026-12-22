@@ -38,8 +38,8 @@ test('D4: active pre-Act-III graduation saves resume from the Act II break; grad
 
 test('Beat 9 reuses the real interior route and a normal big-access visit completes the cart-trip evidence',()=>{
   const sim=makeMaple(21);setBeat(sim,'interior_customer');sim.s.speed=4;tutorialTick(sim);const b=curBeat(sim);assert.match(b.why,/vehicle → loading stall → cart/);assert.ok(sim.s.visits.some(v=>v.kind==='bigaccess'),'authored normal visit');
-  sim.dispatch({type:'tutFlag',flag:'corralInspected'});runUntil(sim,()=>!!sim.s.milestones.first_cart_trip,3000);assert.equal(BEATS[beatIndex('interior_customer')].check(sim),true);
-  const ff=makeMaple(22);setBeat(ff,'interior_customer',{enter:true});ff.s.tut.flags.corralInspected=true;ff.s.milestones.first_cart_trip=1;assert.equal(BEATS[beatIndex('interior_customer')].check(ff),true,'prior cart trip fail-forwards last step');
+  sim.dispatch({type:'tutFlag',flag:'corralInspected'});runUntil(sim,()=>!!sim.s.milestones.first_cart_trip,3000);
+  runUntil(sim,()=>curBeat(sim).id!=='interior_customer',3000);const ff=makeMaple(22);setBeat(ff,'interior_customer',{enter:true});ff.s.tut.flags.corralInspected=true;ff.s.milestones.first_cart_trip=1;assert.equal(BEATS[beatIndex('interior_customer')].check(ff),false,'an earlier cart trip is not this visitor: the part no longer ends on one tap');
 });
 
 test('Beat 10 creates no fake complaint: the normal visitor path deterministically records the authored dark-hall condition, then feedback requires reading it',()=>{
@@ -51,14 +51,14 @@ test('Beat 10 creates no fake complaint: the normal visitor path deterministical
 test('Beat 11 requires Security overlay on, explicit acknowledgement, then off before improvement; secrisk is lesson-owned',()=>{
   const sim=makeMaple(41);failHall(sim);setBeat(sim,'overlays',{enter:true});const b=BEATS[beatIndex('overlays')];
   assert.equal(stepState(sim,ui({tab:'operate'})).cur,1);assert.equal(stepState(sim,ui({tab:'operate',sheetTall:true,rend:{view:'ext',overlay:'security'}})).cur,2,'the expanded Operate panel is collapsed with Back to map before inspecting the coverage map');assert.match(b.steps[2].sel,/sheetGrow/,'step 2 is Back to map');assert.match(b.steps[3].t,/Inspect the coverage map/);assert.equal(b.buttonWhen(sim,ui({tab:'operate',sheetTall:true,rend:{view:'ext',overlay:'security'}})),false,'Got it waits until the map is visible');assert.equal(stepState(sim,ui({tab:'operate',rend:{view:'ext',overlay:'security'}})).cur,3);assert.equal(b.buttonWhen(sim,ui({tab:'operate',rend:{view:'ext',overlay:'security'}})),true);
-  sim.dispatch({type:'tutFlag',flag:'securityOverlaySeen'});assert.equal(stepState(sim,ui({tab:'operate',rend:{view:'ext',overlay:'security'}})).cur,4,'must turn overlay off');assert.equal(stepState(sim,ui({tab:'operate',rend:{view:'ext',overlay:null}})).cur,6,'normal map returns before responding to the complaint');assert.equal(stepState(sim,ui({tab:'operate',sheetTall:true,rend:{view:'ext',overlay:null}})).cur,5,'an expanded Operate panel is collapsed with Back to map before the map tap');
+  sim.dispatch({type:'tutFlag',flag:'securityOverlaySeen'});assert.equal(stepState(sim,ui({tab:'operate',rend:{view:'ext',overlay:'security'}})).cur,5,'straight to the reported light: the marks stay on, nothing is switched off and on again');assert.equal(stepState(sim,ui({tab:'operate',rend:{view:'ext',overlay:null}})).cur,5,'and turning them off early is harmless');assert.equal(stepState(sim,ui({tab:'operate',sheetTall:true,rend:{view:'ext',overlay:'security'}})).cur,4,'an expanded Operate panel is collapsed first');assert.equal(b.steps.filter(x=>/overlay off|overlay back on/.test(x.t)).length,0);
   assert.equal(beatOwnsRequest(sim,{key:'secrisk'}),true);assert.equal(beatOwnsRequest(sim,{key:'other'}),false);
   assert.equal(toolUnlocked(sim,'camera'),true);assert.equal(toolUnlocked(sim,'hvac'),false);
 });
 
 test('Beat 11 repairs the reported hallway first; an earlier player-built light/camera avoids a duplicate coverage build but never skips overlay diagnosis',()=>{
   const sim=makeMaple(42);setBeat(sim,'overlays',{enter:true});const L=hallLight(sim);sim.wear(L,Math.max(0,L.cond-0.19));sim.ensureRepairTask(L);sim.s.tut.built=[{tool:'camera',f:0,id:999}];
-  assert.equal(stepState(sim,ui({tab:'operate'})).cur,1,'prebuilt camera does not skip diagnosis');sim.s.tut.flags.securityOverlaySeen=true;assert.equal(stepState(sim,ui({tab:'operate',rend:{view:'ext',overlay:null}})).cur,6,'after overlay off, the failed hallway still has to be repaired');
+  assert.equal(stepState(sim,ui({tab:'operate'})).cur,1,'prebuilt camera does not skip diagnosis');sim.s.tut.flags.securityOverlaySeen=true;assert.equal(stepState(sim,ui({tab:'operate',rend:{view:'ext',overlay:null}})).cur,5,'the failed hallway still has to be repaired');
   const t=sim.s.tasks.find(x=>x.obj===L.id&&x.type!=='makeready');assert.equal(sim.dispatch({type:'ownerTask',task:t.id}).ok,true);sim.s.speed=4;runUntil(sim,()=>sim.works(L),1200);
   assert.equal(curBeat(sim).id,'climate','prebuilt coverage skips a duplicate build after the real complaint is fixed');assert.equal(BEATS[beatIndex('overlays')].check(sim),true,'repaired hall plus prior completed coverage satisfies the beat');
 });
@@ -66,7 +66,7 @@ test('Beat 11 repairs the reported hallway first; an earlier player-built light/
 test('Reload mid-overlay never leaves progress stuck: the coach asks to turn Security on again unless the inspection acknowledgement was saved',()=>{
   const sim=makeMaple(43);failHall(sim);setBeat(sim,'overlays',{enter:true});const restored=new Sim(clone(sim.s));
   assert.equal(stepState(restored,ui({tab:'operate',rend:{view:'ext',overlay:null}})).cur,1,'transient overlay is off after reload, so turn-on step returns');const rb=BEATS[beatIndex('overlays')],tall=ui({tab:'operate',sheetTall:true,rend:{view:'ext',overlay:'security'}});assert.equal(stepState(restored,tall).cur,2,'after reload, Security on again in the expanded panel stops at Back to map');assert.equal(rb.buttonWhen(restored,tall),false,'after reload, Got it waits for the map');
-  restored.s.tut.flags.securityOverlaySeen=true;assert.equal(stepState(restored,ui({tab:'operate',rend:{view:'ext',overlay:null}})).cur,6,'saved acknowledgement resumes after the required off state');
+  restored.s.tut.flags.securityOverlaySeen=true;assert.equal(stepState(restored,ui({tab:'operate',rend:{view:'ext',overlay:null}})).cur,5,'saved acknowledgement resumes at the repair');
 });
 
 test('Beat 12 tells the truth about climate demand and unlocks HVAC/interior only when the climate beat begins',()=>{
@@ -107,10 +107,9 @@ const title = (sim, u) => { const st = stepState(sim, u); return st.b.steps[st.c
 test('D1 Beat 11: an open Build panel never completes "Improve one weak spot"; the camera/light build sequence does',()=>{
   const sim=makeMaple(81),s=sim.s;s.cash=1e6;setBeat(sim,'overlays',{enter:true});s.tut.flags.securityOverlaySeen=true;s.tut.built=[];
   assert.ok(sim.works(hallLight(sim)),'hall light works in this setup');
-  assert.equal(title(sim,ui()),'Turn the Security overlay back on','after the hallway repair the player is asked to turn Security back on before building');
-  assert.equal(title(sim,ui({tab:'build'})),'Turn the Security overlay back on','Build open with the overlay off still asks for the overlay');
+  assert.equal(title(sim,ui()),'Improve one weak spot: open Build','after the hallway repair the player goes straight to building');
   assert.equal(title(sim,ui({tab:'build',cat:'security',tool:'camera'})),'Place it on a weak spot and Confirm','an armed Camera fails forward: never sent back to Operate');
-  assert.equal(title(sim,ui({tab:'operate',rend:{view:'ext',overlay:'security'}})),'Improve one weak spot: open Build','overlay back on: the earlier turn-off step does not return');
+  assert.equal(title(sim,ui({tab:'operate',rend:{view:'ext',overlay:'security'}})),'Improve one weak spot: open Build','with the marks showing the step is the same');
   const on={view:'ext',overlay:'security'};
   assert.equal(title(sim,ui({tab:'build',rend:on})),'Choose Access & Security','Build open alone is navigation only');
   assert.notEqual(title(sim,ui({tab:'build',rend:on})),'Let the improvement finish');
@@ -151,34 +150,34 @@ const confirmUI=(sim,o={})=>{const u=Object.create(UI.prototype);const rend={vie
   u.root={classList:{remove(){},toggle(){}},querySelector:()=>null};u.$=()=>({querySelector:()=>null,firstChild:null});return u;};
 const arm=(u,args)=>{u.tool=args.tool;u.cat=TOOLS[args.tool].cat;u.plan=u.sim.plan(args);u.plan.args=args;u.planArgs={a:args.a,b:args.b};return u.plan.status;};
 const HVAC={tool:'hvac',a:{x:14,y:8},b:{x:14,y:8},f:0},LIGHT={tool:'light',a:{x:17,y:8},b:{x:17,y:8},f:0},IU={tool:'iu5x5',a:{x:16,y:5},b:{x:16,y:11},f:0,axis:'y',climate:true};
-test('D5 Act III: Confirm puts HVAC and the corridor light away so Choose Access & Security / Choose Units show; the last climate build keeps its tool',()=>{
+test('D5 Act III: Confirm puts HVAC and the corridor light away so Choose Access & Security / Choose Units show; the last climate build is put away too',()=>{
   const sim=makeMaple(91);sim.s.cash=1e6;setBeat(sim,'climate');tutorialTick(sim);sim.dispatch({type:'tutFlag',flag:'climateDemandAck'});sim.s.speed=0;
   const u=confirmUI(sim),pre=JSON.stringify({t:sim.s.t,speed:sim.s.speed,tut:sim.s.tut.beatId});
   assert.notEqual(arm(u,HVAC),'invalid');u.confirmPlan();assert.equal(u.tool,null,'HVAC put away after Confirm');assert.equal(u.plan,null);assert.equal(u.tab,'build','Build panel stays open');
   assert.equal(title(sim,u),'Choose Access & Security for the Light','category row is the next coached target (PX-02A: names the next item)');
   assert.notEqual(arm(u,LIGHT),'invalid');u.confirmPlan();assert.equal(u.tool,null,'light put away after Confirm');assert.equal(title(sim,u),'Choose Units for the Interior 5x5');
-  assert.notEqual(arm(u,IU),'invalid');u.climate=true;u.confirmPlan();assert.equal(u.tool,'iu5x5','next step is the wait step: tool kept as before');
+  assert.notEqual(arm(u,IU),'invalid');u.climate=true;u.confirmPlan();assert.equal(u.tool,null,'the coached row is placed: the tool is put away so a stray tap cannot buy a second one');
   assert.equal(JSON.stringify({t:sim.s.t,speed:sim.s.speed,tut:sim.s.tut.beatId}),pre,'manual Pause, clock and beat id untouched by Confirm');
   assert.deepEqual(u.sounds.filter(k=>k!=='click'),['confirm','confirm','confirm'],'each success plays confirm only, never refuse');assert.deepEqual(u.toastsSeen,['good','good','good'],'success toasts only');
   assert.deepEqual((sim.s.tut.built||[]).map(b=>b.tool),['hvac','light','iu5x5']);
 });
-test('D5 unchanged: failed Confirm keeps the tool and plan; overlays camera Confirm keeps the tool',()=>{
+test('D5 unchanged: failed Confirm keeps the tool and plan; overlays camera Confirm puts it away',()=>{
   const sim=makeMaple(92);sim.s.cash=1e6;setBeat(sim,'climate');tutorialTick(sim);sim.dispatch({type:'tutFlag',flag:'climateDemandAck'});
   const u=confirmUI(sim);let replanned=0;u.replan=()=>{replanned++;};const bad={tool:'hvac',a:{x:-1,y:-1},b:{x:-1,y:-1},f:0};arm(u,bad);const n=(sim.s.tut.built||[]).length;
   u.confirmPlan();assert.equal(u.tool,'hvac','failed Confirm keeps the tool');assert.deepEqual(u.sounds,['refuse'],'failed Confirm still refuses');assert.deepEqual(u.toastsSeen,['bad']);assert.equal(replanned,1,'failed Confirm replans as before');assert.equal((sim.s.tut.built||[]).length,n);
   const ov=makeMaple(93);ov.s.cash=1e6;setBeat(ov,'overlays',{enter:true});const L=hallLight(ov);ov.wear(L,Math.max(0,L.cond-0.19));ov.ensureRepairTask(L);ov.s.tut.flags.securityOverlaySeen=true;
   let a=null;for(let y=4;y<=16&&!a;y++)for(let x=16;x<=30&&!a;x++){const c={tool:'camera',a:{x,y},b:{x,y},f:0};if(ov.plan(c).status==='valid')a=c;}
-  const v=confirmUI(ov);arm(v,a);v.confirmPlan();assert.equal(v.tool,'camera','overlays: next step is the wait step, tool kept');
+  const v=confirmUI(ov);arm(v,a);v.confirmPlan();assert.equal(v.tool,null,'overlays: placed, so the camera is put away');
 });
 // Climate lesson: the same carryover as D5. After graduation the optional lesson's coach steps follow the same build sequence.
 const lessonSim=(seed,id)=>{const sim=makeMaple(seed);sim.s.cash=1e6;sim.dispatch({type:'tutSkip'});assert.equal(sim.dispatch({type:'lesson',op:'start',id}).ok,true,'lesson starts');sim.poll();sim.s.speed=0;return sim;};
-test('Climate lesson: Confirm puts HVAC and the corridor light away so Choose Access & Security / Choose Units show; the last climate build keeps its tool',()=>{
+test('Climate lesson: Confirm puts HVAC and the corridor light away so Choose Access & Security / Choose Units show; the last climate build is put away too',()=>{
   const sim=lessonSim(94,'climate');const u=confirmUI(sim),pre=JSON.stringify({t:sim.s.t,speed:sim.s.speed,tut:sim.s.tut,lesson:sim.s.lesson.id});
   assert.equal(title(sim,u),'Choose Utilities','Build open: coach asks for Utilities');
   assert.notEqual(arm(u,HVAC),'invalid');u.confirmPlan();assert.equal(u.tool,null,'HVAC put away after Confirm');assert.equal(u.plan,null);assert.equal(u.tab,'build','Build panel stays open');
   assert.equal(title(sim,u),'Choose Access & Security for the Light','category row is the next coached target (PX-02A: names the next item)');
   assert.notEqual(arm(u,LIGHT),'invalid');u.confirmPlan();assert.equal(u.tool,null,'light put away after Confirm');assert.equal(title(sim,u),'Choose Units for the Interior 5x5');
-  assert.notEqual(arm(u,IU),'invalid');u.climate=true;u.confirmPlan();assert.equal(u.tool,'iu5x5','next step is the wait step: tool kept as before');
+  assert.notEqual(arm(u,IU),'invalid');u.climate=true;u.confirmPlan();assert.equal(u.tool,null,'the coached row is placed: the tool is put away so a stray tap cannot buy a second one');
   assert.equal(JSON.stringify({t:sim.s.t,speed:sim.s.speed,tut:sim.s.tut,lesson:sim.s.lesson.id}),pre,'manual Pause, clock, tutorial state and lesson untouched by Confirm');
   assert.deepEqual(u.sounds.filter(k=>k!=='click'),['confirm','confirm','confirm'],'each success plays confirm only, never refuse');assert.deepEqual(u.toastsSeen,['good','good','good'],'success toasts only');
   assert.deepEqual(sim.s.lesson.built.map(b=>b.tool),['hvac','light','iu5x5']);
@@ -187,7 +186,7 @@ test('Lessons unchanged: failed lesson Confirm keeps the tool; Coverage lesson c
   const sim=lessonSim(96,'climate');const u=confirmUI(sim);let replanned=0;u.replan=()=>{replanned++;};arm(u,{tool:'hvac',a:{x:-1,y:-1},b:{x:-1,y:-1},f:0});
   u.confirmPlan();assert.equal(u.tool,'hvac','failed Confirm keeps the tool');assert.deepEqual(u.sounds,['refuse']);assert.equal(replanned,1);assert.equal(sim.s.lesson.built.length,0);
   const q=lessonSim(97,'quality');let a=null;for(let y=4;y<=16&&!a;y++)for(let x=16;x<=30&&!a;x++){const c={tool:'camera',a:{x,y},b:{x,y},f:0};if(q.plan(c).status==='valid')a=c;}
-  const v=confirmUI(q);arm(v,a);v.confirmPlan();assert.equal(v.toastsSeen[0],'good');assert.equal(v.tool,'camera','quality lesson: next step is the wait step, tool kept');
+  const v=confirmUI(q);arm(v,a);v.confirmPlan();assert.equal(v.toastsSeen[0],'good');assert.equal(v.tool,null,'quality lesson: placed, so the camera is put away');
 });
 test('D5 unchanged: free-play repeat building keeps the tool armed after each Confirm',()=>{
   const sim=makeMaple(95);sim.s.cash=1e6;sim.dispatch({type:'tutSkip'});assert.equal(sim.s.tut.on,false);const u=confirmUI(sim);let ok=0;
@@ -228,7 +227,7 @@ test('Climate wait card unchanged paths: confirmed amber units, single pending i
   for(const mk of [()=>{const s=makeMaple(99);s.s.cash=1e6;setBeat(s,'climate');tutorialTick(s);s.dispatch({type:'tutFlag',flag:'climateDemandAck'});s.s.speed=0;return s;},()=>lessonSim(100,'climate')]){
     const sim=mk(),u=confirmUI(sim);arm(u,HVAC);u.confirmPlan();arm(u,LIGHT);u.confirmPlan();
     const b=curBeat(sim),units=b.steps.filter(st=>st.prereq);assert.ok(units.length>=5,'every climate units step carries the wait');
-    assert.equal(arm(u,IU),'incomplete');u.climate=true;u.confirmPlan();assert.equal(u.tool,'iu5x5','amber Confirm still builds and keeps the tool');
+    assert.equal(arm(u,IU),'incomplete');u.climate=true;u.confirmPlan();assert.equal(u.tool,null,'amber Confirm still builds; the coached row is placed, so the tool is put away');
     assert.ok(units.every(st=>st.prereq(sim)===null),'confirmed amber units: no wait card');const r=resolved(sim,u);assert.notEqual(r.redirect,'wait');assert.match(plain(r.t),/Let construction finish and the climate units open/);
   }
   const one=lessonSim(101,'climate'),u1=confirmUI(one);arm(u1,HVAC);u1.confirmPlan();one.s.speed=4;let n=0;while(n<5000&&one.objs('hvac').some(o=>o.cstate==='construction')){one.step();n++;}one.s.speed=0;

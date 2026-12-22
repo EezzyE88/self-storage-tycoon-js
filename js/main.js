@@ -1,3 +1,4 @@
+import { applyHouseRule } from './houserules.js';
 import {YardPacing} from './flow.js';
 import { Designer } from './designer.js';
 import { foDemo } from './fo1demos.js';
@@ -58,7 +59,7 @@ const game = {
     this.beginSaveSession();
     let sim, name;
     if (kind?.startsWith('fo:')) { ({ sim, name } = foDemo(kind.slice(3))); }
-    else if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = catalogueScenario(id, SCENARIOS[id]?.perRun ? freshScenarioSeed() : undefined, !!SCENARIOS[id]?.perRun); name = SCENARIOS[id].name; }
+    else if (kind && kind.startsWith('sc:')) { const id = kind.slice(3); sim = catalogueScenario(id, SCENARIOS[id]?.perRun ? freshScenarioSeed() : undefined, !!SCENARIOS[id]?.perRun); name = SCENARIOS[id].name; if (opts?.house) applyHouseRule(sim, opts.house); }
     else if (kind === 'custom') { sim = opts?.start==='starter' ? catalogueStarter(opts) : makeSandbox(opts, { unified: true }); name = sandboxName(sim.s); }
     else if (kind === 'empty' || kind === 'creative') { sim = makeSandbox({ kind: kind === 'creative' ? 'free' : 'business' }, { unified: true }); name = kind === 'creative' ? 'Free Build Lot' : 'Empty Lot'; sim.s.sb.name = name; } // quick starts (menu, tests)
     else if (kind === 'maple-public' || kind === 'maple') { sim = catalogueMaple(); name = 'Maple Street Storage'; }
@@ -143,6 +144,7 @@ const game = {
     if (!this.company?.propertySales?.juniperAcquired && !this.company?.props.some(p => p.name === 'Juniper Storage')) out.push({ kind: 'facility', market: 'distressed', name: 'Turnaround opportunity · Juniper Storage', fac: 'Juniper Storage', desc: '15 of 23 units leased; vacant units and deferred equipment repairs. Lower purchase cost, less immediate rental income.', price: 80000 });
     const partner = this.goalOffer?.();
     if (partner) out.push(partner);
+    this.townPrices?.(out, day); // The Art of Longevity: prices follow each town (longevity.js installTowns)
     return out.map((o) => ({ ...o, price: Math.round(o.price / 1000) * 1000 + WORKING_FLOAT })); // price includes the new property's opening working cash
   },
   // The operating facility an acquisition from `src` would create. Shared by acquire() and the read-only purchase preview:
@@ -228,7 +230,7 @@ const game = {
     }
     if (C.propertySales?.nextSlot != null) sim.s.propertyGoalSlot = C.propertySales.nextSlot++;
     C.props.push({ name, sim });
-    C.ownerSite ??= C.active;
+    C.ownerSite ??= C.active; this.startTowns?.();
     this.linkCompanyOwner(C, true);
     if (this.ui) this.ui.setMeta(this.metaName(), modeLabel(src.s));
     this.note(C.active, `Acquired ${name} for $${of.price.toLocaleString()}`);
@@ -262,7 +264,7 @@ const game = {
     for (const p of this.company?.props || []) p.sim.joinCompany();
     this.ui?.rhythm?.stop();
     this.ui?.reserveWait?.stop('Session changed.');
-    this.sim = sim; this.acc = 0; installTutorial(sim); // tutorial beats (Maple) + optional lessons (any non-scenario property)
+    this.sim = sim; this.acc = 0; this.startTowns?.(); installTutorial(sim); // tutorial beats (Maple) + optional lessons (any non-scenario property)
     if (this.rend) { this.rend.siteName = this.company?.props?.[this.company.active]?.name || null; this.rend.setSim(sim); } // GP-10: name-led signs and setting
     if (this.ui) {
       this.ui.tool = null; this.ui.sel = null; this.ui.plan = null; this.ui.setTab(null); this.ui.resetSession(opts.view); this.ui.renderActionBar();

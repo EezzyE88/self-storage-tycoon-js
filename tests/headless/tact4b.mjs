@@ -11,6 +11,7 @@ import { Sim } from '../../js/sim.js';
 import { BILLING_CYCLE_DAYS } from '../../js/data.js';
 import { UI } from '../../js/ui.js';
 import { BEATS, LESSONS, beatIndex, beatHeader, curBeat, stepState, tutorialTick, installTutorial, act4Eligible, authorAct4Account } from '../../js/tutorial.js';
+import { replay } from './tracereplay.mjs';
 
 globalThis.innerWidth = 390; globalThis.innerHeight = 844;
 let passed = 0;
@@ -27,7 +28,7 @@ const idle = (sim) => !sim.s.orders.some((o) => o.st === 'construction');
 // Day 18 Act III break -> Continue -> Beat 13 with real actions -> Beat 14 entered (time held at Pause, nothing authored yet).
 function beat14() {
   const sim = makeMaple(TRACE.seed); installTutorial(sim); const s = sim.s;
-  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); quiet(sim); } sim.dispatch(x.a); quiet(sim); }
+  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); quiet(sim); } replay(sim, x.a); quiet(sim); }
   until(sim, () => s.tut.beatId === 'actIII_break' && s.tut.entered, 2000);
   sim.dispatch({ type: 'tutFlag', flag: 'actIII_break' }); for (let i = 0; i < 20 && curBeat(sim).id !== 'vertical'; i++) tutorialTick(sim);
   const sh = sim.objs('shell')[0], q = sim.verticalPlan(sh.id, { fitout: false });
@@ -61,18 +62,16 @@ test('Beat 14 follows Beat 13 in Act IV, before graduation, and reuses the colle
   const sim = at14(); assert.equal(curBeat(sim).id, 'collections'); assert.equal(stepState(sim, ui()).cur, 0);
 });
 
-test('verified prior payment: the pick is a real, fully collected latest bill at least 15 days old; role, new and recent leases are excluded', () => {
+test('verified prior payment: the pick is a real, fully collected latest bill, the freshest first so there is still time to help; role leases are excluded', () => {
   const sim = at14(), s = sim.s, E = act4Eligible(sim), roles = new Set(Object.values(s.unitRoles));
   assert.ok(E.length > 0);
   for (const { L, u, bill } of E) {
     const line = [...s.ledger].reverse().find((x) => x.cat === 'rent' && x.note === `Rent - Unit ${u.num}`);
-    assert.equal(dayAt(line.t), bill); assert.equal(bill, L.nextBill - BILLING_CYCLE_DAYS); assert.equal(line.amt, L.rent); assert.ok(sim.day - bill >= 15);
+    assert.equal(dayAt(line.t), bill); assert.equal(bill, L.nextBill - BILLING_CYCLE_DAYS); assert.equal(line.amt, L.rent); assert.ok(sim.day - bill >= 1);
     assert.equal(L.status, 'current'); assert.ok(!roles.has(L.unit)); assert.ok(bill >= L.start);
   }
   for (let i = 1; i < E.length; i++) assert.ok(E[i - 1].bill < E[i].bill || (E[i - 1].bill === E[i].bill && E[i - 1].u.num < E[i].u.num), 'oldest bill, then lowest unit');
-  for (const L of Object.values(s.leases)) if (L.start > sim.day - 15) assert.ok(!E.some((x) => x.L.id === L.id), 'a lease that started under 15 days ago is not eligible');
-  // Fixture oracle (pinned fixture only): Unit 1010, $119 collected on Day 2.
-  assert.equal(E[0].u.num, 1010); assert.equal(E[0].L.rent, 119); assert.equal(E[0].bill, 2);
+  const fresh = E.filter((x) => sim.day - x.bill <= 4); if (fresh.length) assert.equal(fresh.length, E.length, 'when a recent bill exists, only recent ones are offered');
 });
 
 test('one labelled reversal through sim.money: the collected bill nets to $0 and cash moves by exactly one rent', () => {
@@ -94,7 +93,7 @@ test('financial equivalence: the lease state equals what billLease itself produc
   ref.rnd = () => { real(); return 0.999; }; for (let d = pick.bill; d <= ref.day; d++) ref.billLease(RL, d); ref.rnd = real;
   run1(sim); const L = sim.s.leases[pick.L.id];
   assert.deepEqual(leaseView(sim, L), leaseView(ref, RL));
-  assert.deepEqual(leaseView(sim, L), { status: 'delinquent', balance: pick.L.rent, fees: sim.s.policies.lateFee, dueSince: pick.bill, feeDone: true, nextBill: pick.bill + BILLING_CYCLE_DAYS, overlock: !!sim.s.policies.overlock });
+  assert.deepEqual(leaseView(sim, L), { status: 'pastdue', balance: pick.L.rent, fees: 0, dueSince: pick.bill, feeDone: false, nextBill: pick.bill + BILLING_CYCLE_DAYS, overlock: false });
 });
 
 test('unrelated tenants, collections policy and the RNG stream are unchanged by authoring; no second authoring', () => {
@@ -131,14 +130,14 @@ test('normal progression only: across RNG branches the ladder alone moves the ac
     for (let i = 1; i < path.length; i++) assert.ok({ delinquent: ['current', 'lien'], lien: ['current', 'notice'], notice: ['current', 'auction'], auction: ['closed', 'current'], current: ['pastdue', 'closed'], pastdue: ['current', 'delinquent'], closed: [] }[path[i - 1]].includes(path[i]), path.join('>'));
     seen.add(path.join('>'));
   }
-  assert.ok([...seen].some((p) => p.startsWith('delinquent>current')), 'some branches pay early'); assert.ok([...seen].some((p) => p.includes('lien')), 'some reach lien');
+  assert.ok([...seen].some((p) => p.startsWith('pastdue>current') || p.startsWith('delinquent>current')), 'some branches pay early'); assert.ok([...seen].some((p) => p.includes('lien')), 'some reach lien');
 });
 
 test('early payment fail-forward: the card says the account was paid; Collections must still be inspected, then Got it completes the beat (lesson marked done)', () => {
   const base = at14(); run1(base); const id = base.s.tut.flags.act4Account, j = JSON.stringify(base.s);
   let sim = null; for (let k = 0; k < 40 && !sim; k++) { const c = fromJSON(j); c.s.rngSalt = k; for (let r = 0; r < k * 5; r++) c.rnd(); for (let i = 0; i < 1440 * 14; i++) { c.s.speed = 4; c.step(); quiet(c); if (c.s.leases[id].status === 'current') { sim = c; break; } } }
   assert.ok(sim, 'a branch where the tenant pays before review');
-  const html = renderCard(sim); assert.match(html, /Unit 1010’s \$119 rent payment came back on Day \d+\. The tenant has since paid in full; the account is current\./);
+  const html = renderCard(sim); assert.match(html, /Unit \d+’s \$\d+ rent payment came back on Day \d+\. The tenant has since paid in full; the account is current\./);
   assert.doesNotMatch(html, /data-a="tutNext">Got it<\/button>/, 'no Got it before Collections is inspected, even though the tenant paid');
   sim.dispatch({ type: 'tutFlag', flag: 'collAck' }); tutorialTick(sim); assert.equal(curBeat(sim).id, 'collections', 'paid early: Got it alone does not complete');
   delete sim.s.tut.flags.collAck;
@@ -153,7 +152,7 @@ test('held requests: the lien card is the beat’s own content while other revie
   const sim = at14(); run1(sim); const s = sim.s, id = s.tut.flags.act4Account;
   sim.convo({ key: 'other', who: 'Tester', sev: 'attention', ttl: 60, def: 0, text: 'Unrelated review', actions: [{ label: 'OK' }] });
   const salt = (k) => { s.rngSalt = k; };
-  let lien = null; for (let k = 0; k < 30 && !lien; k++) { const c = fromJSON(JSON.stringify(s)); salt.call(null, 0); c.s.rngSalt = k; for (let r = 0; r < k * 3; r++) c.rnd(); for (let i = 0; i < 1440 * 20 && !lien; i++) { c.s.speed = 4; c.step(); quiet(c); if (c.s.convos.some((x) => x.key === 'lien' + id)) lien = c; } }
+  let lien = null; for (let k = 0; k < 30 && !lien; k++) { const c = fromJSON(JSON.stringify(s)); salt.call(null, 0); c.s.rngSalt = k; for (let r = 0; r < k * 3; r++) c.rnd(); for (let i = 0; i < 1440 * 34 && !lien; i++) { c.s.speed = 4; c.step(); quiet(c); if (c.s.convos.some((x) => x.key === 'lien' + id)) lien = c; } }
   assert.ok(lien, 'a branch that reaches lien during the beat');
   const card = lien.s.convos.find((x) => x.key === 'lien' + id), other = lien.s.convos.find((x) => x.key === 'other');
   assert.equal(lien.reviewHeld(card), false, 'lien card shown'); assert.equal(lien.reviewHeld(other), true, 'other review held');
@@ -165,7 +164,7 @@ test('held requests: the lien card is the beat’s own content while other revie
   lien.releaseHeld(); assert.ok(!lien.s.convos.some((x) => x.key === 'lien' + id && !lien.reviewActionable(x)), 'a stale lien card is never shown');
 });
 
-test('no eligible account: the beat waits (no authoring, no Got it) until a real payment is 15 days old, then uses it', () => {
+test('no eligible account: the beat waits (no authoring, no Got it) until a real payment has been banked for a day, then uses it', () => {
   const sim = makeMaple(20261109); installTutorial(sim); const s = sim.s, c = beatIndex('collections');
   Object.assign(s.tut, { beat: c, beatId: 'collections', beatAt: c, entered: false }); s.speed = 4; sim.step(); quiet(sim);
   assert.equal(act4Eligible(sim).length, 0, 'Day 1: no collected bill yet'); assert.equal(s.tut.flags.act4Account, undefined);
@@ -174,7 +173,7 @@ test('no eligible account: the beat waits (no authoring, no Got it) until a real
   for (let i = 0; i < 1440 * 50 && s.tut.flags.act4Account == null; i++) { s.speed = 4; sim.step(); quiet(sim); s.convos = s.convos.filter((x) => x.held); if (firstAt == null && s.tut.flags.act4Account != null) firstAt = sim.day; }
   const id = s.tut.flags.act4Account; assert.ok(id != null, 'authored once a real account qualifies');
   const r = s.ledger.find((x) => (x.note || '').startsWith('Returned payment')), num = r.note.split('Unit ')[1];
-  const paid = s.ledger.filter((x) => x.note === `Rent - Unit ${num}`); assert.ok(paid.length >= 1 && paid.some((x) => x.amt === -r.amt && sim.day - dayAt(x.t) >= 15), 'reversed a real collected bill');
+  const paid = s.ledger.filter((x) => x.note === `Rent - Unit ${num}`); assert.ok(paid.length >= 1 && paid.some((x) => x.amt === -r.amt && sim.day - dayAt(x.t) >= 1), 'reversed a real collected bill');
   assert.ok(s.ledger.length > n0);
 });
 
@@ -206,11 +205,11 @@ test('rendered step text: the wait, then the live account story (stage, amount o
   const sim = at14(); let html = renderCard(sim);
   assert.match(html, /Let time run until a payment comes back/); assert.doesNotMatch(html, /data-a="tutNext"/, 'no Got it before an account exists');
   run1(sim); const L = sim.s.leases[sim.s.tut.flags.act4Account]; html = renderCard(sim);
-  assert.match(html, /<span class="tx">Open <b>Business<\/b> <span class="tut-money" data-qa="tut-act4-account">Unit 1010’s \$119 rent payment came back on Day \d+\. Now <b>Behind on rent<\/b>, <b>\$139<\/b> owed, locked out\.<\/span>/);
-  assert.equal(sim.owed(L), 139); assert.doesNotMatch(html, /loan|borrow/i);
+  const num = sim.s.objects[L.unit].num; assert.equal(sim.owed(L), L.rent, 'one bill, no fee yet: there is still time to help');
+  assert.ok(html.includes(`<span class="tx">Open <b>Business</b> <span class="tut-money" data-qa="tut-act4-account">Unit ${num}’s $${L.rent} rent payment came back on Day ${sim.day}. Now <b>Past due</b>, <b>$${L.rent}</b> owed.</span>`)); assert.doesNotMatch(html, /loan|borrow/i);
   // the same card, re-rendered without force (as every frame does), follows the live account when the tenant pays mid-step
   const { u, box } = renderCard.last; sim.payUp(L); u.renderTut(false);
-  assert.match(box.innerHTML, /data-qa="tut-act4-account">Unit 1010’s \$119 rent payment came back on Day \d+\. The tenant has since paid in full; the account is current\.<\/span>/);
+  assert.match(box.innerHTML, /data-qa="tut-act4-account">Unit \d+’s \$\d+ rent payment came back on Day \d+\. The tenant has since paid in full; the account is current\.<\/span>/);
 });
 test('inspection before completion: Got it appears and counts only after the Collections ladder was on screen with the account authored', () => {
   const sim = at14(); const f = sim.s.tut.flags;

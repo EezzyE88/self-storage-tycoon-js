@@ -52,7 +52,7 @@ test('Act I is beats 1-5, then the Act I break, then the rest of the tutorial in
   assert.match(w.steps[1].d, /top left: <b>Pause<\/b>, <b>1x<\/b>, <b>2x<\/b> and <b>4x<\/b>/, 'the clock is named in a step (coach cards show steps, not the body)');
   assert.match(w.steps[1].t, /clock \(top left\) is <b>paused<\/b>/, 'and in the step title, which the compact phone card shows');
   assert.deepEqual(BEATS.slice(1, 4).map((b) => b.title), ['Get Unit 107 ready to rent', 'Rent-ready units can lease', 'Money without a spreadsheet']);
-  assert.deepEqual(BEATS.slice(1, 4).map((b) => b.steps.length), [4, 3, 2]);
+  assert.deepEqual(BEATS.slice(1, 4).map((b) => b.steps.length), [4, 4, 3]);
   assert.match(BEATS[1].steps[2].d, /<b>Pause<\/b>/); assert.match(BEATS[1].steps[2].d, /4 real minutes/);
   assert.equal(MIN_PER_DAY / TICKS_PER_SEC_1X, 4 * 60, 'Act I instructions agree with the authoritative clock');
   assert.ok(BEATS.every((b) => b.steps.every((st) => typeof st.t === 'string' && typeof st.d === 'string')), 'step texts stay plain strings');
@@ -71,7 +71,7 @@ test('fail-forward: Unit 107 already rent-ready or leased completes the turnover
 
 test('fail-forward: Business already open skips Open Business (money and Beat 5)', () => {
   const sim = makeMaple(3);
-  sim.s.tut.beat = beatIndex('money'); sim.s.tut.flags.businessOpened = true; assert.equal(stepState(sim, { tab: 'business', sel: null }).cur, 1);
+  sim.s.tut.beat = beatIndex('money'); sim.s.tut.flags.businessOpened = true; assert.equal(stepState(sim, { tab: 'business', sel: null }).cur, 1, 'then choose Performance'); assert.equal(stepState(sim, { tab: 'business', sel: null, panelViews: { business: 'Performance' } }).cur, 2);
   sim.s.tut.beat = beatIndex('pricing'); assert.equal(stepState(sim, { tab: 'business', sel: null }).cur, 1, 'Business showing: choose Pricing');
 });
 

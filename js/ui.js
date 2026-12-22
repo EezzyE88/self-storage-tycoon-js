@@ -1,3 +1,7 @@
+import { recordHouse, HOUSE_RULES } from './houserules.js';
+import { waitEta } from './tutorial.js';
+import { longevityHtml, promiseLine } from './longevityui.js';
+import { townView, planOffers, installTowns } from './longevity.js';
 import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,translateLivingItem,relocateLivingItem,setLivingIdentity,LIVING_FINISHES,RENOVATION_RENT_PCT,renovationCommand,renovationUnitCost,renovationEligibleUnits,renovationCompletedUnits,renovationUnitInfo,renovationProjection,renovationFollowUp, livingInvestmentSummary } from './livingplan.js';
 import { DRIVE_BUILD_STAGES, driveBuildStage, localBuildOutcome } from './worksite.js';
 import {matchingOffer,traceTo,bankRow,existingBankRow} from './flow.js';
@@ -52,7 +56,7 @@ import { isComeback, comebackProgress, targetUnits, targetInService, targetLease
 import { CEDAR_TARGETS } from './cedarcreek.js';
 import { climateSuggestionText } from './climateavailability.js';
 import { WEATHER, REGIONS, SEASONS, activeWaves, nextWave, sizeMix } from './seasons.js'; // GP-07
-import { priceAdviceText, pricingActivityHtml } from './pricingguidance.js';
+import { adviceToday, priceAdviceText, pricingActivityHtml } from './pricingguidance.js';
 import { diagnoseComplaint, diagnoseRequest, complaintKey, reportedTarget, reviewRemedy } from './complaints.js';
 import { complaintCopy, requestCopy } from './feedbackcopy.js';
 // HTML UI: HUD, modes, build palette + PLACE→PREVIEW→CONFIRM, inspector, feed, tutorial, overlays, save/load.
@@ -225,8 +229,10 @@ function workSummary(tasks) {
   return [blocked && blocked+' blocked', waiting && waiting+' unassigned'].filter(Boolean).join(' · ');
 }
 
+const holdLabel = (h, sim) => typeof h.label === 'function' ? h.label(sim) : h.label;
 export class UI {
   constructor(game) {
+    installTowns(game);
     this.g = game; this.root = document.getElementById('ui'); this.bubRoot = document.getElementById('bubbles');
     this.inspectionPresentation = new InspectionPresentation();
     this.tab = null; this.cat = 'units'; this.tool = null; this.plan = null; this.planArgs = null; this.placementPeek = false; this.climate = false; this.flip = false;
@@ -382,7 +388,7 @@ export class UI {
     // Paused graduation: time stays paused until the player taps Finish tutorial, then chooses a speed.
     if (v > 0 && this.pauseBeat()) { this.tutMin = false; this.renderTut(true); return; }
     if (v > 0 && this.popupBlocks?.size && [...this.popupBlocks].every((k) => k === 'tutorial' || k === 'scenario')) {
-      this.tutMin = true; this.scMin = true; this.resumePopup('tutorial'); this.resumePopup('scenario'); this.renderTut(true);
+      this.tutBrief = false; this.tutMin = true; this.scMin = true; this.resumePopup('tutorial'); this.resumePopup('scenario'); this.renderTut(true);
     }
     this.notePause(v);
     if (!(this.popupBlocks?.size && v > 0)) { this.do({ type: 'speed', v }); return; }
@@ -975,6 +981,12 @@ export class UI {
       case 'peopleMode': this.peopleMode=v;this.peoplePage=0;this.renderSheet(true);break;
       case 'peoplePage': this.peoplePage=+v;this.renderSheet(true);break;
       case 'accountList': this.accountListAll = !this.accountListAll; this.renderSheet(true); break;
+      case 'arriveGo': this.closeModal(); this.g.switchProperty(+v); this.setTab(null); this.g.showcase?.startTour?.(); break;
+      case 'tutStart': this.tutBrief = false; this.tutMin = true; if (curBeat(this.sim)?.id === 'climate') this.do({ type: 'tutFlag', flag: 'climateDemandAck' }, true); this.renderTut(true); this.sfx('confirm'); break;
+      case 'tutHold': { const h = curBeat(this.sim)?.hold; if (h && h.when(this.sim)) { const said = holdLabel(h, this.sim); this.tutBrief = false; this.tutMin = true; this.do({ type: 'tutFlag', flag: h.flag }, true); this.pickTool(null); this.sim.poll(); this.toast(typeof h.label === 'function' && /while/.test(said) ? 'They will keep building. Carry on.' : 'Fine. You can come back to it any time.'); } this.renderTut(true); this.sfx('confirm'); break; }
+      case 'tutWalk': this.walkWithVisitor(); break;
+      case 'gradPlan': this.closeModal(); this.do({ type: 'lg', op: 'plan', id: v }); this.sfx('confirm'); break;
+      case 'reviewAsk': this.reviewAsk = v; this.renderSheet(true); this.sfx('click'); break;
       case 'tutNext': { const b = curBeat(this.sim); if (b) this.do({ type: 'tutFlag', flag: b.flag || b.id }); this.renderTut(true); this.sim.poll(); this.sfx('confirm'); break; }
       case 'tutSkip': this.do({ type: 'tutSkip' }); this.renderTut(true); break;
       case 'lessonStart': this.resumePopup('lessonOffer'); this.do({ type: 'lesson', op: 'start', id: v }); this.sim.poll(); this.tutMin = true; this.renderTut(true); this.renderSheet(true); this.sfx('confirm'); break;
@@ -1014,7 +1026,7 @@ export class UI {
       case 'secureFirstGate': this.secureBehind=this.secureBehind===false; this.replan(); break;
       case 'secureReviewBack': this.cancelPlacement(); break;
       case 'secureStatus': this.toast(el.dataset.note); break;
-      case 'new': this.guardNew(() => { this.closeModal(); this.g.newGame(v); this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break;
+      case 'new': this.guardNew(() => { this.closeModal(); this.g.newGame(v, this.houseRule && v === 'sc:' + this.houseRule.id && this.houseRule.rule ? { house: this.houseRule.rule } : undefined); const hr = HOUSE_RULES[this.g.sim?.s.scenario?.house]; if (hr) this.toast(`House rule: ${hr.name}. ${hr.text}`); this.houseRule = null; this.title = false; this.g.autosave?.(true); this.sfx('confirm'); }); break;
       case 'replaceYes': { const run = this.pendingNew; this.pendingNew = null; if (run) this.g.keepCurrent(this.contSave).then((r) => { if (stored(r) || !this.g.localsave.ok) run(); else this.toast(storeFailText(r, 'no new game was started'), 'bad'); }); break; }
       case 'replaceNo': this.pendingNew = null; if (this.title) this.showTitle(); else this.closeModal(); break;
       case 'restoreKept': this.restoreKept(); break;
@@ -1136,7 +1148,8 @@ export class UI {
       case 'scnProject': { const r = this.do({ type: 'scnProject', id: v }); if (r && r.msg) this.toast(r.msg, r.ok ? 'good' : 'bad'); if (r && r.ok) this.sfx('confirm'); this.renderTut(true); break; }
       case 'scnResults': this.showScenarioEnd(); break;
       case 'scnKeep': this.closeModal(); break;
-      case 'scnDetail': this.showScenarioDetail(v); this.sfx('click'); break;
+      case 'houseRule': { const i = v.lastIndexOf(':'); this.houseRule = { id: v.slice(0, i), rule: v.slice(i + 1) || null }; const m = this.root.querySelector('.scn-sheet'), y = m?.scrollTop || 0; this.showScenarioDetail(v.slice(0, i)); const q = this.root.querySelector('.scn-sheet'); if (q) q.scrollTop = y; this.sfx('click'); break; }
+      case 'scnDetail': this.houseRule = null; this.showScenarioDetail(v); this.sfx('click'); break;
       case 'scnBack': this.showScenarios(true); this.sfx('click'); break;
       case 'saveCode': this.showSave(); break;
       case 'saveFile': this.g.saveFile(); break;
@@ -1213,6 +1226,8 @@ export class UI {
     if (t === 'business') this.do({ type: 'tutFlag', flag: 'businessOpened' });
     for (const b of this.root.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.v === t);
     this.renderSheet(true);
+    // Maple, 'Customers tell you': go straight to the feedback card instead of leaving the player to hunt for it.
+    if (t === 'operate' && this.sim.s.tut?.on && !this.title && curBeat(this.sim)?.id === 'feedback') { (this.panelViews ||= {}).operate = 'Today'; this.sheetTall = true; this.renderSheet(true); this.jumpSection('Customer feedback'); }
   }
   setView(v) {
     this.rend.setView(v);
@@ -1387,7 +1402,7 @@ export class UI {
       // MI R2 corrections: the view switcher is the panel's only visible navigation (the section selector and shortcut row
       // were redundant with it). Section headings keep their data-section keys for jumps, links, diagnostics and the tutorial.
       // The Needs You strip scrolls with the panel; the switcher stays pinned above the view, compact and expanded alike.
-      if (panel) lead = (this.attnList === panel ? '' : stripHtml(this.attnFor(panel), this.attnCap(), this.attnDismissedItems(panel).length)) + `<div class="panel-nav">${this.sheetTall ? (opts.strip || '') : ''}${switcherHtml(panel, this.panelView(panel))}</div>`;
+      if (panel) lead = (this.attnList === panel ? '' : stripHtml(this.attnFor(panel), this.attnCap(), this.attnDismissedItems(panel).length)) + `<div class="panel-nav">${this.sheetTall ? (opts.strip || '') : ''}${switcherHtml(panel, this.panelView(panel), {}, this.sim.s.lg ? [] : ['Town'])}</div>`;
       if (panel && this.attnList === panel) body = fullListHtml(this.attnFor(panel), this.attnDismissedItems(panel), this.panelView(panel)) + body.replace(/<div class="view-pane" data-view="([^"]*)">/g, '<div class="view-pane" data-view="$1" hidden>');
     }
     const build=title==='Build'||title==='Plan property'||title==='A Place of Their Own', office=title==='Office';
@@ -2229,7 +2244,18 @@ export class UI {
     this.acquisitionReview=null;
     const result=this.g.acquire(r.kind,r.market,r.site);this.toast(result.msg,result.ok?'good':'bad');
     if(!result.ok){this.showAcquisitionReview(r.kind,r.market,r.site);return;}
-    this.closeModal();this.renderSheet(true);
+    this.closeModal();this.renderSheet(true);this.showArrival(C.props.at(-1),r.quote.offer);
+  }
+  // Graduation: the person you started with, where the property stands, and the first decision that is entirely yours.
+  showGraduation() {
+    const sim = this.sim, s = sim.s, O = planOffers(sim); if (!s.lg || !O.length || !this.$('modal')) return; const f = s.tut.first, tn = f && s.tenants[f.tenant], here = tn && s.leases[tn.lease], o = sim.occupancy();
+    this.toasts = []; this.renderToasts?.(); this.setTab(null); this.select(null); this.pauseForPopup('modal');
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal arrival graduation" role="dialog" aria-modal="true" aria-labelledby="grad-title"><small>Day ${sim.day}</small><h2 id="grad-title">Maple Street is yours</h2>${here ? `<p>${esc(f.name)}, your first tenant, is still in Unit ${esc(f.unit)}. ${f.helped ? 'You carried half the kitchen in yourself.' : 'They wave when they drive in.'}</p>` : ''}<div class="kv"><span>In the bank</span><b>${money(s.cash)}</b><span>Leased</span><b>${o.occ} of ${o.n}</b><span>Lease rent</span><b>${money(sim.rentRoll())} a month</b></div><p>From tomorrow this is an ordinary business in an ordinary town: fewer shoppers, real taxes and insurance, and news that changes who needs you. <b>What should Maple be good at first?</b></p>${O.map((x) => `<button class="btn plan-pick" data-a="gradPlan" data-v="${x.id}"><b>${esc(x.P.name)}</b><small>${esc(x.P.goal(x))}</small></button>`).join('')}<button class="btn" data-a="closeModal">Look round first</button></div></div>`;
+  }
+  // Buying a property is a milestone: say so, and offer to go and stand in it.
+  showArrival(p, offer) {
+    if (!p) return; const o = p.sim.occupancy(), k = this.g.company.props.indexOf(p), c = p.sim.s.lg ? townView(p.sim).find((x) => x.phase !== 'gone') : null; this.sfx('milestone'); this.pauseForPopup('modal');
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal arrival" role="dialog" aria-modal="true" aria-labelledby="arrival-title"><small>Property ${this.g.company.props.length} of your company</small><h2 id="arrival-title">${esc(p.name)} is yours</h2><p>${o.n ? `${o.occ} of ${o.n} units are leased, bringing in ${money(p.sim.rentRoll())} a month. ${o.occ} household${o.occ === 1 ? '' : 's'} just got a new landlord.` : 'It is an empty lot with street access. What it becomes is up to you.'}</p>${c ? `<p class="note"><b>In town:</b> ${esc(c.title)}.</p>` : ''}<div class="row"><button class="btn pri" data-a="arriveGo" data-v="${k}">Go and look round</button><button class="btn" data-a="closeModal">Stay here</button></div></div></div>`;
   }
   creditContext() {
     if(this.fundingContext?.sim!==this.sim)return null;
@@ -2290,7 +2316,7 @@ export class UI {
     this.creditReview=q?.ok?{sim:this.sim,amount:q.amount,bank,quote:q}:null;
     // The request remains pending, but must not repaint over its borrowing review.
     this.requestPanel=false;this.pauseForPopup('modal');
-    this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal"><h2>Review credit line</h2>${bank?'<p class="note">Bank request remains pending until you confirm this draw. Back leaves it unanswered.</p>':this.creditChoicesHtml()}${q?.ok?`<div class="kv"><span>Borrow</span><b>${money(q.amount)}</b><span>Credit debt after draw</span><b>${money(q.debt,true)}</b><span>Added interest</span><b>${money(q.dailyInterest,true)}/day · ~${money(q.dailyInterest*30,true)}/30 days</b><span>Cash after draw</span><b>${money(q.draw.cash,true)}</b><span>Available after bills &amp; reserve</span><b>${money(q.draw.available,true)}</b>${context?`<span>Cash after separate purchase</span><b>${money(q.purchase.cash,true)}</b><span>Available after purchase &amp; reserve</span><b>${money(q.purchase.available,true)}</b>`:''}</div><p class="note">Debt must be repaid. Borrowing creates no profit and does not purchase construction. Quotes hold current obligations constant; future rent is not guaranteed.</p>`:amount>0?`<p class="note">That amount is no longer available. ${bank?'Back leaves the bank request unanswered.':'Select a current credit quote.'}</p>`:''}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q?.ok?`<button class="btn pri" data-a="creditConfirm">Confirm ${money(q.amount)} draw</button>`:''}${!bank&&lessonAllowed(this.sim,lessonById('financing'))?'<button class="btn sm" data-a="financingHelp">Learn about financing</button>':''}</div></div></div>`;
+    this.$('modal').innerHTML=`<div class="modal-bg"><div class="modal"><h2>Review credit line</h2>${bank?'<p class="note">Bank request remains pending until you confirm this draw. Back leaves it unanswered.</p>':this.creditChoicesHtml()}${!bank&&this.sim.loanLimit?.()>=5000?`<p class="note">For something that takes years to pay back, a term loan at ${(this.sim.loanTerms().rate*100).toFixed(1)}% a year usually costs less than the credit line. <button class="btn sm" data-a="termLoanReview" data-v="5000">Compare a $5,000 loan</button></p>`:''}${q?.ok?`<div class="kv"><span>Borrow</span><b>${money(q.amount)}</b><span>Credit debt after draw</span><b>${money(q.debt,true)}</b><span>Added interest</span><b>${money(q.dailyInterest,true)}/day · ~${money(q.dailyInterest*30,true)}/30 days</b><span>Cash after draw</span><b>${money(q.draw.cash,true)}</b><span>Available after bills &amp; reserve</span><b>${money(q.draw.available,true)}</b>${context?`<span>Cash after separate purchase</span><b>${money(q.purchase.cash,true)}</b><span>Available after purchase &amp; reserve</span><b>${money(q.purchase.available,true)}</b>`:''}</div><p class="note">Debt must be repaid. Borrowing creates no profit and does not purchase construction. Quotes hold current obligations constant; future rent is not guaranteed.</p>`:amount>0?`<p class="note">That amount is no longer available. ${bank?'Back leaves the bank request unanswered.':'Select a current credit quote.'}</p>`:''}<div class="row wrap"><button class="btn" data-a="modalClose">Back</button>${q?.ok?`<button class="btn pri" data-a="creditConfirm">Confirm ${money(q.amount)} draw</button>`:''}${!bank&&lessonAllowed(this.sim,lessonById('financing'))?'<button class="btn sm" data-a="financingHelp">Learn about financing</button>':''}</div></div></div>`;
   }
   confirmCreditReview() {
     const r=this.creditReview;if(r?.sim!==this.sim)return;
@@ -2557,6 +2583,7 @@ export class UI {
     const s = this.sim.s; if (!this.tool || !(s.tut?.on || s.lesson)) return false;
     const b = curBeat(this.sim), st = b?.steps?.[stepState(this.sim, this).cur], sel = st?.sel || '';
     if (/^\.cats \[data-v="\w+"\]$/.test(sel)) return true;
+    if (st && !st.placement && !st.blueprint && !/#abar|actionbar/.test(sel) && !(b.flag && /tutNext/.test(sel))) return true; // the build is placed: put the tool away so a later tap on the map cannot build again
     const t = /^\[data-a="tool"\]\[data-v="(\w+)"\]$/.exec(sel); return !!t && t[1] !== this.tool;
   }
   advanceLessonTool() {
@@ -3049,7 +3076,7 @@ export class UI {
       const who = t.assigned === 'vendor' ? 'Vendor booked' : t.assigned ? (s.staff.find((x) => x.id === t.assigned) || {}).name || 'Assigned' : 'Waiting in queue';
       h += `<div class="item"><div class="grow"><b>${esc(t.label)}</b><small>${who}${t.prog ? ' · ' + pct(t.prog) : ''} · ${hrs}h on-site work (walking time extra)${t.type === 'repair' && !t.vendor ? ' · Vendor ' + money(t.need === 'repair_complex' ? 650 : 250) + ' cash now' : ''}</small>${t.assigned ? `<p class="note">${esc(this.jobWait(t))}</p>` : ''}</div></div><div class="row wrap" style="margin-top:6px">`;
       if (!t.assigned && delegateSt && this.sim.taskDelegation(t)?.status !== 'available') h += `<button class="btn pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id })}'>Queue ${ROLES[delegateSt.role].name} · ${hrs}h</button>`;
-      if (!t.assigned && ownerCan) h += `<button class="btn" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id, forceOwner: true })}' ${hrs > ownerLeft ? 'disabled' : ''}>${t.type === 'repair' && this.sim.pressureOn() ? `Owner: quick fix · ${hrs}h` : `Send Owner · ${hrs}h`}</button>`;
+      if (!t.assigned && ownerCan) h += `<button class="btn" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id, forceOwner: true })}' ${hrs > ownerLeft ? 'disabled' : ''}>${t.type === 'repair' && this.sim.pressureOn() ? `Owner: quick fix · ${hrs}h` : `Send Owner · ${hrs}h`}</button>${hrs > ownerLeft ? `<p class="note">Needs ${hrs}h in one day and you have ${fmtHours(ownerLeft)} left today. It opens again at midnight.</p>` : ''}`;
       if (!t.assigned || (t.assigned !== 'vendor' && !ownerCan)) h += `<button class="btn" data-a="cmd" data-cmd='${JSON.stringify({ type: 'callVendor', task: t.id })}'>Call vendor (${money(t.need === 'repair_complex' ? 650 : 250)}) · arrives in ~${(this.sim.s.coTier || 1) >= 2 ? 5 : 10}h</button>`;
       if (t.type === 'repair') h += this.maintButton(t, ''); // MG-HUB-4: the hands-on Maintenance Service
       h += `</div>`;
@@ -3914,7 +3941,7 @@ export class UI {
     return `<h3>Monthly report · Month ${R.month}</h3><p class="note">${esc(reportDates)}</p><div class="report"><div class="grade g${R.grade}">${R.grade}</div><div class="rgrow">
       <div class="kv"><span>Occupancy</span><span>${pct(R.occ)} (${R.occN}/${R.units})</span><span>Monthly lease rent</span><span>${money(R.roll)}${chg(R.roll, R.rollPrev, money)}</span><span>Operating result (rent minus running costs)</span><span class="${R.contrib < 0 ? 'neg' : ''}">${money(R.contrib)}</span><span>Reputation</span><span>${pct(R.rep)}${chg(R.rep, R.repPrev, pct)}</span><span>Reviews</span><span>${R.rating != null ? R.rating.toFixed(1) + ' ★' : 'Not enough yet'}</span><span>Leases / move-outs</span><span>${R.leases} / ${R.moveouts}</span>${R.upkeep != null ? `<span>Upkeep</span><span class="${R.upkeep < 6 ? 'neg' : ''}">${R.upkeep}/10</span><span>Growth</span><span>${R.growPts}/15</span>` : ''}<span>Unconverted shoppers</span><span>${lostN}</span></div>${R.stale ? `<p class="note">${R.stale} job${R.stale > 1 ? 's' : ''} waiting 2+ days.</p>` : ''}${R.upkeep != null ? `<p class="note">Monthly lease rent ${R.growth >= 0 ? '+' : ''}${Math.round(R.growth * 100)}% over 3 months.</p>` : ''}${(() => { const ti = this.g.tierInfo && careerEligibility(s).eligible && this.g.tierInfo(), nx = ti && ti.next; return nx ? `<p class="note goalnote"><b>Next goal: ${esc(nx.name)}.</b> Career lease rent ${money(ti.roll)} of ${money(nx.roll)}/mo (${Math.round(Math.min(1, ti.roll / nx.roll) * 100)}%)${nx.props > 1 ? `, career properties ${ti.n} of ${nx.props}` : ''}. Unlocks ${nx.perks.map(esc).join('; ')}.</p>` : ''; })()}
       <small class="note">${esc(R.season)}${R.comps.length ? ' · Competing with ' + esc(R.comps.join(', ')) : ''}</small></div></div>
-      ${R.sug.length ? `<div class="list sug">${R.sug.map((t, i) => `<div class="item"><span class="num">${i + 1}</span><div class="grow">${esc(priceAdviceText(climateSuggestionText(t)))}</div></div>`).join('')}</div>` : '<p class="note">Nothing urgent. Keep it up.</p>'}` + this.monthReviewHtml(R) + this.shopReportHtml();
+      ${R.sug.length ? `<div class="list sug">${R.sug.map((t, i) => `<div class="item"><span class="num">${i + 1}</span><div class="grow">${esc(adviceToday(priceAdviceText(climateSuggestionText(t)), sim))}</div></div>`).join('')}</div>` : '<p class="note">Nothing urgent. Keep it up.</p>'}` + this.monthReviewHtml(R) + this.shopReportHtml();
   }
   // GP-11 B: the month in money (cash is not profit; available is what is left after bills and the reserve) and why rent changed.
   monthReviewHtml(R) {
@@ -4304,8 +4331,10 @@ export class UI {
     const rv = [...products].map((k) => ({ k, p5: sim.rentReviewPreview(k, 0.05), p10: sim.rentReviewPreview(k, 0.1) })).filter((r) => r.p5.n || r.p10.n);
     // PX-02D3: with a standing review instruction, a manual review above its cap is confirmed as a one-off override.
     const standing = s.pp && REVIEW_POLICIES[s.pp.review]?.cap != null && policyScope(sim).ok;
-    const reviewBtn = (k, pct, text) => standing ? `<button class="btn sm" data-a="ppManualReview" data-k="${k}" data-pct="${pct}">${text}</button>` : `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'rentReview', key: k, pct })}'>${text}</button>`;
+    const reviewBtn = (k, pct, text) => standing ? `<button class="btn sm" data-a="ppManualReview" data-k="${k}" data-pct="${pct}">${text}</button>` : this.reviewAsk === k + pct ? `<button class="btn sm pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'rentReview', key: k, pct })}'>Send these notices</button>` : `<button class="btn sm" data-a="reviewAsk" data-v="${k + pct}">${text}</button>`;
     h += `<h3>Existing-tenant rent review</h3>`;
+    if (promiseLine(sim)) h += `<p class="note lg-promise"><b>${esc(promiseLine(sim))}</b></p>`;
+    if (this.reviewAsk && rv.length) h += '<p class="note">Tap <b>Send these notices</b> to confirm. Notices cannot be taken back.</p>';
     if (!rv.length) h += `<p class="note">No tenants are eligible. Tenants qualify after 6 months without an increase, when they pay below your new-tenant rent.</p>`;
     else {
       h += `<div class="list">${rv.map(({ k, p5, p10 }) => { const [sz, env] = k.split('|'); return `<div class="item rent-review-card"><div class="grow"><b>${sz}${env === 'climate' ? ' climate' : ''}</b><small>${Math.max(p5.n, p10.n)} eligible tenant${Math.max(p5.n, p10.n) > 1 ? 's' : ''} for at least one increase</small></div>
@@ -4435,6 +4464,7 @@ export class UI {
     }
     chunk('Progress', h);
     chunk('Portfolio', this.portfolioHtml());
+    chunk('Town', longevityHtml(sim, this.g.company));
     return this.sheet('Growth', `Reputation ${pct(sim.reputation())}`, panesHtml('growth', this.panelView('growth'), C));
   }
 
@@ -4678,11 +4708,19 @@ export class UI {
       case 'work_start': case 'work_tick': this.sfx('work'); break;
       case 'convo': this.sfx('attention'); this.renderFeed(true); break;
       case 'tut_skip': { const t = this.root.querySelector('#pname small'); if (t && this.sim.s.mode === 'tutorial') t.textContent = 'Career'; break; }
-      case 'milestone': if (e.k === 'graduated') { const t = this.root.querySelector('#pname small'); if (t) t.textContent = 'Career'; }
+      case 'milestone': if (e.k === 'graduated') { this.g.startTowns?.(); this.showGraduation(); const t = this.root.querySelector('#pname small'); if (t) t.textContent = 'Career'; }
         // PX-02C1: one announcement per milestone identity; the showcase banner reads the same decision.
         e.fresh = this.progressNotices().milestone(e.k);
         if (MILESTONES[e.k] && e.fresh) { if (!this.g.showcase) this.toast('Milestone: ' + MILESTONES[e.k], 'good'); this.sfx('milestone'); } break;
-      case 'hire': this.sfx('confirm'); break;
+      case 'hire': this.sfx('confirm'); break; // the command's own message names the person and the wage
+      case 'lg_town': this.toast(`${e.phase === 'rumor' ? 'Heard in town: ' : 'In town: '}${e.title}. See Growth › Town.`, e.mood > 0 && e.phase !== 'gone' ? 'good' : ''); break;
+      case 'lg_offer': this.toast('A few ideas for the season are ready in Growth › Town'); break;
+      case 'lg_plan': this.toast(e.met ? `${e.name}: done. A tree is going in out front.` : `${e.name}: ${e.near ? 'close' : 'not this time'}`, e.met ? 'good' : ''); this.sfx(e.met ? 'milestone' : 'tab'); break;
+      case 'lg_known': this.toast(`People have started calling you “${e.title.toLowerCase()}”`, 'good'); this.sfx('milestone'); break;
+      case 'lg_rank': this.toast(`${e.name} is now ${e.rank.toLowerCase()}`, 'good'); break;
+      case 'lg_left': this.toast(`${e.name} left for a job that paid more. The ${ROLES[e.role].name.toLowerCase()} position is open.`, 'bad'); break;
+      case 'lg_promise': this.toast(`You broke the promise you made over ${e.name}. Tenants noticed.`, 'bad'); this.sfx('attention'); break;
+      case 'lg_year': this.toast(`Year ${e.y} is done: ${money(e.roll)} a month, ${e.occ} of ${e.n} leased. The story is in Growth › Town.`, 'good'); this.sfx('milestone'); break;
       case 'weather': break; // GP-07: the daily rain flag; the sky notice below describes what players see
       case 'sky': { // GP-07: regional weather; quiet for routine changes
         const msg = { rain: e.prev && WEATHER[e.prev]?.wet ? null : 'Rain rolling in', storm: 'Storm moving in: walk-in shoppers will wait it out', snow: 'Snow falling: fewer visitors until it clears', heat: 'Heat building: shoppers ask about climate control' }[e.kind];
@@ -4695,9 +4733,11 @@ export class UI {
       case 'tier_up': { const T = e.career && TIERS[e.tier - 1]; if (T) { this.toast(`Career: ${T.name}. Unlocked ${T.perks.join('; ')}`, 'good', true); this.sfx('milestone'); } break; }
       case 'lesson_offer': this.sfx('attention'); this.renderTut(true); break;
       case 'lesson_done': this.toast(`Lesson complete: ${e.title}`, 'good'); this.sfx('milestone'); this.renderTut(true); break;
-      case 'tut_beat': { const b = curBeat(this.sim); this.tutMin = true; if (b && b.pause) { this.select(null); this.setTab(null); } // paused graduation: close panels so the full final card shows
+      case 'tut_beat': { const b = curBeat(this.sim); this.tutMin = true; this.tutBrief = !!(b && !e.lesson && !b.pause && b.id !== 'welcome'); if (this.tutBrief) { this.tutMin = false; if (this.tool) this.pickTool(null); this.select(null); this.setTab(null); this.tutBrief = true; this.tutMin = false; if (this.g.showcase?.street?.on || this.g.showcase?.mode === 'follow') this.g.showcase.stopFollow?.(true); }
+        /* each part opens with a short brief: time waits while it is read */ if (b && b.pause) { this.select(null); this.setTab(null); } // paused graduation: close panels so the full final card shows
         if (b && b.focus && !b.keepCamera) { const f = b.focus(this.sim); if (f && f.view != null && this.rend.view !== f.view) this.setView(f.view); if (f && (f.obj || f.cell)) { const o = f.obj && s.objects[f.obj]; const c = o || f.cell; if (c) this.rend.lookAt(c.x, c.y); } } this.autoPanKey = null; this.renderTut(true); break; }
-      case 'tut_done': this.sfx('milestone'); this.renderTut(true); break;
+      case 'tut_done': if (BEATS[e.beat]?.id === 'overlays' && this.rend.overlay === 'security') { this.rend.setOverlay ? this.rend.setOverlay(null) : (this.rend.overlay = null); } // the coverage marks come off by themselves
+        this.sfx('milestone'); this.renderTut(true); break;
       case 'comp_announce': this.toast(`Competitor: ${e.name} is being built ${e.dist} mi away and opens Day ${e.opens}. See Business → Your market.`, 'bad'); this.sfx('attention'); break;
       case 'comp_open': this.toast(`${e.name} opened, pricing about ${Math.round((1 - e.price) * 100)}% under market`, 'bad'); break;
       case 'review': if (e.stars <= 2 || e.stars === 5) this.toast(`${e.stars}-star review: "${e.text}"`, e.stars <= 2 ? 'bad' : 'good'); break;
@@ -4710,7 +4750,7 @@ export class UI {
       case 'power_restored': break;
       case 'sb_goal': this.sfx('milestone'); this.toast(`Goal met: ${e.label}. Keep playing - the facility is still yours.`, 'good'); break;
       case 'comeback_goal': this.toast(e.label + ' · complete', 'good'); this.renderTut(true); break;
-      case 'scenario_end': if (e.comeback || this.sim?.s.scenario?.rules) this.scMin = false; this.sfx(e.won ? 'milestone' : 'attention'); this.toast(e.won ? 'Scenario complete' : 'Scenario failed', e.won ? 'good' : 'bad'); if (e.kit && !this.title) { this.renderTut(true); this.showKitEnd(); break; } if (!e.comeback && !this.title && this.sim?.s.scenario?.result) { this.renderTut(true); this.showScenarioEnd(); break; } this.renderTut(true); break;
+      case 'scenario_end': if (e.won) recordHouse(this.sim.s, true); if (e.comeback || this.sim?.s.scenario?.rules) this.scMin = false; this.sfx(e.won ? 'milestone' : 'attention'); this.toast(e.won ? 'Scenario complete' : 'Scenario failed', e.won ? 'good' : 'bad'); if (e.kit && !this.title) { this.renderTut(true); this.showKitEnd(); break; } if (!e.comeback && !this.title && this.sim?.s.scenario?.result) { this.renderTut(true); this.showScenarioEnd(); break; } this.renderTut(true); break;
       case 'scn_decision': this.sfx('attention'); this.toast('Decision: ' + e.title); this.renderTut(true); break;
       case 'scn_warn': this.toast('Coming up: ' + e.msg); break;
       case 'scn_check': this.toast(e.ok ? `${e.label}: passed` : `${e.label}: missed. Fix it by Day ${e.cure}`, e.ok ? 'good' : 'bad'); if (!e.ok) this.sfx('attention'); this.renderTut(true); break;
@@ -4794,6 +4834,9 @@ export class UI {
   }
   pauseBeat() { return !this.title && !!curBeat(this.sim)?.pause; }
   tutKeepsCamera() { const s=this.sim.s; return !!(s.tut?.on && !s.lesson && ['II','III','IV'].includes(curBeat(this.sim)?.act)); }
+  // The visitor this part of the tutorial is about, once they are on the property.
+  visitorHere() { const s = this.sim.s, a = s.agents.find((x) => x.kind === 'cust' && x.tenant === s.tut?.visitor && !['leave', 'driveOut'].includes(x.st)); return a && this.g.showcase?.followAgent && !this.g.showcase.street?.on ? a : null; }
+  walkWithVisitor() { const a = this.visitorHere(), sc = this.g.showcase; if (!a) return; this.setTab(null); this.select(null); this.tutBrief = false; this.tutMin = true; this.renderTut(true); if (sc.followAgent?.(a)) { if (this.sim.s.speed === 0) this.requestSpeed(1); this.sfx('confirm'); } }
   tutFocus() { const b = curBeat(this.sim); return b && b.focus ? b.focus(this.sim) : null; }
   renderTut(force = false) {
     const s = this.sim.s, box = this.$('tut');
@@ -4831,7 +4874,9 @@ export class UI {
     const showBtn = !!b.button && (!b.buttonWhen || b.buttonWhen(this.sim, this));
     const bk = isLesson ? 'L' + s.lesson.id : tutBeatIndex(s);
     const heldN = this.sim.heldReviews().length;
-    const key = [bk, this.tutMin, cur, st.done.join(''), showBtn, this.tutWhy, step?.redirect || '', heldN, ['vertical', 'collections'].includes(b.id) ? step?.t : ''].join(':'); // Beat 13 and 14 step text carries live figures
+    if (this.tutMin || isLesson || !b.steps) this.tutBrief = false;
+    const brief = !!this.tutBrief, H = !isLesson && b.hold && b.hold.when(this.sim) ? b.hold : null, eta = !brief && !isLesson ? waitEta(this.sim, b.steps[cur]) : '', walk = !brief && step?.walk && this.visitorHere();
+    const key = [brief, H?.flag, eta, walk, bk, this.tutMin, cur, st.done.join(''), showBtn, this.tutWhy, step?.redirect || '', heldN, ['vertical', 'collections'].includes(b.id) ? step?.t : ''].join(':'); // Beat 13 and 14 step text carries live figures
     this.guideStep = step; this.guideKey = bk + ':' + cur + (step?.redirect || '');
     // Build-status lesson: the review drops its optional sections so the footprint, cost and cash after show together.
     this.root?.classList?.toggle('tut-review-compact', !!(step?.compactReview && showBtn));
@@ -4848,13 +4893,13 @@ export class UI {
     const li = (x, i, cls) => `<li class="${cls}"><span class="ck">${cls === 'done' ? '&#10003;' : i + 1}</span><span class="tx">${x.t}${cls === 'cur' && x.d ? `<details class="step-help"><summary>Instructions</summary><span class="how">${x.d}</span></details><span class="how-line">${x.d}</span>` : ''}</span></li>`;
     let items = '';
     b.steps.forEach((x, i) => { if (i === cur) items += li(step, i, 'cur');  });
-    box.innerHTML = `<div class="tut ${this.tutMin ? 'min' : ''} ${showBtn ? 'has-btn' : ''}${b.pause ? ' final' : ''}${b.brk ? ' break' : ''}${step?.redirect === 'switch' ? ' switching' : ''}"><div class="ch"><span>${isLesson ? 'Lesson' : beatHeader(tutBeatIndex(s))}</span>${b.pause ? '' : `<button class="mini" aria-expanded="${!this.tutMin}" aria-label="${this.tutMin ? 'Expand tutorial details' : 'Collapse tutorial details'}" data-a="tutMin">${this.tutMin ? 'Details' : 'Less'}</button>`}</div>
-      <div class="tut-body"><h4>${b.title}</h4><p class="intro">${b.body}</p>
+    box.innerHTML = `<div class="tut ${this.tutMin ? 'min' : ''}${brief ? ' brief' : ''} ${showBtn ? 'has-btn' : ''}${b.pause ? ' final' : ''}${b.brk ? ' break' : ''}${step?.redirect === 'switch' ? ' switching' : ''}"><div class="ch"><span>${isLesson ? 'Lesson' : beatHeader(tutBeatIndex(s))}</span>${b.pause ? '' : `<button class="mini" aria-expanded="${!this.tutMin}" aria-label="${this.tutMin ? 'Expand tutorial details' : 'Collapse tutorial details'}" data-a="tutMin">${this.tutMin ? 'Details' : 'Less'}</button>`}</div>
+      <div class="tut-body"><h4>${b.title}</h4><p class="intro">${b.body}</p>${brief ? `<div class="brief-row"><button class="btn pri" data-a="tutStart">${H ? 'Show me how' : 'Let\u2019s go'}</button>${H ? `<button class="btn" data-a="tutHold">${holdLabel(H, this.sim)}</button>` : ''}</div><p class="note">Time is waiting while you read.</p>` : ''}
       <div class="prog"><i style="width:${Math.round(100 * doneN / n)}%"></i><span>Step ${Math.min(cur + 1, n)} of ${n}</span></div>
-      <ol class="steps">${hudNames(items)}</ol>
+      <ol class="steps">${hudNames(items)}</ol>${eta ? `<p class="tut-eta">${eta}</p>` : ''}
       ${heldN ? `<p class="note held-note">${heldN} owner request${heldN === 1 ? ' is' : 's are'} waiting. ${heldN === 1 ? 'It' : 'They'} will appear ${isLesson ? 'when this lesson ends' : b.brk ? 'after you tap Continue' : b.pause ? 'after you finish the tutorial' : 'at the next stopping point'}.</p>` : ''}
       ${b.why ? `<div class="why ${this.tutWhy ? 'open' : ''}"><button class="mini" data-a="tutWhy">${this.tutWhy ? 'Hide' : b.whyLabel || 'Why this matters'}</button>${this.tutWhy ? `<p>${b.why}</p>` : ''}</div>` : ''}
-      </div><div class="row tut-actions">${(step?.blueprint || step?.placement) ? `<button class="btn sm${step.redirect === 'switch' ? ' pri' : ''}" data-a="suggestPlacement">Use suggested placement</button>` + '<button class="btn sm" data-a="showPlacement">Show me where</button>' + (b.id==='up' ? '<button class="skip" data-a="recheckLayout">Recheck my layout</button>' : '') : ''}${b.review === 'fin' ? `<button class="btn sm${s.tut.flags.finSeen ? '' : ' pri'}" data-a="finReview">Review the project</button>` : ''}${showBtn ? `<button class="btn pri${hold ? ' decision-prompt' : ''}" data-a="tutNext">${b.button}</button>` : (step?.placement||step?.blueprint ? '<span class="mini">Hold at Start, drag to End. Review, then Confirm.</span>' : '<span class="mini">Follow the steps - the ring shows where to tap</span>')}${isLesson ? '<button class="skip" data-a="lessonEnd">End lesson</button>' : b.pause ? '' : '<button class="skip" data-a="tutSkip">Skip tutorial</button>'}</div></div>`;
+      </div><div class="row tut-actions">${walk ? '<button class="btn pri" data-a="tutWalk">Walk with them</button>' : ''}${H && !brief ? `<button class="btn sm${typeof H.label === 'function' && /while/.test(holdLabel(H, this.sim)) ? ' pri' : ''}" data-a="tutHold">${holdLabel(H, this.sim)}</button>` : ''}${(step?.blueprint || step?.placement) ? `<button class="btn sm${step.redirect === 'switch' ? ' pri' : ''}" data-a="suggestPlacement">Use suggested placement</button>` + '<button class="btn sm" data-a="showPlacement">Show me where</button>' + (b.id==='up' ? '<button class="skip" data-a="recheckLayout">Recheck my layout</button>' : '') : ''}${b.review === 'fin' ? `<button class="btn sm${s.tut.flags.finSeen ? '' : ' pri'}" data-a="finReview">Review the project</button>` : ''}${showBtn ? `<button class="btn pri${hold ? ' decision-prompt' : ''}" data-a="tutNext">${b.button}</button>` : (step?.placement||step?.blueprint ? '<span class="mini">Hold at Start, drag to End. Review, then Confirm.</span>' : '<span class="mini">Follow the steps - the ring shows where to tap</span>')}${isLesson ? '<button class="skip" data-a="lessonEnd">End lesson</button>' : b.pause ? '' : '<button class="skip" data-a="tutSkip">Skip tutorial</button>'}</div></div>`;
   }
   // The placement the current RESOLVED step asks for. A step that is waiting on, or missing, a prerequisite (e.g. an
   // elevator committed before its hallways finished) asks for no placement, so nothing invites placing again.
@@ -5330,7 +5375,7 @@ export class UI {
   }
   showScenarioDetail(id) {
     const m = this.$('modal').querySelector?.('.modal.scn-sel'); if (m) this.scnScroll = m.scrollTop;
-    const html = scenarioDetailHtml(id, allRecords(), this.scenarioClose()); if (!html) return;
+    const html = scenarioDetailHtml(id, allRecords(), this.scenarioClose(), this.houseRule?.id === id ? this.houseRule.rule : null); if (!html) return;
     this.$('modal').innerHTML = html; this.bindTitleBack();
   }
   showSandbox() {
@@ -6378,7 +6423,7 @@ export class UI {
     const sim = this.sim, c = sim.calendar(d), kind = sim.weatherNow(), W = sim.weatherToday(d), X = WEATHER[kind];
     this.hWx = kind;
     this.$('date').textContent = `Day ${d} · ${c.label}`; const icon=this.$('wxicon');
-    icon.textContent=kind==='fog'?'Fog':kind==='clear'&&(sim.hour<6||sim.hour>=19)?'☾':X.icon;
+    icon.textContent=kind==='fog'?'≋':kind==='clear'&&(sim.hour<6||sim.hour>=19)?'☾':X.icon;
     icon.setAttribute('aria-label',X.label);
     this.$('date').title = `Day ${d} · ${DOW[(d - 1) % 7]} · ${c.long} · ${c.seasonLabel} · ${X.label}, ${W.lo}–${W.hi}°F`;
     this.$('date').dataset.season = c.season; this.$('date').dataset.weather = kind;

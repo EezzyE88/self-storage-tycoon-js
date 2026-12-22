@@ -5,6 +5,7 @@
 // above and at eye level. The same building is drawn in the overhead exterior view and on foot; the open-topped
 // management floors, original black fencing, status colors, picking and camera rules are unchanged.
 // Not importing this file restores the previous premium look in one step.
+import { townKey } from './townview.js';
 import * as THREE from 'three';
 import { FLOOR_H, OFFICE_HOURS } from './data.js';
 import { Builder, PremiumPresentation, STYLE, HIDDEN_LAYER } from './premium.js';
@@ -105,19 +106,19 @@ export class Atelier extends PremiumPresentation {
       const prev = gm.onBeforeCompile, U = this.U;
       gm.onBeforeCompile = (sh, r) => {
         if (prev && !field) prev(sh, r);
-        sh.uniforms.atWet = U.wet; sh.uniforms.atSnow = U.snow;
+        sh.uniforms.atWet = U.wet; sh.uniforms.atSnow = U.snow; sh.uniforms.atLawn = (U.lawn ||= { value: new THREE.Vector3(0.5, 0.8, 0.3) });
         if (field) {
           sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMiniP;').replace('#include <project_vertex>', '#include <project_vertex>\n vMiniP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
           sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMiniP;');
         }
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float atWet, atSnow;' + NOISE)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float atWet, atSnow; uniform vec3 atLawn;' + NOISE)
           .replace('#include <map_fragment>', field ? `
             { vec2 q = vMiniP.xz; float px = max(fwidth(q.x), fwidth(q.y)); vec3 t = diffuseColor.rgb; t = mix(vec3(dot(t, vec3(0.2126, 0.7152, 0.0722))), t, 0.74) * vec3(1.05, 0.97, 1.0);
               diffuseColor.rgb = mix(atTurf(q, t, 0.0, px) * vec3(0.94, 0.93, 0.86), t, atSnow * 0.7); }` : `#include <map_fragment>
             { vec3 c = diffuseColor.rgb; vec2 q = vMiniP.xz; float px = max(fwidth(q.x), fwidth(q.y));
               float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
               float cool = smoothstep(0.001, 0.010, c.b - c.r) * (1.0 - smoothstep(0.2, 0.42, l));
-              float g = smoothstep(0.002, 0.018, c.g - max(c.r, c.b));
+              float g = max(smoothstep(0.002, 0.018, c.g - max(c.r, c.b)), 1.0 - smoothstep(0.055, 0.10, distance(normalize(c + 1e-4), atLawn))); // summer grass is golden, not green
               // Rolled asphalt: stone, binder, wheel polish and soft repairs. Neutral, never blue.
               float stone = mix(0.5, atH(floor(q * 58.0)), atK(px * 58.0)), mid = mix(0.5, atN(q * 21.0), atK(px * 21.0)), wear = atN(q * 0.55 + 4.0);
               vec3 tar = vec3(l * 1.05 + 0.020) * vec3(1.045, 1.0, 0.95); tar *= 0.80 + 0.24 * stone + 0.14 * mid + 0.24 * wear; tar *= 1.0 - 0.34 * atWet;
@@ -436,6 +437,7 @@ export class Atelier extends PremiumPresentation {
     const dusk = clamp(night * 1.25 + gold * 0.25 + over * 0.12, 0, 1); this.m.glow.emissiveIntensity = 0.10 + dusk * 2.3; this.m.dial.emissiveIntensity = 0.04 + dusk * 0.62; this.m.winlit.emissiveIntensity = 0.10 + dusk * 0.80; // rooms glow softly; only lamps bloom
     if (this.brand) this.brand.emissiveIntensity = 0.05 + dusk * 0.62;
     if (this.windowMat) this.windowMat.emissiveIntensity = 0.12 + dusk * 0.62;
+    if (this.U.lawn && R.seasonGrass !== this.lawnSeen) { this.lawnSeen = R.seasonGrass; const q = new THREE.Color(R.seasonGrass || '#a4c96a'); this.U.lawn.value.set(q.r, q.g, q.b).normalize(); }
     if (this.hillMat) this.hillMat.color.copy(R.outer.material.color);
     if (this.windowGlow) this.windowGlow.emissiveIntensity = dusk * 0.62;
     if (this.spill) this.spill.opacity = 0.02 + dusk * 0.34;
@@ -455,6 +457,7 @@ export class Atelier extends PremiumPresentation {
     this.cast = new Cast(this); this.ensureFoliage();
   }
   afterAnim(dt) {
+    if (this.townSeen !== undefined || this.r.sim.s.lg) { const day = this.r.sim.day; if (day !== this.townDay) { this.townDay = day; const k = townKey(this.r.sim); if (this.townSeen !== undefined && k !== this.townSeen) this.r.lastStruct = -1; this.townSeen = k; } } // the street changes with the town, a few times a year
     super.afterAnim(dt); const R = this.r, fp = !!R.fpCam;
     if (this.extRows && fp) { this.extRows.visible = true; for (const rg of this.rowMeshes) rg.visible = true; }
     // The office's older signboard, porch and open sign step aside wherever the new building is drawn.

@@ -21,7 +21,7 @@ const NEW = ['js/atelier.js', 'js/atelierkit.js', 'js/ateliershell.js', 'js/cast
 {
   for (const f of NEW) {
     const src = read(f), imports = [...src.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    for (const i of imports) assert.ok(['three', './data.js', './premium.js', './premiumtex.js', ...NEW.map((q) => './' + q.slice(3))].includes(i), f + ' imports ' + i);
+    for (const i of imports) assert.ok(['three', './data.js', './premium.js', './premiumtex.js', ...NEW.map((q) => './' + q.slice(3)), './townview.js'].includes(i), f + ' imports ' + i);
     for (const bad of ['Math.random', 'localStorage', 'sessionStorage', 'indexedDB', '.cash', 'sim.rnd', '.step()', 'saveJSON', 'fetch(', 'speed =']) if (!(f === 'js/foley.js' && bad === 'speed =')) assert.ok(!src.includes(bad), f + ' must not use ' + bad);
   }
   const main = read('js/main.js'); assert.ok(/^import .*'\.\/atelier\.js';$/m.test(main), 'one import line turns the layer on');

@@ -304,7 +304,8 @@ export function propertyPulse(sim) {
   const round = sim.hasManager() && roundOn(sim), last = opsState(sim)?.rounds?.at(-1);
   const handled = round && last && last.day === sim.day ? last.did.length : 0;
   const status = urgent.length ? 'urgent' : work.length ? 'attention' : 'clear';
-  const text = status === 'clear' ? `All clear${round ? ' · Manager runs the daily round' : ''}`
+  const waiting = sim.s.tasks.filter((t) => !t.assigned && !t.vendor).length; // the same jobs Operate lists as waiting
+  const text = status === 'clear' ? (waiting ? `Nothing urgent · ${plural(waiting, 'job')} waiting` : `All clear${round ? ' · Manager runs the daily round' : ''}`)
     : `${plural(urgent.length + work.length, 'priority', 'priorities')}${round ? ` · Manager handled ${handled} today` : ''} · ${(urgent[0] || work[0]).title}`;
   return { status, text, top: urgent[0] || work[0] || null, n: urgent.length + work.length };
 }

@@ -2,6 +2,7 @@
 // for results screens. Presentation only: goals, rules and deadlines are read verbatim from PLAYABLE_SCENARIOS,
 // records are read (never written) from the existing kit and classic stores, and Start uses the existing
 // data-a="new" path (guardNew asks before replacing a game).
+import { rulesFor, readHouse } from './houserules.js';
 import { PLAYABLE_SCENARIOS } from './scenarios.js';
 import { readKitRecords, kitRecordLine } from './kitui.js';
 import { readClassicRecords, recordLine } from './scenarioresults.js';
@@ -48,6 +49,11 @@ function fullRecord(id, rec) {
 }
 const levelChip = (L) => `<span class="scn-level" aria-label="Suggested level ${esc(L.name)}"><i aria-hidden="true">${'◆'.repeat(L.pips)}${'◇'.repeat(4 - L.pips)}</i> ${esc(L.name)}</span>`;
 
+// Optional handicaps for a replay. Off unless picked; the scenario itself is untouched.
+function houseHtml(id, rule) {
+  const R = rulesFor(id); if (!R.length) return ''; const done = readHouse()[id] || {};
+  return `<h3>House rules (optional)</h3><p class="note">Know this one already? Pick one handicap. They are meant to be harder, and not every pairing has been proven winnable.</p><div class="house-rules" role="radiogroup" aria-label="House rules">${[{ id: '', name: 'As written', text: 'The scenario exactly as designed.' }, ...R].map((x) => `<button class="btn house ${(rule || '') === x.id ? 'on' : ''}" role="radio" aria-checked="${(rule || '') === x.id}" data-a="houseRule" data-v="${id}:${x.id}"><b>${esc(x.name)}${done[x.id] ? ' · won' : ''}</b><small>${esc(x.text)}</small></button>`).join('')}</div>`;
+}
 export function scenarioListHtml(records = allRecords(), closeBtn = '<button class="x" data-a="modalClose" aria-label="Close">✕</button>') {
   const pick = suggestedNext(records);
   const tile = (id) => {
@@ -64,7 +70,7 @@ export function scenarioListHtml(records = allRecords(), closeBtn = '<button cla
   </div></div>`;
 }
 
-export function scenarioDetailHtml(id, records = allRecords(), closeBtn = '<button class="x" data-a="modalClose" aria-label="Close">✕</button>') {
+export function scenarioDetailHtml(id, records = allRecords(), closeBtn = '<button class="x" data-a="modalClose" aria-label="Close">✕</button>', rule = null) {
   const S = PLAYABLE_SCENARIOS[id], C = CATALOG[id]; if (!S || !C) return '';
   const L = LEVELS[C.level], rules = ruleLines(id, S), holds = holdLines(id, S), cedar = id === 'comeback';
   const starList = C.stars ? `<ul class="scn-stars"><li><span aria-hidden="true">★</span> Win the scenario</li>${C.stars.map((x) => `<li><span aria-hidden="true">★</span> ${esc(x.text)}</li>`).join('')}</ul>${C.starsNote ? `<p class="note">${esc(C.starsNote)}</p>` : ''}`
@@ -85,6 +91,7 @@ export function scenarioDetailHtml(id, records = allRecords(), closeBtn = '<butt
     <h3>Stars</h3>${starList}
     <h3>Suggested level</h3><p>${levelChip(L)}. ${esc(L.basis)}</p><p class="note">${esc(LEVEL_NOTE)}</p>
     <h3>Each run</h3><p>${esc(eachRunLine(id))}</p>
+    ${houseHtml(id, rule)}
     <h3>Your record</h3><p class="kit-rec">${esc(fullRecord(id, records[id]))}</p>
     <details class="scn-about"><summary>About this property</summary><p>${esc(S.blurb)}</p></details>
     <div class="scn-foot"><button class="btn pri" data-a="new" data-v="sc:${id}">Start ${esc(S.name)}</button></div>

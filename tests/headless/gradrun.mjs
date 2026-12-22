@@ -3,7 +3,8 @@
 const R='../..';
 const { BEATS, curBeat, installTutorial } = await import(R+'/js/tutorial.js');
 const { TOOLS } = await import(R+'/js/data.js');
-export async function graduate(sim, log=()=>{}, pace=null){
+// `lean`: decline every optional investment and hire (the free choice on each card).
+export async function graduate(sim, log=()=>{}, pace=null, lean=false){
   const s=sim.s; installTutorial(sim); s.speed=1;
   const did=new Set(); const once=(k,f)=>{if(!did.has(k)){did.add(k);const r=f();log(sim.day,k,r&&r.ok===false?('FAIL '+r.msg):'ok');return r;}};
   const d=(a)=>sim.dispatch(a); const flag=(f)=>d({type:'tutFlag',flag:f});
@@ -16,6 +17,7 @@ export async function graduate(sim, log=()=>{}, pace=null){
     sim.step(); sim.events.length=0; s.speed=s.speed||1;
     if(sim.mod%60===0) answer();
     const b=curBeat(sim); if(!b) continue; const id=b.id;
+    if(lean&&b.hold&&b.hold.when(sim)){once(b.hold.flag,()=>flag(b.hold.flag));continue;}
     switch(id){
       case 'welcome': once('welcome',()=>flag('welcome')); break;
       case 'makeready': once('makeready',()=>d({type:'ownerMakeReady',unit:s.unitRoles.mapleTurnover})); break;

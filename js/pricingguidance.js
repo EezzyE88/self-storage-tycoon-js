@@ -42,3 +42,19 @@ export function pricingActivityHtml(sim) {
   const lines = A.rows.map(r => `<p>${r.size}: ${r.signed} signed and still renting · ${r.turned} turned down the price · ${r.ready} ready to rent now</p>`).join('');
   return `<div class="note price-activity"><p><b>Last 30 days</b> · ${periodText(A.period)}</p>${lines}<p>Counts show what happened, not what caused it. After a price change, check back in a few weeks and compare.</p></div>`;
 }
+
+// Saved report advice is a snapshot. When today's property already answers it, say so beside it instead of sending the
+// owner off to build what is standing empty or to send notices that are already in the post.
+export function adviceToday(text, sim) {
+  if (typeof text !== 'string') return text; const s = sim.s;
+  const size = /^\d+ shoppers wanted a (\S+) and found none available\./.exec(text)?.[1];
+  if (size) {
+    const ready = Object.values(s.objects).filter((u) => u.type === 'unit' && u.size === size && u.cstate === 'operating' && !u.lease && u.commercial === 'ready' && !u.blocked).length;
+    if (ready) return `${text.split('. Build')[0]}. Today ${ready} ${ready === 1 ? 'is' : 'are'} ready to rent, so see those leased before you build more.`;
+  }
+  if (/tenants pay well under market\. A rent review/.test(text)) {
+    const sent = Object.values(s.leases).filter((L) => L.rentNotice).length;
+    if (sent) return `${text.split('. A rent review')[0]}. Notices to ${sent} ${sent === 1 ? 'tenant is' : 'tenants are'} already on the way: wait for their answers before sending more.`;
+  }
+  return text;
+}

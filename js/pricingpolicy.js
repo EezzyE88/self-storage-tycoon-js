@@ -7,6 +7,8 @@
 //   the existing simulation.
 // - Opt-in only. A property without s.pp behaves exactly as before (no state, no RNG, no work).
 // - Everything here is deterministic and consumes no random numbers.
+import { rentPromise } from './longevity.js';
+import { houseBlocks } from './houserules.js';
 import { MIN_PER_DAY } from './data.js';
 import { careerEligibility } from './career.js';
 import { rollingShopperPeriod } from './reporting.js';
@@ -245,6 +247,8 @@ export function policyReviewTick(sim) {
   const R = REVIEW_POLICIES[P.review], day = sim.day, h = Math.floor(sim.hour);
   const closeCur = (why) => { if (P.cur) { closePendingAdmin(sim, P.cur.key); const { ids, ...rest } = P.cur; P.rev = { ...rest, n: ids.length, end: why, endDay: day }; P.cur = null; } };
   if (R.cap == null || !policyScope(sim).ok) { closeCur(R.cap == null ? 'Policy off' : 'Out of scope'); return; }
+  if (houseBlocks(sim, { type: 'rentReview' })) { closeCur('House rule'); return; }
+  if (rentPromise(sim)) { closeCur('Rent promise'); return; } // a promise to tenants outranks the standing instruction
   if (h === 9 && day % 30 === 0 && P.revDue !== day) {
     P.revDue = day;
     if (P.cur) closeCur('Next monthly review started');

@@ -182,7 +182,7 @@ export function maintActivity(o) {
     if (!panel) return;
     const key = [phase, settled, J.seen.left, J.seen.right, J.found, J.off, J.on, J.read, J.sel, JSON.stringify(J.wires), J.raised >= 1, J.booked].join('|'); if (key === panelKey) return; panelKey = key;
     let h = '';
-    const quick = plan.quick ? 'You do a quick fix: it works again at about 72% condition and wears out sooner. A Tech or vendor restores 100%.' : 'Your repair restores it fully.';
+    const quick = plan.quick ? 'You do a quick fix: it works again at 72% condition or better, and wears out sooner. A Tech or vendor restores 100%.' : 'Your repair restores it fully.';
     if (kind === 'door' && phase === 'diagnose') {
       const fd = (sd) => sd === F.side ? (F.cause === 'debris' ? 'Grit and a crushed can are packed into the ' + sd + ' track at knee height. The door binds on them.' : 'The ' + sd + ' guide is bent inward at knee height. The door rubs and binds there.') : 'The ' + sd + ' track is clean and straight.';
       h = '<h4>' + esc(title) + ' · ' + esc(where) + '</h4><p><span class="mt-tag bad">JAMMED</span>' + (plan.tenant ? esc(String(plan.tenant).split(' ')[0]) + ' can’t get in' + (plan.days ? ' (' + plan.days + ' day' + (plan.days === 1 ? '' : 's') + ')' : '') + '. ' : '') + 'Check both guide tracks to find where it binds.</p>' +

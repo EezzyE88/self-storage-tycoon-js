@@ -10,7 +10,7 @@ import { BEATS, LESSONS } from '../../js/tutorial.js';
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log('PASS ' + name); };
 globalThis.document ??= {};
-const off = BEATS.find((b) => b.id === 'overlays').steps.find((st) => /overlay off/.test(st.t));
+const off = BEATS.find((b) => b.id === 'overlays').steps.find((st) => /Turn on the <b>Security<\/b> overlay/.test(st.t)) /* since The Art of Longevity the overlay is switched on once and clears itself; the panel guidance is the same */;
 const hire = BEATS.find((b) => b.id === 'hire').steps[1];
 const btnSel = (v) => `.sheet .view-switch [data-v="${v}"]`;
 
@@ -36,7 +36,7 @@ function fixture({ step = off, section = 'Overlays', view = 'Property', tall = f
 
 test('compact panel hides Security: coach says Open Property, ring on the Property view button', () => {
   const f = fixture(); const { step, target } = f.ring();
-  assert.equal(step.redirect, 'section'); assert.match(step.t, /Open <b>Property<\/b>/); assert.match(step.d, /Turn the Security overlay off/);
+  assert.equal(step.redirect, 'section'); assert.match(step.t, /Open <b>Property<\/b>/); assert.match(step.d, /Turn on the Security overlay/);
   assert.equal(target.el, f.viewBtn); assert.equal(target.lbl, 'Open Property');
 });
 
@@ -47,7 +47,7 @@ test('the Security step text names the Property view, not a section selector', (
 
 test('Property shown in the expanded panel, Security visible: the real turn-off step returns, ring on Security', () => {
   const f = fixture({ tall: true, visible: true }); const { step, target } = f.ring();
-  assert.equal(step.redirect, undefined); assert.match(step.t, /Security<\/b> overlay off/); assert.equal(target.el, f.control);
+  assert.equal(step.redirect, undefined); assert.match(step.t, /Security<\/b> overlay/); assert.equal(target.el, f.control);
 });
 
 test('Hire fold fix kept: a laid-out Hire Porter in the expanded Team view keeps the real step; compact asks to open Team', () => {

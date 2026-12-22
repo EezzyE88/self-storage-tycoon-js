@@ -75,7 +75,9 @@ const moveoutQueued = (sim) => { const u = unitByRole(sim, 'mapleInteriorMoveout
 // Act III (campaign Unit 6) reuses real customer movement, complaint, overlay and climate systems.
 const interiorTenant = (sim) => Object.values(sim.s.tenants).find((t) => { const L = sim.s.leases[t.lease], u = L && sim.s.objects[L.unit]; return u && u.access === 'interior'; });
 const interiorUnitFor = (sim, tn = interiorTenant(sim)) => { const L = tn && sim.s.leases[tn.lease]; return L && sim.s.objects[L.unit]; };
-const scheduleInteriorVisit = (sim, delay = 30) => { const tn = interiorTenant(sim), u = interiorUnitFor(sim, tn); if (tn && u) sim.schedule({ kind: 'bigaccess', tenant: tn.id, unit: u.id }, sim.s.t + delay); };
+const scheduleInteriorVisit = (sim, delay = 30) => { const tn = interiorTenant(sim), u = interiorUnitFor(sim, tn); if (tn && u) sim.schedule({ kind: 'bigaccess', tenant: tn.id, unit: u.id }, daytime(sim.s.t, delay)); };
+// Authored visits always happen while the property is open and light, so a step never waits on something the player cannot see.
+function daytime(t, delay) { const m = t % 1440; return m < 8.5 * 60 ? t - m + 8.5 * 60 + 15 : m > 16.5 * 60 ? t - m + 1440 + 8.5 * 60 + 15 : t + delay; }
 const feedbackShowing = (ui) => !!ui && ui.tab === 'feedback';
 const darkFeedback = (sim) => { const at = sim.s.tut.enteredAt ?? -Infinity; return sim.s.thoughts.findLast ? sim.s.thoughts.findLast((t) => t.kind === 'bad' && t.text === 'The hallway is dark.' && t.t >= at) : [...sim.s.thoughts].reverse().find((t) => t.kind === 'bad' && t.text === 'The hallway is dark.' && t.t >= at); };
 const feedbackSat = (sim) => { const tn = interiorTenant(sim); return tn ? `${Math.round((tn.sat ?? 0) * 100)}%` : 'not available'; };
@@ -86,6 +88,10 @@ const securityImprovementDone = (sim) => { const ids = (sim.s.tut.built || []).f
 const hvacPresent = (sim) => sim.objs('hvac').some((o) => o.cstate === 'operating') || (sim.s.tut.built || []).some((b) => b.tool === 'hvac');
 const westLightPresent = (sim) => sim.objs('light').some((o) => (o.f || 0) === 0 && o.x === 17 && o.y === 8 && o.cstate === 'operating') || (sim.s.tut.built || []).some((b) => b.tool === 'light' && b.f === 0 && b.id >= (sim.s.tut.act3Mark || 0));
 const climatePresent = (sim) => sim.objs('unit').some((u) => u.env === 'climate') || (sim.s.tut.built || []).some((b) => b.tool === 'iu5x5');
+const climateDeal = (sim) => { // the full price before the first purchase, and what it could earn
+  const n = 7, q = sim.plan({ tool: 'iu5x5', a: { x: 16, y: 5 }, b: { x: 16, y: 11 }, axis: 'y', f: 0, climate: true }), units = q?.cost || n * TOOLS.iu5x5.cost * 1.35, total = TOOLS.hvac.cost + TOOLS.light.cost + units, rent = n * rentWith(sim, '5x5', true);
+  return `<b>The whole project is about ${usd0(total)}</b>: HVAC ${usd0(TOOLS.hvac.cost)}, a light ${usd0(TOOLS.light.cost)}, seven units ${usd0(units)}. Fully leased it would bring in about ${usd0(rent)} a month${rent ? `, so it needs roughly ${Math.ceil(total / rent)} full months to pay for itself` : ''}. You have <b>${usd0(sim.s.cash)}</b>.`;
+};
 const climateDemandLine = (sim) => { const n = sim.lostRecent(14).noClimate || 0; return n > 0 ? `<b>${n}</b> shopper${n === 1 ? '' : 's'} left in the last 14 days because climate control was unavailable.` : 'Some shoppers specifically ask for climate control. Maple Street does not serve that demand yet.'; };
 // Climate units need the HVAC Plant and light ordered in this beat/lesson to be finished first. While one is still under
 // construction the units steps show the existing 'ordered' prerequisite wait (UI.resolveStep) in climate wording, ringed on 4x,
@@ -97,7 +103,26 @@ const climateWait = (placed) => (sim) => {
   const names = ['hvac', 'light'].filter((k) => pending.some((o) => o.type === k)).map((k) => k === 'hvac' ? 'HVAC Plant' : 'light'), both = names.length > 1;
   return { state: 'ordered', t: `Let the ${names.join(' and ')} finish`, d: `Climate units need a <b>finished</b> HVAC Plant and a <b>working</b> corridor light. ${both ? 'The HVAC Plant and light are' : `The ${names[0]} is`} still under construction. Tap <b>4x</b> to run time. This step continues by itself when ${both ? 'they are' : 'it is'} built.` };
 };
-const waitBuild = (label, doneFn) => ({ t: label || 'Let construction finish', d: 'Construction takes game hours. Tap <b>4x</b> at the top to speed up. A progress ring shows over the site.', sel: FAST, done: doneFn });
+// ---- The Art of Longevity: Maple Street gives real choices, says what it is waiting for, and answers with people.
+// An investment beat can be declined. `hold` is the free way forward: a plain flag, no cost, no penalty, no nagging.
+const held = (sim, id) => !!sim.s.tut?.flags?.[id];
+const hold = (flag, label, when = () => true) => ({ hold: { flag, label, when: (sim) => !held(sim, flag) && when(sim) } });
+const usd0 = (v) => '$' + Math.round(v).toLocaleString('en-US');
+const clockAt = (t) => { const m = ((t % 1440) + 1440) % 1440, h = Math.floor(m / 60), h12 = h % 12 || 12; return `${h12}:${String(Math.floor(m % 60)).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+// Real minutes at 1x: six game minutes pass each second.
+const realTime = (mins) => { const sec = mins / 6; return sec < 50 ? `${Math.max(5, Math.round(sec / 5) * 5)} seconds` : `${Math.max(1, Math.round(sec / 60))} minute${Math.round(sec / 60) > 1 ? 's' : ''}`; };
+// What the current step is waiting for, and when. Read-only: orders already know their duration and visits their time.
+export function waitEta(sim, step) {
+  if (!step) return ''; const s = sim.s; let at = null, what = '';
+  if (step.eta) { const e = step.eta(sim); if (!e) return ''; at = e.at; what = e.what; }
+  else if (step.sel === FAST || step.wait) { const o = s.orders.filter((x) => x.st === 'construction' && x.dur > 0); if (!o.length) return ''; at = s.t + Math.max(...o.map((x) => (1 - x.prog) * x.dur)); what = 'Finishes'; }
+  if (at == null) return ''; const left = Math.max(0, at - s.t); if (left < 1) return ''; const day = Math.floor(at / 1440) + 1;
+  return `${what} about ${clockAt(Math.ceil(at / 15) * 15)}${day !== sim.day ? ` on Day ${day}` : ' today'} · ${realTime(left)} at 1x, ${realTime(left / 4)} at 4x`;
+}
+const nextVisit = (sim, pred) => sim.s.visits.filter(pred).sort((a, b) => a.t - b.t)[0];
+const rentWith = (sim, size, climate) => Math.round(sim.s.market.ask[`${size}|${climate ? 'climate' : 'std'}`] || 0);
+const turnaway = (sim) => { const l = sim.lostRecent(14); return (l.noReady || 0) + (l.noSize || 0); };
+const waitBuild = (label, doneFn) => ({ t: label || 'Let construction finish', d: 'Construction takes game hours. Speeds at the top run time faster. A progress ring shows over the site.', sel: FAST, run: true, wait: true, done: doneFn });
 // Act IV Beat 13 (campaign Unit 7a): one connected upstairs unit on the existing interior building. The player orders the
 // Go Vertical package (structure only, or the full copy if they choose and can pay), then places one F2 hallway, light
 // and unit. Completion is objective: any working, accessible, rent-ready upstairs unit, however it was built. Read-only
@@ -166,6 +191,8 @@ const verticalMoneyLine = (sim) => {
 };
 // Rendered step text (U7a-r1): beat bodies are not shown on phone cards, so the live figures ride in the step titles.
 // Empty once the floor is ordered or built. Every figure is the current quote and position.
+// The honest case: one unit cannot carry a lift. A full floor might.
+const verticalWorth = (sim) => { const q = verticalQuote(sim); if (!q) return ''; const rent = rentWith(sim, '5x10'), yrs = rent ? (q.cost + minFitout()) / rent / 12 : 0; return yrs ? `<b>One upstairs unit at ${usd0(rent)} a month would take about ${Math.round(yrs)} years to pay this back.</b> A floor full of units is a different sum. Saying no costs nothing, and you can plan it any time from the building.` : ''; };
 const verticalMoneyTag = (sim) => {
   const q = verticalQuote(sim); if (!q) return '';
   const gap = verticalShort(sim);
@@ -186,10 +213,11 @@ export function act4Eligible(sim) {
     const u = s.objects[L.unit]; if (!u || L.status !== 'current' || roles.has(L.unit)) continue;
     const x = lastRent(L, u.num); if (!x) continue;
     const bill = dayAt(x.t); // the verified prior payment: this lease's latest bill, collected in full
-    if (bill !== L.nextBill - BILLING_CYCLE_DAYS || bill < L.start || Math.abs(x.amt - L.rent) >= 0.005 || day - bill < 15) continue;
+    if (bill !== L.nextBill - BILLING_CYCLE_DAYS || bill < L.start || Math.abs(x.amt - L.rent) >= 0.005 || day - bill < 1) continue; // a returned payment surfaces within days of the bill
     out.push({ L, u, bill });
   }
-  return out.sort((a, b) => a.bill - b.bill || a.u.num - b.u.num);
+  // Prefer a fresh one (one to four days old): the account has only just fallen behind and there is still time to help.
+  const fresh = out.filter((x) => day - x.bill <= 4); return (fresh.length ? fresh : out).sort((a, b) => a.bill - b.bill || a.u.num - b.u.num);
 }
 export function authorAct4Account(sim) {
   const s = sim.s, f = s.tut.flags; if (f.act4Account != null) return { ok: false, dup: true };
@@ -284,6 +312,7 @@ const publicExpansionSteps = expansionSteps(publicExpansion).concat([
   waitBuild('Let construction finish and the units open', sim => !!sim.s.milestones.first_expansion)
 ]);
 
+const floorGoingUp = (sim) => verticalStarted(sim) && !upperFloorDone(sim) && !upstairsUnits(sim).length;
 export const BEATS = [
   // Act I "Take Over" (campaign Unit 4): beats 1-5, then the Act I chapter break.
   { id: 'welcome', act: 'I', chapter: 'Take Over', title: 'Welcome to Maple Street Storage',
@@ -306,21 +335,32 @@ export const BEATS = [
     ],
     check: (sim) => unitByRole(sim, 'mapleTurnover').commercial === 'ready' || !!unitByRole(sim, 'mapleTurnover').lease },
   { id: 'lease', act: 'I', chapter: 'Take Over', title: 'Rent-ready units can lease',
-    body: 'Unit 107 is ready to rent. A customer is on the way!',
+    body: 'Unit 107 is ready to rent, and someone is on the way to look at it.',
     why: 'Customers compare your price with the market. Higher prices may mean fewer leases.',
     enter: (sim) => { const t = sim.s.t; const m = t % 1440; const at = m < 8.5 * 60 ? t - m + 8.5 * 60 : m > 17 * 60 ? t - m + 1440 + 8.5 * 60 : t + 45; sim.schedule({ kind: 'prospect', size: '5x10', climate: false, keen: true }, at); },
     steps: [
-      { t: 'Keep time running', d: 'If paused, tap <b>1x</b>. The office opens at 8:30 AM.', sel: PLAY, done: (sim) => running(sim) || sim.s.agents.some((a) => a.kind === 'cust' && a.vt === 'prospect') || !!sim.s.milestones.first_lease_after_turnover },
+      { t: 'Keep time running', d: 'If paused, tap <b>1x</b>. The office opens at 8:30 AM.', sel: PLAY, eta: (sim) => { const v = nextVisit(sim, (x) => x.kind === 'prospect' && x.keen); return v && { at: v.t, what: 'Arrives' }; }, done: (sim) => running(sim) || sim.s.agents.some((a) => a.kind === 'cust' && a.vt === 'prospect') || !!sim.s.milestones.first_lease_after_turnover },
       { t: 'Watch the customer arrive', d: 'Look for a car parking by the <b>Office</b> (lower left).', done: (sim) => sim.s.agents.some((a) => a.kind === 'cust' && a.vt === 'prospect') || !!sim.s.milestones.first_lease_after_turnover },
       { t: 'Watch the lease come in', d: 'Watch for the green <b>+$/mo</b> when the customer rents a unit.', done: (sim) => !!sim.s.milestones.first_lease_after_turnover },
+      { t: 'Say hello to your first tenant', d: 'They have a question for you. Open <b>Requests</b> and answer however you like.', sel: '[data-a="requests"]', lbl: 'Requests', done: (sim) => flag(sim, 'helloDone') },
     ],
-    check: (sim) => !!sim.s.milestones.first_lease_after_turnover },
+    tick: (sim) => { // the first person you rent to says hello, once
+      const t = sim.s.tut; if (t.flags.helloSent || !sim.s.milestones.first_lease_after_turnover) return;
+      const u = unitByRole(sim, 'mapleTurnover'), L = Object.values(sim.s.leases).filter((x) => x.start >= sim.day - 1 && x.start > 0).sort((a, b) => b.id - a.id)[0] || (u.lease && sim.s.leases[u.lease]), tn = L && sim.s.tenants[L.tenant]; t.flags.helloSent = true; if (!tn) { t.flags.helloDone = true; return; }
+      t.first = { tenant: tn.id, name: tn.name, unit: sim.s.objects[L.unit]?.num, day: sim.day };
+      sim.s.convos.push({ id: -1, t: sim.s.t, key: 'hello', who: tn.name, obj: L.unit, sev: 'attention', ttl: 12 * 60, def: 1,
+        text: `Hi, I'm ${tn.name.split(' ')[0]}. I sold my place faster than I found the next one, so my whole kitchen is in that car. Are you the one who runs this?`,
+        actions: [{ label: 'I am. Let me help you unload', action: { type: 'tutHello', c: 'help' } }, { label: 'Welcome. Call me if you need anything', action: { type: 'tutHello', c: 'wave' } }] }); sim.emit('convo', { sev: 'attention' }); // a fixed id, so every later object keeps the number it always had
+    },
+    ownsRequest: (sim, c) => c?.key === 'hello',
+    check: (sim) => !!sim.s.milestones.first_lease_after_turnover && (!!flag(sim, 'helloDone') || (flag(sim, 'helloSent') && !sim.s.convos.some((c) => c.key === 'hello'))) },
   { id: 'money', act: 'I', chapter: 'Take Over', title: 'Money without a spreadsheet',
     body: 'Your new lease is in! Let\'s check how Maple Street is doing.',
     why: 'Rent is billed <b>monthly</b>; costs build up <b>daily</b> and settle weekly. A quiet week can look negative while the business is healthy, so watch <b>monthly lease rent</b> and <b>occupancy</b>.',
     focus: () => ({ tab: 'business' }),
     steps: [
       { t: 'Open <b>Business</b>', d: 'Tap <b>Business</b> in the bottom bar.', sel: TAB('business'), done: (sim, ui) => sim.s.tut.flags.businessOpened },
+      { t: 'Choose <b>Performance</b>', d: 'In Business, tap <b>Performance</b> at the top of the panel. Rent and occupancy are there.', sel: '.sheet .view-switch [data-v="Performance"]', lbl: 'Performance', done: (sim, ui) => sim.s.tut.flags.moneyAck || (tabIs(ui, 'business') && ui.panelViews?.business === 'Performance') },
       { t: 'Check <b>Monthly lease rent</b> (rent roll) and <b>Occupancy</b>', d: '<b>Monthly lease rent</b> is the rent from signed leases, not cash collected; <b>Occupancy</b> is the share of units leased. Tap <b>Got it</b> when ready.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => sim.s.tut.flags.moneyAck },
     ],
     button: 'Got it', buttonWhen: (sim) => sim.s.tut.flags.businessOpened, flag: 'moneyAck',
@@ -343,14 +383,15 @@ export const BEATS = [
     why: 'What you learned: a vacant unit must be prepared before it can lease; work takes game time, and <b>Pause</b> and the speeds run the clock; signed leases bring in rent every month; cash alone doesn\'t show how the business is doing; and new-tenant rents set what <b>future</b> leases pay.' }),
   // Act II "Stabilize" (campaign Unit 5): beats 6-8, then the Act II chapter break.
   { id: 'expand', act: 'II', chapter: 'Stabilize', title: 'Maple Street is full',
-    body: 'Every unit is leased and prospects are still asking. Build a new row of drive-up units on the empty grass east of the main aisle.',
+    ...hold('expandHold', 'Keep the cash for now', (sim) => !ordered(sim, 'du10x10')),
+    body: (sim) => `Every unit is leased. You could build a row of drive-up units on the empty grass, or keep your money and see how demand holds. A full property is already earning. Each new 10x10 costs about <b>${usd0(TOOLS.du10x10.cost)}</b> and would ask <b>${usd0(rentWith(sim, '10x10'))}</b> a month once someone rents it.`,
     why: 'Expansion is a <b>capital decision</b>: build when demand is proven, not before. Drive-up units are cheap and simple: they only need a <b>drive aisle</b> in front of their doors. Construction takes cash now and game time to finish. Eligible units open for rental automatically when construction finishes.',
     focus: () => ({ tool: 'du10x10', cell: { x: 13, y: 22 } }),
     steps: expansionSteps(baselineExpansion).concat([waitBuild('Let construction finish and the units open', sim => !!sim.s.milestones.first_expansion)]),
     button: 'Got it', flag: 'buildStatusAck', buttonWhen: (sim, ui) => !flag(sim, 'buildStatusAck') && !ordered(sim, 'du10x10') && planOk(ui, 'du10x10'),
-    check: (sim) => !!sim.s.milestones.first_expansion },
+    check: (sim) => !!sim.s.milestones.first_expansion || (held(sim, 'expandHold') && !ordered(sim, 'du10x10')) },
   { id: 'repair', act: 'II', chapter: 'Stabilize', title: 'A hallway light has failed',
-    body: 'The main hallway in the interior building just went dark. Dark hallways feel unsafe and customers notice.',
+    body: 'The light in the main hallway of the interior building has just burned out. Dark hallways feel unsafe and customers notice.',
     why: 'Equipment wears out over time. Each failure becomes a <b>job</b> in the work queue (<b>Operate &rarr; Today</b>), with the hours of work it needs. The Owner does one job at a time and fixes simple things; a Tech or vendor handles the rest.',
     enter: (sim) => { const L = hallLight(sim); if (L) { sim.wear(L, L.cond - 0.1); sim.ensureRepairTask(L); sim.markDirty(); } },
     // Ring only: entering this beat never moves the camera or changes the floor view, so the F1 step is a real tap.
@@ -368,10 +409,11 @@ export const BEATS = [
     ],
     button: 'Got it', flag: 'jobsAck', buttonWhen: (sim) => flag(sim, 'jobsSeen') && !flag(sim, 'jobsAck') && !sent(sim) && !fixed(sim),
     check: (sim) => !!sim.s.milestones.first_repair },
-  { id: 'hire', act: 'II', chapter: 'Stabilize', title: 'The Owner is the bottleneck',
-    body: 'Unit 203 just moved out and the loading area is dirty. Two jobs, and the Owner can only do one at a time.',
+  { id: 'hire', act: 'II', chapter: 'Stabilize', title: 'Two jobs, one of you',
+    ...hold('hireHold', 'I will do it myself for now', (sim) => !porterHired(sim)),
+    body: `The tenant in Unit 203 is moving out and the loading area is dirty. You can only do one job at a time. A Porter would take both for <b>${wage('porter')}</b>. Or stay lean, do the work yourself and keep the wage.`,
     why: `<b>Hiring adds service capacity at an ongoing cost.</b> Each role has a daily wage and its own work: a <b>Porter</b> (${wage('porter')}) cleans and turns over units; a <b>Tech</b> (${wage('tech')}) repairs equipment; a <b>Clerk</b> (${wage('clerk')}) runs the office counter; a <b>Manager</b> (${wage('manager')}) handles routine decisions. Only the Porter is needed now.`,
-    enter: (sim) => { const u = unitByRole(sim, 'mapleInteriorMoveout'); if (u && u.lease) { const L = sim.s.leases[u.lease]; const tn = sim.s.tenants[L.tenant]; tn.leaving = true; sim.schedule({ kind: 'moveout', tenant: tn.id, unit: u.id }, sim.s.t + 20); } for (let x = 18; x <= 21; x++) sim.s.dirt[0][15 * sim.s.W + x] = 0.7; },
+    enter: (sim) => { const u = unitByRole(sim, 'mapleInteriorMoveout'); if (u && u.lease) { const L = sim.s.leases[u.lease]; const tn = sim.s.tenants[L.tenant]; tn.leaving = true; const m = sim.s.t % 1440, at = m < 8.5 * 60 ? sim.s.t - m + 8.5 * 60 : m > 17 * 60 ? sim.s.t - m + 1440 + 8.5 * 60 : sim.s.t + 20; sim.schedule({ kind: 'moveout', tenant: tn.id, unit: u.id }, at); } for (let x = 18; x <= 21; x++) sim.s.dirt[0][15 * sim.s.W + x] = 0.7; },
     focus: () => ({ tab: 'operate' }),
     steps: [
       { t: 'Open <b>Operate</b>', d: 'Tap <b>Operate</b> in the bottom bar (the person icon; the red badge counts waiting jobs).', sel: TAB('operate'), done: (sim, ui) => tabIs(ui, 'operate') || sim.s.staff.some((x) => x.role === 'porter') },
@@ -379,25 +421,30 @@ export const BEATS = [
       // Explained, never required: read while the Hire list (with every role and wage) is still open and time is paused.
       { t: `Other roles: <b>Tech</b> ${wage('tech')}, <b>Clerk</b> ${wage('clerk')}, <b>Manager</b> ${wage('manager')}`, d: `Each role adds a different kind of capacity for its daily wage: a <b>Tech</b> repairs equipment, a <b>Clerk</b> runs the office counter and a <b>Manager</b> handles routine decisions. They are listed under the Porter. You don't need them now. Tap <b>Got it</b> on this card.`, sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'rolesAck') || !!sim.s.milestones.first_delegated },
       { t: 'Watch the Porter work', d: 'Keep time running. The Porter walks out of the office and picks up the cleaning or the unit preparation on their own.', sel: PLAY, run: true, done: (sim) => !!sim.s.milestones.first_delegated },
+      { t: 'See the Unit 203 tenant off', d: 'The Porter has started. The tenant in Unit 203 is on the way to empty it; after that the unit joins the queue by itself.', sel: PLAY, run: true, eta: (sim) => { const v = nextVisit(sim, (x) => x.kind === 'moveout'); return v && { at: v.t, what: 'Arrives' }; }, done: (sim) => !!sim.s.milestones.first_delegated && !moveoutQueued(sim) },
     ],
     button: 'Got it', flag: 'rolesAck', buttonWhen: (sim) => porterHired(sim) && !flag(sim, 'rolesAck') && !sim.s.milestones.first_delegated,
     // A Porter already on staff counts once delegated work happens (never fire and re-hire). The act ends after the authored move-out arrives.
-    check: (sim) => !!sim.s.milestones.first_delegated && !moveoutQueued(sim) },
+    check: (sim) => (!!sim.s.milestones.first_delegated || (held(sim, 'hireHold') && !porterHired(sim))) && (!moveoutQueued(sim) || (held(sim, 'hireHold') && !porterHired(sim))) },
   // Act II chapter break: paused; Continue releases owner reviews held during Act II, then Act III begins.
-  chapterBreak({ id: 'actII_break', act: 'II', chapter: 'Stabilize', next: 'Act III · Improve', title: 'Maple Street is stable again', progress: actIIProgress,
-    body: 'The new row is open, the hallway light works and a Porter shares the work with you. <b>Maple Street is paused.</b> This is a good place to stop. Next, in <b>Act III · Improve</b>, you follow a customer through the property, read real feedback and use diagnostic overlays before investing again.',
+  chapterBreak({ id: 'actII_break', act: 'II', chapter: 'Stabilize', next: 'Act III · Improve', title: 'Maple Street is stable again', progress: (sim) => actIIProgress(sim) + `<br><br>${sim.s.milestones.first_expansion ? 'You chose to build.' : 'You chose to keep your cash.'} ${porterHired(sim) ? 'You chose to share the work with a Porter.' : 'You chose to do the work yourself.'}`,
+    body: 'The light works again and the property is running the way you chose. <b>Maple Street is paused.</b> This is a good place to stop. Next, in <b>Act III · Improve</b>, you follow a customer through the property, read real feedback and use diagnostic overlays before investing again.',
     why: 'What you learned in Act II: expansion solves a capacity problem; construction costs cash now and takes time; equipment needs maintenance; the Owner can only do so much each day; staff add capacity for a daily wage; and each role does different work.' }),
 
   // Act III "Improve" (campaign Unit 6): diagnose the customer experience, then improve what the evidence shows.
   { id: 'interior_customer', act: 'III', chapter: 'Improve', title: 'Follow an interior customer',
     body: 'Drive-up customers stop at their doors. Interior customers use the loading area, grab a cart and carry their things through the building.',
     why: 'The physical route matters: <b>vehicle → loading stall → cart → wide door → hallway → unit</b>. If that chain is awkward, customers feel it even when every unit is rentable.',
-    enter: (sim) => { sim.s.tut.act3Mark ||= sim.s.nextId; scheduleInteriorVisit(sim, 30); },
+    enter: (sim) => { sim.s.tut.act3Mark ||= sim.s.nextId; sim.s.tut.visitor = interiorTenant(sim)?.id ?? null; scheduleInteriorVisit(sim, 30); },
+    tick: (sim) => { // this beat's own visitor, not an earlier cart trip: seen arriving, then seen through to the unit
+      const t = sim.s.tut, a = sim.s.agents.find((x) => x.kind === 'cust' && x.tenant === t.visitor); if (a) t.flags.visitSeen = true;
+      if (t.flags.visitSeen && (!a || ['toVeh', 'leave', 'driveOut', 'returnCart'].includes(a.st))) t.flags.visitDone = true;
+      if (t.visitor == null || (!a && !t.flags.visitSeen && !sim.s.visits.some((v) => v.tenant === t.visitor))) t.flags.visitDone = true; },
     steps: [
       { t: 'Inspect the <b>Main Loading Corral</b>', d: 'Tap the cart corral below the interior building. Its panel shows how many carts are available and their condition.', obj: (sim) => sim.objs('corral')[0] && sim.objs('corral')[0].id, done: (sim) => flag(sim, 'corralInspected') },
-      { t: 'Close the panel and watch the route', d: 'A tenant is on the way. Keep time running and watch the path from parking to cart to the wide door and the interior unit.', sel: PLAY, run: true, done: (sim) => !!sim.s.milestones.first_cart_trip },
+      { t: 'Walk in with the customer', d: 'A tenant is on the way. When they arrive, tap <b>Walk with them</b> on this card to follow at street level: parking, cart, wide door, hallway, unit. Or watch from above.', sel: PLAY, run: true, walk: true, eta: (sim) => { const v = nextVisit(sim, (x) => x.tenant === sim.s.tut.visitor); return v && { at: v.t, what: 'Arrives' }; }, done: (sim) => flag(sim, 'visitDone') },
     ],
-    check: (sim) => flag(sim, 'corralInspected') && !!sim.s.milestones.first_cart_trip },
+    check: (sim) => flag(sim, 'corralInspected') && flag(sim, 'visitDone') },
 
   { id: 'feedback', act: 'III', chapter: 'Improve', title: 'Customers tell you what the map cannot',
     body: 'A real customer experience has exposed a service problem. Read the report before deciding what to spend.',
@@ -409,10 +456,10 @@ export const BEATS = [
       scheduleInteriorVisit(sim, 30);
     },
     steps: [
-      { t: 'Let the customer experience the property', d: 'Keep time running. The report is created only if the normal customer path actually encounters the problem.', sel: PLAY, run: true, done: darkFeedback },
+      { t: 'Let the customer experience the property', d: 'Keep time running. The report is created only if the normal customer path actually encounters the problem.', sel: PLAY, run: true, eta: (sim) => { const id = interiorTenant(sim)?.id, v = nextVisit(sim, (x) => x.tenant === id); return v && { at: v.t, what: 'Arrives' }; }, done: darkFeedback },
       { t: 'Open <b>Operate</b>', d: 'Open <b>Operate</b>, then tap <b>Feedback</b> for customer feedback.', sel: TAB('operate'), done: (sim, ui) => tabIs(ui, 'operate') || feedbackShowing(ui) },
       { t: 'Open <b>Feedback</b>', d: 'Tap <b>Feedback</b> to open customer feedback. The report describes what happened, why it mattered and what to check next.', sel: '[data-a="feedback"]', done: (sim, ui) => feedbackShowing(ui) },
-      { t: 'Read the complaint and the satisfaction dimension', d: 'The report is from the real visit you just watched. This interior tenant is currently at <b>{feedbackSat}</b> satisfaction. Read the complaint before you improve the property, then tap <b>Got it</b>.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'feedbackAck') },
+      { t: 'Read the complaint and the satisfaction dimension', d: 'This comes from a real visit a moment ago. The tenant is currently at <b>{feedbackSat}</b> satisfaction. Read the complaint before you improve the property, then tap <b>Got it</b>.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'feedbackAck') },
     ],
     button: 'Got it', flag: 'feedbackAck', buttonWhen: (sim, ui) => !!darkFeedback(sim) && feedbackShowing(ui) && !flag(sim, 'feedbackAck'),
     check: (sim) => !!darkFeedback(sim) && flag(sim, 'feedbackAck') },
@@ -426,14 +473,12 @@ export const BEATS = [
       { t: 'Turn on the <b>Security</b> overlay', d: 'Use <b>Overlays → Security</b>. Look for red crosses, stripes and dots rather than guessing where coverage is weak.', sel: '[data-a="overlay"][data-v="security"]', done: (sim, ui) => (ui && ui.rend && ui.rend.overlay === 'security') || flag(sim, 'securityOverlaySeen') },
       { t: 'Tap <b>Back to map</b>', d: 'Time stays paused while the panel is expanded. Tap <b>Back to map</b> at the top of the panel to see the coverage marks across the property.', sel: '.sheet [data-a="sheetGrow"][aria-expanded="true"]', lbl: 'Back to map', done: (sim, ui) => !(ui && ui.sheetTall && ui.tab) || flag(sim, 'securityOverlaySeen') },
       { t: 'Inspect the coverage map', d: 'Red cross = dark and unwatched. Stripe = lit only. Dot = camera only. No mark = lit and on camera. Tap <b>Got it</b> after you have inspected the map.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'securityOverlaySeen') },
-      { t: 'Turn the <b>Security</b> overlay off', d: 'Tap <b>Security</b> again. The diagnostic layer should disappear and the normal property view should return.', sel: '[data-a="overlay"][data-v="security"]', done: (sim, ui) => flag(sim, 'securityOverlaySeen') && ((!ui || !ui.rend || ui.rend.overlay !== 'security') || sim.works(hallLight(sim)) || !!(repairTask(sim, hallLight(sim)) || {}).assigned) },
-      { t: 'Tap <b>Back to map</b>', d: 'Time stays paused while the panel is expanded. Tap <b>Back to map</b> at the top of the panel to see the hallway again.', sel: '.sheet [data-a="sheetGrow"][aria-expanded="true"]', lbl: 'Back to map', done: (sim, ui) => !(ui && ui.sheetTall && ui.tab) || (ui && hallLight(sim) && ui.sel === hallLight(sim).id) || sim.works(hallLight(sim)) || !!(repairTask(sim, hallLight(sim)) || {}).assigned },
+      { t: 'Tap <b>Back to map</b>', d: 'Tap <b>Back to map</b> at the top of the panel to see the hallway. The coverage marks stay on while you work.', sel: '.sheet [data-a="sheetGrow"][aria-expanded="true"]', lbl: 'Back to map', done: (sim, ui) => !(ui && ui.sheetTall && ui.tab) || (ui && hallLight(sim) && ui.sel === hallLight(sim).id) || sim.works(hallLight(sim)) || !!(repairTask(sim, hallLight(sim)) || {}).assigned },
       { t: 'Repair the dark hallway', d: 'The complaint came from the hallway light. Tap that failed light on the map; the wrench pin marks it.', obj: (sim) => hallLight(sim) && hallLight(sim).id, done: (sim, ui) => sim.works(hallLight(sim)) || (ui && hallLight(sim) && ui.sel === hallLight(sim).id) || !!(repairTask(sim, hallLight(sim)) || {}).assigned },
       { t: 'Send the <b>Owner</b>', d: 'Use the light panel to send the Owner. You are fixing the problem the customer actually experienced before adding anything else.', sel: `[data-cmd*='\"ownerTask\"']`, done: (sim) => sim.works(hallLight(sim)) || !!(repairTask(sim, hallLight(sim)) || {}).assigned },
       { t: 'Let the hallway repair finish', d: 'Run time until the light works again. Then use the overlay evidence to decide whether Maple Street needs more coverage.', sel: PLAY, run: true, done: (sim) => sim.works(hallLight(sim)) },
       // Improve one weak spot: a normal build sequence. Navigation steps fall back to the outcome, so an earlier tutorial-built
       // camera/light still counts (no duplicate); the outcome step has no tab target, so an open Build panel never completes it.
-      { t: 'Turn the <b>Security</b> overlay back on', d: 'Before you build, use <b>Operate → Overlays → Security</b> again. It stays on while you use Build, so you can see the red crosses (dark and unwatched) while you choose where the camera goes.', sel: '[data-a="overlay"][data-v="security"]', done: (sim, ui) => (ui && ui.rend && ui.rend.overlay === 'security') || securityArmed(ui) || securityImproved(sim) },
       { t: 'Improve one weak spot: open <b>Build</b>', d: 'Use <b>Build → Access & Security</b>. Add a Camera or Light where the overlay showed a weakness. If you already added one during the tutorial, that improvement counts; do not build a duplicate.', sel: TAB('build'), done: (sim, ui) => tabIs(ui, 'build') || securityArmed(ui) || securityImproved(sim) },
       { t: 'Choose <b>Access & Security</b>', d: 'In the Build panel, tap the <b>Access & Security</b> category along the top. Swipe the category row sideways if you don\'t see it.', sel: CAT('security'), done: (sim, ui) => catIs(ui, 'security') || securityArmed(ui) || securityImproved(sim) },
       { t: 'Pick <b>Camera</b> or <b>Light</b>', d: 'Tap the <b>Camera</b> card (a <b>Light</b> works too). The action bar opens at the bottom with the price.', sel: TOOL('camera'), done: (sim, ui) => securityArmed(ui) || securityImproved(sim) },
@@ -444,30 +489,32 @@ export const BEATS = [
     check: (sim) => sim.works(hallLight(sim)) && securityImprovementDone(sim) },
 
   { id: 'climate', act: 'III', chapter: 'Improve', title: 'Serve a customer need Maple Street misses',
-    body: (sim) => `${climateDemandLine(sim)} The unused west corridor can become climate-controlled space.`,
+    ...hold('climateHold', 'Not yet, keep the cash', (sim) => !hvacPresent(sim)),
+    body: (sim) => `${climateDemandLine(sim)} The unused west corridor can become climate-controlled space. ${climateDeal(sim)}`,
     why: 'Climate space earns a premium because it serves a different need. It requires <b>HVAC capacity</b>, a <b>lit interior route</b> and units built with <b>Climate on</b>.',
     steps: [
-      { t: '12A · Read the climate demand', d: '{climateDemand} Build only because the customer need is real, not because a tool is unlocked. Tap <b>Got it</b>.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'climateDemandAck') },
+      { t: 'Look at the whole project first', d: '{climateDemand} {climateDeal} Tap <b>Got it</b> to build it, or keep the cash and come back to it any time.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => flag(sim, 'climateDemandAck') },
       ...buildSteps({ cat: 'utilities', catName: 'Utilities', tool: 'hvac', toolName: 'HVAC Plant', cell: { x: 14, y: 8 }, placed: hvacPresent,
-        place: '<b>12B · Add HVAC capacity</b>', placeD: 'Place the HVAC Plant on the grass strip just west of the interior building, touching the building.' }).map((st, i) => i === 0 ? { ...st, t: '12B · Open <b>Build</b> for HVAC' } : st),
+        place: '<b>Add HVAC capacity</b>', placeD: 'Place the HVAC Plant on the grass strip just west of the interior building, touching the building.' }).map((st, i) => i === 0 ? { ...st, t: 'Open <b>Build</b> for HVAC' } : st),
       ...buildSteps({ cat: 'security', catName: 'Access & Security', tool: 'light', toolName: 'Light', cell: { x: 17, y: 8 }, f: 0, after: hvacPresent, placed: westLightPresent,
-        place: '<b>12C · Light the west corridor</b>', placeD: 'On <b>F1</b>, place a light in the west corridor so customers have a lit route to the new units.' }).map((st, i) => i === 0 ? { ...st, t: '12C · Prepare the climate corridor', done: (sim, ui) => westLightPresent(sim) || (hvacPresent(sim) && tabIs(ui, 'build')) } : st),
+        place: '<b>Light the west corridor</b>', placeD: 'On <b>F1</b>, place a light in the west corridor so customers have a lit route to the new units.' }).map((st, i) => i === 0 ? { ...st, t: 'Open <b>Build</b> for the light', done: (sim, ui) => westLightPresent(sim) || (hvacPresent(sim) && tabIs(ui, 'build')) } : st),
       ...buildSteps({ cat: 'units', catName: 'Units', tool: 'iu5x5', toolName: 'Interior 5x5', cell: { x: 16, y: 5 }, end: { x: 16, y: 11 }, axis: 'y', climate: true, f: 0, after: westLightPresent, placed: climatePresent,
         place: 'Build climate units along the west corridor', placeD: 'On <b>F1</b>, place the units along the west side of the corridor with their doors facing the hallway.',
         review: [{ t: 'Turn <b>Climate on</b>', d: 'In the action bar, tap <b>Climate off</b> so it reads <b>Climate on</b>.', sel: '#abar [data-a="climate"]', done: (sim, ui) => (ui && ui.climate && ui.tool === 'iu5x5') || climatePresent(sim) }] })
         .map((st, i) => i === 0 ? { ...st, t: 'Build the climate units', done: (sim, ui) => climatePresent(sim) || (westLightPresent(sim) && tabIs(ui, 'build')) } : st).map((st) => ({ ...st, prereq: climateWait(climatePresent) })),
       waitBuild('Let construction finish and the climate units open', (sim) => !!sim.s.milestones.first_climate || sim.objs('unit').some((u) => u.env === 'climate' && u.cstate === 'operating')),
     ],
-    button: 'Got it', flag: 'climateDemandAck', buttonWhen: (sim) => !flag(sim, 'climateDemandAck'),
-    check: (sim) => !!sim.s.milestones.first_climate || sim.objs('unit').some((u) => u.env === 'climate' && u.cstate === 'operating') },
+    button: 'Show me how', flag: 'climateDemandAck', buttonWhen: (sim) => !flag(sim, 'climateDemandAck'),
+    check: (sim) => !!sim.s.milestones.first_climate || sim.objs('unit').some((u) => u.env === 'climate' && u.cstate === 'operating') || (held(sim, 'climateHold') && !hvacPresent(sim)) },
 
-  chapterBreak({ id: 'actIII_break', act: 'III', chapter: 'Improve', next: 'Act IV · Grow', title: 'Maple Street works better because you listened', progress: investmentText,
-    body: 'You followed a customer, read what went wrong, diagnosed the property with an overlay and invested in a customer need. <b>Maple Street is paused.</b> This is a good place to stop before Act IV.',
+  chapterBreak({ id: 'actIII_break', act: 'III', chapter: 'Improve', next: 'Act IV · Grow', title: 'Maple Street works better because you listened', progress: (sim) => investmentText(sim) + (sim.objs('unit').some((u) => u.env === 'climate') ? '' : '<br><br>You decided climate-controlled space could wait.'),
+    body: 'You walked a customer’s route, read what went wrong and fixed it where the overlay showed it was weak. <b>Maple Street is paused.</b> This is a good place to stop before Act IV.',
     why: 'What you learned in Act III: customers experience the physical route through the property; feedback records real events; satisfaction summarizes repeated service; overlays turn hidden systems into visible evidence; improvements should answer a diagnosed problem; and different products serve different demand.' }),
 
   // Act IV "Grow" (campaign Unit 7). Beat 13: the existing building grows one floor. Objective-driven; no camera focus.
-  { id: 'vertical', act: 'IV', chapter: 'Grow', title: 'Connect a second floor',
-    body: (sim) => `Maple Street still has open land, and building out is cheaper here. But land is the scarce thing at most storage sites, so learn how a second floor connects while one unit is enough to try it.${verticalMoneyLine(sim)}`,
+  { id: 'vertical', act: 'IV', chapter: 'Grow', title: 'Is it time to build up?',
+    ...hold('verticalHold', (sim) => verticalStarted(sim) ? 'Carry on while they build' : 'Not here, not yet', (sim) => !verticalStarted(sim) || floorGoingUp(sim)),
+    body: (sim) => `Your interior building could take a second floor. Maple Street still has open land, so building out is cheaper here. Look at the numbers and decide.${verticalMoneyLine(sim)} ${verticalWorth(sim)}`,
     why: 'An upstairs unit only works when the whole route connects: <b>gate → loading → entrance → elevator → upstairs unit</b>. The freight elevator comes with the new floor; the hallway, light and unit are yours to place. One working unit is the goal, not a full floor, and upstairs units are not guaranteed to rent.',
     steps: [
       { t: 'Let rent cover the new floor{verticalMoney}', d: 'The structure-only quote plus one hallway, light and unit is more than Maple Street can spend after bills and reserve. Tap <b>4x</b> to let rent come in; the figures update as it does, and this step continues by itself when the quote fits. You do not need to borrow.', sel: FAST, run: true, done: (sim) => verticalShort(sim) === 0 || verticalStarted(sim) },
@@ -487,20 +534,21 @@ export const BEATS = [
         placed: (sim) => hallLitF2(sim) || lightPendingF2(sim) || upstairsReady(sim), place: 'Tap the new <b>F2</b> hallway to light it', placeD: 'On <b>F2</b>, tap the new hallway. Customers will not use a dark corridor.{lightReach}' })
         .map((st, i) => i === 0 ? { ...st, t: 'Open <b>Build</b> again (Light)' } : st).map((st) => ({ ...st, prereq: hallWait((sim) => hallLitF2(sim) || lightPendingF2(sim) || upstairsReady(sim)) })),
       ...buildSteps({ cat: 'units', catName: 'Units', tool: 'iu5x10', toolName: 'Interior 5x10', cell: { x: 18, y: 5 }, f: 1, axis: 'y', after: hallLitF2,
-        placed: upstairsPlaced, place: 'Place one <b>Interior 5x10</b> facing the F2 hallway', placeD: 'On <b>F2</b>, tap the floor just right of the new hallway. The unit door must face the hallway; if the preview turns red, tap <b>Use suggested placement</b>.{unitDoor}' })
+        placed: upstairsPlaced, rotation: 3, place: 'Place one <b>Interior 5x10</b> facing the F2 hallway', placeD: 'On <b>F2</b>, tap the floor just right of the new hallway. The unit door must face the hallway; if the preview turns red, tap <b>Use suggested placement</b>.{unitDoor}' })
         .map((st, i) => i === 0 ? { ...st, t: 'Open <b>Build</b> again (unit)' } : st).map((st) => ({ ...st, prereq: (sim) => hallWait(upstairsPlaced)(sim) || lightWait((x) => hallLitF2(x) || upstairsPlaced(x))(sim) })),
       { ...waitBuild('Let the upstairs unit open', upstairsReady), prereq: upstairsStuck },
     ],
-    check: upstairsReady },
+    check: (sim) => upstairsReady(sim) || held(sim, 'verticalHold') }, // a floor takes days to build: the lesson never holds the owner to it
 
   // Act IV Beat 14: collections, the existing lesson contract (LESSONS.collections) on one real returned payment.
   { id: 'collections', act: 'IV', chapter: 'Grow', title: 'When rent goes unpaid',
     body: 'An account is falling behind. Unpaid rent climbs a ladder: past due, behind on rent (unit locked), lien-eligible, lien notice (the legal notice for unpaid rent), then auction.',
     why: 'You set the policies (late fee, locking units for unpaid rent, automatic notices, auction or clean-out) and handle the exceptions. A payment plan often saves the tenant and the money.',
-    tick: (sim) => { if (!act4Authored(sim) && sim.s.speed > 0) authorAct4Account(sim); }, // arrives with running time, never during manual Pause
+    tick: (sim) => { if (!act4Authored(sim) && sim.s.speed > 0) authorAct4Account(sim); },
+    waitFor: (sim) => { if (act4Authored(sim)) return null; const roles = new Set(Object.values(sim.s.unitRoles || {})), n = Object.values(sim.s.leases).filter((L) => L.status === 'current' && !roles.has(L.unit)).map((L) => L.nextBill).sort((a, b) => a - b)[0]; return n ? { at: n * 1440 + 30, what: 'The next rent is due, and checked,' } : null; }, // arrives with running time, never during manual Pause
     ownsRequest: (sim, c) => !!c && sim.s.tut.flags.act4Account != null && c.key === 'lien' + sim.s.tut.flags.act4Account,
     steps: [
-      { t: 'Let time run until a payment comes back', d: 'No tenant has a paid rent bill old enough yet. Tap <b>4x</b>; this step continues by itself once one does. The tutorial only uses a real payment; it never invents rent.', sel: FAST, run: true, done: act4Authored },
+      { t: 'Let time run until a payment comes back', d: 'This lesson uses one of your real rent payments, so it starts just after the next rent comes in. Keep time running at any speed.', sel: PLAY, run: true, eta: (sim) => BEATS.find((b) => b.id === 'collections').waitFor(sim), done: act4Authored },
       { t: 'Open <b>Business</b>{act4Account}', d: 'Tap <b>Business</b> in the bottom bar.', sel: TAB('business'), done: (sim, ui) => (act4Authored(sim) && tabIs(ui, 'business')) || act4Seen(sim) },
       { t: 'Find <b>Collections</b>{act4Account}', d: 'In the Business panel, open <b>Tenants</b> to reach the Collections ladder. Each rung counts accounts at that stage; the list below has actions for each account (notice, plan, waive, unlock).', sel: '.ladder', done: act4Seen },
       { t: 'Tap <b>Got it</b>', d: 'Or act on an account first. The button is on this card.', sel: '.tut [data-a="tutNext"]', lbl: 'Got it', done: (sim) => act4Seen(sim) && !!ctx(sim).flags.collAck },
@@ -517,17 +565,18 @@ export const BEATS = [
     ],
     button: 'Continue without borrowing', flag: 'finAck', buttonWhen: finSeen, check: (sim) => finSeen(sim) && !!sim.s.tut.flags.finAck },
   chapterBreak({ id: 'actIV_break', act: 'IV', chapter: 'Grow', next: 'Act V · Graduate', title: 'You are managing Maple Street now',
-    body: 'You connected a second floor, followed a returned payment through Collections and weighed financing against what Maple can afford. <b>Maple Street is paused.</b> One final review remains before the property is fully yours.',
+    progress: (sim) => `<br><br>${upstairsReady(sim) ? 'You built up.' : verticalStarted(sim) ? 'Your second floor is going up. It will need a hallway, a light and units when the crew finishes.' : 'You looked at a second floor and said not yet.'}`,
+    body: 'You judged a second floor, followed a returned payment through Collections and weighed financing against what Maple can afford. <b>Maple Street is paused.</b> One thing remains: making it yours.',
     why: 'What you learned in Act IV: vertical growth needs connected infrastructure; larger growth needs planning; unpaid rent moves through staged decisions and can escalate; borrowing adds capital but creates repayment obligations; and financing should be judged against the project’s need and Maple’s capacity.' }),
 
   // Paused graduation (campaign Unit 3): entering this beat pauses time and keeps it paused; the player restarts it.
   // Act V (campaign Unit 8): the final review is a folded summary, not a checklist; no new system is introduced.
   { id: 'grad', act: 'V', chapter: 'Graduate', title: 'Maple Street is yours', pause: true, progress: gradProgress, // live Investment Progress + upcoming transition (Option A)
-    body: 'You’ve taken Maple Street from a property you barely knew into one you can operate, diagnose, improve and grow. You understand how customers, staff, buildings and money fit together. There is still plenty to master, but the property is yours now. <b>Maple Street is paused.</b> Take your time, look around, and start the clock when you’re ready.',
+    body: 'You prepared a unit, met the person who rented it, fixed what broke and decided what was worth paying for. That is the job. <b>Maple Street is paused.</b> Finish here, make your first decision as its owner, and start the clock when you’re ready.',
     whyLabel: 'What you can do now',
     why: '<b>You now know how to:</b><br><b>Act I:</b> prepare a vacant unit, lease it, read property performance and judge new-tenant rents.<br><b>Act II:</b> expand capacity, build and confirm construction, manage repair work and hire help.<br><b>Act III:</b> follow interior customer routes, keep carts and loading moving, read feedback, use and close overlays, improve security and create climate-controlled space.<br><b>Act IV:</b> build working upstairs access, follow unpaid rent through Collections and judge financing.<br>And always <b>Pause</b> before a consequential decision.'
       + '<br><br><b>What happens next is your call.</b> Your next career goal appears at the top of the screen and in <b>Growth &rarr; Operator career</b>. <b>Growth Readiness</b> shows what demand supports before you spend. Start or replay lessons from <b>Growth &rarr; Lessons</b>; a lesson on adding a two-floor building is offered when the situation comes up. The <b>Builder’s handbook</b> (Menu) explains each tool. A <b>report card</b> arrives every 30 days in <b>Business</b>.',
-    steps: [{ t: 'Tap <b>Finish tutorial</b>', d: 'The tutorial closes and every tool is unlocked. Time stays paused until you choose a speed.', sel: '.tut [data-a="tutNext"]', done: (sim) => sim.s.tut.flags.grad }],
+    steps: [{ t: 'Tap <b>Finish tutorial</b>', d: 'Every tool unlocks. Time stays paused until you choose a speed.', sel: '.tut [data-a="tutNext"]', done: (sim) => sim.s.tut.flags.grad }],
     button: 'Finish tutorial', check: (sim) => sim.s.tut.flags.grad },
 
 ];
@@ -711,14 +760,14 @@ export function beatHeader(i) {
 
 // Current step index: one past the last completed step (so completing a later step implies earlier ones).
 export function tutorialText(sim, value, live = {}) { // `live`: per-card cache, so one card reads each live figure once
-  return typeof value === 'string' ? value.replace(/\{occupancy\}/g, () => occLine(sim)).replace(/\{repairHours\}/g, () => repairHours(sim)).replace(/\{feedbackSat\}/g, () => feedbackSat(sim)).replace(/\{climateDemand\}/g, () => climateDemandLine(sim)).replace(/\{verticalMoney\}/g, () => (live.vm ??= verticalMoneyTag(sim))).replace(/\{act4Account\}/g, () => (live.a4 ??= act4Line(sim))).replace(/\{finMoney\}/g, () => (live.fin ??= finLine(sim))).replace(/\{lightReach\}/g, () => (live.lr ??= lightReachLine(sim))).replace(/\{unitDoor\}/g, () => (live.ud ??= unitDoorLine(sim))).replace(/Unit (107|203)\b/g, (_, n) => {
+  return typeof value === 'string' ? value.replace(/\{occupancy\}/g, () => occLine(sim)).replace(/\{repairHours\}/g, () => repairHours(sim)).replace(/\{feedbackSat\}/g, () => feedbackSat(sim)).replace(/\{climateDemand\}/g, () => climateDemandLine(sim)).replace(/\{climateDeal\}/g, () => climateDeal(sim)).replace(/\{verticalMoney\}/g, () => (live.vm ??= verticalMoneyTag(sim))).replace(/\{act4Account\}/g, () => (live.a4 ??= act4Line(sim))).replace(/\{finMoney\}/g, () => (live.fin ??= finLine(sim))).replace(/\{lightReach\}/g, () => (live.lr ??= lightReachLine(sim))).replace(/\{unitDoor\}/g, () => (live.ud ??= unitDoorLine(sim))).replace(/Unit (107|203)\b/g, (_, n) => {
     const u = unitByRole(sim, n === '107' ? 'mapleTurnover' : 'mapleInteriorMoveout');
     return u ? `Unit ${u.num}` : 'the tutorial unit';
   }) : value;
 }
 export function curBeat(sim) {
   let b=sim.s.lesson ? lessonById(sim.s.lesson.id) : sim.s.tut.on ? BEATS[tutBeatIndex(sim.s)] : null;
-  if(b?.id==='expand' && sim.s.layout===MAPLE_PUBLIC) b={...b,body:'Every unit is leased and prospects are still asking. Build two north-facing drive-up units on the highlighted grass inside the yard.',focus:()=>({tool:'du10x10',cell:publicExpansion.cell}),steps:publicExpansionSteps};
+  if(b?.id==='expand' && sim.s.layout===MAPLE_PUBLIC) b={...b,body:(s0=>`Every unit is leased. You could build two drive-up units on the highlighted grass inside the yard, or keep your money and see how demand holds. A full property is already earning. Each one costs about <b>${usd0(TOOLS.du10x10.cost)}</b> and would ask <b>${usd0(rentWith(s0,'10x10'))}</b> a month once someone rents it.`)(sim),focus:()=>({tool:'du10x10',cell:publicExpansion.cell}),steps:publicExpansionSteps};
   if(!b)return null;
   const live = {}, text = value => tutorialText(sim, value, live);
   let up = null; const place = (st) => b.id === 'vertical' && st.placement?.tool === 'iu5x10' ? (up ??= upstairsPlacement(sim, st.placement)) : null; // VT-01

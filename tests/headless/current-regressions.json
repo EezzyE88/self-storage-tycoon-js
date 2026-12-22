@@ -60,6 +60,17 @@
         "evidence": "Art of Craftsmanship: original black fencing preserved, architectural curbing/corridors/rain streaks, simulation-driven animation, synchronized audio cues & mute safety, phone-first pulse clearance, zero economy drift."
       },
       {
+        "id": "tlongevity",
+        "command": [
+          "@node",
+          "tests/headless/tlongevity.mjs"
+        ],
+        "completion": "ALL 18 LONGEVITY CHECKS PASSED",
+        "minimum_pass_lines": 18,
+        "timeout": 240,
+        "evidence": "The Art of Longevity: deterministic town plans, visible ground-breaking, unchanged simulation without a town record, save/reload identity, choice costs, rent promises, crew growth, season plans, name drift, listing prices, house rules and the re-paced Maple Street (declined and built-in-full paths). CPU only; no rendered or device claim."
+      },
+      {
         "id": "tatelier",
         "command": [
           "@node",
@@ -3024,8 +3035,8 @@
         "completion": "ALL\\ PASS:\\ 2\\ real\\-graduation\\ baseline\\ checks;\\ physical\\ Safari\\ NOT\\ TESTED",
         "minimum_pass_lines": 2,
         "timeout": 240,
-        "evidence": "native headless: the real 20-beat Maple tutorial completed through ordinary dispatches (tests/headless/gradrun.mjs); state digests recorded on master 8d19cf4",
-        "scope": "Maple graduation and four post-graduation days are byte-identical to master 8d19cf4 for seeds 11 and 12"
+        "evidence": "native headless: the real 20-beat Maple tutorial completed through ordinary dispatches (tests/headless/gradrun.mjs); state digests re-pinned for The Art of Longevity, whose Maple Street graduates earlier by design",
+        "scope": "Maple graduation and four post-graduation days are reproducible for seeds 11 and 12; identity of ordinary play with the old master is covered by tmghub3_shim and tmghub6"
       },
       {
         "id": "tcampus_turnover_cap",

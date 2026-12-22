@@ -8,7 +8,7 @@ import { propertyPulse } from './dailyops.js';
 export const PANEL_VIEWS = {
   operate: ['Today', 'Team', 'Property'],
   business: ['Money', 'Tenants', 'Prices', 'Performance'],
-  growth: ['Next step', 'Progress', 'Portfolio'],
+  growth: ['Next step', 'Progress', 'Portfolio', 'Town'],
 };
 export const PANEL_OF_TITLE = { Operate: 'operate', Business: 'business', Growth: 'growth' };
 
@@ -54,6 +54,7 @@ export function attentionItems(ui, tab) {
       const n = sim.openingIssues().length;
       add('decision', { key: 'open', group: 'open', title: n ? `Not open yet: ${plural(n, 'requirement')} before opening` : 'Ready to open the property', detail: n ? 'The opening checklist lists each requirement and the tool that fixes it.' : 'Everything needed is in place. Opening is your decision.', btn: 'Checklist', a: 'section', v: 'Open for business', dismissible: false });
     }
+    if (s.lg?.offer) add('waiting', { key: 'lgplan:' + s.lg.offer.day, group: 'lgplan', title: 'Choose a plan for the season', detail: 'Three ideas for the next 90 days, drawn from how this property is doing.', btn: 'See plans', a: 'section', v: 'This season', dismissible: true });
     const C = ui.g?.company;
     if (C && C.props.length > 1) C.props.forEach((p, k) => {
       if (k === C.active) return;
@@ -103,8 +104,8 @@ export function fullListHtml(items, dismissed, view) {
     return N ? `<details class="explanation" data-yard-detail="attn-dismissed"><summary>Dismissed · ${dismissed.length}</summary>${note}${list}</details>` : `<h3 class="attn-dismissed-head">Dismissed · ${dismissed.length}</h3>${note}${list}`; })() : ''}</section>`;
 }
 
-export function switcherHtml(tab, view, counts = {}) {
-  const views = PANEL_VIEWS[tab]; if (!views) return '';
+export function switcherHtml(tab, view, counts = {}, hidden = []) {
+  const views = PANEL_VIEWS[tab]?.filter((v) => !hidden.includes(v)); if (!views) return '';
   return `<nav class="view-switch" role="tablist" aria-label="${tab === 'operate' ? 'Operate' : tab === 'business' ? 'Business' : 'Growth'} views">${views.map((v) => `<button role="tab" data-a="panelView" data-v="${esc(v)}" class="${v === view ? 'on' : ''}" aria-selected="${v === view}">${esc(v)}${counts[v] ? `<span class="vbadge" aria-label="${counts[v]} waiting">${counts[v]}</span>` : ''}</button>`).join('')}</nav>`;
 }
 
@@ -124,5 +125,6 @@ const EMPTY = {
   Performance: 'Results appear once the property operates.',
   Progress: 'Progress appears as the property operates.',
   Portfolio: 'Portfolio and acquisitions appear after the tutorial, in a company game.',
+  Town: 'Town life belongs to career and business play.',
   'Next step': 'No recommended next step yet.',
 };

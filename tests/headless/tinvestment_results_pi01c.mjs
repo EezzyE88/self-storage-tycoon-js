@@ -9,6 +9,7 @@ import { Sim } from '../../js/sim.js';
 import { installTutorial, curBeat, tutorialTick, upstairsReady, authorAct4Account } from '../../js/tutorial.js';
 import { investmentCheckin, investmentCheckinHtml } from '../../js/investmentprogress.js';
 import { unitBuildRecord, latestCompletedGroup } from '../../js/investmentresults.js';
+import { replay } from './tracereplay.mjs';
 
 globalThis.innerWidth = 390; globalThis.innerHeight = 844;
 let passed = 0;
@@ -144,7 +145,7 @@ test('returned rent payment (Act IV account) is subtracted from collected rent',
 const TRACE = JSON.parse(readFileSync(new URL('./fixtures/act3_break_trace_20260929.json', import.meta.url), 'utf8'));
 function atVertical() {
   const sim = makeMaple(TRACE.seed); installTutorial(sim); const s = sim.s;
-  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); quiet(sim); } sim.dispatch(x.a); quiet(sim); }
+  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); quiet(sim); } replay(sim, x.a); quiet(sim); }
   until(sim, () => s.tut.beatId === 'actIII_break' && s.tut.entered, 2000);
   sim.dispatch({ type: 'tutFlag', flag: 'actIII_break' }); for (let i = 0; i < 20 && curBeat(sim).id !== 'vertical'; i++) tutorialTick(sim);
   return sim;

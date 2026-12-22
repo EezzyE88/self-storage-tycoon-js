@@ -9,6 +9,7 @@ import { Sim } from '../../js/sim.js';
 import { TOOLS } from '../../js/data.js';
 import { UI } from '../../js/ui.js';
 import { curBeat, stepState, tutorialTick, installTutorial, verticalReviewGuide, beatIndex } from '../../js/tutorial.js';
+import { replay } from './tracereplay.mjs';
 
 globalThis.innerWidth = 375; globalThis.innerHeight = 667;
 let passed = 0;
@@ -19,7 +20,7 @@ const usd = (v) => '$' + Math.round(v).toLocaleString('en-US');
 const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
 function breakState() {
   const sim = makeMaple(TRACE.seed); installTutorial(sim); const s = sim.s;
-  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); sim.events.length = 0; } sim.dispatch(x.a); sim.events.length = 0; }
+  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); sim.events.length = 0; } replay(sim, x.a); sim.events.length = 0; }
   for (let i = 0; i < 2000 && !(s.tut.beatId === 'actIII_break' && s.tut.entered); i++) { sim.step(); sim.events.length = 0; }
   assert.equal(s.tut.beatId, 'actIII_break'); return JSON.stringify(s);
 }
@@ -56,7 +57,7 @@ test('F2: the collapsed Beat 13 card shows the live structure-only quote, fit-ou
 });
 
 test('F2 low cash: the rent wait shows the live gap in its title, updates as rent arrives, and never mentions borrowing', () => {
-  const sim = atVertical(-3000), { ui, boxes } = makeUI(sim); ui.renderTut(true);
+  const sim = atVertical(-6000), { ui, boxes } = makeUI(sim); ui.renderTut(true);
   assert.equal(stepState(sim, ui).cur, 0);
   const L = live(sim), gap = L.q.cost + L.fit - L.av; assert.ok(gap > 0);
   let tx = curText(boxes.tut.innerHTML);

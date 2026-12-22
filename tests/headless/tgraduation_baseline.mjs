@@ -6,8 +6,10 @@ import {useHistoricalDemand} from './gp01_legacy_demand.mjs';
 import { createHash } from 'node:crypto';
 import { makeMaple } from '../../js/maple.js';
 import { graduate } from './gradrun.mjs';
+// Re-pinned for The Art of Longevity: Maple Street's own pacing changed on purpose (daytime visits, a hello, no 15-day wait),
+// so graduation arrives days earlier. Career economics after graduation stay pinned to the old master by tmghub3_shim/tmghub6.
 const EXPECTED = JSON.parse(process.env.GRAD_EXPECTED || 'null') || {
-  '11': 'dc1f9849910c33ea', '12': '20c1560138f0ab2f',
+  '11': '65fff0b5ef53dc73', '12': '8190f84d9e4a3eff',
 };
 let fails = 0;
 const digest = (sim) => { const s = sim.s; const u = sim.objs('unit');
@@ -22,7 +24,7 @@ for (const seed of [11, 12]) {
   const D = digest(sim);
   const good = ok && sim.s.tut.done && !sim.s.scenario && (EXPECTED[seed] === D.hash);
   if (!good) fails++;
-  console.log(`${good ? 'PASS' : 'FAIL'} seed ${seed} graduates through the real tutorial (day ${D.core.day}, ${D.core.units} units, roll $${D.core.roll / 100}, ${D.core.staff}) and matches the 8d19cf4 digest ${EXPECTED[seed]} (got ${D.hash})`);
+  console.log(`${good ? 'PASS' : 'FAIL'} seed ${seed} graduates through the real tutorial (day ${D.core.day}, ${D.core.units} units, roll $${D.core.roll / 100}, ${D.core.staff}) and matches the pinned digest ${EXPECTED[seed]} (got ${D.hash})`);
 }
 if (fails) { console.log(`FAIL: ${fails} graduation baseline check(s) failed`); process.exit(1); }
 console.log('ALL PASS: 2 real-graduation baseline checks; physical Safari NOT TESTED');

@@ -2272,3 +2272,27 @@ div.living-compare small,div.living-compare b{display:block;overflow-wrap:anywhe
 .company-leadership{border:1px solid #8caaa4;background:#eef6f1;border-radius:10px;padding:9px 10px;margin-bottom:10px}
 .company-leadership .cl-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px}
 .company-leadership .note{margin:4px 0 6px}
+
+/* The Art of Longevity: Growth > Town */
+#ui .lg-card { position: relative; margin: 8px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); display: grid; gap: 6px; }
+#ui .lg-card p { margin: 0; line-height: 1.4; } #ui .lg-card > b { font-size: 16px; line-height: 1.25; } #ui .lg-card small { display: block; color: var(--muted); font-size: 13px; line-height: 1.35; }
+#ui .lg-card .gain { color: #2d6a4f; font-weight: 700; } #ui .lg-card .btn { justify-self: start; min-height: 44px; }
+#ui .lg-card.met { border-color: #5a9b76; } #ui .lg-card.town { border-left: 5px solid #5a9b76; } #ui .lg-card.town.down { border-left-color: #c07a3a; } #ui .lg-card.town.rumor { border-left-style: dashed; } #ui .lg-card.town.gone { border-left-color: var(--line); }
+#ui .lg-card .tag { font-size: 12px; font-weight: 700; color: var(--muted); }
+#ui .lg-opt { padding: 8px 0; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+#ui .lg-axis { display: grid; grid-template-columns: 78px 1fr 58px; align-items: center; gap: 2px 8px; font-size: 14px; } #ui .lg-axis small { grid-column: 2 / 4; } #ui .lg-axis em { font-style: normal; font-size: 12px; color: var(--muted); text-align: right; } #ui .lg-axis em.up { color: #2d6a4f; } #ui .lg-axis em.dn { color: #a8522a; }
+#ui .lg-axis .bar { position: relative; } #ui .lg-axis .bar u { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: #294b57; opacity: .45; }
+#ui .pips { display: inline-flex; gap: 4px; } #ui .pips i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #5a9b76; } #ui .pips i.on { background: #5a9b76; }
+#ui .lg-log { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 6px; } #ui .lg-log li { padding-left: 10px; border-left: 2px solid var(--line); line-height: 1.35; } #ui .lg-log li.plan, #ui .lg-log li.year { border-left-color: #d9a441; } #ui .lg-log small { color: var(--muted); }
+.tut-eta { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,.1); font-size: 13px; line-height: 1.35; }
+.tut.min .tut-eta { display: block; } .tut.brief .steps, .tut.brief .prog, .tut.brief .tut-actions { display: none; }
+.tut.min .row.tut-actions:has([data-a="tutWalk"]) { display: flex; } .tut.min .row.tut-actions:has([data-a="tutWalk"]) > :not([data-a="tutWalk"]) { display: none; }
+#ui .tut.brief .tut-body, #ui .tut.brief .intro, #ui .tut.brief h4, #ui .tut.brief .note { display: block !important; } #ui .tut.brief h4 { font-size: 18px; color: #fff8e8; margin: 4px 0; } #ui .tut.brief .intro { font-size: 15px; line-height: 1.45; margin: 6px 0; } #ui .tut.brief .note { color: #cfd8d2; margin: 4px 0 0; } #ui .tut.brief { max-height: 62dvh; }
+#ui .tut .brief-row .btn { background: rgba(255,255,255,.14); color: #fff8e8; box-shadow: none; border: 1px solid rgba(255,255,255,.35); } #ui .tut .brief-row .btn.pri { background: #e9bd5a; color: #1d2b30; border-color: #e9bd5a; }
+#ui .tut .tut-eta { display: block !important; }
+#ui .tut .row.tut-actions { margin-top: 12px; }
+.tut .brief-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; } .tut .brief-row .btn { min-height: 44px; } .tut .tut-actions { margin-top: 10px; } .tut { overflow-x: hidden; }
+#ui .arrival small { color: var(--muted); } #ui .arrival p { line-height: 1.45; } #ui .plan-pick { display: grid; gap: 2px; justify-content: stretch; justify-items: start; width: 100%; text-align: left; margin: 6px 0; min-height: 56px; padding: 10px 14px; white-space: normal; height: auto; } #ui .plan-pick small { white-space: normal; line-height: 1.3; }
+.house-rules { display: grid; gap: 6px; margin: 6px 0 12px; } #ui .btn.house { display: grid; gap: 2px; text-align: left; height: auto; min-height: 52px; padding: 8px 12px; white-space: normal; } #ui .btn.house.on { outline: 2px solid #2d6a4f; background: #e3efe6; } #ui .btn.house small { white-space: normal; }
+#ui .house-rules .btn, .house-rules button { display: grid; justify-items: start; justify-content: stretch; text-align: left; }
+#ui small.effects { display: block; }

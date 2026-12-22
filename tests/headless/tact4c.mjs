@@ -12,6 +12,7 @@ import { UI } from '../../js/ui.js';
 import { BEATS, beatIndex, beatHeader, curBeat, stepState, tutorialTick, installTutorial, financingReview, syncTutBeat } from '../../js/tutorial.js';
 import { upRouteQuote } from '../../js/blueprint.js';
 import { creditNeeded, outlook } from '../../js/finance.js';
+import { replay } from './tracereplay.mjs';
 
 globalThis.innerWidth = 390; globalThis.innerHeight = 844;
 let passed = 0;
@@ -29,7 +30,7 @@ const sgn = (v) => (v < 0 ? '-' : '') + usd(Math.abs(v));
 // inspected, Got it) -> Beat 15 entered, paused.
 function beat15() {
   const sim = makeMaple(TRACE.seed); installTutorial(sim); const s = sim.s;
-  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); quiet(sim); } sim.dispatch(x.a); quiet(sim); }
+  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); quiet(sim); } replay(sim, x.a); quiet(sim); }
   until(sim, () => s.tut.beatId === 'actIII_break' && s.tut.entered, 2000);
   sim.dispatch({ type: 'tutFlag', flag: 'actIII_break' }); for (let i = 0; i < 20 && curBeat(sim).id !== 'vertical'; i++) tutorialTick(sim);
   const sh = sim.objs('shell')[0], q = sim.verticalPlan(sh.id, { fitout: false });

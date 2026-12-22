@@ -185,7 +185,7 @@ export function demandNote(sim) {
   const f = sim.settledDemand(), M = MARKETS[s.market.id];
   if (!(f < 1)) return null;
   const maple = s.market.id === 'maple';
-  return `${maple ? 'Maple Street' : M.name} demand has settled: the street now sends about ${pctTxt(f)} of the shoppers it did while the opening backlog lasted.` +
+  return `${maple ? (s.mode === 'tutorial' ? 'Maple Street' : 'Local') : M.name} demand has settled: the street now sends about ${pctTxt(f)} of the shoppers it did while the opening backlog lasted.` +
     ' This is the normal level for this market, not a fault. Seasons, a strong reputation and advertising raise it; competitors and weak reviews lower it.';
 }
 
@@ -227,5 +227,5 @@ export function moveoutContext(sim, c) {
   const vac = same.filter((x) => !x.lease && x.commercial !== 'reserved').length, want = turnedAway(sim, 30)[u.size] || 0;
   const L = u.lease && s.leases[u.lease], ask = sim.askFor(u);
   const rentLine = L ? ` They pay ${money(L.rent)}; a new tenant would pay ${money(ask)}.` : '';
-  return vac ? `${plural(vac, `other ${u.size}`)} already empty.${rentLine}` : `No other ${u.size} is empty${want ? ` and ${plural(want, 'shopper')} were turned away for one this month` : ''}.${rentLine}`;
+  return vac ? `${plural(vac, `other ${u.size}`)} already empty.${rentLine}` : `No other ${u.size} is empty${want ? ` and ${plural(want, 'shopper')} ${want === 1 ? 'was' : 'were'} turned away for one this month` : ''}.${rentLine}`;
 }

@@ -1,3 +1,5 @@
+import { houseBlocks } from './houserules.js';
+import { lgDemand, lgClimate, lgStay, lgTolerance, lgCrewHours, lgDay, lgRentRaised, lgMovedOut, lgShift, act_longevity } from './longevity.js';
 import { finishWelcome } from './welcome.js';
 import { settleMove } from './moving.js';
 import { onCall, finishCall, blocksReply } from './tenantcare.js';
@@ -1779,6 +1781,7 @@ export class Sim {
   }
   // Notice is per lease. Existing rent, receivables, and increase consequences stay unchanged until a due bill.
   act_rentReview(a) {
+    const no = houseBlocks(this, { type: 'rentReview' }); if (no) return { ok: false, msg: no };
     const s = this.s, pct = clamp(Number(a.pct) || 0, 0.01, 0.15), ask = s.market.ask[a.key];
     if (!Number.isFinite(ask)) return { ok: false };
     const cap = (L) => this.askFor(s.objects[L.unit]);
@@ -1805,6 +1808,7 @@ export class Sim {
     const s = this.s, effectiveDay = this.noticeEffectiveDay(L);
     L.rentNotice = { rent: nr, previousRent: L.rent, issuedAt: s.t, effectiveDay, expiresDay: effectiveDay + 60, pct, valueHit: 0.1 / Math.max(1, Object.keys(s.leases).length), asked: false, ...(extra || {}) };
     adminRecord(this, `rentnotice:${L.id}:${s.t}`, 'rentnotice', ADMIN_MINUTES.rentnotice, { subject: L.id }); // OCS-07A
+    if (nr > L.rent) lgRentRaised(this);
     return nr - L.rent;
   }
   // The expiry day's billing opportunity is valid. No back charges, duplicate application, or auto-reissue.
@@ -1942,6 +1946,7 @@ export class Sim {
     return { ok: true, msg: REVIEW_POLICIES[a.policy].cap == null ? `${REVIEW_POLICIES[a.policy].label}: no new delegated notices. Pending notices stay scheduled.` : `${REVIEW_POLICIES[a.policy].label} review set. ${this.hasManager() ? 'Your Manager reviews' : 'A Manager will review'} eligible tenants at the next monthly review.` };
   }
   act_hire(a) {
+    const no = houseBlocks(this, { type: 'hire' }); if (no) return { ok: false, msg: no };
     const s = this.s, R = ROLES[a.role]; if (!R || a.role === 'owner') return { ok: false, msg: 'Cannot hire that role' };
     const office = this.objs('office')[0]; if (!office) return { ok: false, msg: 'Staff need an office to work from' };
     if (!this.unlimited() && s.cash < 0) { this.emit('refuse'); return { ok: false, msg: 'Cash is negative. Recover cash before hiring.' }; }
@@ -2248,6 +2253,13 @@ export class Sim {
     return { ok: false };
   }
   act_coTier(a) { const s = this.s; const was = s.coTier || 1; s.coTier = a.tier; if (a.tier > was) this.emit('tier_up', { tier: a.tier }); return { ok: true }; }
+  // Maple's first tenant: a real person, a real answer. Helping them costs half an hour and is remembered.
+  act_tutHello(a) {
+    const t = this.s.tut, f = t?.first, tn = f && this.s.tenants[f.tenant]; if (!f || t.flags.helloDone) return { ok: false };
+    t.flags.helloDone = true; f.helped = a.c === 'help'; if (tn) { tn.sat = clamp((tn.sat ?? 0.8) + (f.helped ? 0.1 : 0.02), 0, 1); }
+    return { ok: true, msg: f.helped ? `${f.name.split(' ')[0]} says: "The last place never even looked up."` : `${f.name.split(' ')[0]} gives you a wave.` };
+  }
+  act_lg(a) { return act_longevity(this, a); }
   act_tutFlag(a) { this.s.tut.flags[a.flag] = true; if (this.s.lesson) this.s.lesson.flags[a.flag] = true; return { ok: true }; }
   act_lesson(a) { // optional lessons after graduation (tutorial.js LESSONS)
     const s = this.s;
@@ -2354,6 +2366,7 @@ export class Sim {
     s.today = blankDay(day);
     if (local) this.beginOwnerWorkTracking('new');
     adminNewDay(this); // OCS-07A daily close and 60-day record pruning
+    lgShift(this); // yesterday's recorded work, before the ledger resets
     for (const st of s.staff) if (this.workCapacity(st)) { st.workDay = day; st.workUsed = 0; st.officeUsed = 0; }
     for (const t of s.tasks) if (t.workBookedDay && t.workBookedDay !== day) { t.workBooked = null; t.workBookedDay = null; }
     if (s.sb && s.sb.goal && !s.sb.goal.done) { const P = this.sbGoalProgress(); if (P && P.met) { s.sb.goal.done = day; this.sbLog('Goal met: ' + s.sb.goal.label); this.emit('sb_goal', { label: s.sb.goal.label }); } }
@@ -2372,7 +2385,7 @@ export class Sim {
       const L = s.leases[tn.lease]; if (!L || L.status !== 'current' || tn.leaving) continue;
       const u = s.objects[L.unit]; const mk = this.marketRent(u);
       const cpx = this.compPrice(); const hazard = (1 / 320) * (1 + clamp(0.72 - tn.sat, 0, 1) * 5) * (1 + 1.5 * clamp(0.6 - s.exp.access, 0, 0.6) + 0.9 * clamp(0.6 - s.exp.security, 0, 0.6)) /* broken gates and dark lots drive tenants out */ * clamp(L.rent / mk, 0.8, 1.6) ** 2 * (L.incT != null && s.t - L.incT < 60 * MIN_PER_DAY ? 1.5 : 1) * (cpx != null && L.rent / mk > cpx + 0.05 ? 1 + this.compShare() * 2 : 1) * (0.85 + 0.15 * this.season(day));
-      if (this.rnd() < hazard) {
+      if (this.rnd() < hazard * lgStay(this)) {
         tn.leaving = true; const when = this.randomAccessTime(day + 2); this.schedule({ kind: 'moveout', tenant: tn.id, unit: u.id }, when);
         const why = this.opsLeaving(tn, L, u, mk, cpx); // GP-08: the dominant real cause, no extra draw
         if (s.pp) ppNote(this, L.rent / mk > 1.04 ? 'leavingPrice' : 'leaving', { l: L.id });
@@ -2411,6 +2424,7 @@ export class Sim {
     // weather: restrained (established daily draw; open-market play drew today's weather above)
     if (!shapedDay) { const prev = s.weather; s.weather = this.rnd() < (prev === 'rain' ? 0.45 : 0.12) ? 'rain' : 'fair'; if (s.weather !== prev) this.emit('weather', { w: s.weather }); }
     this.weatherTick();
+    lgDay(this);
     this.emit('newday', { day });
   }
   financialBatch() {
@@ -2531,10 +2545,10 @@ export class Sim {
     for (const sz of Object.keys(M.demand)) {
       const adF = this.adFactor(sz);
       const lam = M.demand[sz] * (s.opts && s.opts.demand || 1) * demandFactor(s, day) * frac * (0.45 + 0.8 * rep) * (s.mode === 'tutorial' && !s.tut.done ? 0.75 : 1) * press * adF * shopperReach(reach, M.demand, sz)
-        * (shaped ? sizeMix(sz, day) : 1);
+        * (shaped ? sizeMix(sz, day) : 1) * lgDemand(this, sz);
       let k = 0; const L = Math.exp(-lam); let p = 1; do { k++; p *= this.rnd(); } while (p > L); k--;
       for (let j = 0; j < k; j++) {
-        const share0 = s.opts && s.opts.climateShare != null ? s.opts.climateShare : M.climateShare;
+        const share0 = (s.opts && s.opts.climateShare != null ? s.opts.climateShare : M.climateShare) + lgClimate(this);
         const needsClimate = this.rnd() < (shaped ? clamp(share0 + climateShift(region, day), 0, 1) : share0);
         const online = this.rnd() < onlineP;
         const lo = Math.max(OFFICE_HOURS[0] + 0.5, frac < 1 ? this.hour + 0.3 : 0);
@@ -3249,6 +3263,7 @@ export class Sim {
     if (why !== 'auction') noteMoveOutJob(this, mr);
     s.today.moveouts++;
     if (s.pp) ppNote(this, 'moveout', { l: L.id, why: why || 'moveout' });
+    lgMovedOut(this);
     this.emit('moveout', { unit: u.id });
   }
 
@@ -3304,7 +3319,7 @@ export class Sim {
   // The one authoritative conversion score (MG-HUB-5R3): the counter decision and the Owner's consultation both use it.
   leaseChance(u, v, settling = false, rep = this.reputation(), cp = this.compPrice()) {
     const s = this.s;
-    const ratio = this.askFor(u) / this.marketRent(u) / clamp(0.72 + 0.34 * rep, 0.85, 1.02); // a poorly kept facility has to charge less to sign
+    const ratio = this.askFor(u) / this.marketRent(u) / clamp(0.72 + 0.34 * rep, 0.85, 1.02) / lgTolerance(this); // a poorly kept facility has to charge less to sign
     let pPrice = ratio <= 0.9 ? 0.95 : 0.95 * Math.exp(-4.2 * (ratio - 0.9));
     if (v.keen) pPrice = ratio > 1.25 ? pPrice : 0.97;
     // A nearby dry unloading option offsets up to four cells of the normal
@@ -4669,7 +4684,7 @@ export class Sim {
     if (!st || !ROLES[st.role] || !this.workCapacity(st)) return;
     if (st.workDay !== this.day) { st.workDay = this.day; st.workUsed = 0; st.officeUsed = 0; }
   }
-  workCapacity(st) { return st && ROLES[st.role] ? (ROLES[st.role].workHours || DELEGATED_HOURS[st.role] || 0) : 0; }
+  workCapacity(st) { const base = st && ROLES[st.role] ? (ROLES[st.role].workHours || DELEGATED_HOURS[st.role] || 0) : 0; return base ? base + lgCrewHours(this, st) : 0; }
   workRemaining(st) {
     const cap = this.workCapacity(st); if (!cap) return 0;
     this.syncStaffWork(st);

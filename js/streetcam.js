@@ -66,6 +66,12 @@ export class StreetCam {
       // Whatever the easing did, the finished position must still see the person.
       const dx = C.position.x - x, dz = C.position.z - z, d = Math.hypot(dx, dz), free = this.clear(f, x, z, Math.atan2(dz, dx), d); if (free < d - 0.05) { const q = Math.hypot(goal[0] - x, goal[1] - z) > 0.9 && free < 0.9 ? goal : [x + dx / d * free, z + dz / d * free]; C.position.x = q[0]; C.position.z = q[1]; }
     }
+    // Someone can walk right under a camera that is waiting in a corridor. Step back rather than stare at the floor.
+    if (Math.hypot(C.position.x - x, C.position.z - z) < 0.7) {
+      let q = goal && Math.hypot(goal[0] - x, goal[1] - z) >= 0.9 ? goal : null, far = 0.9;
+      if (!q) for (let i = 0; i < 12; i++) { const an = this.head + Math.PI + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI / 6, d = this.clear(f, x, z, an, 1.8); if (d > far + 0.1) { far = d; q = [x + Math.cos(an) * d, z + Math.sin(an) * d]; } }
+      if (q) { C.position.x = q[0]; C.position.z = q[1]; this.spot = inside ? q : null; }
+    }
     const near = Math.hypot(C.position.x - x, C.position.z - z), rise = clamp((p.inCar ? 1.55 : still && !inside ? 1.22 : 0.98) + O.rise, 0.34, 1.62 + (inside ? 0 : 0.8)), aim = p.inCar ? 0.42 : 0.6 + clamp(1.5 - near, 0, 0.7) * 0.25; C.position.y += (base + rise - C.position.y) * (jump ? 1 : ease(6.5));
     const kl = jump ? 1 : ease(9); const at = !p.inCar && m && Math.hypot(m.position.x - x, m.position.z - z) < 1.5 ? m.position : p; /* where they are drawn, which at a door is a step to one side */ this.look.x += (at.x - this.look.x) * kl; this.look.y += (base + aim - this.look.y) * kl; this.look.z += (at.z - this.look.z) * kl; C.lookAt(this.look);
     const fov = 50 + clamp(1.9 - near, 0, 1) * 18; C.aspect = R.aspect || 1; C.fov += (fov - C.fov) * (jump ? 1 : ease(3)); C.updateProjectionMatrix(); C.updateMatrixWorld(true);

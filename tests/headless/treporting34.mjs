@@ -40,7 +40,7 @@ test('saved monthly 14 and rolling 20 stay independent and display their dates',
 });
 test('standard and climate availability counts are labeled separately',()=>{
  const sim=setup();sim.s.mkt.lostLog=[loss(30),loss(30,'noSize',true),loss(30,'noClimate',true)];const ui=uiFor(sim),html=ui.diagnosticHtml();
- assert.match(html,/1 shoppers wanted 10x10 and/);assert.match(html,/2 shoppers wanted 10x10 climate/);assert.match(html,/separate standard and climate/);
+ assert.match(html,/1 shopper wanted 10x10 and/);assert.match(html,/2 shoppers wanted 10x10 climate/);assert.match(html,/separate standard and climate/);
 });
 test('historical service losses with empty queue do not diagnose current shortage or advise hiring',()=>{
  const sim=setup();sim.s.officeQ=[];sim.s.mkt.lostLog=Array.from({length:7},()=>loss(30,'service'));sim.operations();const before=JSON.stringify(sim.s);const d=sim.diagnostics().find(d=>d.cause.includes('service-related'));

@@ -11,6 +11,7 @@ import { makeMaple } from '../../js/maple.js';
 import { Sim } from '../../js/sim.js';
 import { curBeat, stepState, tutorialTick, installTutorial, upstairsReady } from '../../js/tutorial.js';
 import { BEATS } from '../../js/tutorial.js';
+import { replay } from './tracereplay.mjs';
 
 globalThis.innerWidth = 375; globalThis.innerHeight = 667;
 let passed = 0;
@@ -23,7 +24,7 @@ const until = (sim, fn, max = 1440 * 10) => { for (let i = 0; i < max && !fn(); 
 const idle = (sim) => !sim.s.orders.some((o) => o.st === 'construction');
 function breakFixture() {
   const sim = makeMaple(TRACE.seed); installTutorial(sim); const s = sim.s;
-  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); sim.events.length = 0; } sim.dispatch(x.a); sim.events.length = 0; }
+  for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); sim.events.length = 0; } replay(sim, x.a); sim.events.length = 0; }
   until(sim, () => s.tut.beatId === 'actIII_break' && s.tut.entered, 2000);
   return sim;
 }

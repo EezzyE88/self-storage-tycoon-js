@@ -57,7 +57,7 @@ test('Act II is beats 6-8 under "Act II · Stabilize", then the paused Act II br
   assert.deepEqual(ACT2.map((id) => beatHeader(beatIndex(id))), [6, 7, 8].map((n) => `Act II · Stabilize · Beat ${n}`));
   assert.equal(beatHeader(BREAK), 'Act II · Stabilize · Chapter break'); assert.equal(beatHeader(GRAD), 'Act V · Graduate · Beat 16'); // Act IV Beats 13-14 since campaign Unit 7a/7b (tact4, tact4b)
   assert.deepEqual([...new Set(BEATS.map(beatGroup))], ['Act I · Take Over', 'Act II · Stabilize', 'Act III · Improve', 'Act IV · Grow', 'Act V · Graduate']); // Act IV since campaign Unit 7a (tact4)
-  assert.deepEqual(ACT2.map((id) => BEATS[beatIndex(id)].title), ['Maple Street is full', 'A hallway light has failed', 'The Owner is the bottleneck']);
+  assert.deepEqual(ACT2.map((id) => BEATS[beatIndex(id)].title), ['Maple Street is full', 'A hallway light has failed', 'Two jobs, one of you']);
   assert.equal(brk.title, 'Maple Street is stable again'); assert.equal(brk.pause, true); assert.equal(brk.brk, true); assert.equal(brk.button, 'Continue'); assert.equal(brk.flag, 'actII_break');
   assert.match(brk.body, /Maple Street is paused/); assert.match(brk.body, /Act III · Improve/); assert.match(brk.body, /follow a customer/); assert.ok(!brk.enter, 'the break authors no event');
   // The Act II understanding contract is stated on the break card.
@@ -141,7 +141,7 @@ test('Beat 7 fail-forward: a light fixed through its request (first_repair), or 
 });
 
 test('Beat 8: only the Porter is required; Tech, Clerk and Manager are explained with their wages; Hire step text unchanged', () => {
-  assert.deepEqual(hire.steps.map((st) => st.t), ['Open <b>Operate</b>', 'Tap <b>Hire Porter</b>', 'Other roles: <b>Tech</b> $20/day, <b>Clerk</b> $15/day, <b>Manager</b> $25/day', 'Watch the Porter work']);
+  assert.deepEqual(hire.steps.map((st) => st.t), ['Open <b>Operate</b>', 'Tap <b>Hire Porter</b>', 'Other roles: <b>Tech</b> $20/day, <b>Clerk</b> $15/day, <b>Manager</b> $25/day', 'Watch the Porter work', 'See the Unit 203 tenant off'] /* the last step names what used to be a silent wait */);
   assert.equal(hire.steps[1].d, 'In the Operate panel, open <b>Team</b> at the top, then tap <b>Hire Porter</b>. The button shows the daily wage.', 'PR #20 card text kept');
   assert.equal(hire.steps[1].sel, `[data-cmd*='"role":"porter"']`);
   const w = (r) => `$${ROLES[r].wage % 1 ? ROLES[r].wage.toFixed(2) : ROLES[r].wage}/day`; // as the Hire list shows it ($12.50)
@@ -186,7 +186,7 @@ test('Act II break: paused on arrival, run speeds held, Continue required, gradu
   const t0 = s.t; for (const v of [1, 2, 4]) { sim.dispatch({ type: 'speed', v }); tutorialTick(sim); assert.equal(s.speed, 0); }
   sim.poll(); assert.equal(s.t, t0, 'no game time passes on the break');
   assert.equal(curBeat(sim).id, 'actII_break'); assert.equal(brk.buttonWhen(sim), true);
-  sim.dispatch({ type: 'tutFlag', flag: 'actII_break' }); while (s.convos.some((c) => c.released)) { sim.dispatch({ type: 'convo', id: s.convos.find((c) => c.released).id, i: 0 }); tutorialTick(sim); }
+  sim.dispatch({ type: 'tutFlag', flag: 'actII_break' }); tutorialTick(sim); for (let n = 0; n < 9 && s.convos.some((c) => c.released); n++) { const id = s.convos.find((c) => c.released).id; if (!sim.dispatch({ type: 'convo', id, i: 0 }).ok) sim.dispatch({ type: 'convo', id, i: 1 }); tutorialTick(sim); } /* an offer the tenant turns down leaves the other answer open */
   tutorialTick(sim); assert.equal(curBeat(sim).id, NEXT); assert.equal(s.speed, 0, 'still paused into Act III');
 });
 
@@ -234,7 +234,7 @@ test('reload mid-build, mid-repair and at the break resumes on the same beat and
   const c = play(20260929, { stopAt: 'actII_break' }); const rc = new Sim(clone(c.s));
   assert.equal(rc.s.tut.beatId, 'actII_break'); assert.equal(rc.s.tut.beat, BREAK); tutorialTick(rc); assert.equal(curBeat(rc).id, 'actII_break'); assert.equal(rc.s.speed, 0);
   c.sim.dispatch({ type: 'tutFlag', flag: 'actII_break' }); const rc2 = new Sim(clone(c.s)); tutorialTick(rc2);
-  while (rc2.s.convos.some((x) => x.released)) { rc2.dispatch({ type: 'convo', id: rc2.s.convos.find((x) => x.released).id, i: 0 }); tutorialTick(rc2); }
+  for (let n = 0; n < 9 && rc2.s.convos.some((x) => x.released); n++) { const id = rc2.s.convos.find((x) => x.released).id; if (!rc2.dispatch({ type: 'convo', id, i: 0 }).ok) rc2.dispatch({ type: 'convo', id, i: 1 }); tutorialTick(rc2); }
   tutorialTick(rc2); assert.equal(curBeat(rc2).id, NEXT); assert.equal(rc2.s.speed, 0);
 });
 
@@ -307,7 +307,7 @@ test('R2: only the Beat 6 build-status step folds the review to name, cost, cash
 
 test('R3: let-time-run steps count any running speed: 1x is ringed only from Pause, never at 1x/2x/4x, and no speed is changed', () => {
   const runs = BEATS.flatMap((b) => (b.steps || []).map((st, i) => (st.run ? b.id + ':' + i : null))).filter(Boolean);
-  assert.deepEqual(runs, ['repair:7', 'hire:3', 'interior_customer:1', 'feedback:0', 'overlays:8', 'overlays:14', 'vertical:0', 'collections:0'], 'Act II Owner and Porter work, the Act III let-time-run steps (campaign Unit 6), the Act IV Beat 13 wait for rent (Unit 7a) and the Beat 14 wait for a real payment (Unit 7b); Act I clock steps unchanged');
+  assert.deepEqual(runs, ['expand:6', 'repair:7', 'hire:3', 'hire:4', 'interior_customer:1', 'feedback:0', 'overlays:7', 'overlays:12', 'climate:17', 'vertical:0', 'vertical:5', 'vertical:21', 'collections:0'], 'every wait now names itself as one, construction included: Act II Owner and Porter work, the Act III let-time-run steps (campaign Unit 6), the Act IV Beat 13 wait for rent (Unit 7a) and the Beat 14 wait for a real payment (Unit 7b); Act I clock steps unchanged');
   for (const [beat, at] of [['repair', 7], ['hire', 3]]) {
     const { sim } = play(20260929, { stopAt: beat }), U = camUI(sim).u, raw = BEATS[beatIndex(beat)].steps[at];
     for (const sp of [0, 1, 2, 4]) {

@@ -183,6 +183,8 @@ export function installShowcase(game) {
     if (a) sc.follow.nm = nameFor(a);
     sc.mode = 'follow'; ui.select(null); game.audio.play('click'); if (sc.streetPref) sc.street?.start(); renderFollow(true);
   }
+  // Walk along with someone, at street level where the device supports it.
+  sc.followAgent = (a) => { if (!a) return false; startFollow({ ag: a.id }); if (sc.street && !sc.street.on) sc.toggleStreet?.(true); return true; };
   function stopFollow(silent) { if (sc.mode !== 'follow') return; sc.street?.stop(); sc.mode = null; sc.follow = null; $('followCard').hidden = true; body.classList.remove('following'); if (!silent) game.audio.play('click'); }
   sc.stopFollow = stopFollow;
   sc.renderFollow = renderFollow;

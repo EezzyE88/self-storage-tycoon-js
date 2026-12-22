@@ -139,7 +139,7 @@ export function diagnostics(sim) {
   for (const x of s.mkt.lostLog) if (x.d >= period.start && x.d <= period.end && ['noSize', 'noReady', 'noClimate'].includes(x.r)) {
     const k = x.sz + (x.climate || x.r === 'noClimate' ? ' climate' : ''); bySize[k] = (bySize[k] || 0) + 1;
   }
-  for (const [size, n] of Object.entries(bySize).sort((a, b) => b[1] - a[1]).slice(0, 2)) add(`${n} shoppers wanted ${size} and found none`, 'Suitable rentable inventory missing', 'Observed demand opportunity; shoppers are not promised leases', lostShopperAction(sim, size), 'growth', null, 'Growth Readiness');
+  for (const [size, n] of Object.entries(bySize).sort((a, b) => b[1] - a[1]).slice(0, 2)) add(`${n} shopper${n === 1 ? '' : 's'} wanted ${size} and found none`, 'Suitable rentable inventory missing', 'Observed demand opportunity; shoppers are not promised leases', lostShopperAction(sim, size), 'growth', null, 'Growth Readiness');
   const ownerRetail = o.retail7.owner?.all || 0;
   const backlog = adminBacklog(sim).pending;
   const waitingNote = backlog.length ? ` ${backlog.length} administrative items are waiting.` : '';

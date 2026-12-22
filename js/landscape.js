@@ -1,6 +1,7 @@
 // The Atelier landscape: the country a property sits in. Rolling land with a real horizon, the public road carrying on
 // past the lot, neighbours with roofs and windows, planted beds and near turf. Presentation only: nothing here is a
 // simulation object, and the parcel, its routes and the original black fence are never covered.
+import { drawTown } from './townview.js';
 import * as THREE from 'three';
 import { G } from './data.js';
 import { Builder } from './premium.js';
@@ -88,8 +89,11 @@ export function buildSurround(P) {
     const kx = gate.x + (gate.w || 2) + 0.42, kz = gate.y + 0.65; if (kx < p.x1 + 0.4 && !gate.axis) { B('iron').set({ tint: T.bronze }).cyl(kx, kz, 0, 0.78, 0.04, 0.034, 8, false).box(kx, 0.84, kz, 0.15, 0.22, 0.09, 0.012); B('glow').set({ tint: [0.35, 1.0, 0.55], aoMin: 1 }).box(kx, 0.89, kz + 0.048, 0.08, 0.04, 0.012, 0); }
   }
   // Across the street: a lived-in row of houses set back behind front gardens.
-  const south = p.y1 + 5.0, walls = [[0.70, 0.66, 0.58], [0.40, 0.46, 0.49], [0.72, 0.58, 0.42], [0.55, 0.59, 0.50], [0.62, 0.36, 0.27]], roofs = [[0.105, 0.11, 0.125], [0.17, 0.105, 0.08], [0.09, 0.115, 0.13]], lots = [];
+  const south = p.y1 + 5.0, walls = [[0.70, 0.66, 0.58], [0.40, 0.46, 0.49], [0.72, 0.58, 0.42], [0.55, 0.59, 0.50], [0.62, 0.36, 0.27]], roofs = [[0.105, 0.11, 0.125], [0.17, 0.105, 0.08], [0.09, 0.115, 0.13]], lots = [], plots = drawTown(P, B, south, house);
+  // One tree out front for every season plan kept.
+  for (let i = 0, x = p.x0 + 3.2, n = s.lg?.trees || 0; n > 0 && x < p.x1 - 1; i++, x += 3.7) if (!drive(x) && !drive(x + 1) && !drive(x - 1)) { tree(wood, crowns, x, p.y1 + 1.16, 0.46, i * 29 + 5); n--; }
   for (let i = 0, x = p.x0 - 21; x < p.x1 + 24; i++, x += 8.6) {
+    if (plots.some(([a, b]) => x > a && x < b)) continue;
     const k = hash(i * 31 + 7), w = 4.4 + k * 1.3, d = 3.6 + hash(i * 17) * 0.8, z = south + 6.4 + d / 2 + hash(i * 5 + 1) * 0.9, hx = x + (hash(i * 13) - 0.5) * 1.2, h = k > 0.52 ? 2.55 : 1.55; lots.push([hx, z, w, d]);
     house(B, hx, z, w, d, h, { n: [0, -1], wall: walls[i % 5], roof: roofs[i % 3], key: i + 1, hip: i % 3 === 1, rise: h > 2 ? d * 0.28 : d * 0.34 }, P); const door = hx - w / 2 + w - (Math.floor(Math.max(2, Math.floor(w / 1.5)) / 2) + 0.5) * w / Math.max(2, Math.floor(w / 1.5));
     B('slab').set({ tint: [0.56, 0.53, 0.47], aoMin: 1 }).box(door, 0.012, (south + z - d / 2) / 2 - 0.5, 0.56, 0.024, z - d / 2 - south + 1, 0); B('slab').set({ tint: [0.30, 0.29, 0.28], aoMin: 1 }).box(hx + (hash(i) > 0.5 ? 1 : -1) * (w / 2 + 0.95), 0.010, (south + z) / 2 - 0.2, 1.25, 0.02, z - south + 0.8, 0);

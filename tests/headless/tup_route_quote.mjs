@@ -8,6 +8,7 @@ import { makeMaple } from '../../js/maple.js';
 import { Sim } from '../../js/sim.js';
 import { curBeat, tutorialTick, installTutorial } from '../../js/tutorial.js';
 import { upRouteQuote, verticalLayout, verticalDone, UP_ROUTE_STEPS } from '../../js/blueprint.js';
+import { replay } from './tracereplay.mjs';
 
 globalThis.innerWidth = 390; globalThis.innerHeight = 844;
 let passed = 0;
@@ -35,7 +36,7 @@ function steppedDryRun(state) {
 }
 function breakState(mirror = false) {
   const sim = makeMaple(TRACE.seed, { mirror }); installTutorial(sim); const s = sim.s;
-  if (!mirror) for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); quiet(sim); } sim.dispatch(x.a); quiet(sim); }
+  if (!mirror) for (const x of TRACE.actions) { while (s.t < x.t) { sim.step(); quiet(sim); } replay(sim, x.a); quiet(sim); }
   if (!mirror) until(sim, () => s.tut.beatId === 'actIII_break' && s.tut.entered, 2000);
   return sim;
 }
