@@ -2614,7 +2614,7 @@ export class Sim {
     const x = { ...v, t: Math.max(this.s.t + 1, t) }; this.s.visits.push(x);
     if (this.s.shop && !x.rx && (x.kind === 'moveout' || x.kind === 'bigaccess' || x.online)) retailTenantEvent(this, x, x.t); // A2 tenant shop trips
   }
-  marketRent(u) { const M = MARKETS[this.s.market.id]; return M.rent[u.size] * (u.env === 'climate' ? M.climatePremium : 1) * this.rentIdx(); }
+  marketRent(u) { const M = MARKETS[this.s.market.id]; const base = M.rent[u.size] * (u.env === 'climate' ? M.climatePremium : 1) * this.rentIdx(); return u?.renovated ? base * 1.04 : base; }
   askFor(u) { return this.upperAskOf(u, this.s.market.ask[productKey(u.size, u.env)]); } // GP-11 D: floor-sensitive asking rent
   // GP-11 D hooks (one place each, so whole-state parent comparisons in tests can turn the change off)
   upperAskOf(u, ask) { return upperAsk(this.s, u, ask); }
@@ -3313,6 +3313,7 @@ export class Sim {
     const conv = v.keen ? 1 : (cover?Math.min(1,u.conv+.044):u.conv) * (u.f > 0 ? this.elevatorFactor(u) : 1);
     let p = pPrice * clamp(conv, 0.4, 1) * (v.keen ? 1 : 0.72 + 0.35 * rep) * (settling ? 0.35 : 1) * clamp(0.42 + 1.0 * s.exp.access, 0.42, 1); // shoppers who see a broken gate walk away
     if (cp != null && !v.keen && ratio > cp + 0.04) p *= clamp(1 - (ratio - cp) * 2.2, 0.35, 1);
+    if (u?.renovated) p = Math.min(0.97, p + 0.03);
     return p;
   }
   leaseLossReason(best, rep = this.reputation(), cp = this.compPrice()) {

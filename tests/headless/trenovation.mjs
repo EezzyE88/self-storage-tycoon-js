@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {catalogueStarter} from '../../js/fo1catalogue.js';
 import {Sim} from '../../js/sim.js';
-import {livingBook, renovationCommand, renovationUnitCost, renovationEligibleUnits, editLivingPlan, livingPhaseQuote, confirmLivingPhase, projectLiving} from '../../js/livingplan.js';
+import {livingBook, renovationCommand, renovationUnitCost, renovationEligibleUnits, renovationCompletedUnits, renovationUnitInfo, editLivingPlan, livingPhaseQuote, confirmLivingPhase, projectLiving} from '../../js/livingplan.js';
+import {makeCedarCreek} from '../../js/scenarios.js';
+import {comebackProgress} from '../../js/comeback.js';
 
 // 1. Subset renovation from >=3 eligible vacant units: 2 of 3 renovated, 3rd untouched, exact charge & save/load
 const sim = catalogueStarter({kind:'business', start:'starter', cash:20000});
@@ -147,6 +149,62 @@ const q3 = livingPhaseQuote(sim3, 8);
 assert(q3 && q3.rows.length === 1 && q3.blocked, 'phase quote stops at cash limit after deducting first renovation');
 console.log('PASS multi-order phase quote tracks renovation cash accurately');
 
+// 6. Cedar Creek scenario: differentiated Orders data, reserve warning, no-op prevention, operational benefit, preserved prep/driveway
+const cedar = makeCedarCreek();
+cedar.s.speed = 0;
+livingBook(cedar, true);
+const cEligible = renovationEligibleUnits(cedar, 'classic');
+assert.equal(cEligible.length, 6, 'Cedar Creek starts with 6 eligible rear vacant units');
+const infos = cEligible.map(u => ({ u, info: renovationUnitInfo(cedar, u, 'classic') }));
+const byNum = Object.fromEntries(infos.map(x => [String(x.u.num), x]));
+assert.equal(byNum['1011'].info.prepHours, 4, 'Unit 1011 shows 4h prep');
+assert.equal(byNum['1011'].info.drivewayBlocked, false, 'Unit 1011 has no driveway block');
+assert.equal(byNum['1012'].info.drivewayBlocked, true, 'Unit 1012 shows driveway blocked');
+assert.equal(byNum['1012'].info.drivewayCost, 90, 'Unit 1012 shows $90 driveway repair');
+assert.equal(byNum['1015'].info.drivewayBlocked, true, 'Unit 1015 shows driveway blocked');
+assert.equal(byNum['1015'].info.drivewayCost, 90, 'Unit 1015 shows $90 driveway repair');
+assert.equal(byNum['1016'].info.prepHours, 8, 'Unit 1016 shows 8h prep');
+assert(byNum['1011'].info.rentUpside > 0, 'Unit 1011 shows positive market rent upside');
+
+const u1011 = byNum['1011'].u;
+const mktBefore = Math.round(cedar.marketRent(u1011));
+const chanceBefore = cedar.leaseChance(u1011, { size: u1011.size, climate: false, keen: false });
+const structBefore = cedar.s.structV || 0;
+const cCmd = renovationCommand(cedar, [u1011.id], 'classic');
+assert(cCmd && cCmd.cost === 120, 'Cedar Creek 100% unit refurbishment costs $120');
+assert(editLivingPlan(cedar, cCmd).ok);
+const cq = livingPhaseQuote(cedar, 1);
+assert(cq && cq.status === 'valid' && cq.affordable, 'Cedar Creek Unit 1011 is affordable with $1,150 cash');
+assert(cq.available > 0 && cq.available < cq.cost, 'Cedar Creek $120 commit leaves tight reserve cushion ($66 < $120)');
+assert(cedar.financialPosition({ spend: 240 }).available < 0, 'Cedar Creek 2-unit $240 spend exceeds safe reserve cushion');
+const cr = confirmLivingPhase(cedar, cq.stamp);
+assert(cr.ok && cr.charged === 120, 'Cedar Creek commit charges exact $120');
+assert.equal(cedar.s.cash, 1030, 'Cedar Creek cash drops $1,150 -> $1,030');
+assert(cedar.s.structV > structBefore, 'Commit bumps structV so 3D yard refreshes immediately');
+assert.equal(u1011.renovated, true, 'Unit 1011 marked renovated');
+assert.equal(u1011.livingFinish, 'classic', 'Unit 1011 records Classic finish');
+const mktAfter = Math.round(cedar.marketRent(u1011));
+const chanceAfter = cedar.leaseChance(u1011, { size: u1011.size, climate: false, keen: false });
+assert(mktAfter > mktBefore, 'Refurbished unit earns observable market rent lift (' + mktBefore + ' -> ' + mktAfter + ')');
+assert(chanceAfter > chanceBefore, 'Refurbished unit earns modest leasing appeal lift');
+
+// No-op repeat prevention on same finish at 100%, while restyle to another finish or wear restoration remains allowed
+assert.equal(renovationEligibleUnits(cedar, 'classic').length, 5, 'Refurbished 100% Unit 1011 removed from Classic eligible list');
+assert.equal(renovationCompletedUnits(cedar, 'classic').length, 1, 'Unit 1011 appears in Classic completed list');
+assert.equal(renovationCommand(cedar, [u1011.id], 'classic'), null, 'Repeat Classic renovation on 100% Classic unit refused');
+assert(renovationCommand(cedar, [u1011.id], 'slate') !== null, 'Restyling Unit 1011 to a different finish (Slate) is allowed');
+// Unrelated Cedar Creek preparation & restoration requirements strictly preserved
+const mr1011 = cedar.s.tasks.find(t => t.type === 'makeready' && t.obj === u1011.id);
+assert(mr1011 && cedar.taskHours(mr1011) === 4, 'Unit 1011 4h makeready preparation task strictly preserved');
+assert.equal(comebackProgress(cedar).restored, 0, 'Cedar Creek restored count stays 0/6 (renovation does not bypass prep)');
+// Save/load preserves operational benefit and completed state
+const cedarReloaded = new Sim(JSON.parse(JSON.stringify(cedar.s)));
+const u1011Reloaded = cedarReloaded.s.objects[u1011.id];
+assert.equal(u1011Reloaded.renovated, true, 'renovated flag persists after save/load');
+assert.equal(Math.round(cedarReloaded.marketRent(u1011Reloaded)), mktAfter, 'market rent lift persists after save/load');
+assert.equal(renovationCommand(cedarReloaded, [u1011Reloaded.id], 'classic'), null, 'no-op prevention persists after save/load');
+console.log('PASS Cedar Creek renovation: differentiation, reserve warning, no-op prevention, +4% market value, preserved 4h prep & save/load');
+
 // 5. UI and CSS guards for mobile sheet and selective renovation picker
 const uiSrc = fs.readFileSync(new URL('../../js/ui.js', import.meta.url), 'utf8');
 assert(uiSrc.includes("title==='A Place of Their Own'"), 'ui.js sheet() must include A Place of Their Own in build-dock check');
@@ -156,4 +214,7 @@ assert(uiSrc.includes('living-reno-total'), 'ui.js must render live total before
 const cssSrc = fs.readFileSync(new URL('../../css/game.css', import.meta.url), 'utf8');
 assert(cssSrc.includes('div.living-compare{'), 'game.css must scope .living-compare to div so section.living-plan.living-compare does not collapse into 2 columns');
 assert(cssSrc.includes('.living-reno-unit{'), 'game.css must style selective renovation unit rows');
+assert(uiSrc.includes('living-reno-warn') && uiSrc.includes('living-reno-done'), 'ui.js must render reserve warning and completed finish block');
+assert(uiSrc.includes('Refurbishment') && uiSrc.includes('o.renovated && o.livingFinish'), 'ui.js unit card must display refurbishment finish and value');
+assert(cssSrc.includes('.living-reno-warn{') && cssSrc.includes('.living-reno-done{'), 'game.css must style reserve warning and completed finish block');
 console.log('PASS ui.js build-dock guard covers A Place of Their Own sheet title');

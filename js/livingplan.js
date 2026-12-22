@@ -4,6 +4,8 @@ import { TOOLS, SIZES } from './data.js';
 import { Sim } from './sim.js';
 import { toolUnlocked } from './tutorial.js';
 import { unitBuildRecord } from './investmentresults.js';
+import { CEDAR_TARGETS } from './cedarcreek.js';
+export const RENOVATION_RENT_PCT = 4;
 const MAX=32, HISTORY=12, PHASE_MAX=8;
 export const LIVING_FINISHES={classic:'Classic',slate:'Slate',sage:'Sage'};
 const clone=x=>structuredClone(x);
@@ -34,25 +36,70 @@ function command(sim,a){
  }
  return c;
 }
-// Selective renovation: improve condition of chosen operating vacant units.
-// Cost scales with current wear. Improved condition feeds existing readiness, leasing and customer systems.
-// Finish is recorded for ownership identity only; it does not invent a rent coefficient.
+// Selective renovation: restore wear and/or refurbish finish on chosen operating vacant units.
+// Cost scales with current wear. Refurbished units earn a modest +4% market value and leasing appeal lift,
+// while preventing no-op repeat charges on already-current 100% units with the same finish.
 export function renovationUnitCost(u) {
  return Math.round(120 + 220 * (1 - (u?.cond ?? 0.75)));
 }
-export function renovationEligibleUnits(sim) {
+export function renovationCanApply(u, finish = null) {
+ if (!u || u.type !== 'unit' || u.cstate !== 'operating' || u.lease) return false;
+ const condBefore = Math.round((u.cond ?? 0.75) * 100);
+ const condAfter = Math.round(Math.min(1, (u.cond ?? 0.7) + 0.18) * 100);
+ const condGain = Math.max(0, condAfter - condBefore);
+ const finishChange = !u.renovated || (finish != null && u.livingFinish !== finish);
+ return condGain > 0 || finishChange;
+}
+export function renovationEligibleUnits(sim, finish = null) {
  if (!livingEligible(sim)) return [];
  return Object.values(sim.s.objects || {})
-  .filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease)
+  .filter(u => renovationCanApply(u, finish))
   .sort((a, b) => String(a.num ?? a.id).localeCompare(String(b.num ?? b.id), undefined, { numeric: true }));
+}
+export function renovationCompletedUnits(sim, finish = 'classic') {
+ if (!livingEligible(sim)) return [];
+ return Object.values(sim.s.objects || {})
+  .filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease && !renovationCanApply(u, finish))
+  .sort((a, b) => String(a.num ?? a.id).localeCompare(String(b.num ?? b.id), undefined, { numeric: true }));
+}
+export function renovationUnitInfo(sim, u, finish = 'classic') {
+ const condBefore = Math.round((u?.cond ?? 0.75) * 100);
+ const condAfter = Math.round(Math.min(1, (u?.cond ?? 0.7) + 0.18) * 100);
+ const condGain = Math.max(0, condAfter - condBefore);
+ const cost = renovationUnitCost(u);
+ const marketBefore = Math.round(sim.marketRent(u));
+ const marketAfter = Math.round(sim.marketRent({ ...u, renovated: true, livingFinish: finish }));
+ const rentUpside = Math.max(0, marketAfter - marketBefore);
+ const mr = (sim.s.tasks || []).find(t => t.type === 'makeready' && t.obj === u.id);
+ const prepHours = mr ? sim.taskHours(mr) : 0;
+ let drivewayBlocked = false, drivewayCost = null, drivewayBuilding = false;
+ const sc = sim.s.scenario;
+ if (sc?.v === 2 && Array.isArray(sc.targets) && u.missing?.length) {
+  const k = sc.targets.findIndex(t => t && (t.id === u.id || (Array.isArray(t.ids) && t.ids.includes(u.id))));
+  const cells = k >= 0 ? CEDAR_TARGETS[k]?.apron : null;
+  if (cells?.length) {
+   drivewayBlocked = true;
+   const xs = cells.map(c => c[0]), y = cells[0][1];
+   const a = { x: Math.min(...xs), y }, b = { x: Math.max(...xs), y };
+   drivewayBuilding = (sim.s.orders || []).some(o => o.st === 'construction' && o.cells?.some(c => (c.f || 0) === 0 && cells.some(([x, yy]) => c.x === x && c.y === yy)));
+   if (!drivewayBuilding) {
+    const plan = sim.plan({ tool: 'aisle', a, b, f: 0 });
+    if (plan?.status === 'valid') drivewayCost = plan.cost;
+   }
+  }
+ }
+ if (!drivewayBlocked && u.blocked) drivewayBlocked = true;
+ const currentFinish = u.renovated && u.livingFinish ? (LIVING_FINISHES[u.livingFinish] || u.livingFinish) : null;
+ const kind = condGain > 0 ? 'restore' : (u.renovated && u.livingFinish !== finish ? 'restyle' : 'refurbish');
+ return { condBefore, condAfter, condGain, cost, marketBefore, marketAfter, rentUpside, prepHours, drivewayBlocked, drivewayCost, drivewayBuilding, currentFinish, kind };
 }
 export function renovationCommand(sim, unitIds, finish) {
  if (!livingEligible(sim) || !Array.isArray(unitIds) || !unitIds.length || !Object.hasOwn(LIVING_FINISHES, finish)) return null;
  const ids = [...new Set(unitIds.map(Number).filter(Number.isInteger))];
  if (!ids.length || ids.length !== unitIds.length) return null;
- const units = ids.map(id => sim.s.objects[id]).filter(u => u?.type === 'unit' && u.cstate === 'operating' && !u.lease);
+ const units = ids.map(id => sim.s.objects[id]).filter(u => renovationCanApply(u, finish));
  if (units.length !== ids.length) return null;
- // Cost scales with wear: more worn units cost more to restore. Justified by existing condition system.
+ // Cost scales with wear: more worn units cost more to restore.
  const cost = units.reduce((s, u) => s + renovationUnitCost(u), 0);
  return { type: 'renovate', tool: 'renovate', units: ids, finish, cost, a: {x: units[0].x, y: units[0].y}, b: {x: units[0].x, y: units[0].y}, f: units[0].f || 0 };
 }
@@ -103,7 +150,7 @@ export function projectLiving(sim,alt=null,exclude=null){
   const a=command(shadow,a0);if(!a){rows.push({ok:false,msg:'Unsupported component'});continue;}
   if (a.type === 'renovate') {
    const validReno = renovationCommand(shadow, a.units, a.finish);
-   if (!validReno) { rows.push({ok:false,msg:'Selected units must still be operating and vacant.'}); continue; }
+   if (!validReno) { rows.push({ok:false,msg:'Selected units must still be vacant and need restoration or a finish upgrade.'}); continue; }
    rows.push({ok:true,cost:validReno.cost,units:0,label:'Finish renovation',status:'valid',warnings:[],cells:[]});
    cost += validReno.cost;
    continue;
@@ -146,7 +193,7 @@ function quoteOne(sim,clean){
   const fresh = renovationCommand(sim, clean.units, clean.finish);
   const count = clean.units?.length || 0;
   const label = 'Finish renovation · ' + count + (count === 1 ? ' unit' : ' units');
-  if (!fresh) return {command:clean,status:'invalid',cost:clean.cost||0,reason:'Selected units must still be operating and vacant.',label,signature:null,upgradeStamp:null};
+  if (!fresh) return {command:clean,status:'invalid',cost:clean.cost||0,reason:'Selected units must still be vacant and need restoration or a finish upgrade.',label,signature:null,upgradeStamp:null};
   return {command:fresh,status:'valid',cost:fresh.cost,reason:null,label,signature:JSON.stringify(fresh),upgradeStamp:null};
  }
  const p=sim.plan(clean),cost=Number.isFinite(p.cost)?sim.payable(p,clean).total:0;
@@ -186,19 +233,29 @@ export function confirmLivingPhase(sim,stamp,limit=1){
   const next=command(sim,a.commands[0]),fresh=next&&quoteOne(sim,next);
   if(!fresh||fresh.signature!==expected.signature||sim.s.cash<fresh.cost){stopped='The next order changed. Review again.';break;}
   if (next?.type === 'renovate') {
-   // Improve condition of selected units (feeds existing systems) and record finish for identity.
+   // Restore condition and apply visible architectural finish with justified modest market-value lift.
    const charge = fresh.cost;
+   const details = [];
    for (const id of fresh.command.units) {
     const u = sim.s.objects[id];
     if (u?.type === 'unit') {
+     const condBefore = Math.round((u.cond ?? 0.75) * 100);
+     const marketBefore = Math.round(sim.marketRent(u));
      u.livingArea = a.name || 'Design';
      u.livingFinish = fresh.command.finish;
+     u.renovated = true;
      u.cond = Math.min(1, (u.cond ?? 0.7) + 0.18); // realistic condition lift
      if (u.missing) u.missing = u.missing.filter(m => !/wear|condition|clean/i.test(m));
+     const condAfter = Math.round((u.cond ?? 1) * 100);
+     const marketAfter = Math.round(sim.marketRent(u));
+     details.push({ id: u.id, num: u.num ?? u.id, condBefore, condAfter, marketBefore, marketAfter });
     }
    }
+   sim.s.structV = (sim.s.structV || 0) + 1;
+   sim.markDirty();
    sim.money(-charge, 'capex', fresh.label);
-   a.orders.push({id: 'renovate-' + Date.now() + '-' + a.orders.length, cost: charge, label: fresh.label, day: sim.day, objects: fresh.command.units.slice(), name: a.name || 'Design', finish: fresh.command.finish, status: 'operating', cells: []});
+   const finishName = LIVING_FINISHES[fresh.command.finish] || 'Classic';
+   a.orders.push({id: 'renovate-' + Date.now() + '-' + a.orders.length, cost: charge, label: fresh.label, day: sim.day, objects: fresh.command.units.slice(), name: a.name || 'Design', finish: fresh.command.finish, status: 'operating', cells: [], summary: { finish: fresh.command.finish, finishName, units: details }});
    a.commands.shift();a.undo=[];a.redo=[];
    charged += charge;
    ids.push('renovate');
@@ -216,7 +273,17 @@ export function confirmLivingPhase(sim,stamp,limit=1){
  const current=new Set(sim.s.orders.filter(o=>o.st==='construction').map(o=>o.id));
  const older=a.orders.filter(r=>!current.has(r.id)).slice(-64);
  const keep=new Set([...current,...older.map(r=>r.id)]);a.orders=a.orders.filter(r=>keep.has(r.id));
- return ids.length?{ok:true,order:ids[0],orders:ids,charged,partial:!!stopped,msg:stopped?ids.length+' committed. '+stopped:ids.length+' construction order'+(ids.length===1?'':'s')+' committed'}:refuse(stopped||'No orders committed.');
+ let okMsg = ids.length+' construction order'+(ids.length===1?'':'s')+' committed';
+ if (!stopped && ids.length === 1 && ids[0] === 'renovate') {
+  const lastReno = a.orders[a.orders.length - 1]?.summary;
+  if (lastReno?.units?.length === 1) {
+   const u0 = lastReno.units[0];
+   okMsg = 'Refurbished Unit '+u0.num+' ('+lastReno.finishName+' finish · $'+u0.marketBefore+' → $'+u0.marketAfter+'/mo)';
+  } else if (lastReno?.units?.length > 1) {
+   okMsg = 'Refurbished '+lastReno.units.length+' units ('+lastReno.finishName+' finish)';
+  }
+ }
+ return ids.length?{ok:true,order:ids[0],orders:ids,charged,partial:!!stopped,msg:stopped?ids.length+' committed. '+stopped:okMsg}:refuse(stopped||'No orders committed.');
 }
 export function livingRecord(sim,id){
  return sim.s.livingPlan?.alternatives.flatMap(a=>a.orders).find(o=>o.id===id)||null;

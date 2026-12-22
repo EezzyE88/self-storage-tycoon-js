@@ -262,6 +262,9 @@ export class Renderer {
       unitWall: std(COL.unitWall, {map:this.tx.wall}), unitWall2: std(COL.unitWall2, {map:this.tx.wall}), roof: std(COL.roof, { map:this.tx.roof, roughness: 0.75, metalness: 0.15 }), roofTrim: std(COL.roofTrim),
       door: std(COL.door, { map: this.tx.rollup, roughness: 0.55, metalness: 0.2 }), doorInt: std(COL.doorInt, { map: this.tx.rollup, roughness: 0.55, metalness: 0.2 }),
       doorClimate: std('#3c8586', {map:this.tx.rollup,roughness:.55,metalness:.2}),
+      doorFinish_classic: std('#2c5d8f', {map:this.tx.rollup,roughness:.42,metalness:.28}),
+      doorFinish_slate: std('#4a5f73', {map:this.tx.rollup,roughness:.42,metalness:.3}),
+      doorFinish_sage: std('#4c7a5c', {map:this.tx.rollup,roughness:.42,metalness:.25}),
       doorTurn: std('#ad7953', {map:this.tx.turnover,roughness:.85}), doorIntTurn: std('#647c86', {map:this.tx.turnover,roughness:.85}), doorClimateTurn: std('#658780', {map:this.tx.turnover,roughness:.85}),
       doorDark: std('#2a2c30'), shellWall: std(COL.shellWall, {map:this.tx.wall}), shellWallCut: std('#b8ae9b'), shellRoof: std(COL.shellRoof, { map:this.tx.roof, roughness: 0.75, metalness: 0.15 }),
       office: std(COL.office, {map:this.tx.office}), officeTrim: std(COL.officeTrim), glass: std(COL.glass, { roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.75 }),
@@ -906,6 +909,7 @@ export class Renderer {
   }
   plaque(text) { if (!this.tx.plaques[text]) this.tx.plaques[text] = new THREE.MeshBasicMaterial({ map: plaqueTexture(text) }); return this.tx.plaques[text]; }
   doorFinish(o) {
+    if (o.renovated && o.livingFinish && this.mat['doorFinish_' + o.livingFinish]) return this.mat['doorFinish_' + o.livingFinish];
     const turnover = o.cstate === 'operating' && o.commercial === 'unready';
     const rescue = turnover && isComeback(this.sim.s) && this.sim.s.scenario.targets?.some(t=>targetUnits(this.sim.s,t).some(u=>u.id===o.id));
     if(rescue)return this.mat.rescueDoorTurn;
@@ -1125,13 +1129,20 @@ export class Renderer {
         this.anim.push({ k: 'rollup', mesh: door, o, H });
         const band=this.box(o.dir[0] ? .16 : along*.78, .08, o.dir[0] ? along*.78 : .16, this.statusMaterials[unitStatus(o)], fx+o.dir[0]*.055, H+.18, fz+o.dir[1]*.055, f, {obj:o.id});
         band.castShadow=false; this.anim.push({k:'unitStatus',mesh:band,o});
-        // Area identity is cosmetic and uses the same physical doorway in both perspectives.
-        if(o.livingArea){
-          const color={classic:0x394959,slate:0x536e84,sage:0x677e68}[o.livingFinish]||0x394959;
+        // Area identity and refurbished architectural trim use the same physical doorway in both perspectives.
+        if(o.livingArea || (o.renovated && o.livingFinish)){
+          const color={classic:0x2c5d8f,slate:0x4a5f73,sage:0x4c7a5c}[o.livingFinish]||0x2c5d8f;
           this.livingTrim ||= {};
-          const mat=this.livingTrim[color] ||= new THREE.MeshStandardMaterial({color,roughness:.64,metalness:.2});
-          this.box(o.dir[0] ? .08 : along*.9,.09,o.dir[0]?along*.9:.08,mat,fx+o.dir[0]*.035,H*.96,fz+o.dir[1]*.035,f,{obj:o.id});
-          this.faceMesh(Math.min(.88,along*.7),.15,this.plaque(o.livingArea),fx+o.dir[0]*.048,H*1.035,fz+o.dir[1]*.048,o.dir,f,{obj:o.id});
+          const mat=this.livingTrim[color] ||= new THREE.MeshStandardMaterial({color,roughness:.5,metalness:.25});
+          this.box(o.dir[0] ? .09 : along*.92,.11,o.dir[0]?along*.92:.09,mat,fx+o.dir[0]*.035,H*.96,fz+o.dir[1]*.035,f,{obj:o.id});
+          if(o.renovated && o.livingFinish){
+            const sVec=[-o.dir[1],o.dir[0]];
+            for(const sgn of [-1,1]){
+              const jx=fx+o.dir[0]*.03+sVec[0]*sgn*(along*.43), jz=fz+o.dir[1]*.03+sVec[1]*sgn*(along*.43);
+              this.box(.08,H*.78,.08,mat,jx,H*.39,jz,f,{obj:o.id});
+            }
+          }
+          if(o.livingArea)this.faceMesh(Math.min(.88,along*.7),.15,this.plaque(o.livingArea),fx+o.dir[0]*.048,H*1.035,fz+o.dir[1]*.048,o.dir,f,{obj:o.id});
         }
         this.faceMesh(0.42, 0.17, this.plaque(String(o.num)), fx + o.dir[0] * 0.012, H * 0.87, fz + o.dir[1] * 0.012, o.dir, f, { plaque: true });
         const side=[-o.dir[1],o.dir[0]],mark=this.faceMesh(.27,.27,this.statusMarks[unitStatus(o)],fx+o.dir[0]*.02-side[0]*along*.33,H*.83,fz+o.dir[1]*.02-side[1]*along*.33,o.dir,f,{obj:o.id,statusMark:true});

@@ -2195,7 +2195,7 @@ div.living-compare small,div.living-compare b{display:block;overflow-wrap:anywhe
 .living-reno-quick{display:flex;gap:4px}
 .living-reno-quick .btn{min-height:36px;padding:4px 8px;font-size:12px}
 .living-reno-list{display:flex;flex-direction:column;gap:5px;max-height:190px;overflow-y:auto;margin:6px 0}
-.living-reno-unit{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 8px;border:1px solid #9ab2a6;border-radius:8px;background:#f7fbf8;color:var(--ink,#1d2b24);text-align:left;font:inherit;cursor:pointer}
+.living-reno-unit{display:flex;flex:none;align-items:center;gap:8px;width:100%;min-height:44px;padding:7px 8px;border:1px solid #9ab2a6;border-radius:8px;background:#f7fbf8;color:var(--ink,#1d2b24);text-align:left;font:inherit;cursor:pointer}
 .living-reno-unit.on{border-color:#2c6e54;background:#d9eee3}
 .living-reno-check{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:none;border:1.5px solid #5c786a;border-radius:5px;background:#fff;font-size:13px;font-weight:700;color:#1e5b43}
 .living-reno-unit.on .living-reno-check{border-color:#1e5b43;background:#1e5b43;color:#fff}
@@ -2204,6 +2204,11 @@ div.living-compare small,div.living-compare b{display:block;overflow-wrap:anywhe
 .living-reno-meta small{display:block;margin:1px 0 0;font-size:11px;color:var(--muted)}
 .living-reno-cost{flex:none;font-size:13px;font-weight:700;white-space:nowrap}
 .living-reno-total{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px;font-size:13px}
+.living-reno-sub{color:#2e5a49!important;font-weight:600}
+.living-reno-warn{margin:4px 0 6px;padding:6px 8px;border:1px solid #c98a2c;border-radius:7px;background:#fff5e0;color:#6e4308;font-size:12px;line-height:1.3}
+.living-reno-warn.bad{border-color:#c44536;background:#fdecea;color:#7a1f16}
+.living-reno-done{margin-top:6px;padding-top:6px;border-top:1px dashed #b9ccc2}
+.living-reno-done small{display:block;font-size:11px;color:var(--muted);line-height:1.35}
 .living-reno-submit{width:100%}
 #ui .sheet:has(.living-map) .living-head .btn{min-height:40px}
 #ui #abar .living-placement{padding:6px 8px}
