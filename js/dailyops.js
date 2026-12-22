@@ -319,13 +319,23 @@ export function leadershipSummary(sim) {
   const recentHandled = rounds.flatMap((r) => (r.did || []).map((what) => ({ day: r.day, h: r.h, what }))).slice(-4);
   const B = dailyBrief(sim);
   const ownerExceptions = B.items.filter((x) => x.rank <= 2 || x.kind === 'collections' || x.kind === 'soldout');
+  const attentionCount = B.items.filter((x) => !ownerExceptions.includes(x) && x.rank <= 6).length;
+  const waitingJobs = (sim.s.tasks || []).filter((t) => !t.assigned).length;
+  const openQueue = attentionCount && waitingJobs
+    ? `${plural(attentionCount, 'priority', 'priorities')} & ${plural(waitingJobs, 'job')} waiting`
+    : attentionCount
+      ? `${plural(attentionCount, 'priority', 'priorities')} needing attention`
+      : waitingJobs
+        ? `${plural(waitingJobs, 'job')} waiting`
+        : '';
+  const openShort = attentionCount ? plural(attentionCount, 'priority', 'priorities') : waitingJobs ? plural(waitingJobs, 'job') : '';
   const mode = roundActive ? 'delegated' : 'owner';
   const summary = !hasManager
-    ? (ownerExceptions.length ? `Owner-operated · ${plural(ownerExceptions.length, 'decision')} waiting for you` : 'Owner-operated · property running smoothly')
+    ? (ownerExceptions.length ? `Owner-operated · ${plural(ownerExceptions.length, 'decision')} waiting for you` : openQueue ? `Owner-operated · ${openQueue}` : 'Owner-operated · property running smoothly')
     : !roundActive
       ? 'Manager hired · daily round paused in Policies'
       : handledToday.length
-        ? `Manager handled ${plural(handledToday.length, 'item')} today${ownerExceptions.length ? ` · ${plural(ownerExceptions.length, 'call')} for you` : ' · all clear'}`
-        : (ownerExceptions.length ? `Manager on watch · ${plural(ownerExceptions.length, 'call')} for you` : 'Manager on watch · property running smoothly');
-  return { hasManager, roundActive, mode, handledToday, recentHandled, ownerExceptions, summary };
+        ? `Manager handled ${plural(handledToday.length, 'item')} today${ownerExceptions.length ? ` · ${plural(ownerExceptions.length, 'call')} for you` : openShort ? ` · ${openShort} open` : ' · all clear'}`
+        : (ownerExceptions.length ? `Manager on watch · ${plural(ownerExceptions.length, 'call')} for you` : openShort ? `Manager on watch · ${openShort} open` : 'Manager on watch · property running smoothly');
+  return { hasManager, roundActive, mode, handledToday, recentHandled, ownerExceptions, attentionCount, waitingJobs, summary };
 }

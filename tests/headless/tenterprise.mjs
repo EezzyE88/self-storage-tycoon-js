@@ -191,6 +191,33 @@ await test('phone-first UI & CSS wire confirmation fold fix, property pulse, inv
   assert.ok(uiSrc.includes('id="propPulse"') && cssSrc.includes('.prop-pulse{'), 'unobtrusive live property pulse pill wired');
   assert.ok(uiSrc.includes('living-inv') && uiSrc.includes('livingInvestmentSummary('), 'investment performance card wired');
   assert.ok(uiSrc.includes('leadership-card') && uiSrc.includes('company-leadership'), 'leadership and portfolio executive cards wired');
+  assert.ok(!uiSrc.includes('setPanelView('), 'propPulse handler must not call nonexistent setPanelView');
+  assert.ok(uiSrc.includes("(this.panelViews ||= {}).operate = 'Today'"), 'propPulse routes cleanly to Operate Today via panelViews');
+});
+
+await test('leadershipSummary reflects open priorities/waiting jobs accurately and only says running smoothly when clear', () => {
+  const cc = makeCedarCreek(17);
+  const ccLead = leadershipSummary(cc);
+  assert.equal(ccLead.mode, 'owner');
+  assert.ok(ccLead.attentionCount > 0 || ccLead.waitingJobs > 0, 'Cedar Creek Day 1 has open work');
+  assert.ok(!/running smoothly/i.test(ccLead.summary), `Cedar Creek Day 1 must not say running smoothly: ${ccLead.summary}`);
+
+  // Clear all priorities, requests, leases issues, and unassigned tasks -> genuinely smooth
+  const clean = career(41);
+  clean.s.tasks.length = 0;
+  clean.s.convos.length = 0;
+  clean.s.mkt.lostLog = [];
+  for (const L of Object.values(clean.s.leases)) L.status = 'current';
+  for (const o of Object.values(clean.s.objects)) if (o.cond != null) o.cond = 1;
+  const smoothOwner = leadershipSummary(clean);
+  assert.equal(smoothOwner.attentionCount, 0);
+  assert.equal(smoothOwner.waitingJobs, 0);
+  assert.match(smoothOwner.summary, /Owner-operated · property running smoothly/);
+
+  clean.dispatch({ type: 'hire', role: 'manager' });
+  const smoothMgr = leadershipSummary(clean);
+  assert.equal(smoothMgr.mode, 'delegated');
+  assert.match(smoothMgr.summary, /Manager on watch · property running smoothly/);
 });
 
 console.log(`ALL ${passed} ENTERPRISE CHECKS PASSED`);

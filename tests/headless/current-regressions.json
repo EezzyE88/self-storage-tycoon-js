@@ -54,8 +54,8 @@
           "@node",
           "tests/headless/tenterprise.mjs"
         ],
-        "completion": "ALL 5 ENTERPRISE CHECKS PASSED",
-        "minimum_pass_lines": 5,
+        "completion": "ALL 6 ENTERPRISE CHECKS PASSED",
+        "minimum_pass_lines": 6,
         "timeout": 60,
         "evidence": "Art of Enterprise: renovation investment performance (live lease-up, rent lift, payback, zero RNG), visible customer move-in appreciation of refurbished units, deeper Manager daily round (overdue prep & routine service-request triage), multi-property company leadership digest, and phone-first confirmation fold & property pulse UI."
       },

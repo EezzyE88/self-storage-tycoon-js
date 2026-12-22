@@ -713,8 +713,10 @@ export class UI {
           this.renderSheet(true);
         } else {
           this.select(null);
+          (this.panelViews ||= {}).operate = 'Today';
+          this.attnList = null;
+          this.sectionMenuKey = null;
           this.setTab('operate', true);
-          this.setPanelView('operate', 'Today');
           this.renderSheet(true);
         }
         this.sfx('click');
