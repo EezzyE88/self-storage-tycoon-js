@@ -360,7 +360,7 @@ export class PremiumPresentation {
       else if (ch.material === R.mat.doorDark && u.f != null && !u.obj) hideMesh(ch);
     }
     if (R.miniG) hideMesh(R.miniG);
-    this.buildRooms(); this.landings(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.buildSpill(); this.restyleEnvironment(); this.verge(); this.buildPlanting(); this.buildContents(true); this.buildGroundAO();
+    this.nightGlows = []; this.buildRooms(); this.landings(); this.buildCorridorCraft(); this.buildDoorFrames(); this.finishFloors(); this.buildDoorSlats(); this.buildFpRoofs(); this.buildExtRows(); this.buildOfficeEntryCraft(); this.buildStatusLamps(); this.buildFence(); this.buildCurbs(); this.buildRooftops(); this.buildSpill(); this.restyleEnvironment(); this.verge(); this.buildDioramaSurround(); this.buildPlanting(); this.buildContents(true); this.buildGroundAO();
   }
   // Open metal landing frame around the shaft. Cab motion and fault
   // indication stay with the original elevator, including during a ride.
@@ -385,6 +385,50 @@ export class PremiumPresentation {
           for(let i=0;i<=f;i++){
             rail.box(o.x+.5+(i-f/2)*.078,base+FLOOR_H-.106,z,.042,.093,.101,0);
             rail.box(x,base+FLOOR_H-.106,o.y+.5+(i-f/2)*.078,.101,.093,.042,0);
+          }
+        }
+        // Elevator lobby floor mat & brass call-button panel with glowing status LED
+        const matB = B('fabric').set({ base, tint: [0.16, 0.19, 0.22], aoMin: 0.85 });
+        const s = this.r.sim.s, hallF = s.hall?.[f];
+        for (const [dx, dz] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+          const hx = o.x + dx, hy = o.y + dz;
+          if (hx >= 0 && hy >= 0 && hx < s.W && hy < s.H && hallF?.[hy * s.W + hx]) {
+            matB.box(hx + 0.5, base + 0.014, hy + 0.5, dx ? 0.58 : 0.78, 0.018, dz ? 0.58 : 0.78, 0.004);
+            B('paint').set({ base, tint: [0.78, 0.62, 0.28] }).box(o.x + 0.5 + dx * 0.48 + dz * 0.34, base + 0.72, o.y + 0.5 + dz * 0.48 + dx * 0.34, dx ? 0.035 : 0.09, 0.20, dz ? 0.035 : 0.09, 0.005);
+            B('lamp').set({ base, tint: [0.35, 0.95, 0.55], aoMin: 1 }).box(o.x + 0.5 + dx * 0.50 + dz * 0.34, base + 0.76, o.y + 0.5 + dz * 0.50 + dx * 0.34, 0.035, 0.035, 0.035, 0);
+            break;
+          }
+        }
+      }
+    }
+  }
+  // Indoor corridor architectural craft: wall-mounted crimson fire extinguisher cabinets & illuminated green EXIT signs.
+  buildCorridorCraft() {
+    const R = this.r, s = R.sim.s;
+    for (const sh of R.sim.objs('shell')) {
+      if (sh.cstate === 'construction') continue;
+      for (let f = 0; f < (sh.floors || 1); f++) {
+        const hallF = s.hall?.[f]; if (!hallF) continue;
+        const B = this.floorBuilders(f), base = f * FLOOR_H;
+        const isHall = (x, y) => x >= sh.x && y >= sh.y && x < sh.x + sh.w && y < sh.y + sh.h && !!hallF[y * s.W + x];
+        let placed = 0;
+        for (let y = sh.y; y < sh.y + sh.h && placed < 8; y++) {
+          for (let x = sh.x; x < sh.x + sh.w && placed < 8; x++) {
+            if (!isHall(x, y)) continue;
+            const nL = isHall(x - 1, y), nR = isHall(x + 1, y), nU = isHall(x, y - 1), nD = isHall(x, y + 1);
+            const deg = (nL?1:0) + (nR?1:0) + (nU?1:0) + (nD?1:0);
+            if (deg === 1) {
+              // Corridor end: mount illuminated green EXIT sign + crimson fire extinguisher cabinet on end wall
+              const dx = nL ? 1 : nR ? -1 : 0, dz = nU ? 1 : nD ? -1 : 0;
+              const wx = x + 0.5 + dx * 0.44, wz = y + 0.5 + dz * 0.44;
+              B('paint').set({ base, tint: [0.12, 0.15, 0.17] }).box(wx, base + 0.96, wz, dx ? 0.05 : 0.34, 0.13, dz ? 0.05 : 0.34, 0.004);
+              B('lamp').set({ base, tint: [0.22, 0.96, 0.46], aoMin: 1 }).box(wx - dx * 0.02, base + 0.96, wz - dz * 0.02, dx ? 0.02 : 0.28, 0.085, dz ? 0.02 : 0.28, 0);
+              // Fire extinguisher cabinet beside end wall
+              const fx = x + 0.5 + dx * 0.43 + dz * 0.24, fz = y + 0.5 + dz * 0.43 + dx * 0.24;
+              B('paint').set({ base, tint: [0.85, 0.86, 0.87] }).box(fx, base + 0.54, fz, dx ? 0.07 : 0.17, 0.34, dz ? 0.07 : 0.17, 0.005);
+              B('paint').set({ base, tint: [0.82, 0.13, 0.11] }).cyl(fx - dx * 0.015, fz - dz * 0.015, base + 0.40, base + 0.64, 0.042, 0.042, 7);
+              placed++;
+            }
           }
         }
       }
@@ -1214,7 +1258,7 @@ export class PremiumPresentation {
     }
     const g = new THREE.Group(); g.userData.extRows = true; g.visible = false; this.rowMeshes = [];
     for (const units of rows.values()) {
-      const Sh = new Builder(true), Rf = new Builder(true), Tr = new Builder(true), Gt = new Builder(true);
+      const Sh = new Builder(true), Rf = new Builder(true), Tr = new Builder(true), Gt = new Builder(true), Lm = new Builder(true);
       const starts=new Set(), ends=new Set();
       for(const u of units) {
         starts.add(u.dir[0]?u.y:u.x);
@@ -1275,9 +1319,31 @@ export class PremiumPresentation {
         const fx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.09), fz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.09), al = d[0] ? o.h + 0.1 : o.w + 0.1;
         Tr.set({ tint: [0.13, 0.3, 0.35], base: y - 1, aoMin: 1 }).box(fx, y - 0.02, fz, d[0] ? 0.035 : al, 0.12, d[0] ? al : 0.035, 0.006);
         Gt.set({ tint: [0.86, 0.88, 0.89], base: y - 1, aoMin: 1 }).bar(fx + d[0] * 0.04 - (d[1] ? al / 2 : 0), fz + d[1] * 0.04 - (d[0] ? al / 2 : 0), fx + d[0] * 0.04 + (d[1] ? al / 2 : 0), fz + d[1] * 0.04 + (d[0] ? al / 2 : 0), y - 0.05, 0.032, 6);
+        // Gooseneck architectural wall sconce every 2nd drive-up unit for warm dusk/night readability
+        if (o.access === 'drive' && (o.num % 2 === 0)) {
+          const sx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.14), sz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.14);
+          Tr.set({ tint: [0.06, 0.09, 0.10], base }).box(sx - d[0] * 0.05, base + H - 0.04, sz - d[1] * 0.05, d[0] ? 0.12 : 0.04, 0.04, d[0] ? 0.04 : 0.12, 0);
+          Tr.set({ tint: [0.09, 0.14, 0.15], base }).cyl(sx, sz, base + H - 0.09, base + H - 0.03, 0.085, 0.045, 7);
+          Lm.set({ tint: [1.0, 0.86, 0.58], base, aoMin: 1 }).cyl(sx, sz, base + H - 0.13, base + H - 0.085, 0.045, 0.052, 6);
+        }
+        // Low-profile galvanized rooftop turbine vent on alternate bays
+        if ((o.num % 3 === 1)) {
+          Gt.set({ tint: [0.76, 0.79, 0.81], base: y, aoMin: 0.85 }).cyl(mx, mz, y + 0.41, y + 0.54, 0.085, 0.095, 8);
+          Tr.set({ tint: [0.16, 0.22, 0.24], base: y, aoMin: 0.9 }).cyl(mx, mz, y + 0.54, y + 0.59, 0.105, 0.05, 8);
+        }
+        // Protective safety-yellow corner bollards at row ends on the drive face
+        for (const sign of [-1, 1]) {
+          const start = d[0] ? o.y : o.x;
+          if (sign < 0 ? ends.has(start) : starts.has(start + (d[0] ? o.h : o.w))) continue;
+          const tx = d[0] ? 0 : sign, tz = d[0] ? sign : 0;
+          const bx = o.x + o.w / 2 + d[0] * (o.w / 2 + 0.16) + tx * (o.w / 2 + 0.08);
+          const bz = o.y + o.h / 2 + d[1] * (o.h / 2 + 0.16) + tz * (o.h / 2 + 0.08);
+          Tr.set({ tint: [0.92, 0.70, 0.12], base, aoH: 0.2, aoMin: 0.65 }).cyl(bx, bz, base, base + 0.48, 0.048, 0.046, 8);
+          Tr.set({ tint: [0.12, 0.14, 0.16], base, aoMin: 0.85 }).cyl(bx, bz, base + 0.48, base + 0.53, 0.05, 0.036, 8);
+        }
       }
       const rg = new THREE.Group(); rg.userData.units = new Set(units.map((u) => u.id));
-      for (const [b, m] of [[Sh, 'block'], [Rf, 'roofTop'], [Tr, 'coping'], [Gt, 'galv']]) if (!b.empty()) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; rg.add(mesh); }
+      for (const [b, m] of [[Sh, 'block'], [Rf, 'roofTop'], [Tr, 'coping'], [Gt, 'galv'], [Lm, 'lamp']]) if (!b.empty()) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = m !== 'lamp'; mesh.receiveShadow = true; rg.add(mesh); }
       g.add(rg); this.rowMeshes.push(rg);
     }
     // VA-01R2: the office gets a teal hip roof in the exterior view (benchmark plate 01); selecting it cuts the roof
@@ -1339,7 +1405,7 @@ export class PremiumPresentation {
       }
       Tr.set({tint:[0.23,0.42,0.43]}).box(x,3.18,(street+back)/2,0.19,0.095,street-back,0.027);
       Tr.set({tint:[0.79,0.65,0.48]}).tri([x-span,1.98,back],[x+span,1.98,back],[x,3.16,back],[0,0,-1]);
-      const rg = new THREE.Group(); rg.userData.units = new Set([o.id]); if(clockFace)rg.add(clockFace); this.storefront(o, rg, o.door.dir);
+      const rg = new THREE.Group(); rg.userData.units = new Set([o.id]); rg.userData.officeRow = true; if(clockFace)rg.add(clockFace); this.storefront(o, rg, o.door.dir);
       if (o.door.dir[1] !== 1) this.storefront(o, rg, [0,1], true);
       for (const [b, m] of [[Rf, 'roofTop'], [Tr, 'coping']]) { const mesh = new THREE.Mesh(b.geometry(), this.m[m]); mesh.castShadow = true; mesh.receiveShadow = true; rg.add(mesh); }
       g.add(rg); this.rowMeshes.push(rg);
@@ -1553,9 +1619,18 @@ export class PremiumPresentation {
           for(const side of [-1,1]) box(x+side*width*.4,z,0,width*.1,length,.36,colors[i]);
         } else {
           const height=[.39,.48,.22,.31][i];
-          box(x,z,0,width,length,height,colors[i]);
-          box(x,z,height,width*.99,length*.99,.025,[.79,.73,.62]);
-          if(i===3) box(x,z,height+.025,width*.1,length,.012,[.25,.27,.29]);
+          // Wooden pallet slat base under primary box stack so open unit bays read with authentic interior craft
+          if (i === 0) {
+            box(x, z, 0, width * 1.08, length * 1.08, 0.045, [0.58, 0.43, 0.26]);
+            box(x, z, 0.045, width, length, height * 0.72, [0.74, 0.56, 0.36]);
+            box(x, z, 0.045 + height * 0.72, width * 0.84, length * 0.84, height * 0.52, colors[i]);
+            box(x, z, 0.045 + height * 1.24, width * 0.85, length * 0.16, 0.014, [0.88, 0.78, 0.58]);
+          } else {
+            box(x,z,0,width,length,height,colors[i]);
+            box(x,z,height,width*.99,length*.99,.025,[.82,.75,.62]);
+            if(i===1) box(x,z,height+.025,width*.72,length*.72,.18,[.74,.56,.36]);
+            if(i===3) box(x,z,height+.025,width*.12,length,.014,[.25,.27,.29]);
+          }
         }
       });
     }
@@ -1896,6 +1971,64 @@ export class PremiumPresentation {
       const key = u.head.material.uuid + (u.hair ? '' : u.body.material.color.getHex());
       if (!this.faces.has(key)) this.faces.set(key, detail.geometry());
       u.head.add(new THREE.Mesh(this.faces.get(key),this.m.paint));
+      // Expressive customer headwear/hairstyle variety & recognizable staff lanyard/clipboard props
+      const roleHex = u.body.material?.color?.getHex();
+      const isStaff = !u.hair && ROLE_VESTS.has(roleHex);
+      if (isStaff) {
+        if (!this.staffLanyardGeo) {
+          const lb = new Builder(true);
+          lb.set({ tint: [0.95, 0.96, 0.98], aoMin: 0.95 }).box(0.465, 0.12, -0.14, 0.035, 0.22, 0.16, 0.004);
+          lb.set({ tint: [0.16, 0.48, 0.78], aoMin: 0.95 }).box(0.48, 0.20, -0.14, 0.02, 0.06, 0.16, 0);
+          this.staffLanyardGeo = lb.geometry();
+        }
+        u.body.add(new THREE.Mesh(this.staffLanyardGeo, this.m.paint));
+        if (roleHex === 0x1f3a5f || roleHex === 0x6a4fa0) {
+          // Owner / Clerk clipboard held at side
+          if (!this.clipboardGeo) {
+            const cb = new Builder(true);
+            cb.set({ tint: [0.55, 0.36, 0.19], aoMin: 0.85 }).box(0.08, -0.44, 0.05, 0.34, 0.42, 0.06, 0.008);
+            cb.set({ tint: [0.96, 0.95, 0.90], aoMin: 0.95 }).box(0.11, -0.45, 0.05, 0.26, 0.34, 0.04, 0);
+            cb.set({ tint: [0.75, 0.77, 0.80], aoMin: 0.9 }).box(0.11, -0.26, 0.05, 0.12, 0.06, 0.06, 0);
+            this.clipboardGeo = cb.geometry();
+          }
+          if (u.arms?.[1]) u.arms[1].add(new THREE.Mesh(this.clipboardGeo, this.m.paint));
+        }
+      } else if (u.hair) {
+        const style = Math.floor(hash((u.body.id || 1) * 17 + Math.round((u.body.material.color.r + u.body.material.color.g) * 997)) * 4);
+        if (style === 1) {
+          // Ponytail / bun silhouette
+          if (!this.bunGeo) this.bunGeo = new Builder(true).set({ tint: [1, 1, 1], aoMin: 0.75 }).box(-0.56, 0.22, 0, 0.34, 0.34, 0.34, 0.11, true).geometry();
+          const bun = new THREE.Mesh(this.bunGeo, u.hair.material); u.head.add(bun);
+        } else if (style === 2) {
+          // Casual baseball cap with forward visor
+          if (!this.capGeo) {
+            const cb = new Builder(true);
+            cb.set({ tint: [0.22, 0.36, 0.56], aoMin: 0.8 }).cyl(0, 0, 0.22, 0.52, 0.54, 0.44, 10).box(0.46, 0.24, 0, 0.42, 0.06, 0.74, 0.02, true);
+            this.capGeo = cb.geometry();
+          }
+          u.hair.visible = false;
+          u.head.add(new THREE.Mesh(this.capGeo, this.m.paint));
+        } else if (style === 3) {
+          // Warm knit beanie
+          if (!this.beanieGeo) {
+            const bb = new Builder(true);
+            bb.set({ tint: [0.72, 0.34, 0.22], aoMin: 0.8 }).cyl(0, 0, 0.20, 0.56, 0.54, 0.38, 10).box(0, 0.60, 0, 0.22, 0.16, 0.22, 0.07, true);
+            this.beanieGeo = bb.geometry();
+          }
+          u.hair.visible = false;
+          u.head.add(new THREE.Mesh(this.beanieGeo, this.m.paint));
+        }
+      }
+      if (u.box) {
+        if (!this.carryBoxGeo) {
+          const kb = new Builder(true);
+          kb.set({ tint: [0.76, 0.58, 0.38], aoMin: 0.7 }).box(0, 0, 0, 1, 1, 1, 0.05, true);
+          kb.set({ tint: [0.88, 0.78, 0.58], aoMin: 0.9 }).box(0, 0.505, 0, 1.01, 0.04, 0.22, 0);
+          this.carryBoxGeo = kb.geometry();
+        }
+        u.box.geometry = this.carryBoxGeo;
+        u.box.material = this.m.kraft;
+      }
       if (u.strides) for (const l of u.strides) for (const c of l.children) {
         if (c.geometry === R.geo.cyl) c.geometry = this.limbGeo;
         else if (c.geometry === R.geo.box) {
@@ -1921,7 +2054,7 @@ export class PremiumPresentation {
       if (u.hair) u.hair.position.y = 0.812 + bob;
       const stride=u.strides?.[0]?.rotation.z || 0;
       u.body.rotation.y=stride*(u.box.visible?0.045:0.22);
-      u.head.rotation.y=-stride*0.075;
+      const idleLook = Math.abs(stride) < 0.03 ? Math.sin(R.time * 1.4 + (m.id || 0) * 1.7) * 0.24 : 0; u.head.rotation.y = -stride * 0.085 + idleLook;
       u.legs.scale.y *= 1.25; u.legs.position.y = 0.4;
       for (const a of u.arms || []) {
         // Swing from the shoulder instead of rotating around the elbow.
@@ -2002,6 +2135,188 @@ export class PremiumPresentation {
     crowns.castShadow=true; g.add(crowns,new THREE.Mesh(b.geometry(),this.m.paint));
     g.userData.lowDrop=true; this.group.add(g);this.extra.push(g);
   }
+  // Sculpted office entry craft: terracotta/slate planters with topiary shrubs, welcome mat & warm entry sconces.
+  buildOfficeEntryCraft() {
+    const R = this.r, s = R.sim.s;
+    const g = new THREE.Group(); g.userData.surround = true;
+    const P = new Builder(true), L = new Builder(true), F = new Builder(true);
+    const bushSpots = [];
+    for (const o of R.sim.objs('office')) {
+      if (o.cstate === 'construction' || !o.door?.dir) continue;
+      const d = o.door.dir, side = [-d[1], d[0]];
+      const dxw = o.door.x + 0.5 - d[0] * 0.5, dzw = o.door.y + 0.5 - d[1] * 0.5;
+      // Welcome mat right outside threshold
+      F.set({ tint: [0.16, 0.20, 0.22], base: 0, aoMin: 0.85 }).box(dxw + d[0] * 0.36, 0.016, dzw + d[1] * 0.36, d[0] ? 0.44 : 0.74, 0.018, d[0] ? 0.74 : 0.44, 0.004);
+      // Flanking terracotta planters + topiary spheres + warm brass/iron wall sconces
+      for (const sgn of [-1, 1]) {
+        const px = dxw + d[0] * 0.28 + side[0] * sgn * 0.66;
+        const pz = dzw + d[1] * 0.28 + side[1] * sgn * 0.66;
+        P.set({ tint: [0.64, 0.33, 0.21], base: 0, aoH: 0.25, aoMin: 0.65 }).cyl(px, pz, 0.0, 0.30, 0.14, 0.17, 8);
+        P.set({ tint: [0.74, 0.42, 0.28], base: 0, aoMin: 0.85 }).cyl(px, pz, 0.27, 0.33, 0.185, 0.185, 8);
+        bushSpots.push([px, 0.44, pz, 0.24]);
+        // Warm wall sconce beside doorway
+        const sx = dxw + d[0] * 0.07 + side[0] * sgn * 0.58;
+        const sz = dzw + d[1] * 0.07 + side[1] * sgn * 0.58;
+        P.set({ tint: [0.12, 0.15, 0.17], base: 0, aoMin: 0.8 }).box(sx, 1.02, sz, 0.09, 0.18, 0.09, 0.01);
+        L.set({ tint: [1.0, 0.86, 0.56], base: 0, aoMin: 1 }).box(sx + d[0] * 0.03, 1.02, sz + d[1] * 0.03, 0.06, 0.11, 0.06, 0.005);
+      }
+      // Subtle warm evening glow pool outside office entrance
+      const gl = new THREE.Mesh(R.geo.plane, new THREE.MeshBasicMaterial({ map: R.tx.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+      gl.rotation.x = -Math.PI / 2; gl.scale.set(3.2, 3.2, 1); gl.position.set(dxw + d[0] * 0.8, 0.06, dzw + d[1] * 0.8); gl.renderOrder = 4;
+      g.add(gl); this.nightGlows.push(gl);
+    }
+    if (!P.empty()) { const m = new THREE.Mesh(P.geometry(), this.m.paint); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+    if (!F.empty()) { const m = new THREE.Mesh(F.geometry(), this.m.fabric); m.receiveShadow = true; g.add(m); }
+    if (!L.empty()) { const m = new THREE.Mesh(L.geometry(), this.m.lamp); g.add(m); }
+    if (bushSpots.length && this.shrubGeo) {
+      const m = new THREE.InstancedMesh(this.shrubGeo, this.m.paint, bushSpots.length);
+      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+      const c = new THREE.Color(0x3f7a44);
+      bushSpots.forEach(([x, y, z, k], i) => { m.setMatrixAt(i, mtx.compose(v.set(x, y, z), q, sc.set(k, k * 1.15, k))); m.setColorAt(i, c); });
+      m.castShadow = true; g.add(m);
+    }
+    if (g.children.length) { this.group.add(g); this.extra.push(g); }
+  }
+  // Premium Miniature environmental depth: architectural streetlamps, sculpted monument entry sign & keypad pedestal,
+  // multi-tiered diorama trees, evergreens, hedgerows and foreground neighborhood context south of the street.
+  // Parcel interior, fence line (buildFence), road lanes and driveway aprons remain 100% unobstructed.
+  buildDioramaSurround() {
+    const R = this.r, s = R.sim.s, p = s.parcel;
+    const g = new THREE.Group(); g.userData.surround = true;
+    const B = new Builder(true), L = new Builder(true), EV = new Builder(true);
+    const treeCrowns = [];
+
+    // Helper: check whether x along frontage is clear of driveway aprons & gates
+    const aprons = new Set((R.sim.apronCells?.() || []).map(a => a.x));
+    for (const gt of R.sim.objs('gate')) for (let gx = gt.x - 1; gx <= gt.x + (gt.w || 1) + 1; gx++) aprons.add(gx);
+    const nearDrive = (x) => {
+      const ix = Math.round(x);
+      if (aprons.has(ix) || aprons.has(ix - 1) || aprons.has(ix + 1)) return true;
+      const idx = Math.min(s.H - 1, p.y1 + 1) * s.W + Math.max(0, Math.min(s.W - 1, ix));
+      const gv = s.ground[idx];
+      return gv === G.ASPHALT || gv === G.PARKING || gv === G.LOADING;
+    };
+
+    // 1. Warm architectural streetlamps along north sidewalk & south roadside verge
+    const addLamp = (x, z, armDir) => {
+      B.set({ tint: [0.11, 0.14, 0.16], base: 0, aoH: 0.4, aoMin: 0.65 })
+        .cyl(x, z, 0, 0.24, 0.11, 0.08, 8)
+        .cyl(x, z, 0.24, 2.55, 0.055, 0.04, 7)
+        .box(x, 2.52, z + armDir * 0.22, 0.05, 0.05, 0.46, 0.008)
+        .cyl(x, z + armDir * 0.42, 2.48, 2.56, 0.14, 0.06, 8);
+      L.set({ tint: [1.0, 0.88, 0.60], base: 0, aoMin: 1 }).cyl(x, z + armDir * 0.42, 2.30, 2.48, 0.075, 0.09, 7);
+      const gl = new THREE.Mesh(R.geo.plane, new THREE.MeshBasicMaterial({ map: R.tx.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+      gl.rotation.x = -Math.PI / 2; gl.scale.set(4.6, 4.6, 1); gl.position.set(x, 0.05, z + armDir * 0.55); gl.renderOrder = 4;
+      g.add(gl); this.nightGlows.push(gl);
+    };
+    for (let x = p.x0 + 2; x <= p.x1 - 1; x += 7) {
+      if (!nearDrive(x)) addLamp(x + 0.5, p.y1 + 1.08, 1);
+      addLamp(x + 3.2, p.y1 + 4.38, -1);
+    }
+
+    // 2. Sculpted 3D monument entry sign & gate access keypad pedestal flanking the main gate apron (strictly off-driveway)
+    const mainGate = R.sim.objs('gate')[0];
+    if (mainGate) {
+      // Scan left of gate for the first clear grass/sidewalk frontage cell outside the driveway apron
+      let mx = null;
+      for (let tx = Math.floor(mainGate.x) - 1; tx >= p.x0 + 1; tx--) {
+        if (!nearDrive(tx) && !nearDrive(tx - 1)) { mx = tx - 0.35; break; }
+      }
+      const mz = p.y1 + 1.06;
+      if (mx != null && mx > p.x0 + 0.5) {
+        // Chamfered masonry plinth + dark architectural frame + copper cap + warm sign face
+        B.set({ tint: [0.56, 0.45, 0.36], base: 0, aoH: 0.3, aoMin: 0.6 }).box(mx, 0.18, mz, 1.48, 0.36, 0.42, 0.02);
+        B.set({ tint: [0.12, 0.30, 0.32], base: 0, aoMin: 0.78 }).box(mx, 0.68, mz, 1.36, 0.66, 0.28, 0.015);
+        B.set({ tint: [0.76, 0.46, 0.22], base: 0, aoMin: 0.85 }).box(mx, 1.04, mz, 1.46, 0.07, 0.36, 0.01);
+        L.set({ tint: [1.0, 0.90, 0.68], base: 0, aoMin: 1 }).box(mx, 0.70, mz + 0.145, 1.12, 0.26, 0.02, 0);
+        // Low mulched planter bed around monument base
+        B.set({ tint: [0.32, 0.23, 0.16], base: 0, aoMin: 0.75 }).box(mx, 0.03, mz, 1.95, 0.06, 0.76, 0.01);
+      }
+      // Sleek gooseneck gate keypad access pedestal just outside gate pillar
+      const kx = mainGate.x + (mainGate.w || 2) + 0.42, kz = mainGate.y + 0.65;
+      if (kx < p.x1 + 0.4) {
+        B.set({ tint: [0.13, 0.16, 0.18], base: 0, aoMin: 0.7 }).cyl(kx, kz, 0, 0.78, 0.045, 0.04, 7).box(kx, 0.84, kz, 0.16, 0.22, 0.10, 0.012);
+        L.set({ tint: [0.22, 0.96, 0.48], base: 0, aoMin: 1 }).box(kx, 0.88, kz + 0.055, 0.08, 0.045, 0.015, 0);
+      }
+    }
+
+    // 3. Rich multi-tiered diorama landscape: foreground across the street (south) + perimeter framing
+    const addDeciduous = (x, z, k) => {
+      const h = 1.45 * k;
+      B.set({ tint: [0.30, 0.20, 0.12], base: 0, aoH: 0.4, aoMin: 0.6 }).cyl(x, z, 0, h, 0.13 * k, 0.065 * k, 7);
+      for (let j = 0; j < 3; j++) {
+        const a = hash(Math.round(x * 13 + z * 29) + j * 7) * Math.PI * 2;
+        const r = j === 0 ? 0.08 * k : 0.42 * k;
+        treeCrowns.push([x + Math.cos(a) * r, h + (j === 0 ? 0.45 : 0.12 + j * 0.14) * k, z + Math.sin(a) * r, (j === 0 ? 0.86 : 0.62) * k, hash(Math.round(x * 17 + z * 11 + j))]);
+      }
+    };
+    const addEvergreen = (x, z, k) => {
+      B.set({ tint: [0.28, 0.18, 0.11], base: 0, aoH: 0.3, aoMin: 0.6 }).cyl(x, z, 0, 0.55 * k, 0.11 * k, 0.07 * k, 6);
+      const col = [0.16 + hash(Math.round(x * 19 + z)) * 0.06, 0.34 + hash(Math.round(z * 23 + x)) * 0.08, 0.20];
+      EV.set({ tint: col, base: 0, aoH: 0.8, aoMin: 0.62 })
+        .cyl(x, z, 0.45 * k, 1.35 * k, 0.68 * k, 0.22 * k, 8)
+        .cyl(x, z, 1.15 * k, 2.05 * k, 0.52 * k, 0.14 * k, 8)
+        .cyl(x, z, 1.85 * k, 2.65 * k, 0.34 * k, 0.03 * k, 8);
+    };
+
+    // Foreground diorama band south of the road (fills the previously blank green lower viewport!)
+    const southZ = p.y1 + 5.2;
+    // Low stone/hedge garden border running along the south roadside
+    B.set({ tint: [0.68, 0.64, 0.56], base: 0, aoH: 0.2, aoMin: 0.72 }).box((p.x0 + p.x1) / 2, 0.16, southZ - 0.35, (p.x1 - p.x0) + 14, 0.32, 0.28, 0.02);
+    for (let x = p.x0 - 6; x <= p.x1 + 7; x += 2.6) {
+      const h1 = hash(Math.round(x * 11 + 31));
+      const zTree = southZ + 1.1 + h1 * 4.4;
+      if (h1 > 0.48) addDeciduous(x + (h1 - 0.5) * 1.1, zTree, 0.82 + h1 * 0.45);
+      else addEvergreen(x + (h1 - 0.5) * 1.1, zTree, 0.78 + h1 * 0.42);
+      // Secondary deeper row for lush horizon depth
+      if (Math.round(x) % 2 === 0) {
+        const zDeep = southZ + 6.2 + hash(Math.round(x * 7 + 9)) * 4.5;
+        if (hash(Math.round(x * 3 + 5)) > 0.42) addEvergreen(x + 1.1, zDeep, 0.95 + h1 * 0.4);
+        else addDeciduous(x + 1.1, zDeep, 0.92 + h1 * 0.38);
+      }
+    }
+    // Tasteful miniature residential roofs/hedges tucked across the far south street for world context
+    for (let k = 0; k < 4; k++) {
+      const hx = p.x0 + 2 + k * 7.8, hz = southZ + 4.8 + (k % 2) * 1.2;
+      const wallCol = k % 2 ? [0.84, 0.78, 0.68] : [0.76, 0.70, 0.62];
+      const roofCol = k % 2 ? [0.34, 0.39, 0.43] : [0.46, 0.35, 0.29];
+      B.set({ tint: wallCol, base: 0, aoH: 0.4, aoMin: 0.65 }).box(hx, 0.85, hz, 4.2, 1.7, 3.2, 0.02);
+      B.set({ tint: roofCol, base: 1.7, aoMin: 0.8 }).box(hx, 1.88, hz, 4.5, 0.38, 3.5, 0.03);
+      B.set({ tint: [0.32, 0.46, 0.28], base: 0, aoMin: 0.7 }).box(hx, 0.26, hz - 2.1, 3.6, 0.52, 0.55, 0.06);
+    }
+
+    // Lush rear & side perimeter framing trees behind the fence (kept clear of scenario buildings)
+    for (let x = p.x0 - 6; x <= p.x1 + 7; x += 3.8) {
+      const h2 = hash(Math.round(x * 23 + 17));
+      const rz = p.y0 - 11.8 - h2 * 4.2;
+      if (h2 > 0.45) addEvergreen(x, rz, 0.95 + h2 * 0.45);
+      else addDeciduous(x, rz, 0.95 + h2 * 0.45);
+    }
+    // Side boulevard trees flanking west & east of the parcel
+    for (let z = p.y0 + 1; z <= p.y1 - 1; z += 4.6) {
+      const h3 = hash(Math.round(z * 19 + 7));
+      addDeciduous(p.x0 - 2.4, z, 0.78 + h3 * 0.32);
+      addEvergreen(p.x1 + 3.2, z + 1.2, 0.82 + h3 * 0.32);
+    }
+
+    if (!B.empty()) { const m = new THREE.Mesh(B.geometry(), this.m.paint); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+    if (!EV.empty()) { const m = new THREE.Mesh(EV.geometry(), this.m.paint); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+    if (!L.empty()) { const m = new THREE.Mesh(L.geometry(), this.m.lamp); g.add(m); }
+    if (treeCrowns.length && this.treeGeo) {
+      const mat = new THREE.MeshLambertMaterial({ alphaTest: 0.49, map: this.leaves, emissive: 0x3b4822, emissiveMap: this.leaves });
+      const crowns = new THREE.InstancedMesh(this.treeGeo, mat, treeCrowns.length);
+      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+      treeCrowns.forEach(([x, y, z, k, h], i) => {
+        q.setFromEuler(new THREE.Euler(0.25 * h, h * 6.28, 0.2));
+        crowns.setMatrixAt(i, mtx.compose(v.set(x, y, z), q, sc.set(k, k * 0.92, k)));
+        // Rich varied foliage palette: deep sage, sunlit olive, and warm autumnal hints
+        col.setHSL(0.24 + (h - 0.5) * 0.08, 0.36 + h * 0.14, 0.36 + h * 0.14);
+        crowns.setColorAt(i, col);
+      });
+      crowns.castShadow = true; g.add(crowns);
+    }
+    this.group.add(g); this.extra.push(g);
+  }
   // Soft contact occlusion painted under every building, wall run and planter (an ambient-occlusion map on the plan).
   buildGroundAO() {
     const R = this.r, s = R.sim.s, K = 8, c = (this.aoCanvas ||= document.createElement('canvas'));
@@ -2081,8 +2396,22 @@ export class PremiumPresentation {
     const vis = new Map(); for (const ch of R.staticG.children) if (ch.userData.decoration === 'openHouse') vis.set(ch.userData.f, (vis.get(ch.userData.f) || false) || ch.visible);
     for (const F of this.floors.values()) F.mesh.visible = vis.has(F.f) ? vis.get(F.f) : this.floorVisible(F.f);
     const lowQ = (R.quality ?? 2) === 0;
-    for (const g of this.extra) g.visible = g.userData.lowDrop && lowQ ? false : g.userData.fpOnly ? !!R.fpCam : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
-    if (this.extRows) { const on = R.view === 'ext' && !R.fpCam; this.extRows.visible = on; if (on) { const sel = R.sel && R.sel.id; for (const rg of this.rowMeshes) rg.visible = !(sel != null && rg.userData.units.has(sel)); } }
+    for (const g of this.extra) g.visible = g.userData.lowDrop && lowQ ? false : g.userData.fpOnly ? !!R.fpCam : g.userData.surround ? true : g.userData.roofs ? (R.view === 'ext' || !!R.fpCam) : this.floorVisible(g.userData.f || 0) && !(Number.isInteger(R.view) && R.view > 0 && !R.fpCam);
+    if (this.extRows) {
+      const extOn = R.view === 'ext' && !R.fpCam, floorOn = Number.isInteger(R.view) && R.view > 0 && !R.fpCam;
+      this.extRows.visible = extOn || floorOn;
+      if (this.extRows.visible) {
+        const sel = R.sel && R.sel.id;
+        for (const rg of this.rowMeshes) rg.visible = extOn ? !(sel != null && rg.userData.units.has(sel)) : !!rg.userData.officeRow;
+      }
+    }
+    if (this.nightGlows?.length) {
+      const h = (R.sim.s.t % 1440) / 60;
+      const dusk = h >= 17.2 ? Math.min(1, (h - 17.2) / 1.8) : h < 6.4 ? Math.min(1, (6.4 - h) / 1.6) : 0;
+      const rainBoost = (R.sim.s.weather === 'rain' || R.sim.s.weather === 'storm') ? 0.22 : 0;
+      const op = Math.min(0.68, (dusk * 0.62 + rainBoost) * (R.view === 'ext' || R.fpCam ? 1 : 0.45));
+      for (const gl of this.nightGlows) { gl.material.opacity = op; gl.visible = op > 0.02; }
+    }
     this.trucks(); this.vehicles.dress(R.pool?.veh, R.sim.s.vehicles); this.syncDoors(false); this.syncStatus(false); this.dressPeople(); this.poseAdults(); this.unitLight();
     for (const [dst, src] of this.syncMats || []) dst.color.copy(src.color).lerp(this.leafTint ||= new THREE.Color(0xb5be7f),0.45);
   }

@@ -1864,7 +1864,7 @@ export class Renderer {
           const lvl = (A.inside ? 0.85 : night) * (on ? 1 : 0) * flick;
           A.mesh.material.emissiveIntensity = on ? (A.inside ? 1.2 : 0.3 + night * 1.8) * flick : 0;
           A.mesh.material.color.set(on ? 0xfff4d6 : 0x444444);
-          A.glow.material.opacity = lvl * (A.inside ? (this.view === 'ext' ? 0 : 0.26) : 0.85);
+          A.glow.material.opacity = lvl * (A.inside ? (this.view === 'ext' ? 0 : 0.10) : 0.85);
           A.glow.visible = A.glow.material.opacity > 0.01 && A.mesh.visible && this.floorVisible(A.glow.userData.f || 0);
           break;
         }
