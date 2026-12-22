@@ -166,7 +166,21 @@ export function managerRound(sim) {
       if (charge(ROUND_MIN.prep, `put ${s.objects[it.obj]?.name || 'a unit'} preparation first`)) t.pri = 2; else left.push(it.title);
     } else if (it.kind === 'wear' && it.bookable) {
       if (charge(ROUND_MIN.service, `booked service for the ${sim.objName(s.objects[it.obj])}`)) bookService(sim, it.obj); else left.push(it.title);
+    } else if (it.kind === 'prep' && it.rank === 7) {
+      const t = s.tasks.find((x) => x.id === it.task); if (!t || t.pri >= 2) continue;
+      if (charge(ROUND_MIN.prep, `prioritized overdue ${s.objects[it.obj]?.name || 'unit'} preparation`)) t.pri = 2; else left.push(it.title);
     } else if (it.rank <= 2 || it.kind === 'collections' || it.kind === 'soldout') left.push(it.title);
+  }
+  // Routine tenant service requests: a Manager on round triages fixable requests so the Owner stays focused on strategy.
+  for (const c of [...s.convos]) {
+    if (!String(c.key || '').startsWith('sr') || c.staffHandling || sim.reviewHeld(c)) continue;
+    const fixAct = c.actions?.[0]?.action;
+    if (!fixAct || fixAct.op !== 'srFix') continue;
+    if (charge(ROUND_MIN.service, `handled ${c.who || 'tenant'}'s service request`)) {
+      answerServiceRequest(sim, fixAct);
+      const idx = s.convos.indexOf(c);
+      if (idx >= 0) s.convos.splice(idx, 1);
+    } else left.push(`Service request: ${c.who || 'Tenant'}`);
   }
   O.rounds.push({ key, day: sim.day, h, did, left: left.length }); O.rounds = O.rounds.slice(-4);
   if (did.length) sim.mgr(`Daily round: ${did.join('; ')}`);
@@ -293,4 +307,25 @@ export function propertyPulse(sim) {
   const text = status === 'clear' ? `All clear${round ? ' · Manager runs the daily round' : ''}`
     : `${plural(urgent.length + work.length, 'priority', 'priorities')}${round ? ` · Manager handled ${handled} today` : ''} · ${(urgent[0] || work[0]).title}`;
   return { status, text, top: urgent[0] || work[0] || null, n: urgent.length + work.length };
+}
+
+// Enterprise leadership summary: clear distinction between delegated operations and Owner decisions (read-only, zero RNG).
+export function leadershipSummary(sim) {
+  const hasManager = sim.hasManager();
+  const roundActive = hasManager && roundOn(sim);
+  const rounds = opsState(sim)?.rounds || [];
+  const todayRounds = rounds.filter((r) => r.day === sim.day);
+  const handledToday = todayRounds.flatMap((r) => r.did || []);
+  const recentHandled = rounds.flatMap((r) => (r.did || []).map((what) => ({ day: r.day, h: r.h, what }))).slice(-4);
+  const B = dailyBrief(sim);
+  const ownerExceptions = B.items.filter((x) => x.rank <= 2 || x.kind === 'collections' || x.kind === 'soldout');
+  const mode = roundActive ? 'delegated' : 'owner';
+  const summary = !hasManager
+    ? (ownerExceptions.length ? `Owner-operated · ${plural(ownerExceptions.length, 'decision')} waiting for you` : 'Owner-operated · property running smoothly')
+    : !roundActive
+      ? 'Manager hired · daily round paused in Policies'
+      : handledToday.length
+        ? `Manager handled ${plural(handledToday.length, 'item')} today${ownerExceptions.length ? ` · ${plural(ownerExceptions.length, 'call')} for you` : ' · all clear'}`
+        : (ownerExceptions.length ? `Manager on watch · ${plural(ownerExceptions.length, 'call')} for you` : 'Manager on watch · property running smoothly');
+  return { hasManager, roundActive, mode, handledToday, recentHandled, ownerExceptions, summary };
 }

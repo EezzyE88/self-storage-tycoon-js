@@ -1,3 +1,4 @@
+import { propertyPulse, roundOn } from './dailyops.js';
 // PX-02D2 company management: read-only derivations for Growth > Portfolio.
 // Every figure comes from an existing authoritative source (property books, finance.js, career.js,
 // propertysales.js, growthreview.js, economics.js, monthly reports). Nothing here writes state,
@@ -338,4 +339,42 @@ export function ownershipReview(company) {
     : 'Wait for stronger demand or a workable site before committing cash.');
   return { site, options, mix, other, period: d.period, window: d.window, hold,
     sale, timing: saleWindow(company,k) };
+}
+
+// Enterprise multi-property leadership digest: executive overview without multiplying repetitive work (read-only, zero RNG).
+export function companyLeadershipDigest(company) {
+  if (!company?.props?.length) return null;
+  const pos = companyPosition(company);
+  let managerLed = 0, urgentProps = 0, attentionProps = 0, focusIndex = null, focusLabel = null, focusStatus = null;
+  for (let k = 0; k < company.props.length; k++) {
+    const sm = company.props[k].sim;
+    if (sm.hasManager() && roundOn(sm)) managerLed++;
+    const pulse = sm.pressureOn() && sm.s.open ? propertyPulse(sm) : { status: 'clear', text: 'All clear', top: null, n: 0 };
+    if (pulse.status === 'urgent') {
+      urgentProps++;
+      if (k !== company.active && focusStatus !== 'urgent') { focusIndex = k; focusLabel = company.props[k].name; focusStatus = 'urgent'; }
+    } else if (pulse.status === 'attention') {
+      attentionProps++;
+      if (k !== company.active && focusIndex == null) { focusIndex = k; focusLabel = company.props[k].name; focusStatus = 'attention'; }
+    }
+  }
+  const needsOwner = urgentProps + attentionProps;
+  const headline = needsOwner === 0
+    ? `All ${pos.n} propert${pos.n === 1 ? 'y' : 'ies'} running smoothly`
+    : `${needsOwner} of ${pos.n} propert${pos.n === 1 ? 'y needs' : 'ies need'} attention`;
+  return {
+    n: pos.n,
+    managerLed,
+    urgentProps,
+    attentionProps,
+    needsOwner,
+    availableReinvest: pos.available,
+    cash: pos.cash,
+    occupancy: pos.occupancy,
+    roll: pos.roll,
+    focusIndex,
+    focusLabel,
+    focusStatus,
+    headline,
+  };
 }

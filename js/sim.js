@@ -3348,7 +3348,7 @@ export class Sim {
     s.convos = s.convos.filter((c) => c.key !== 'size' + ag.id);
     const L = this.decideLease({ size: ag.size, climate: ag.climate, keen: ag.keen, ad: ag.ad || null, ...(consult ? { consult } : {}) }, ag);
     if (L && !s.shop) sellAtCounter(this, L); // D4: the shop replaces the basket once set up
-    if (L) { this.thought(ag, `Signed for a ${s.objects[L.unit]?.size || ag.size}. Moving in soon.`, 'good'); if (ag.cramped || ag.sizeQ) { const tn = s.tenants[L.tenant]; if (tn) { tn.sat = 0.64; tn.cramped = true; } } }
+    if (L) { const signedUnit = s.objects[L.unit]; this.thought(ag, signedUnit?.renovated ? `Signed for the refurbished ${signedUnit.size || ag.size} — looks fresh and clean.` : `Signed for a ${signedUnit?.size || ag.size}. Moving in soon.`, 'good'); if (ag.cramped || ag.sizeQ) { const tn = s.tenants[L.tenant]; if (tn) { tn.sat = 0.64; tn.cramped = true; } } }
     // A2: a signer's supplies checkout is added once to the rental service, after the lease is signed.
     const plan = L && s.shop ? planSigner(this, L, ag) : null, st = plan && s.staff.find((x) => x.id === by);
     if (plan && (!st || this.consumeOfficeWork(st, plan.minutes, true))) {
@@ -4199,7 +4199,9 @@ export class Sim {
     const noCartPenalty = u.access === 'interior' && ag.needCart && !ag.cart ? 1.7 : 1;
     ag.wait = Math.round(base * noCartPenalty) * (door === 'slow' ? 2 : 1); ag.st = 'atunit'; u.doorT = this.s.t; u.doorOpen = true;
     this.emit('rollup', { x: u.x, y: u.y, f: u.f || 0, open: true });
-    if (u.access === 'interior' && this.D.lit[u.f || 0][this.idx(Math.floor(ag.x), Math.floor(ag.y))] < 0.4) { ag.exp.dark = true; this.thought(ag, 'The hallway is dark.', 'bad'); }
+    const darkHall = u.access === 'interior' && this.D.lit[u.f || 0][this.idx(Math.floor(ag.x), Math.floor(ag.y))] < 0.4;
+    if (darkHall) { ag.exp.dark = true; this.thought(ag, 'The hallway is dark.', 'bad'); }
+    else if (ag.vt === 'movein' && u.renovated) { const fin = u.livingFinish && u.livingFinish !== 'classic' ? u.livingFinish + ' ' : ''; this.thought(ag, `Love the refurbished ${fin}finish on Unit ${u.num}.`, 'good'); }
   }
   joinCompany() { enroll(this.s); }
   tenantBelongings(u) { return room(this.s,u); }

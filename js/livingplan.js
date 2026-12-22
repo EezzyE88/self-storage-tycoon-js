@@ -373,3 +373,55 @@ export function livingOutcome(sim,alt=null){
  });
 }
 
+// Enterprise investment performance: connects committed renovations and builds to live occupancy and rent lift.
+// Pure read-only (Pause-safe, zero RNG).
+export function livingInvestmentSummary(sim, alt = null) {
+ const outcomes = livingOutcome(sim, alt);
+ if (!outcomes.length) return null;
+ let renoOrders = 0, renoSpend = 0, buildOrders = 0, buildSpend = 0, buildRent = 0;
+ const renoUnitIds = new Set(), buildUnitIds = new Set();
+ const liftByUnit = new Map();
+ for (const r of outcomes) {
+  if (r.summary?.units?.length) {
+   renoOrders++;
+   renoSpend += r.cost || 0;
+   for (const u of r.summary.units) {
+    renoUnitIds.add(u.id);
+    const askB = u.askBefore ?? u.marketBefore ?? 0;
+    const askA = u.askAfter ?? u.marketAfter ?? 0;
+    const lift = Math.max(0, Math.round((askA - askB) * 100) / 100);
+    if (lift > (liftByUnit.get(u.id) || 0)) liftByUnit.set(u.id, lift);
+   }
+  } else {
+   buildOrders++;
+   buildSpend += r.cost || 0;
+   if (r.rent != null) buildRent += r.rent;
+   for (const id of r.objects || []) buildUnitIds.add(id);
+  }
+ }
+ let renoOperating = 0, renoLeased = 0, liveMonthlyLift = 0, potentialMonthlyLift = 0;
+ for (const id of renoUnitIds) {
+  const u = sim.s.objects[id];
+  if (!u || u.type !== 'unit' || u.cstate !== 'operating') continue;
+  renoOperating++;
+  const lift = liftByUnit.get(id) || 0;
+  potentialMonthlyLift += lift;
+  if (u.lease != null) { renoLeased++; liveMonthlyLift += lift; }
+ }
+ let buildOperating = 0, buildLeased = 0;
+ for (const id of buildUnitIds) {
+  const u = sim.s.objects[id];
+  if (!u || u.type !== 'unit' || u.cstate !== 'operating') continue;
+  buildOperating++;
+  if (u.lease != null) buildLeased++;
+ }
+ liveMonthlyLift = Math.round(liveMonthlyLift * 100) / 100;
+ potentialMonthlyLift = Math.round(potentialMonthlyLift * 100) / 100;
+ const estPaybackMonths = liveMonthlyLift > 0 && renoSpend > 0 ? Math.ceil(renoSpend / liveMonthlyLift) : null;
+ return {
+  totalSpend: Math.round(renoSpend + buildSpend),
+  renoOrders, renoSpend: Math.round(renoSpend), renoOperating, renoLeased,
+  liveMonthlyLift, potentialMonthlyLift, estPaybackMonths,
+  buildOrders, buildSpend: Math.round(buildSpend), buildOperating, buildLeased, buildRent: Math.round(buildRent),
+ };
+}

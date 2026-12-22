@@ -49,6 +49,17 @@
         "evidence": "Selective unit renovation: wear-scaled cost, condition lift, finish identity, ledger/capex accounting, save/load, stale-unit refusal, multi-order cash tracking, and mobile build-dock sheet guard."
       },
       {
+        "id": "tenterprise",
+        "command": [
+          "@node",
+          "tests/headless/tenterprise.mjs"
+        ],
+        "completion": "ALL 5 ENTERPRISE CHECKS PASSED",
+        "minimum_pass_lines": 5,
+        "timeout": 60,
+        "evidence": "Art of Enterprise: renovation investment performance (live lease-up, rent lift, payback, zero RNG), visible customer move-in appreciation of refurbished units, deeper Manager daily round (overdue prep & routine service-request triage), multi-property company leadership digest, and phone-first confirmation fold & property pulse UI."
+      },
+      {
         "id": "tbugfix_pass1",
         "command": [
           "@node",

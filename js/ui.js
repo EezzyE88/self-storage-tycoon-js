@@ -1,4 +1,4 @@
-import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,translateLivingItem,relocateLivingItem,setLivingIdentity,LIVING_FINISHES,RENOVATION_RENT_PCT,renovationCommand,renovationUnitCost,renovationEligibleUnits,renovationCompletedUnits,renovationUnitInfo,renovationProjection,renovationFollowUp} from './livingplan.js';
+import {livingEligible,livingTool,livingBook,chooseLivingAlternative,editLivingPlan,removeLivingItem,undoLiving,moveLivingItem,projectLiving,livingPhaseQuote,confirmLivingPhase,livingOutcome,livingLocal,translateLivingItem,relocateLivingItem,setLivingIdentity,LIVING_FINISHES,RENOVATION_RENT_PCT,renovationCommand,renovationUnitCost,renovationEligibleUnits,renovationCompletedUnits,renovationUnitInfo,renovationProjection,renovationFollowUp, livingInvestmentSummary } from './livingplan.js';
 import { DRIVE_BUILD_STAGES, driveBuildStage, localBuildOutcome } from './worksite.js';
 import {matchingOffer,traceTo,bankRow,existingBankRow} from './flow.js';
 import {ambitions, chooseStoryGoal, journal, follow, chapter, accountFor, progressInfo} from './stories.js';
@@ -40,7 +40,7 @@ import { operations, investmentEvidence } from './economics.js';
 import { developmentStages } from './developmentstages.js';
 import { careerDriveOpportunity } from './careeropportunity.js';
 import { developmentScope, developmentOptions, developmentResults, renovationQuote, driveExpansion } from './reinvestment.js';
-import { ownershipReview, capitalOptions, propertyFacts, reserveSupport, transferableSurplus, sortOrder, SORTS, valuationStory, saleWindow } from './portfolio.js';
+import { ownershipReview, capitalOptions, propertyFacts, reserveSupport, transferableSurplus, sortOrder, SORTS, valuationStory, saleWindow , companyLeadershipDigest } from './portfolio.js';
 import { strategyCardHtml, ppAction } from './pricingpolicyui.js'; // PX-02D3
 import { policyScope, policyLine, REVIEW_POLICIES } from './pricingpolicy.js';
 import { careerGoalPresentation } from './careerhud.js';
@@ -87,7 +87,7 @@ import { hubSettings, saveHubSettings, hubRecords } from './hubprefs.js'; // the
 // MG-HUB-1R1: the map's Walk button (same 44 px+ target and card look as the view controls; a gold dot counts cart jobs).
 const HUBWALK_CSS = `.hubwalk{position:relative;width:44px;height:44px;border-radius:12px;background:rgba(246,243,236,.95);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink2);border:0;padding:0}.hubwalk[hidden]{display:none}.hubwalk svg{width:22px;height:22px}.hubwalk:focus-visible{outline:3px solid var(--yellow,#f2c94c);outline-offset:2px}.hubwalk .hubdot{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 4px;border-radius:10px;background:#f2c94c;color:#1b1f22;font:700 11px/19px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 3px #0005}.hubwalk .hubdot[hidden]{display:none}@media (max-width:700px){.hubwalk{width:46px;height:46px}}`;
 import { layoutCaptions, edgePoint, CAPTION_PRIORITY as CP } from './captions.js';
-import { dailyBrief, teamLoad, propertyPulse, roundOn, ROUND_HOURS, leavingSummary } from './dailyops.js'; // GP-08
+import { dailyBrief, teamLoad, propertyPulse, leadershipSummary, roundOn, ROUND_HOURS, leavingSummary } from './dailyops.js'; // GP-08 + Art of Enterprise
 import { managementDecisions, decisionLifecycle, REVIEW_DAYS, demandNote, MOVEOUT_RULES, moveoutRule, moveoutContext, SIZE_RULES, sizeRule } from './gp11mgmt.js'; // GP-11
 import { UPPER_MODES, upperPricingSummary } from './upperfloor.js'; // GP-11 D
 import { leaseConsults, leaseOptions } from './leasingconsult.js'; // MG-HUB-5R3 The Art of Leasing (MG-03, MG-04)
@@ -253,7 +253,7 @@ export class UI {
         </div>
       </div>
       <button class="coach" id="coach" data-a="coach" hidden><span class="ct" id="coachT"></span><span class="co" id="coachO"></span></button>
-      <div class="feed" id="feed"><div id="inspectionNotice" role="status" aria-live="polite" hidden></div></div>
+      <div class="feed" id="feed"><div id="inspectionNotice" role="status" aria-live="polite" hidden></div><button class="prop-pulse" id="propPulse" data-a="propPulse" aria-label="Property status" hidden><i class="pp-dot" aria-hidden="true"></i><span id="propPulseText"></span></button></div>
       <div id="tut"></div>
       <div id="guide" hidden><i class="gring"></i><span class="glbl"></span></div>
       <div id="sheet"></div>
@@ -701,6 +701,25 @@ export class UI {
         }
         break;
       case 'calendar': this.showCalendar(); this.sfx('click'); break;
+      case 'propPulse': {
+        const pulse = propertyPulse(this.sim);
+        const top = pulse?.top;
+        if (top?.obj && this.sim.s.objects[top.obj] && top.rank === 0) {
+          const o = this.sim.s.objects[top.obj];
+          this.setTab(null);
+          if (!this.selectionOnActiveFloor(o.id)) this.setView(o.f || 0);
+          this.select(o.id);
+          this.rend.lookAt(o.x, o.y);
+          this.renderSheet(true);
+        } else {
+          this.select(null);
+          this.setTab('operate', true);
+          this.setPanelView('operate', 'Today');
+          this.renderSheet(true);
+        }
+        this.sfx('click');
+        break;
+      }
       case 'workingNext': this.setTab(v, true); this.jumpSection(v === 'growth' ? 'Growth Readiness' : v === 'business' ? 'Your market' : 'Work queue'); break;
       case 'tab': this.setTab(this.tab === v ? null : v); this.sfx('tab'); break;
       case 'staffHelp': this.hireRoleFocus = ROLES[v] ? v : null; this.select(null); this.setTab('operate'); this.jumpSection('Hire capacity'); this.sfx('click'); break;
@@ -1654,9 +1673,24 @@ export class UI {
       const hasSeparatePrep = vacant.some(u=>{const inf=unitInfos.get(u.id); return inf.prepHours>0||inf.drivewayBlocked;});
       const doneBlock = completed.length ? '<div class="living-reno-done"><small>Already refurbished ('+esc(finishName)+' · 100%): '+completed.map(u=>'Unit '+esc(String(u.num??u.id))).join(', ')+'. Switch finish in Compare to restyle.</small></div>' : '';
       const renoPicker = (vacant.length || completed.length) ? '<div class="living-item living-reno"><div class="living-reno-head"><b>Selective unit renovation</b>'+(vacant.length?'<div class="living-reno-quick">'+btn('livingRenoAll','Select all',null)+(chosenIds.length?btn('livingRenoClear','Clear',null):'')+'</div>':'')+'</div><small>'+(vacant.length?'Pick vacant units for '+esc(finishName)+' finish (+'+RENOVATION_RENT_PCT+'% rent &amp; value once per unit).'+(hasSeparatePrep?' Unit prep and driveway repair remain separate.':' Unselected units stay unchanged.'):'All vacant operating units are already refurbished in '+esc(finishName)+' finish at 100% condition.')+'</small>'+(this.livingFeedback&&this.livingFeedback.index==null?'<p class="living-status neg" role="status">'+esc(this.livingFeedback.message)+'</p>':'')+(vacant.length?'<div class="living-reno-list">'+vacant.map(u=>{const on=this.livingRenoIds.has(u.id),inf=unitInfos.get(u.id);const condPart=inf.condGain>0?inf.condBefore+'% → '+inf.condAfter+'% cond':inf.condBefore+'% cond';const pb=inf.askUpside>0?Math.ceil(inf.cost/inf.askUpside):null;const valPart=inf.askUpside>0?'+'+rentAmt(inf.askUpside)+'/mo (~'+pb+' mo)':(inf.kind==='restyle'?'Restyle from '+inf.currentFinish+' (+$0/mo)':'Restore wear');const tags=[];if(inf.prepHours>0)tags.push('Prep '+inf.prepHours+'h');if(inf.drivewayBlocked)tags.push(inf.drivewayBuilding?'Driveway paving':inf.drivewayCost!=null?'Driveway '+money(inf.drivewayCost):'No access');if(!tags.length)tags.push('Ready to lease');return '<button type="button" class="living-reno-unit'+(on?' on':'')+'" data-a="livingRenoToggle" data-v="'+u.id+'" aria-pressed="'+(on?'true':'false')+'"><span class="living-reno-check" aria-hidden="true">'+(on?'✓':'')+'</span><span class="living-reno-meta"><b>Unit '+esc(String(u.num??u.id))+' · '+esc(u.size)+'</b><small>'+esc(condPart+' · '+valPart)+'</small><small class="living-reno-sub">'+esc(tags.join(' · '))+'</small></span><span class="living-reno-cost">'+money(inf.cost)+'</span></button>';}).join('')+'</div><div class="living-reno-total"><span>'+(chosenIds.length?chosenIds.length+' '+(chosenIds.length===1?'unit':'units')+' selected':'No units selected')+'</span><b>Total: '+money(chosenTotal)+'</b></div>'+pickerProjHtml+pickerReserveWarn+'<button class="btn pri living-reno-submit" data-a="livingRenovate" data-v="'+chosenIds.join(',')+'" '+(chosenIds.length?'':'disabled')+'>'+(chosenIds.length?'Queue renovation · '+chosenIds.length+' '+(chosenIds.length===1?'unit':'units')+' · '+money(chosenTotal):'Select units to renovate')+'</button>':'')+doneBlock+'</div>' : '';
-      body=confirmCard+resultCard+(a.commands.length&&!q?'<div class="living-nav">'+btn('livingReview','Review next order',1)+btn('livingReview','Review ready phase',8,'pri')+'</div>':'')+(a.commands.length||q||resultCard?'':'<p class="note">No uncommitted orders.</p>')+renoPicker+rows+outcomes;
+      const invSum = livingInvestmentSummary(this.sim);
+      const invCard = invSum && !q ? (() => {
+        const lines = [];
+        if (invSum.renoOrders) {
+          const liftTxt = invSum.liveMonthlyLift > 0
+            ? '+'+money(invSum.liveMonthlyLift)+'/mo live'+(invSum.estPaybackMonths ? ' (~'+invSum.estPaybackMonths+' mo payback)' : '')
+            : (invSum.potentialMonthlyLift > 0 ? '+$0/mo leased yet (+'+money(invSum.potentialMonthlyLift)+'/mo potential)' : 'Restyle / wear restoration');
+          lines.push('<p><b>Renovations:</b> '+money(invSum.renoSpend)+' · '+invSum.renoLeased+'/'+invSum.renoOperating+' leased · '+esc(liftTxt)+'</p>');
+        }
+        if (invSum.buildOrders) {
+          lines.push('<p><b>Builds:</b> '+money(invSum.buildSpend)+' · '+invSum.buildLeased+'/'+invSum.buildOperating+' leased'+(invSum.buildRent > 0 ? ' · '+money(invSum.buildRent)+' rent received' : '')+'</p>');
+        }
+        return lines.length ? '<div class="living-item living-inv" role="region" aria-label="Investment performance"><b>Investment performance · '+money(invSum.totalSpend)+' committed</b>'+lines.join('')+'</div>' : '';
+      })() : '';
+      body=confirmCard+resultCard+(a.commands.length&&!q?'<div class="living-nav">'+btn('livingReview','Review next order',1)+btn('livingReview','Review ready phase',8,'pri')+'</div>':'')+(a.commands.length||q||resultCard?'':'<p class="note">No uncommitted orders.</p>')+renoPicker+rows+invCard+outcomes;
     }
-    return '<section class="living-plan living-'+page+'"><div class="living-head"><b>'+esc(a.name||'Design '+(b.active?'B':'A'))+' · '+p.units+' units · '+money(p.cost)+'</b>'+btn('livingToggle','Exit',null)+'</div>'+nav+body+'</section>';
+    const confirming = page==='orders' && !!this.livingReview && this.livingReview.sim===this.sim;
+    return '<section class="living-plan living-'+page+(confirming?' living-confirming':'')+'"><div class="living-head"><b>'+esc(a.name||'Design '+(b.active?'B':'A'))+' · '+p.units+' units · '+money(p.cost)+'</b>'+btn('livingToggle','Exit',null)+'</div>'+(confirming?'':nav)+body+'</section>';
   }
   buildSheet() {
     const s = this.sim.s; const cats = CATEGORIES.filter((c) => Object.values(TOOLS).some((t) => t.cat === c.id));
@@ -3386,7 +3420,10 @@ export class UI {
     const rows = L.rows.map((r) => `<div class="item team-load"><div class="grow"><b>${esc(r.name)} · ${r.days ? `${fmtHours(r.perDay / 60)} a day of ${fmtHours(r.cap / 60)} (${Math.round(r.share * 100)}%)` : 'not measured yet'}</b><small>${r.top.length ? 'Mostly ' + esc(r.top.join(', ')) : 'No measured work yet'}${r.idle ? ' · mostly idle: standby capacity, or let go to save ' + money(r.wage * 30) + '/mo' : r.share > 0.85 ? ' · near capacity: jobs will start to wait' : ''}</small></div></div>`).join('');
     const last = sim.s.ops?.rounds?.at(-1);
     const round = sim.hasManager() ? `<p class="note">${roundOn(sim) ? (last && last.day === sim.day ? `Manager's ${last.h <= 12 ? last.h + ' AM' : last.h - 12 + ' PM'} round: ${last.did.length ? esc(last.did.join('; ')) : 'nothing to act on'}${last.left ? ` · ${last.left} left for you` : ''}.` : 'Manager daily round is on. The next round runs at the next scheduled hour.') : 'Manager daily round is off (Policies).'}</p>` : '';
-    return `<h3>Team load</h3><p class="note">Average over the last ${L.days || 0} measured day${L.days === 1 ? '' : 's'}. Paid hours you do not use are standby capacity, not waste, but they cost the same.</p><div class="list">${rows}</div>${round}`;
+    const lead = leadershipSummary(sim);
+    const recentHtml = lead.recentHandled.length ? '<small>Recent delegated work: '+esc(lead.recentHandled.slice(-3).map(x => x.what).join('; '))+'.</small>' : '';
+    const leadCard = `<div class="item leadership-card"><div class="grow"><b>${lead.mode === 'delegated' ? 'Manager-led operations' : 'Owner-operated property'}</b><small>${esc(lead.summary)}</small>${recentHtml}</div></div>`;
+    return `<h3>Team load</h3>${leadCard}<p class="note">Average over the last ${L.days || 0} measured day${L.days === 1 ? '' : 's'}. Paid hours you do not use are standby capacity, not waste, but they cost the same.</p><div class="list">${rows}</div>${round}`;
   }
   yardStatusHtml() {
     const sim = this.sim, s = sim.s, R = workingYard(sim), un = operations(sim).unavailable.length;
@@ -5379,7 +5416,9 @@ export class UI {
     const acqOpen = !this.sim.s.creative && (this.sim.s.mode !== 'tutorial' || this.sim.s.tut.done);
     const pv = acqOpen && this.g.facilityPreview ? this.g.facilityPreview() : null; // one read-only preview, shared below
     const D = this.g.offers ? capitalOptions(this.g, { attention: f => this.portfolioAttention(f.sim), preview: pv }) : null;
-    let h = D ? this.portfolioPositionHtml(D) + this.portfolioDecisionHtml(D) + (this.portfolioCareerLine || '') : '';
+    const leadDigest = companyLeadershipDigest(C);
+    const leadHtml = leadDigest && leadDigest.n >= 1 ? `<section class="company-leadership" aria-label="Company leadership"><div class="cl-head"><b>${esc(leadDigest.headline)}</b><span class="pill ${leadDigest.urgentProps ? 'r' : leadDigest.attentionProps ? 'a' : 'g'}">${leadDigest.managerLed}/${leadDigest.n} manager-led</span></div><p class="note">Available to reinvest: <b>${money(leadDigest.availableReinvest, true)}</b>${leadDigest.occupancy != null ? ` · ${pct(leadDigest.occupancy)} company occupancy` : ''}${leadDigest.roll ? ` · ${money(leadDigest.roll)}/mo rent roll` : ''}.</p>${leadDigest.focusIndex != null ? `<button class="btn sm pri" data-a="switchProp" data-portfolio="1" data-v="${leadDigest.focusIndex}"${this.ptAttr(leadDigest.focusIndex)}>Jump to ${esc(leadDigest.focusLabel)}</button>` : ''}</section>` : '';
+    let h = leadHtml + (D ? this.portfolioPositionHtml(D) + this.portfolioDecisionHtml(D) + (this.portfolioCareerLine || '') : '');
     h += `<h3>Portfolio</h3>`;
     const goals = this.sim.gpCareer?.() ? this.g.refreshCompanyGoals?.() : null;
     if (D && goals && !D.excluded) {
@@ -5899,6 +5938,24 @@ export class UI {
     const visibleText = showInspection ? inspectionText : '';
     if (inspectionNotice.textContent !== visibleText) inspectionNotice.textContent = visibleText;
     inspectionNotice.hidden = !visibleText;
+    const pulseEl = this.$('propPulse');
+    if (pulseEl) {
+      const showPulse = showInspection && !this.tab && !this.tool && !s.tut?.on && !s.lesson && this.sim.pressureOn() && s.open && !visibleText;
+      if (showPulse) {
+        if (now - (this.pulseT || 0) > 650 || this.pulseSim !== this.sim) {
+          this.pulseT = now; this.pulseSim = this.sim;
+          const pulse = propertyPulse(this.sim);
+          const lead = leadershipSummary(this.sim);
+          const text = pulse.status === 'clear' ? lead.summary : pulse.text;
+          const span = this.$('propPulseText');
+          if (span && span.textContent !== text) span.textContent = text;
+          pulseEl.dataset.status = pulse.status;
+        }
+        pulseEl.hidden = false;
+      } else {
+        pulseEl.hidden = true;
+      }
+    }
     this.syncControlLayout();
     this.updateBubbles(); this.updatePins(); this.frameStep(); this.updateGuide(); this.updateBlueprint();
   }
