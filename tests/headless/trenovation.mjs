@@ -203,7 +203,47 @@ const u1011Reloaded = cedarReloaded.s.objects[u1011.id];
 assert.equal(u1011Reloaded.renovated, true, 'renovated flag persists after save/load');
 assert.equal(Math.round(cedarReloaded.marketRent(u1011Reloaded)), mktAfter, 'market rent lift persists after save/load');
 assert.equal(renovationCommand(cedarReloaded, [u1011Reloaded.id], 'classic'), null, 'no-op prevention persists after save/load');
-console.log('PASS Cedar Creek renovation: differentiation, reserve warning, no-op prevention, +4% market value, preserved 4h prep & save/load');
+// Reconciled actual leasing economics: askFor(u), signLease(u), and monthly billing all reflect the single +4% lift
+const askBefore1011 = cedar.askFor(byNum['1012'].u); // unrenovated peer 10x10
+const askAfter1011 = cedar.askFor(u1011);
+assert.equal(askAfter1011, Math.round(askBefore1011 * 1.04), 'askFor(u) reflects single +4% refurbishment rent lift (' + askBefore1011 + ' -> ' + askAfter1011 + ')');
+assert.equal(askAfter1011, mktAfter, 'Refurbished unit asking rent reconciles with refurbished market rent');
+assert.equal(cedarReloaded.askFor(u1011Reloaded), askAfter1011, 'Refurbished asking rent persists after save/load');
+
+// Actual lease signing collects reconciled refurbished rent, while unrenovated peer still signs at base rent
+const leaseSim = new Sim(JSON.parse(JSON.stringify(cedar.s)));
+const lu1011 = leaseSim.s.objects[u1011.id];
+const lu1012 = leaseSim.s.objects[byNum['1012'].u.id];
+const cashBeforeLease = leaseSim.s.cash;
+const L1011 = leaseSim.signLease(lu1011, { size: lu1011.size, climate: false, keen: true, kind: 'online' });
+assert.equal(L1011.rent, askAfter1011, 'Signed lease on refurbished Unit 1011 charges reconciled rent ($' + askAfter1011 + '/mo)');
+assert.equal(leaseSim.s.cash - cashBeforeLease, askAfter1011, 'First-month rent cash collected equals reconciled refurbished rent');
+const L1012 = leaseSim.signLease(lu1012, { size: lu1012.size, climate: false, keen: true, kind: 'online' });
+assert.equal(L1012.rent, askBefore1011, 'Unrenovated Unit 1012 still signs at base asking rent ($' + askBefore1011 + '/mo)');
+assert(L1011.rent > L1012.rent, 'Refurbished unit actually leases for more per month than unrenovated peer');
+
+// Repeated finish-change protection (Classic -> Slate -> Sage): strictly zero bonus stacking
+const restyleInfo = renovationUnitInfo(cedar, u1011, 'slate');
+assert.equal(restyleInfo.kind, 'restyle', 'Switching finish on already-refurbished 100% unit is classified as restyle');
+assert.equal(restyleInfo.askUpside, 0, 'Restyle advertises $0 additional rent upside');
+assert.equal(restyleInfo.rentUpside, 0, 'Restyle advertises $0 additional market-value upside');
+for (const nextFinish of ['slate', 'sage']) {
+  const rCmd = renovationCommand(cedar, [u1011.id], nextFinish);
+  assert(rCmd && rCmd.cost === 120, 'Restyle to ' + nextFinish + ' is valid and costs $120');
+  assert(editLivingPlan(cedar, rCmd).ok);
+  const rq = livingPhaseQuote(cedar, 1);
+  assert(rq && rq.status === 'valid' && rq.stamp);
+  const rr = confirmLivingPhase(cedar, rq.stamp);
+  assert(rr.ok && rr.charged === 120, 'Restyle to ' + nextFinish + ' commits cleanly');
+  assert(rr.msg.includes('rent unchanged'), 'Restyle commit message explicitly states rent unchanged: ' + rr.msg);
+  assert.equal(u1011.livingFinish, nextFinish, 'Unit 1011 finish updated to ' + nextFinish);
+  assert.equal(Math.round(cedar.marketRent(u1011)), mktAfter, 'marketRent does NOT stack after restyle to ' + nextFinish);
+  assert.equal(cedar.askFor(u1011), askAfter1011, 'askFor does NOT stack after restyle to ' + nextFinish);
+  assert.equal(cedar.leaseChance(u1011, { size: u1011.size, climate: false, keen: false }), chanceAfter, 'leaseChance does NOT stack after restyle to ' + nextFinish);
+}
+const postRestyleLease = cedar.signLease(u1011, { size: u1011.size, climate: false, keen: true, kind: 'online' });
+assert.equal(postRestyleLease.rent, askAfter1011, 'Lease signed after Classic->Slate->Sage restyles still charges exact single-lift rent ($' + askAfter1011 + '/mo)');
+console.log('PASS Cedar Creek renovation: differentiation, reserve warning, no-op prevention, reconciled +4% ask/lease rent, zero restyle stacking, preserved 4h prep & save/load');
 
 // 5. UI and CSS guards for mobile sheet and selective renovation picker
 const uiSrc = fs.readFileSync(new URL('../../js/ui.js', import.meta.url), 'utf8');

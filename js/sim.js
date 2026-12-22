@@ -1767,13 +1767,13 @@ export class Sim {
     return Object.values(s.leases).filter((L) => {
       const u = s.objects[L.unit]; if (!u || productKey(u.size, u.env) !== key || L.status !== 'current' || L.rentNotice || (L.holdUntil && L.holdUntil > s.t)) return false;
       const since = Math.max(L.start != null ? (L.start - 1) * MIN_PER_DAY : -1e9, L.incT ?? -1e9);
-      return s.t - since >= 180 * MIN_PER_DAY && L.rent < this.upperAskOf(u, ask); // GP-11 D: an upstairs lease is capped at the upstairs asking rent
+      return s.t - since >= 180 * MIN_PER_DAY && L.rent < this.askFor(u); // GP-11 D + refurbishment: capped at unit asking rent
     });
   }
   rentReviewPreview(key, pct) {
     const ask = this.s.market.ask[key];
     if (!Number.isFinite(ask)) return { n: 0, delta: 0 };
-    const cap = (L) => this.upperAskOf(this.s.objects[L.unit], ask);
+    const cap = (L) => this.askFor(this.s.objects[L.unit]);
     const c = this.rentReviewCands(key).filter(L => Math.round(Math.min(Math.round(L.rent * (1 + pct)), cap(L))) > Math.round(L.rent));
     return { n: c.length, delta: c.reduce((a, L) => a + Math.min(Math.round(L.rent * (1 + pct)), cap(L)) - L.rent, 0) };
   }
@@ -1781,7 +1781,7 @@ export class Sim {
   act_rentReview(a) {
     const s = this.s, pct = clamp(Number(a.pct) || 0, 0.01, 0.15), ask = s.market.ask[a.key];
     if (!Number.isFinite(ask)) return { ok: false };
-    const cap = (L) => this.upperAskOf(s.objects[L.unit], ask);
+    const cap = (L) => this.askFor(s.objects[L.unit]);
     const c = this.rentReviewCands(a.key).filter(L => Math.round(Math.min(Math.round(L.rent * (1 + pct)), cap(L))) > Math.round(L.rent));
     if (!c.length) { this.emit('refuse'); return { ok: false, msg: 'No eligible tenants with a positive rent increase' }; }
     let delta = 0;
@@ -2615,7 +2615,7 @@ export class Sim {
     if (this.s.shop && !x.rx && (x.kind === 'moveout' || x.kind === 'bigaccess' || x.online)) retailTenantEvent(this, x, x.t); // A2 tenant shop trips
   }
   marketRent(u) { const M = MARKETS[this.s.market.id]; const base = M.rent[u.size] * (u.env === 'climate' ? M.climatePremium : 1) * this.rentIdx(); return u?.renovated ? base * 1.04 : base; }
-  askFor(u) { return this.upperAskOf(u, this.s.market.ask[productKey(u.size, u.env)]); } // GP-11 D: floor-sensitive asking rent
+  askFor(u) { const base = this.upperAskOf(u, this.s.market.ask[productKey(u.size, u.env)]); return u?.renovated ? Math.round(base * 1.04) : base; } // GP-11 D + single +4% refurbishment lift
   // GP-11 D hooks (one place each, so whole-state parent comparisons in tests can turn the change off)
   upperAskOf(u, ask) { return upperAsk(this.s, u, ask); }
   decisionHook(a) { return decisionBefore(this, a); } // GP-12B hook (one place, so whole-state parent comparisons can turn it off)

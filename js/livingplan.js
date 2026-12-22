@@ -70,6 +70,9 @@ export function renovationUnitInfo(sim, u, finish = 'classic') {
  const marketBefore = Math.round(sim.marketRent(u));
  const marketAfter = Math.round(sim.marketRent({ ...u, renovated: true, livingFinish: finish }));
  const rentUpside = Math.max(0, marketAfter - marketBefore);
+ const askBefore = sim.askFor(u);
+ const askAfter = sim.askFor({ ...u, renovated: true, livingFinish: finish });
+ const askUpside = Math.max(0, askAfter - askBefore);
  const mr = (sim.s.tasks || []).find(t => t.type === 'makeready' && t.obj === u.id);
  const prepHours = mr ? sim.taskHours(mr) : 0;
  let drivewayBlocked = false, drivewayCost = null, drivewayBuilding = false;
@@ -91,7 +94,7 @@ export function renovationUnitInfo(sim, u, finish = 'classic') {
  if (!drivewayBlocked && u.blocked) drivewayBlocked = true;
  const currentFinish = u.renovated && u.livingFinish ? (LIVING_FINISHES[u.livingFinish] || u.livingFinish) : null;
  const kind = condGain > 0 ? 'restore' : (u.renovated && u.livingFinish !== finish ? 'restyle' : 'refurbish');
- return { condBefore, condAfter, condGain, cost, marketBefore, marketAfter, rentUpside, prepHours, drivewayBlocked, drivewayCost, drivewayBuilding, currentFinish, kind };
+ return { condBefore, condAfter, condGain, cost, marketBefore, marketAfter, rentUpside, askBefore, askAfter, askUpside, prepHours, drivewayBlocked, drivewayCost, drivewayBuilding, currentFinish, kind };
 }
 export function renovationCommand(sim, unitIds, finish) {
  if (!livingEligible(sim) || !Array.isArray(unitIds) || !unitIds.length || !Object.hasOwn(LIVING_FINISHES, finish)) return null;
@@ -241,6 +244,7 @@ export function confirmLivingPhase(sim,stamp,limit=1){
     if (u?.type === 'unit') {
      const condBefore = Math.round((u.cond ?? 0.75) * 100);
      const marketBefore = Math.round(sim.marketRent(u));
+     const askBefore = sim.askFor(u);
      u.livingArea = a.name || 'Design';
      u.livingFinish = fresh.command.finish;
      u.renovated = true;
@@ -248,7 +252,8 @@ export function confirmLivingPhase(sim,stamp,limit=1){
      if (u.missing) u.missing = u.missing.filter(m => !/wear|condition|clean/i.test(m));
      const condAfter = Math.round((u.cond ?? 1) * 100);
      const marketAfter = Math.round(sim.marketRent(u));
-     details.push({ id: u.id, num: u.num ?? u.id, condBefore, condAfter, marketBefore, marketAfter });
+     const askAfter = sim.askFor(u);
+     details.push({ id: u.id, num: u.num ?? u.id, condBefore, condAfter, marketBefore, marketAfter, askBefore, askAfter });
     }
    }
    sim.s.structV = (sim.s.structV || 0) + 1;
@@ -278,7 +283,11 @@ export function confirmLivingPhase(sim,stamp,limit=1){
   const lastReno = a.orders[a.orders.length - 1]?.summary;
   if (lastReno?.units?.length === 1) {
    const u0 = lastReno.units[0];
-   okMsg = 'Refurbished Unit '+u0.num+' ('+lastReno.finishName+' finish · $'+u0.marketBefore+' → $'+u0.marketAfter+'/mo)';
+   okMsg = u0.askAfter > u0.askBefore
+    ? 'Refurbished Unit '+u0.num+' ('+lastReno.finishName+' finish · $'+u0.askBefore+' → $'+u0.askAfter+'/mo rent)'
+    : (u0.condAfter > u0.condBefore
+      ? 'Restored Unit '+u0.num+' ('+lastReno.finishName+' finish · '+u0.condBefore+'% → '+u0.condAfter+'% cond)'
+      : 'Restyled Unit '+u0.num+' ('+lastReno.finishName+' finish · rent unchanged at $'+u0.askAfter+'/mo)');
   } else if (lastReno?.units?.length > 1) {
    okMsg = 'Refurbished '+lastReno.units.length+' units ('+lastReno.finishName+' finish)';
   }
