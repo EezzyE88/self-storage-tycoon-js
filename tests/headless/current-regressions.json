@@ -60,6 +60,17 @@
         "evidence": "Art of Craftsmanship: original black fencing preserved, architectural curbing/corridors/rain streaks, simulation-driven animation, synchronized audio cues & mute safety, phone-first pulse clearance, zero economy drift."
       },
       {
+        "id": "tatelier",
+        "command": [
+          "@node",
+          "tests/headless/tatelier.mjs"
+        ],
+        "completion": "ALL 5 ATELIER CHECKS PASSED",
+        "minimum_pass_lines": 5,
+        "timeout": 60,
+        "evidence": "The Atelier: presentation-only imports, original black fence untouched, sculpted people with planted feet and hands on loads, street-level camera line of sight and overhead restore, motion-tied sound, unchanged simulation. CPU only; no rendered or device claim."
+      },
+      {
         "id": "tenterprise",
         "command": [
           "@node",

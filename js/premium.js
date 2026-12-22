@@ -19,6 +19,8 @@ import { makeSurfaces, fbm } from './premiumtex.js';
 import { PremiumVehicles } from './premiumassets.js';
 
 export const HIDDEN_LAYER = 1;
+// A presentation built on this one may register here before install (js/atelier.js). Unregistered, this file is the look.
+export const STYLE = { Presentation: null };
 const hideMesh = (o) => o.traverse((c) => c.layers.set(HIDDEN_LAYER));
 const hash = (n) => { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -471,15 +473,16 @@ export class PremiumPresentation {
             // A darker split-face base course on the outside face, where rain splash and wheels mark the wall.
             const t = nx ? w : d, ox = x + nx * (t / 2 + 0.004), oz = z + nz * (t / 2 + 0.004);
             B('block').set({ tint: tint.map((c) => c * 0.82), base, aoH: 0.12, aoMin: 0.7 }).box(ox, base + 0.065, oz, nx ? 0.012 : w, 0.13, nz ? 0.012 : d, 0.004);
+            const skinned=!!this.refined && o.access!=='interior';
             if(!sill && h>.69 && (nx||nz)){
               const span=nx?d:w;
               const rail=(at,dy,l,b,out,depth,tint,mat='paint')=>{
                 B(mat).set({tint,base}).box(ox+nx*out+nz*at,base+dy,oz+nz*out+nx*at,nx?depth:l,b,nz?depth:l,0);
               };
               const trim=this.palette(o.f||0);
-              rail(0,.23,span,.28,.007,.016,trim);
+              if(!skinned){rail(0,.23,span,.28,.007,.016,trim);
               rail(0,.39,span,.041,.018,.03,[.86,.47,.14]);
-              rail(0,h-.112,span,.087,.025,.055,trim);
+              rail(0,h-.112,span,.087,.025,.055,trim);}
               if(office && span>.4){
                 // Inset panelling and framed abstract landscape inside the lobby.
                 const inside=-t-.012;
@@ -495,7 +498,7 @@ export class PremiumPresentation {
                 }
               }
               // Timber rainscreen pilasters, blue-grey transoms and raised sills.
-              if(span>.76 && h>.94 && !office && (o.dir?.[0]!==nx||o.dir?.[1]!==nz)){
+              if(!skinned && span>.76 && h>.94 && !office && (o.dir?.[0]!==nx||o.dir?.[1]!==nz)){
                 const count=Math.ceil(span/1.45);
                 for(let j=0;j<count;j++){
                   const width=span/count, u=(j+.5)*width-span/2;
@@ -728,16 +731,25 @@ export class PremiumPresentation {
   }
   // Roll-up doors: one instanced draw for every slat on the property, following the classic door's opening, and one
   // for the bottom bars.
-  buildDoorSlats() {
-    const { list, total } = this.doorList(); if (!total) return;
-    this.slats = new THREE.InstancedMesh(this.slatGeo, this.m.slat, total); this.slats.castShadow = true; this.slats.receiveShadow = true; this.slats.frustumCulled = false;
-    this.slats.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const barGeo = new Builder(true).box(0, 0, 0, 1, 0.035, 0.03, 0.006)
+  slatColor(c,enamel,j,D,t,band) {
+    c.copy(enamel).multiplyScalar(.68+.36*Math.sin(t*Math.PI));
+    if(j===3 || j===D.n-2)c.fromArray(this.palette(D.f));
+    if(j===1)c.setHex(0x294455);
+    if(j===2)c.setHex(band);
+  }
+  barGeometry() {
+    return new Builder(true).box(0, 0, 0, 1, 0.035, 0.03, 0.006)
       .box(-0.075,0.06,0.036,0.025,0.1,0.06,0)
       .box(0.075,0.06,0.036,0.025,0.1,0.06,0)
       .box(0,0.105,0.064,0.182,0.021,0.025,0.004)
       .box(0.365,0.32,0.04,0.19,0.081,0.016,0)
-      .box(0.405,0.32,0.065,0.15,0.032,0.047,0.006).geometry(); barGeo.deleteAttribute('color');
+      .box(0.405,0.32,0.065,0.15,0.032,0.047,0.006).geometry();
+  }
+  buildDoorSlats() {
+    const { list, total } = this.doorList(); if (!total) return;
+    this.slats = new THREE.InstancedMesh(this.slatGeo, this.m.slat, total); this.slats.castShadow = true; this.slats.receiveShadow = true; this.slats.frustumCulled = false;
+    this.slats.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const barGeo = this.barGeometry(); barGeo.deleteAttribute('color');
     this.bars = new THREE.InstancedMesh(barGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.6 }), list.length); this.bars.frustumCulled = false; this.bars.castShadow = true;
     this.group.add(this.slats, this.bars); this.doors = list; this.syncDoors(true);
   }
@@ -829,10 +841,7 @@ export class PremiumPresentation {
         for (let j = 0; j < D.n; j++) {
           // Edge occlusion below the hood and a double enamel racing stripe.
           const t=j/D.n;
-          c.copy(enamel).multiplyScalar(.68+.36*Math.sin(t*Math.PI));
-          if(j===3 || j===D.n-2)c.fromArray(this.palette(D.f));
-          if(j===1)c.setHex(0x294455);
-          if(j===2)c.setHex(band);
+          this.slatColor(c,enamel,j,D,t,band);
           this.slats.setColorAt(D.start+j,c);
         } this.bars.setColorAt(index, this.starterFront && o.id===R.sim.s.unitRoles.mapleTurnover ?
         new THREE.Color(0xc4cbd0) : c.clone().multiplyScalar(0.7)); dirtyC = true; }
@@ -1462,7 +1471,7 @@ export class PremiumPresentation {
       if(!near && lane?.length && x===lane[0].x+lane.length+1 && y>lane[0].y &&
           y<=lane[0].y+5 && hash(x,y,6)>.24)near=true;
       if (!near && !(lane?.length && x===lane[0].x+lane.length && y>lane[0].y && y<=lane[0].y+5)) continue;
-      beds.push([x, y]); M.set({ tint: [0.36, 0.26, 0.19], base: 0, aoMin: 0.9 }).box(x + 0.5, 0.012, y + 0.5, 1, 0.024, 1, 0);
+      beds.push([x, y]); if (!this.refined) M.set({ tint: [0.36, 0.26, 0.19], base: 0, aoMin: 0.9 }).box(x + 0.5, 0.012, y + 0.5, 1, 0.024, 1, 0);
     }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (at(x, y) !== G.PARKING) continue;
@@ -1500,6 +1509,7 @@ export class PremiumPresentation {
       const mesh = new THREE.InstancedMesh(bg, bm, bol.length), m4 = new THREE.Matrix4();
       bol.forEach(([bx, bz], i) => mesh.setMatrixAt(i, m4.makeTranslation(bx, 0, bz))); mesh.castShadow = true; g.add(mesh);
     }
+    if (this.refined) { this.plantBeds(beds, g, at, hash); beds.length = 0; }
     // Edged beds on unused lawn only. Low keeps a small evergreen mass
     // and the parking/entrance details without alpha-tested leaf sprays.
     for(const [x,y] of beds){
@@ -2169,7 +2179,7 @@ export class PremiumPresentation {
     if (!F.empty()) { const m = new THREE.Mesh(F.geometry(), this.m.fabric); m.receiveShadow = true; g.add(m); }
     if (!L.empty()) { const m = new THREE.Mesh(L.geometry(), this.m.lamp); g.add(m); }
     if (bushSpots.length && this.shrubGeo) {
-      const m = new THREE.InstancedMesh(this.shrubGeo, this.m.paint, bushSpots.length);
+      const m = new THREE.InstancedMesh(this.shrubGeo, this.topiaryMat ||= new THREE.MeshLambertMaterial({ alphaTest: 0.49, map: this.leaves }), bushSpots.length);
       const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
       const c = new THREE.Color(0x3f7a44);
       bushSpots.forEach(([x, y, z, k], i) => { m.setMatrixAt(i, mtx.compose(v.set(x, y, z), q, sc.set(k, k * 1.15, k))); m.setColorAt(i, c); });
@@ -2320,7 +2330,7 @@ export class PremiumPresentation {
   // Soft contact occlusion painted under every building, wall run and planter (an ambient-occlusion map on the plan).
   buildGroundAO() {
     const R = this.r, s = R.sim.s, K = 8, c = (this.aoCanvas ||= document.createElement('canvas'));
-    if (c.width !== s.W * K || c.height !== s.H * K) { c.width = s.W * K; c.height = s.H * K; }
+    if (c.width !== s.W * K || c.height !== s.H * K) { c.width = s.W * K; c.height = s.H * K; this.aoTex?.dispose(); } // a resized canvas needs a new GPU texture, or the last property's shadows stay
     const g = c.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     const blot = (x, y, w, h, blur, a) => { g.save(); g.shadowColor = `rgba(0,0,0,${a})`; g.shadowBlur = blur; g.shadowOffsetX = 10000; g.fillStyle = '#000'; g.fillRect(x * K - 10000, y * K, w * K, h * K); g.restore(); };
     for (const o of Object.values(s.objects)) {
@@ -2479,12 +2489,12 @@ const LENS_FOV = 30; // degrees: a long lens keeps the plan readable while build
 const ROLE_VESTS = new Set([0x1f3a5f, 0x2f8f5b, 0xd9772b, 0x6a4fa0]); // owner, porter, tech, clerk (render.js person vests)
 export function installPremium(R) {
   if (R.premium) return R.premium;
-  const P = new PremiumPresentation(R); R.premium = P;
+  const P = new (STYLE.Presentation || PremiumPresentation)(R); R.premium = P;
   const wrap = (name, after) => { const orig = R[name]; R[name] = function (...a) { const out = orig.apply(this, a); if (this.premium) after.call(this, out, ...a); return out; }; R['_classic_' + name] = orig; };
   wrap('rebuildStatic', function () { this.premium.rebuild(); });
   wrap('updateSky', function (out, dt) { this.premium.look.grade(dt || 0); });
   wrap('updateAnim', function (out, dt) { this.premium.afterAnim(dt || 0); });
-  wrap('updateDynamic',function(out,dt){ this.premium.clearLens(); this.premium.vehicles.yard.update(this,!!this.sim.s.tenantExperience||this.premium.starterFront,dt); });
+  wrap('updateDynamic',function(out,dt){ this.premium.clearLens(); this.premium.vehicles.yard.update(this,!!this.sim.s.tenantExperience||this.premium.starterFront||!!this.premium.fullCast,dt); });
   wrap('updateCamera', function () { this.premium.lens(); });
   // The lens foreshortens the near edge, so one linear fit can overshoot it: refine twice (same rules, same rect).
   const fit = R.fitProperty; R.fitProperty = function (...a) {

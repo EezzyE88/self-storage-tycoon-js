@@ -424,8 +424,14 @@ body.photo-mode #celebrate { display: none; }
 .fc-meta b { color: var(--ink); font-weight: 700; margin-left: 3px; }
 .fc-meta .bar { display: inline-block; vertical-align: middle; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin-left: 6px; overflow: hidden; } .fc-meta .bar i { display: block; height: 100%; background: var(--green); }
 .fc-go { margin-left: auto; height: 32px; padding: 0 12px; border-radius: 9px; background: var(--ink); color: var(--yellow); font-weight: 700; font-size: 12px; }
-@media (max-width: 560px) { #followCard { top: calc(62px + var(--safe-t)); bottom: auto; left: 8px; width: calc(100vw - 72px - var(--safe-r)); padding: 10px 12px; } .fc-story { display: none; } }
+@media (max-width: 560px) { #followCard { top: auto; bottom: calc(var(--tabs-h) + 14px + var(--safe-b)); left: 8px; width: calc(100vw - 16px); padding: 10px 12px; } .fc-story { display: none; } }
 body.photo-mode #followCard, body.attract #followCard { display: none; }
+.fc-street { margin-top: 8px; width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 11px; background: var(--ink); color: var(--yellow); font-weight: 700; font-size: 14px; }
+.fc-street svg { width: 19px; height: 19px; } .fc-street[aria-pressed="true"] { background: var(--paper2); color: var(--ink); }
+body.streetview #followCard { top: auto; bottom: calc(var(--tabs-h) + 14px + var(--safe-b)); left: 8px; width: calc(100vw - 16px); max-width: 420px; padding: 10px 12px; background: rgba(246,243,236,0.94); }
+body.streetview .fc-meta, body.streetview .fc-story { display: none; }
+body.streetview #ui .feed, body.streetview #propPulse, body.streetview #tut, body.streetview .viewmore, body.streetview .viewextra, body.streetview #coach { display: none !important; }
+body.streetview #pins, body.streetview #bubbles, body.streetview #pops, body.streetview #hubWalkBtn { display: none !important; }
 body.following #ui .feed { opacity: 0.35; }
 
 /* cinematic tour chip */

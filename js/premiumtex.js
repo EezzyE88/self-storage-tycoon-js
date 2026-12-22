@@ -16,7 +16,7 @@ export function fbm(x, y, p, s, oct = 4) { let v = 0, amp = 0.5, f = 1, n = 0; f
 
 // Build {map, normal, rough?} from per-pixel functions on an N x N tile. height(u,v) -> 0..1 (u,v in pixels),
 // color(u,v,h) -> [r,g,b] 0..255. strength scales the normal relief.
-function surface(N, height, color, strength = 2.5, rough = null) {
+export function surface(N, height, color, strength = 2.5, rough = null) {
   const H = new Float32Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = height(x, y);
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };

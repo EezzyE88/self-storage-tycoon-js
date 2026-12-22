@@ -106,6 +106,7 @@ export function installShowcase(game) {
     if (sc.mode === 'follow') {
       const f = sc.follow, p = trackPos(f.ag, f.veh);
       if (!p) { if (!f.goneAt) { f.goneAt = performance.now(); renderFollow(true); } if (performance.now() - f.goneAt > 2600) stopFollow(); return; }
+      if (sc.street?.on) { sc.street.update(dt, p, f.ag); return; }
       const k = 1 - Math.exp(-dt * 3.5); c.x = lerp(c.x, p.x, k); c.z = lerp(c.z, p.z + (p.y || 0) * 0.0, k);
       rend.zoom = lerp(rend.zoom, f.zoom, 1 - Math.exp(-dt * 1.6));
       rend.updateCamera(); return;
@@ -180,17 +181,19 @@ export function installShowcase(game) {
     const a = target.ag != null ? game.sim.s.agents.find((x) => x.id === target.ag) : null;
     sc.follow = { ...target, zoom: Math.max(rend.zoom, 2.6), since: performance.now() };
     if (a) sc.follow.nm = nameFor(a);
-    sc.mode = 'follow'; ui.select(null); game.audio.play('click'); renderFollow(true);
+    sc.mode = 'follow'; ui.select(null); game.audio.play('click'); if (sc.streetPref) sc.street?.start(); renderFollow(true);
   }
-  function stopFollow(silent) { if (sc.mode !== 'follow') return; sc.mode = null; sc.follow = null; $('followCard').hidden = true; body.classList.remove('following'); if (!silent) game.audio.play('click'); }
+  function stopFollow(silent) { if (sc.mode !== 'follow') return; sc.street?.stop(); sc.mode = null; sc.follow = null; $('followCard').hidden = true; body.classList.remove('following'); if (!silent) game.audio.play('click'); }
   sc.stopFollow = stopFollow;
-  let lastCard = 0;
+  sc.renderFollow = renderFollow;
+  let lastCard = 0, cardHtml = '', cardHeld = 0; // the card is rewritten only when it changes, and never under a finger, so no tap loses its button
+  const setCard = (el, html) => { if (html !== cardHtml || !el.firstChild) { cardHtml = html; el.innerHTML = html; } };
   function renderFollow(force) {
     const el = $('followCard'); const f = sc.follow; if (!f) { el.hidden = true; return; }
-    const now = performance.now(); if (!force && now - lastCard < 250) return; lastCard = now;
+    const now = performance.now(); if (!force && (now - lastCard < 250 || now < cardHeld)) return; lastCard = now;
     const s = game.sim.s, a = f.ag != null && s.agents.find((x) => x.id === f.ag);
     body.classList.add('following');
-    if (!a) { el.hidden = false; el.innerHTML = `<div class="fc-top"><span class="fc-av">${IC.eye}</span><div class="fc-nm"><b>${esc(f.nm ? f.nm.name : 'Visitor')}</b><small>Has left the property</small></div><button class="fc-x" data-f="stop" aria-label="Stop following">${IC.x}</button></div>`; return; }
+    if (!a) { el.hidden = false; setCard(el, `<div class="fc-top"><span class="fc-av">${IC.eye}</span><div class="fc-nm"><b>${esc(f.nm ? f.nm.name : 'Visitor')}</b><small>Has left the property</small></div><button class="fc-x" data-f="stop" aria-label="Stop following">${IC.x}</button></div>`); return; }
     const nm = nameFor(a), tn = a.tenant && s.tenants[a.tenant];
     const th = [...s.thoughts].reverse().find((t) => t.ag === a.id && s.t - t.t < 180);
     const mood = tn ? tn.sat : null, moodTxt = mood == null ? '' : mood > 0.78 ? 'Happy' : mood > 0.6 ? 'Content' : mood > 0.45 ? 'Mixed' : 'Unhappy';
@@ -199,15 +202,18 @@ export function installShowcase(game) {
     const u = a.unit && s.objects[a.unit];
     const initials = nm.name.split(' ').map((w) => w[0]).join('').slice(0, 2);
     el.hidden = false;
-    el.innerHTML = `<div class="fc-top"><span class="fc-av ${a.kind === 'staff' ? 'staff ' + a.role : ''}">${esc(initials)}</span><div class="fc-nm"><b>${esc(nm.name)}</b><small>${esc(nm.role)}${u ? ' · ' + esc(u.name) : ''}</small></div><button class="fc-x" data-f="stop" aria-label="Stop following">${IC.x}</button></div>
+    setCard(el, `<div class="fc-top"><span class="fc-av ${a.kind === 'staff' ? 'staff ' + a.role : ''}">${esc(initials)}</span><div class="fc-nm"><b>${esc(nm.name)}</b><small>${esc(nm.role)}${u ? ' · ' + esc(u.name) : ''}</small></div><button class="fc-x" data-f="stop" aria-label="Stop following">${IC.x}</button></div>
+      ${sc.street ? `<button class="fc-street" data-f="street" aria-pressed="${sc.street.on}">${IC.eye}<span>${sc.street.on ? 'Back to overhead' : 'Walk with them'}</span></button>` : ''}
       <div class="fc-act"><i class="dot"></i>${esc(activity(a))}</div>
       <p class="fc-story">${esc(story(a))}</p>
       ${th ? `<div class="fc-th ${th.kind}">\u201c${esc(th.text)}\u201d</div>` : ''}
-      <div class="fc-meta">${mood != null ? `<span>Mood <b>${moodTxt}</b><i class="bar"><i style="width:${Math.round(mood * 100)}%"></i></i></span>` : ''}${L ? `<span>Rent <b>${money(L.rent)}/mo</b></span>` : ''}${since != null && a.vt !== 'movein' ? `<span>Tenant <b>${since ? since + ' d' : 'new'}</b></span>` : ''}${u ? `<button class="fc-go" data-f="unit" data-id="${u.id}">Open unit</button>` : ''}</div>`;
+      <div class="fc-meta">${mood != null ? `<span>Mood <b>${moodTxt}</b><i class="bar"><i style="width:${Math.round(mood * 100)}%"></i></i></span>` : ''}${L ? `<span>Rent <b>${money(L.rent)}/mo</b></span>` : ''}${since != null && a.vt !== 'movein' ? `<span>Tenant <b>${since ? since + ' d' : 'new'}</b></span>` : ''}${u ? `<button class="fc-go" data-f="unit" data-id="${u.id}">Open unit</button>` : ''}</div>`);
   }
-  $('followCard').addEventListener('click', (e) => {
+  $('followCard').addEventListener('pointerdown', () => { cardHeld = performance.now() + 1500; });
+  $('followCard').addEventListener('click', (e) => { cardHeld = 0;
     const b = e.target.closest('[data-f]'); if (!b) return; e.stopPropagation();
     if (b.dataset.f === 'stop') stopFollow();
+    else if (b.dataset.f === 'street') { game.audio.play('tab'); sc.toggleStreet(!sc.street.on); }
     else if (b.dataset.f === 'unit') { const id = +b.dataset.id; stopFollow(true); ui.select(id, true); }
   });
   function pickMover(x, y) { // nearest visible person or car to a screen point
@@ -229,11 +235,12 @@ export function installShowcase(game) {
 
   // ---------------------------------------------------------------- input hooks
   const origPan = rend.pan.bind(rend);
-  rend.pan = (dx, dy) => { if (sc.internal) return origPan(dx, dy); if (sc.mode === 'tour') stopTour(); else if (sc.mode === 'follow') stopFollow(true); origPan(dx, dy); };
+  rend.pan = (dx, dy) => { if (sc.internal) return origPan(dx, dy); if (sc.street?.on) { sc.street.drag(dx, dy); return; } if (sc.mode === 'tour') stopTour(); else if (sc.mode === 'follow') stopFollow(true); origPan(dx, dy); };
   const origTap = ui.tapMap.bind(ui);
   ui.tapMap = (cell, x, y) => {
     if (sc.photo) { if (y != null) { post.focus = 1 - y / (rend.canvas.clientHeight || 1); reticle(x, y); renderPhotoBar(); } return; }
     if (sc.mode === 'tour') { stopTour(); return; }
+    if (sc.street?.on) return; // drag looks around; the card leaves
     if (x != null && !ui.tool) { const m = pickMover(x, y); if (m) { startFollow(m); return; } }
     if (sc.mode === 'follow') stopFollow(true);
     origTap(cell, x, y);

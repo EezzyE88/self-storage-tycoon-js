@@ -349,7 +349,7 @@ class Yard {
       nearPeople.get(key).push(a);
     }
     const show = (kind,a,m,owner) => {
-      if (!m?.visible || m.userData.lensHidden || m.userData.umb?.visible || m.userData.inspection) return;
+      if (!m?.visible || m.userData.lensHidden || (m.userData.umb?.visible && !this.umbrellas) || (m.userData.inspection && !this.castAll)) return;
       const key = kind+a.id;
       let r = this.live.get(key);
       if (r && r.entity!==a) { r.root.removeFromParent(); r=null; }
@@ -452,7 +452,7 @@ class Yard {
         if(r.loaded&&!r.box.visible&&!a.cart&&r.lastState==='atunit'&&!a.failed)sound='setdown';
         else if(r.lastState==='walk' && a.st==='atunit' && a.carry)sound=r.returning?'return':'arrival';
         else if ((sweep||repair)&&pulse!==r.pulse) sound=job.type==='lockout'?'key':repair?'tool':'brush';
-        else if (Math.floor(old/.29)!==Math.floor(r.travel/.29)) sound=a.cart?'caster':a.f||R.sim.D.shellAt[Math.floor(a.y)*s.W+Math.floor(a.x)]?'slab':'sole';
+        else if (r.cast ? false : Math.floor(old/.29)!==Math.floor(r.travel/.29)) sound=a.cart?'caster':a.f||R.sim.D.shellAt[Math.floor(a.y)*s.W+Math.floor(a.x)]?'slab':'sole';
         r.lastState=a.st;r.loaded=r.box.visible;r.pulse=pulse;
       } else {
         if (owner) {
@@ -471,7 +471,7 @@ class Yard {
     if (enabled) {
       // Enlarge the near zone only while viewing at working distance.
       // Hysteresis avoids repeatedly rebuilding a rig at the boundary.
-      const near=R.quality===0?(R.fpCam?5:R.zoom>2?6:3.8):R.quality===1?10:18;
+      const near=this.castAll?([14,26,48][R.quality]||26):R.quality===0?(R.fpCam?5:R.zoom>2?6:3.8):R.quality===1?10:18;
       for (const a of s.agents) {
         const m=R.pool.ppl.get(a.id);
         // Far agents keep the native lightweight model and role cues.

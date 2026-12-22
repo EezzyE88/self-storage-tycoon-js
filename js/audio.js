@@ -160,6 +160,7 @@ export class Audio {
       repair:900, work:1800, kaching:700, attention:2200, milestone:2200, flourish:2200, shutter:600,
       latch:250, dumpster:600, step:0, clink:120, vehArrive:2400, elev:2200};
     if (!(k in cooldown) || !this.throttle(k, cooldown[k])) return;
+    if (this.foley?.covers(k)) { this.lastCue = k; if (this.captions && this.onCaption && SOUND_CAPTIONS[k]) { try { this.onCaption(SOUND_CAPTIONS[k]); } catch (_) {} } return; } // heard from the motion itself (js/foley.js)
     if (['gate','keypad','rollup','cart','chime','work','vehArrive','elev'].includes(k) && !this.throttle('property', 350)) return;
     if (['rent','lease','complete','repair','milestone','flourish'].includes(k) && !this.throttle('success', 300)) return;
     this.lastCue = k; this.cueCount++;

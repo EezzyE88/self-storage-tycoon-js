@@ -1028,6 +1028,7 @@ export class Renderer {
     }
   }
   buildStatusMarks() {
+    if (!this.statusSlots) return; // walking in before the first scene build has nothing to mark yet
     const capacity=new Map();for(const slot of this.statusSlots)capacity.set(slot.f,(capacity.get(slot.f)||0)+1);
     for(const [f,n]of capacity)for(const state of Object.keys(UNIT_STATUS)){
       const mesh=new THREE.InstancedMesh(this.geo.plane,this.statusMarks[state],n);mesh.count=0;mesh.castShadow=false;mesh.receiveShadow=false;mesh.frustumCulled=false;
@@ -1830,7 +1831,7 @@ export class Renderer {
     const sim = this.sim, s = sim.s;
     this.updateStatusMarks();
     if(this.shopView)this.shopView.update();
-    if(this.openHouse){if(this.fpCam&&this.fpFullWalls){const c=this.center,cx=c.x,cz=c.z;c.x=this.camera.position.x;c.z=this.camera.position.z;this.openHouse.update();c.x=cx;c.z=cz;}else this.openHouse.update();} // MG-HUB-2: a zero facing vector cuts no walls while turning over a unit in first person
+    if(this.openHouse){if(this.fpCam&&(this.fpFullWalls||this.premium?.refined)){const c=this.center,cx=c.x,cz=c.z;c.x=this.camera.position.x;c.z=this.camera.position.z;this.openHouse.update();c.x=cx;c.z=cz;}else this.openHouse.update();} // MG-HUB-2: a zero facing vector cuts no walls while turning over a unit in first person
     this.fpToolbox(); // VA-01
     if(this.shopView)this.shopView.syncFitout();
     for (const A of this.anim) {
@@ -1847,9 +1848,9 @@ export class Renderer {
         case 'comeback': { A.mesh.material = this.comebackFinish(o,A.target); break; }
         case 'rescueRoof': { A.mesh.material=this.comebackFinish(o,A.target)===this.mat.comebackWorn?this.mat.rescueRoofTurn:this.mat.roof;break; }
         case 'unitStatus': { A.mesh.material=this.statusMaterials[unitStatus(o)]; break; }
-        case 'rollup': { A.mesh.material = this.doorFinish(o); const activeAgent = s.agents && s.agents.some(a => a.unit === o.id && (a.st === 'atunit' || a.st === 'work')); const tgt = o.doorOpen || activeAgent || (this.fpOpen && this.fpCam && this.fpOpen.has(o.id)) ? 0.12 : o.rd && o.rd.jam ? 0.8 : 1; const cur = A.mesh.scale.y / (A.H * 0.74); const n = cur + (tgt - cur) * Math.min(1, dt * 5.5); A.mesh.scale.y = A.H * 0.74 * n; A.mesh.position.y = (o.f || 0) * FLOOR_H + A.H * 0.74 - A.H * 0.74 * n / 2; break; }
+        case 'rollup': { A.mesh.material = this.doorFinish(o); const activeAgent = s.agents && s.agents.some(a => a.unit === o.id && (a.st === 'atunit' || a.st === 'work')); const tgt = o.doorOpen || activeAgent || (this.fpOpen && this.fpCam && this.fpOpen.has(o.id)) ? 0.12 : o.rd && o.rd.jam ? 0.8 : 1; const cur = A.mesh.scale.y / (A.H * 0.74), gap = tgt - cur, want = Math.sign(gap) * Math.min(1.25, Math.sqrt(6 * Math.abs(gap)) + 0.02); /* counterbalanced curtain: gathers speed, eases onto its stop */ A.v = (A.v || 0) + Math.max(-7 * dt, Math.min(7 * dt, want - (A.v || 0))); let n = cur + A.v * dt; if (Math.abs(gap) < 0.002 || (tgt - n) * gap <= 0 || dt > 0.5) { n = tgt; A.v = 0; } A.mesh.scale.y = A.H * 0.74 * n; A.mesh.position.y = (o.f || 0) * FLOOR_H + A.H * 0.74 - A.H * 0.74 * n / 2; break; }
         case 'secureGate': { A.mesh.position[A.position] = A.origin + o.open[A.panel] * A.travel; break; }
-        case 'gate': { A.mesh.position.x = A.x0 - (o.open || 0) * A.travel; break; }
+        case 'gate': { const op = o.open || 0; A.cur = A.cur == null || dt > 0.5 || !s.speed ? op : A.cur + (op - A.cur) * Math.min(1, dt * 9); if (Math.abs(op - A.cur) < 0.002) A.cur = op; A.mesh.position.x = A.x0 - A.cur * A.travel; break; }
         case 'officeOpen': { const h=sim.hour,on=s.open!==false&&h>=OFFICE_HOURS[0]&&h<OFFICE_HOURS[1];const map=this.tx.openSign[on?1:0];if(A.mesh.material.map!==map){A.mesh.material.map=map;A.mesh.material.needsUpdate=true;}
           const g=on?Math.min(1,night*1.4)*.55:0;A.glow.material.opacity=g;A.glow.visible=g>.01&&this.view==='ext';A.mesh.visible=this.view==='ext'||this.view===0;break; }
         case 'keypadLed': { A.mesh.material = o.cond < 0.2 ? this.mat.cartDmg : this.mat.yellow; break; }

@@ -21,6 +21,9 @@ import { installTutorial } from './tutorial.js';
 import { PerformanceStats } from './performance.js';
 import { readPrefs } from './presentprefs.js';
 import { installPremium } from './premium.js';
+import { Foley } from './foley.js';
+import './atelier.js';
+import { installStreet } from './streetcam.js';
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
@@ -564,6 +567,8 @@ game.goalOffer = () => companyGoalLevelOffer(game.company);
 game.ui = new UI(game);
 game.attach(game.sim, 'maple');
 installShowcase(game);
+installStreet(game); // street-level follow (js/streetcam.js)
+game.foley = new Foley(game.audio, game.rend, () => game.sim); // sound follows the drawn motion (js/foley.js)
 game.designer = new Designer(game);
 window.__game = game;
 
@@ -741,6 +746,7 @@ function tick(now) {
   const wx = game.rend.wxKind || (s.weather === 'rain' ? 'rain' : 'clear'), audible = (s.speed > 0 || walking) && !game.ui.modalOpen();
   const raining = wx === 'rain' || wx === 'storm', weatherPlaying = raining && audible, storming = wx === 'storm' && audible;
   game.audio.update({ night, rain: weatherPlaying ? (wx === 'storm' ? 1.5 : 1) : 0, wind: audible && (wx === 'wind' || wx === 'storm') ? 1 : 0, hvac: game.sim.objs('hvac').filter((h) => game.sim.works(h)).length, speed: s.speed, mode: amode, inside });
+  game.foley?.update(rdt, { speed: s.speed || 1, inside, live: !game.ui.modalOpen() && !game.ui.title });
   const yardCue = game.rend.premium?.vehicles?.yard?.sound;
   if (yardCue && audible && s.speed>0 && !inside) game.audio.yardSound(yardCue);
   if (audible && s.speed > 0 && !game.ui.title) {
@@ -748,7 +754,7 @@ function tick(now) {
     if (s.vehicles.length === 0) vIds.clear();
     else for (const v of s.vehicles) if (!vIds.has(v.id)) { vIds.add(v.id); if (vIds.size > 1 || s.t > 480) game.audio.play('vehArrive'); }
     const ePos = game._seenElev ||= new Map();
-    for (const el of game.sim.objs('elev')) {
+    for (const el of game.sim.objs('elevator')) {
       const prev = ePos.get(el.id);
       if (prev != null && Math.abs((el.pos || 0) - prev) >= 0.45) game.audio.play('elev');
       ePos.set(el.id, el.pos || 0);
