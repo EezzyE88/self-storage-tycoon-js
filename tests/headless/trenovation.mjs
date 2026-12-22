@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {catalogueStarter} from '../../js/fo1catalogue.js';
 import {Sim} from '../../js/sim.js';
-import {livingBook, renovationCommand, renovationUnitCost, renovationEligibleUnits, renovationCompletedUnits, renovationUnitInfo, editLivingPlan, livingPhaseQuote, confirmLivingPhase, projectLiving} from '../../js/livingplan.js';
+import {livingBook, renovationCommand, renovationUnitCost, renovationEligibleUnits, renovationCompletedUnits, renovationUnitInfo, renovationProjection, renovationFollowUp, editLivingPlan, livingPhaseQuote, confirmLivingPhase, projectLiving} from '../../js/livingplan.js';
 import {makeCedarCreek} from '../../js/scenarios.js';
 import {comebackProgress} from '../../js/comeback.js';
 
@@ -245,6 +245,59 @@ const postRestyleLease = cedar.signLease(u1011, { size: u1011.size, climate: fal
 assert.equal(postRestyleLease.rent, askAfter1011, 'Lease signed after Classic->Slate->Sage restyles still charges exact single-lift rent ($' + askAfter1011 + '/mo)');
 console.log('PASS Cedar Creek renovation: differentiation, reserve warning, no-op prevention, reconciled +4% ask/lease rent, zero restyle stacking, preserved 4h prep & save/load');
 
+// 4b. Exact investment projections and natural operational follow-up (A Place of Their Own UX refinement)
+{
+  const c2 = makeCedarCreek();
+  livingBook(c2, true);
+  const el = renovationEligibleUnits(c2, 'classic');
+  const u1 = el.find(u => String(u.num) === '1011');
+  const u2 = el.find(u => String(u.num) === '1012');
+  assert(u1 && u2, 'Cedar Creek units 1011 and 1012 exist');
+  const p1 = renovationProjection(c2, [u1.id], 'classic');
+  assert.equal(p1.count, 1);
+  assert.equal(p1.cost, 120);
+  const expectedLift1 = renovationUnitInfo(c2, u1, 'classic').askUpside;
+  assert(expectedLift1 > 0, 'Unit 1011 has positive monthly ask rent lift');
+  assert.equal(p1.monthlyLift, expectedLift1, 'Unit 1011 exact monthly ask rent lift matches sim.askFor delta');
+  assert.equal(p1.paybackMonths, Math.ceil(120 / expectedLift1), 'Unit 1011 simple payback matches ceil(cost / monthlyLift)');
+  assert.equal(p1.restyleOnly, false);
+  assert.equal(p1.needsPreLeaseWork, true);
+  assert.equal(p1.prepCount, 1);
+  assert.equal(p1.prepHoursTotal, 4);
+
+  const p2 = renovationProjection(c2, [u1.id, u2.id], 'classic');
+  assert.equal(p2.count, 2);
+  assert.equal(p2.cost, 240);
+  const expectedLift2 = renovationUnitInfo(c2, u1, 'classic').askUpside + renovationUnitInfo(c2, u2, 'classic').askUpside;
+  assert.equal(p2.monthlyLift, expectedLift2, 'Multi-unit projection sums exact askUpside');
+  assert.equal(p2.paybackMonths, Math.ceil(240 / expectedLift2), 'Multi-unit simple payback uses combined monthly lift');
+  assert.equal(p2.drivewayCount, 1, 'Multi-unit projection counts driveway-blocked unit 1012');
+  assert.equal(p2.drivewayCostTotal, 90, 'Multi-unit projection sums driveway cost ($90)');
+
+  // Commit Unit 1011 and check follow-up + restyle projection ($0/mo, no payback)
+  const cmd = renovationCommand(c2, [u1.id], 'classic');
+  assert(editLivingPlan(c2, cmd).ok);
+  const q = livingPhaseQuote(c2, 1);
+  assert(confirmLivingPhase(c2, q.stamp).ok);
+
+  const fuPrep = renovationFollowUp(c2, [u1.id]);
+  assert(fuPrep && fuPrep.unitId === u1.id && fuPrep.kind === 'prep', 'Follow-up after renovating Unit 1011 targets prep');
+  assert.equal(fuPrep.label, 'Locate & prep (4h)', 'Single-unit prep follow-up label is exact');
+
+  const pRestyle = renovationProjection(c2, [u1.id], 'slate');
+  assert.equal(pRestyle.count, 1);
+  assert.equal(pRestyle.cost, 120);
+  assert.equal(pRestyle.monthlyLift, 0, 'Restyle projection reports exact $0/mo lift');
+  assert.equal(pRestyle.paybackMonths, null, 'Restyle projection has null payback (no misleading ROI)');
+  assert.equal(pRestyle.restyleOnly, true, 'Restyle projection flags restyleOnly=true');
+
+  // Remove prep task -> follow-up becomes plain Locate Unit
+  c2.s.tasks = (c2.s.tasks || []).filter(t => !(t.type === 'makeready' && t.obj === u1.id));
+  const fuReady = renovationFollowUp(c2, [u1.id]);
+  assert(fuReady && fuReady.kind === 'locate' && fuReady.label === 'Locate Unit 1011', 'Ready unit follow-up falls back cleanly to Locate Unit');
+  console.log('PASS exact investment projections (single, multi-unit, restyle $0/mo) and natural operational follow-up');
+}
+
 // 5. UI and CSS guards for mobile sheet and selective renovation picker
 const uiSrc = fs.readFileSync(new URL('../../js/ui.js', import.meta.url), 'utf8');
 assert(uiSrc.includes("title==='A Place of Their Own'"), 'ui.js sheet() must include A Place of Their Own in build-dock check');
@@ -257,4 +310,7 @@ assert(cssSrc.includes('.living-reno-unit{'), 'game.css must style selective ren
 assert(uiSrc.includes('living-reno-warn') && uiSrc.includes('living-reno-done'), 'ui.js must render reserve warning and completed finish block');
 assert(uiSrc.includes('Refurbishment') && uiSrc.includes('o.renovated && o.livingFinish'), 'ui.js unit card must display refurbishment finish and value');
 assert(cssSrc.includes('.living-reno-warn{') && cssSrc.includes('.living-reno-done{'), 'game.css must style reserve warning and completed finish block');
+const rendSrc = fs.readFileSync(new URL('../../js/render.js', import.meta.url), 'utf8');
+assert(uiSrc.includes('living-confirm') && uiSrc.includes('living-result') && uiSrc.includes('livingReviewCancel'), 'ui.js includes renovation confirmation, before/after result card, and cancel review');
+assert(uiSrc.includes('focusUnitForSheet(') && rendSrc.includes('focusUnitForSheet('), 'ui.js and render.js wire sheet-aware mobile camera framing');
 console.log('PASS ui.js build-dock guard covers A Place of Their Own sheet title');

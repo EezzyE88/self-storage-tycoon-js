@@ -725,6 +725,33 @@ export class Renderer {
     this.rot = 0; this.azimuth = this.targetAz = az; this.updateCamera();
   }
   lookAt(x, y) { this.center.set(x + 0.5, 0, y + 0.5); this.updateCamera(); }
+  // Frame a unit cleanly inside the unobstructed upper viewport above a mobile bottom sheet.
+  focusUnitForSheet(x, y, opts = {}) {
+    const wx = x + 0.5, wz = y + 0.5;
+    this.center.set(wx, 0, wz);
+    const minZoom = opts.zoom ?? (this.mobile ? 2.35 : 2.0);
+    if (this.zoom < minZoom) this.zoom = Math.max(0.3, Math.min(4.2, minZoom));
+    this.updateCamera();
+    const h = this.canvas?.clientHeight || 0, w = this.canvas?.clientWidth || 0;
+    if (!h || !w) return;
+    if (w > 860 && !this.mobile) return;
+    let topEdge = 112, bottomEdge = h * (1 - (opts.sheetFraction ?? 0.34));
+    if (typeof document !== 'undefined') {
+      const topEl = document.querySelector('#top, .topbar, #hud, #controls');
+      if (topEl) {
+        const tr = topEl.getBoundingClientRect();
+        if (tr.bottom > 0 && tr.bottom < h * 0.45) topEdge = tr.bottom + 8;
+      }
+      const sheetEl = document.querySelector('#ui .sheet');
+      if (sheetEl) {
+        const sr = sheetEl.getBoundingClientRect();
+        if (sr.top > topEdge + 36 && sr.top < h) bottomEdge = sr.top - 8;
+      }
+    }
+    const desiredScreenY = topEdge + Math.max(24, (bottomEdge - topEdge) * 0.54);
+    const p = this.project(wx, wz, 0.8);
+    this.pan(w / 2 - p.x, desiredScreenY - p.y);
+  }
   // Player camera beside (not inside) the save: settled quarter rotation, never a mid-turn angle or tilt.
   camState() { return { v: 1, x: this.center.x, z: this.center.z, zoom: this.zoom, rot: this.rot }; }
   applyCamState(c) { this.center.set(c.x, 0, c.z); this.zoom = c.zoom; this.rot = c.rot; this.azimuth = this.targetAz = this.azBase + c.rot * Math.PI / 2; this.updateCamera(); }
@@ -1138,9 +1165,11 @@ export class Renderer {
           if(o.renovated && o.livingFinish){
             const sVec=[-o.dir[1],o.dir[0]];
             for(const sgn of [-1,1]){
-              const jx=fx+o.dir[0]*.03+sVec[0]*sgn*(along*.43), jz=fz+o.dir[1]*.03+sVec[1]*sgn*(along*.43);
-              this.box(.08,H*.78,.08,mat,jx,H*.39,jz,f,{obj:o.id});
+              const jx=fx+o.dir[0]*.035+sVec[0]*sgn*(along*.43), jz=fz+o.dir[1]*.035+sVec[1]*sgn*(along*.43);
+              this.box(.09,H*.82,.09,mat,jx,H*.41,jz,f,{obj:o.id});
             }
+            const sillMat=this.livingTrim.sill ||= new THREE.MeshStandardMaterial({color:0xd8dde2,roughness:.35,metalness:.45});
+            this.box(o.dir[0] ? .08 : along*.88,.07,o.dir[0]?along*.88:.08,sillMat,fx+o.dir[0]*.04,0.04,fz+o.dir[1]*.04,f,{obj:o.id});
           }
           if(o.livingArea)this.faceMesh(Math.min(.88,along*.7),.15,this.plaque(o.livingArea),fx+o.dir[0]*.048,H*1.035,fz+o.dir[1]*.048,o.dir,f,{obj:o.id});
         }

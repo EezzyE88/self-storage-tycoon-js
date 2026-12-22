@@ -2210,6 +2210,28 @@ div.living-compare small,div.living-compare b{display:block;overflow-wrap:anywhe
 .living-reno-done{margin-top:6px;padding-top:6px;border-top:1px dashed #b9ccc2}
 .living-reno-done small{display:block;font-size:11px;color:var(--muted);line-height:1.35}
 .living-reno-submit{width:100%}
+.living-reno-proj{margin:0 0 6px;padding:6px 8px;border:1px solid #9ab8aa;border-radius:7px;background:#edf6f1;font-size:12px;color:#1b4332;line-height:1.35}
+.living-reno-proj span{display:block;font-weight:700}
+.living-reno-proj small{display:block;margin-top:2px;font-size:11px;color:#3d5c4d}
+.living-confirm{margin:4px 0;padding:8px 9px;border:1.5px solid #2b634b;border-radius:10px;background:#f4faf6}
+.living-confirm-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.living-confirm-head b{font-size:14px;color:#153829}
+.living-confirm-cost{font-size:15px;font-weight:800;color:#153829;white-space:nowrap}
+.living-confirm-ba{padding:5px 8px;border-radius:7px;background:#e6f2eb;margin-bottom:4px}
+.living-confirm-ba p{margin:2px 0;font-size:12px;font-weight:600;color:#1a3d2e;line-height:1.35}
+.living-confirm-fin{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:3px 0 4px}
+.living-confirm-fin b{color:var(--ink,#1d2b24)}
+.living-confirm-actions{display:flex;gap:6px;margin-top:6px}
+.living-confirm-go{flex:1;min-height:44px}
+.living-result{margin:6px 0;padding:10px;border:1.5px solid #2c5d8f;border-radius:10px;background:#eff6fc}
+.living-result-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.living-result-head b{font-size:13px;color:#173a5e}
+.living-result-head .btn{min-height:36px;padding:4px 10px;font-size:12px}
+.living-result-ba{padding:6px 8px;border-radius:7px;background:#e2eef9;margin-bottom:6px}
+.living-result-ba p{margin:2px 0;font-size:12px;font-weight:600;color:#163656;line-height:1.35}
+.living-result-hint{margin:4px 0 6px;font-size:12px;color:#2b4c6b;line-height:1.35}
+.living-result-actions{display:flex;gap:6px}
+.living-result-follow{width:100%;min-height:44px}
 #ui .sheet:has(.living-map) .living-head .btn{min-height:40px}
 #ui #abar .living-placement{padding:6px 8px}
 #ui #abar .living-placement .nm small{line-height:1.25;font-size:12px}

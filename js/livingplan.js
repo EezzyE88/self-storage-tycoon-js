@@ -96,6 +96,68 @@ export function renovationUnitInfo(sim, u, finish = 'classic') {
  const kind = condGain > 0 ? 'restore' : (u.renovated && u.livingFinish !== finish ? 'restyle' : 'refurbish');
  return { condBefore, condAfter, condGain, cost, marketBefore, marketAfter, rentUpside, askBefore, askAfter, askUpside, prepHours, drivewayBlocked, drivewayCost, drivewayBuilding, currentFinish, kind };
 }
+export function renovationProjection(sim, unitIds, finish = 'classic') {
+ if (!livingEligible(sim) || !Array.isArray(unitIds) || !unitIds.length) {
+  return { count: 0, cost: 0, monthlyLift: 0, paybackMonths: null, condLiftedCount: 0, minCondBefore: null, maxCondAfter: null, restyleOnly: false, prepCount: 0, prepHoursTotal: 0, drivewayCount: 0, drivewayCostTotal: 0, needsPreLeaseWork: false, units: [], cashAfter: sim?.s?.cash ?? 0, availableAfter: sim?.financialPosition ? sim.financialPosition({ spend: 0 }).available : 0 };
+ }
+ const seen = new Set();
+ const items = [];
+ for (const rawId of unitIds) {
+  const id = Number(rawId);
+  if (!Number.isInteger(id) || seen.has(id)) continue;
+  seen.add(id);
+  const u = sim.s.objects?.[id];
+  if (!u || !renovationCanApply(u, finish)) continue;
+  items.push({ id: u.id, num: u.num ?? u.id, size: u.size, info: renovationUnitInfo(sim, u, finish) });
+ }
+ const cost = items.reduce((s, x) => s + x.info.cost, 0);
+ const monthlyLift = items.reduce((s, x) => s + x.info.askUpside, 0);
+ const paybackMonths = monthlyLift > 0 ? Math.ceil(cost / monthlyLift) : null;
+ const condItems = items.filter(x => x.info.condGain > 0);
+ const condLiftedCount = condItems.length;
+ const minCondBefore = condLiftedCount ? Math.min(...condItems.map(x => x.info.condBefore)) : null;
+ const maxCondAfter = condLiftedCount ? Math.max(...condItems.map(x => x.info.condAfter)) : null;
+ const restyleOnly = items.length > 0 && monthlyLift === 0 && condLiftedCount === 0;
+ const prepCount = items.filter(x => x.info.prepHours > 0).length;
+ const prepHoursTotal = items.reduce((s, x) => s + (x.info.prepHours || 0), 0);
+ const drivewayCount = items.filter(x => x.info.drivewayBlocked && !x.info.drivewayBuilding).length;
+ const drivewayCostTotal = items.reduce((s, x) => s + (x.info.drivewayBlocked && !x.info.drivewayBuilding && x.info.drivewayCost != null ? x.info.drivewayCost : 0), 0);
+ const needsPreLeaseWork = prepCount > 0 || drivewayCount > 0;
+ const pos = sim.financialPosition ? sim.financialPosition({ spend: cost }) : { available: (sim.s.cash || 0) - cost };
+ return { count: items.length, cost, monthlyLift, paybackMonths, condLiftedCount, minCondBefore, maxCondAfter, restyleOnly, prepCount, prepHoursTotal, drivewayCount, drivewayCostTotal, needsPreLeaseWork, units: items, cashAfter: (sim.s.cash || 0) - cost, availableAfter: pos.available };
+}
+export function renovationFollowUp(sim, unitIds) {
+ if (!sim?.s?.objects || !Array.isArray(unitIds) || !unitIds.length) return null;
+ const units = unitIds.map(id => sim.s.objects[Number(id)]).filter(u => u?.type === 'unit');
+ if (!units.length) return null;
+ const inspected = units.map(u => ({ u, info: renovationUnitInfo(sim, u, u.livingFinish || 'classic') }));
+ const needsWork = inspected.find(x => x.info.prepHours > 0 || (x.info.drivewayBlocked && !x.info.drivewayBuilding)) || inspected[0];
+ const { u, info } = needsWork;
+ const num = String(u.num ?? u.id);
+ const single = units.length === 1;
+ if (info.prepHours > 0) {
+  return {
+   unitId: u.id, unitNum: num, kind: 'prep',
+   label: single ? 'Locate & prep (' + info.prepHours + 'h)' : 'Locate Unit ' + num + ' · Prep (' + info.prepHours + 'h)',
+   hint: info.drivewayBlocked && !info.drivewayBuilding
+    ? 'Unit ' + num + ' still needs ' + info.prepHours + 'h prep' + (info.drivewayCost != null ? ' and $' + info.drivewayCost + ' driveway repair' : ' and driveway access') + ' before leasing.'
+    : 'Unit ' + num + ' still needs ' + info.prepHours + 'h preparation before leasing.'
+  };
+ }
+ if (info.drivewayBlocked && !info.drivewayBuilding) {
+  const costTag = info.drivewayCost != null ? ' ($' + info.drivewayCost + ')' : '';
+  return {
+   unitId: u.id, unitNum: num, kind: 'driveway',
+   label: single ? 'Locate & fix driveway' + costTag : 'Locate Unit ' + num + ' · Driveway' + costTag,
+   hint: 'Unit ' + num + ' needs driveway access' + costTag + ' before tenants can lease it.'
+  };
+ }
+ return {
+  unitId: u.id, unitNum: num, kind: 'locate',
+  label: 'Locate Unit ' + num,
+  hint: 'Inspect Unit ' + num + ' on the yard.'
+ };
+}
 export function renovationCommand(sim, unitIds, finish) {
  if (!livingEligible(sim) || !Array.isArray(unitIds) || !unitIds.length || !Object.hasOwn(LIVING_FINISHES, finish)) return null;
  const ids = [...new Set(unitIds.map(Number).filter(Number.isInteger))];
