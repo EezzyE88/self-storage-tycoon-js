@@ -28,7 +28,7 @@ import { suppliesSummary } from './supplies.js';
 import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
 import { shopSummary, fmtC, RETAIL_TASKS } from './retail.js';
 import { retailActivityHtml, retailActivityBody, supplyPick, supplyPlace } from './retailactivityui.js';
-import { openPlan, planAct, roundsHubHtml, showAuction, auctionAct, auctionStarted, auctionLive, timedOffers, todayByHand } from './playui.js'; // The Art of Play
+import { openPlan, planAct, roundsHubHtml, showAuction, auctionAct, auctionStarted, auctionLive, timedOffers, todayByHand, planButton, planCardHtml, cedarEstimateHtml, climateHtml, siteCoverHtml, securityParts } from './playui.js'; // The Art of Play
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
 import { EVIDENCE_MIN, demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
 import {rentalSummary,profile,priorities,explain,present,detail} from './connection.js';
@@ -54,6 +54,7 @@ import { ProgressNotices, MILESTONE_REQUIREMENTS, scenarioMilestoneLabel, claima
 import { careerRecord, careerMoment, careerJourney, pendingCareerMoment, markCareerMomentSeen } from './careerrecord.js';
 import { businessProgressHtml, investmentCheckinHtml } from './investmentprogress.js';
 import { yardInfill } from './yardinfill.js';
+import { planned, prepWaiting } from './ownerplan.js';
 import { isComeback, comebackProgress, targetUnits, targetInService, targetLeased, unitInService, cedarDemand } from './comeback.js';
 import { CEDAR_TARGETS } from './cedarcreek.js';
 import { climateSuggestionText } from './climateavailability.js';
@@ -3205,6 +3206,9 @@ export class UI {
         if (o.cstate === 'ready') h += '<p class="note">Construction is complete. This unit becomes rent-ready automatically when time advances.</p>';
         const mr = s.tasks.find((t) => t.type === 'makeready' && t.obj === o.id);
         if (mr && !mr.assigned) { h += this.delegationHtml(mr); const row = sim.staffForTask(mr); if (row && sim.taskDelegation(mr)?.status !== 'available') h += this.cmdBtn('Queue Porter', { type: 'ownerTask', task: mr.id }, 'pri'); }
+        if (o.env === 'climate' && o.cstate === 'operating' && o.commercial === 'ready' && !o.lease && !o.blocked && sim.pressureOn()) h += climateHtml(sim, o);
+        if (o.cstate === 'operating') h += `<details class="explanation" data-yard-detail="unit-security"><summary>What makes up the security score</summary><p>${esc(securityParts(sim, o))}</p></details>`;
+        if (mr) acts.push(planButton(this, mr));
         if (mr) { const mh = sim.taskHours(mr), ow = s.staff.find((x) => x.role === 'owner'), left = ow ? sim.workRemaining(ow) : 0; acts.push(mr.assigned ? `<span class="pill b">Preparing ${mr.prog ? pct(mr.prog) : '· assigned'}</span>` : `<button class="btn pri ${this.tutFocus() && this.tutFocus().obj === o.id ? 'pulse' : ''}" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerMakeReady', unit: o.id, forceOwner: true })}' ${mh > left ? 'disabled' : ''}>Prepare it yourself · ${mh}h</button>`); if (mr.mg01Featured) acts.push(this.moveOutButton(mr, '')); }
         // PX-02D4: a renovation opens its review (before/after mix, cost, costs, cushion) instead of charging on one tap.
         for (const op of sim.renovateOptions ? sim.renovateOptions(o) : []) acts.push(op.ok ? `<button class="btn" data-a="renovateReview" data-v="${o.id}" data-kind="${op.kind}">${op.label} · ${money(op.cost)}…</button>` : `<button class="btn" disabled title="${esc(op.why)}">${op.label} · ${esc(op.why)}</button>`);
@@ -3391,7 +3395,7 @@ export class UI {
     const rows=thoughts.map(th=>({th,d:diagnoseComplaint(this.sim,th)})).filter(x=>x.d).reverse();
     const requests=this.sim.s.convos.filter(c=>!this.sim.reviewHeld(c)).sort((a,b)=>Number(b.id===this.feedbackRequest)-Number(a.id===this.feedbackRequest)).map(c=>({c,d:diagnoseRequest(this.sim,c)})).filter(x=>x.d).map(({c,d})=>{const copy=requestCopy(c,d);return `<article class="item"><div class="grow"><small>${c.staffHandling?'Staff handling now':'Decision needed now'}</small><b>${esc(c.text||'Customer request')}</b><small>${esc(d.category)} · ${esc(d.location)}</small><p><b>Why:</b> ${esc(copy.why)}</p><p><b>Next:</b> ${esc(copy.next)}</p><details class="explanation"><summary>Report context</summary><p>${esc(d.cause)}</p><p>${esc(d.remedy)}</p><small>Existing response choices retain their costs and consequences.</small></details><div class="row wrap">${this.complaintLocationButton(d)}<button class="btn sm" data-a="complaintReview" data-v="${d.tab}">Review ${esc(d.tab)}</button></div></div></article>`;}).join('');
     const requestFirst=this.feedbackRequest!=null;
-    return this.sheet('Customer feedback', 'Recent reports · current property', `<p class="note">Reports record past events. Check current conditions before spending.</p>${requestFirst?requests:''}${rows.length ? rows.map(({th,d})=>{const copy=complaintCopy(th,d);return `<article class="item"><div class="grow"><b>${esc(copy.what)}${th.n>1?' ×'+th.n:''}</b><small>${th.requestedSize?'Requested '+esc(th.requestedSize)+(th.requestedClimate?' climate':'')+' · ':''}${esc(d.category)} · Day ${dayOf(th.t)} ${fmtTime(th.t)}</small><small>${esc(d.location)}${d.legacy?' · older save: exact target unavailable':''}</small><p><b>Why then:</b> ${esc(copy.why)}</p><p><b>Next:</b> ${esc(copy.next)}</p><details class="explanation"><summary>Report context</summary><p>Customer report: ${esc(th.text)}${th.n>1?' ×'+th.n:''}</p><p>${esc(d.cause)}</p><p>${esc(d.remedy)}</p><small>The latest 40 thoughts are retained in the save.</small></details>${this.climateUnitsHtml(d)}<div class="row wrap">${this.complaintLocationButton(d)}<button class="btn sm" data-a="complaintReview" data-v="${d.tab}">Review ${esc(d.tab)}</button></div></div></article>`;}).join('') : requests ? '' : '<p>No recent customer complaints.</p>'}${requestFirst?'':requests}`);
+    return this.sheet('Customer feedback', 'Recent reports · current property', `<p class="note">Reports record past events. Check current conditions before spending.</p>${requestFirst?requests:''}${rows.length ? rows.map(({th,d})=>{const copy=complaintCopy(th,d);return `<article class="item"><div class="grow"><b>${esc(copy.what)}${th.n>1?' ×'+th.n:''}</b><small>${th.requestedSize?'Requested '+esc(th.requestedSize)+(th.requestedClimate?' climate':'')+' · ':''}${esc(d.category)} · Day ${dayOf(th.t)} ${fmtTime(th.t)}</small><small>${esc(d.location)}${d.legacy?' · older save: exact target unavailable':''}</small><p><b>Why then:</b> ${esc(copy.why)}</p><p><b>Next:</b> ${esc(copy.next)}</p>${d.climate ? `<details class="explanation"><summary>Climate demand here now</summary>${climateHtml(this.sim, null, th.requestedSize || null)}</details>` : ''}<details class="explanation"><summary>Report context</summary><p>Customer report: ${esc(th.text)}${th.n>1?' ×'+th.n:''}</p><p>${esc(d.cause)}</p><p>${esc(d.remedy)}</p><small>The latest 40 thoughts are retained in the save.</small></details>${this.climateUnitsHtml(d)}<div class="row wrap">${this.complaintLocationButton(d)}<button class="btn sm" data-a="complaintReview" data-v="${d.tab}">Review ${esc(d.tab)}</button></div></div></article>`;}).join('') : requests ? '' : '<p>No recent customer complaints.</p>'}${requestFirst?'':requests}`);
   }
   bindComplaintBubble(el,th) {
     const sim=this.sim; let pointers=new Set(),start=null,eligible=false,pointerSeen=false,blocked=false,releasedVersion=0;
@@ -3853,7 +3857,7 @@ export class UI {
       if(help||care)chunk('Today','<h3>People</h3>'+help+care);
     }
     chunk('Today', this.dailyBriefHtml() + this.yardStatusHtml() + this.diagnosticLinkHtml());
-    let h = this.hubCardHtml() + `<h3>Work queue (${tasks.length})</h3>${this.statusLegendHtml()}<div class="list">`;
+    let h = planCardHtml(this) + this.hubCardHtml() + `<h3>Work queue (${tasks.length})</h3>${this.statusLegendHtml()}<div class="list">`;
     if (!tasks.length) h += `<p class="note">Nothing waiting. Equipment wear, move-outs, dirt and stranded carts create work here.</p>`;
     for (const t of tasks.slice(0, 14)) {
       const ownerCan = sim.roleCan('owner', t), hrs = sim.taskHours(t);
@@ -3865,6 +3869,7 @@ export class UI {
         ${loc ? `<button class="btn sm" data-a="focus" data-x="${loc.x}" data-y="${loc.y}">View</button>` : ''}
         ${!t.assigned && delegateSt && sim.taskDelegation(t)?.status !== 'available' ? `<button class="btn sm pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id })}'>Queue ${ROLES[delegateSt.role].name} · ${hrs}h</button>` : ''}
         ${!t.assigned && ownerCan ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id, forceOwner: true })}' ${hrs > ownerLeft ? 'disabled' : ''}>Send Owner · ${hrs}h</button>` : ''}
+        ${planButton(this, t, hrs > ownerLeft ? 'pri' : '')}
         ${t.type === 'makeready' ? this.moveOutButton(t) : ''}
         ${t.type === 'carts' ? this.cartButton(t) : ''}
         ${RETAIL_TASKS.includes(t.type) ? this.retailActivityButton(t) : ''}
@@ -5332,7 +5337,7 @@ export class UI {
     if (c.status === 'won' && !c.acknowledged) this.scMin = false;
     if (this.scMin) this.resumePopup('scenario'); else this.pauseForPopup('scenario');
     const owner = s.staff.find(st => st.role === 'owner'), left = owner ? sim.workRemaining(owner) : 0;
-    const porter = s.staff.find(st => st.role === 'porter'), pay = ROLES.porter.wage * ROLES.porter.workHours;
+    const porter = s.staff.find(st => st.role === 'porter'), pay = ROLES.porter.wage; // a day's wage, as payroll charges it
     const D = cedarDemand(sim), won = c.status === 'won', goalCash = p.liquidGoal ?? p.cash0;
     const lines = c.targets.map((t, k) => this.cedarUnitLine(t, k)), drive = won ? [] : c.targets.map((t, k) => this.cedarDriveway(k));
     // Financial-recovery stage: restore and lease goals both met, the net-liquid goal not yet. Display only, from the goal's own value.
@@ -5341,7 +5346,7 @@ export class UI {
     // Driveway stands between the player and the finish. Say so on the card and on its minimized header.
     const roads = drive.map((d, k) => d?.cost != null ? c.targets[k] : null).filter(Boolean);
     const stalled = !won && roads.length > 0 && c.targets.every((t, k) => drive[k]?.cost != null || targetInService(s, t));
-    const key = JSON.stringify([c.status, c.acknowledged, this.scMin, p.goals.map(g => [g.met, Math.round(g.cur)]), finishing ? nlNow : null, stalled, lines, drive.map(d => d?.cost ?? null), left, !!porter, D, sim.day]);
+    const key = JSON.stringify([c.status, c.acknowledged, this.scMin, p.goals.map(g => [g.met, Math.round(g.cur)]), finishing ? nlNow : null, stalled, lines, drive.map(d => d?.cost ?? null), left, !!porter, D, sim.day, planned(sim).length, prepWaiting(sim).length]);
     if (!force && key === this.scKey) return; this.scKey = key; this.rend.setFocus(null);
     const goalValue = (g) => g.k === 'cedarCash' ? (p.liquidGoal != null ? `${money(Math.round(g.cur))} of ${money(goalCash)}` : `${money(Math.round(g.cur))} · start ${money(p.cash0)}`) : `${Math.round(g.cur)}/${g.v}`;
     const goals = `<ul class="goals">${p.goals.map(g => `<li class="${g.met ? 'met' : ''}"><span class="ck">${g.met ? '&#10003;' : ''}</span><span>${esc(g.label)}</span><b>${goalValue(g)}</b></li>`).join('')}</ul>`;
@@ -5365,16 +5370,17 @@ export class UI {
       const recovery = finishing ? `<div class="cedar-recovery"><b>Units done. One goal left: financial recovery.</b>
         <div class="rec-row"><span>Cash after bills and debt</span><b>${money(nlNow)} of ${money(p.liquidGoal)}</b></div>
         <div class="rec-bar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, Math.floor(100 * p.cash / p.liquidGoal)))}%"></i></div>
-        <p>${money(Math.ceil(p.liquidGoal - p.cash))} to go. All six units are restored and ${p.leased} are leased. Rent comes in as tenants pay; wages, bills already owed and any credit-line balance count against it. The yard is yours the moment cash after bills and debt reaches ${money(p.liquidGoal)} while the units stay restored and leased.</p></div>` : '';
+        <p>${money(Math.ceil(p.liquidGoal - p.cash))} to go. All six units are restored and ${p.leased} are leased. Rent comes in as tenants pay; wages, bills already owed and any credit-line balance count against it. The yard is yours the moment cash after bills and debt reaches ${money(p.liquidGoal)} while the units stay restored and leased.</p></div>${cedarEstimateHtml(sim)}` : '';
       const roadNote = stalled ? `<div class="cedar-recovery cedar-stalled"><b>Only the Damaged Driveway is left.</b><p>Unit${roads.length > 1 ? 's' : ''} ${roads.map(t => t.num).join(' and ')} can't be restored or rented until the driveway in front ${roads.length > 1 ? 'of them is' : 'of it is'} repaired. More rent or leasing elsewhere can't finish the yard. Use Review driveway repair on ${roads.length > 1 ? 'each unit' : 'the unit'} below.</p></div>` : '';
       detail = `${sim.day <= 1 && !p.restored ? briefing : ''}${roadNote}${recovery}${goals}
       <p class="note">All three must be true at the same time. Cash after bills and debt is your cash minus bills already owed (wages and operating costs, paid at the weekly settlement) and any credit-line balance. The top bar shows cash before those bills and debt, so borrowing raises it but not this goal; Business › Bills &amp; reserve shows cash after unpaid bills and debt. No deadline: the yard is yours the moment all three hold.</p>
       ${units}
-      <div class="row wrap"><button class="btn" data-a="comebackWork">Review work</button><button class="btn" data-a="comebackHire">Review Porter hire</button></div>
+      <div class="row wrap">${prepWaiting(sim).length ? this.cmdBtn('Plan the preparation', { type: 'ownerPlan', op: 'prep' }, 'pri') : ''}<button class="btn" data-a="comebackWork">Review work</button><button class="btn" data-a="comebackHire">Review Porter hire</button></div>
+      ${planned(sim).length ? `<p class="note">Owner’s plan: ${planned(sim).length} unit${planned(sim).length === 1 ? '' : 's'} to prepare, worked around the counter.</p>` : ''}
       <details class="comeback-details" ${detailOpen ? 'open' : ''}><summary>Demand, staffing and the yard</summary>
         ${demand}
         <p><b>Owner:</b> no wage · ${fmtHours(left)} of ${ROLES.owner.workHours}h left today. Field work takes you away from the counter, and shoppers who arrive then may leave.</p>
-        <p><b>Porter</b> (cleaning and unit-preparation worker): ${money(pay)}/employed day. Wages are paid at the weekly settlement but count against cash after bills and debt as they build up. Unit preparation is picked up automatically. ${porter ? 'A Porter is employed; you can let them go once the wing is done.' : 'Hire to free your hours; let go when the work is done.'}</p>
+        <p><b>Porter</b> (cleaning and unit-preparation worker): ${money(pay, true)}/employed day. Wages are paid at the weekly settlement but count against cash after bills and debt as they build up. Unit preparation is picked up automatically. ${porter ? 'A Porter is employed; you can let them go once the wing is done.' : 'Hire to free your hours; let go when the work is done.'}</p>
         <p><b>Outside contractor (vendor):</b> any unit preparation can go to a vendor from Review work for $250, paid from cash when booked. It takes about 10 hours and none of your time.</p>
         <p><b>Damaged Driveway:</b> two units need a Drive Aisle on the two damaged driveway cells in front of their doors ($45 a cell, paid from cash when you confirm the order). Use Review driveway repair on the unit to see the cells. The through lane stays open for everyone else.</p>
         ${sim.day > 1 || p.restored ? briefing : ''}
@@ -5672,6 +5678,7 @@ export class UI {
     if (waiting) h += `<small>${waiting} request${waiting === 1 ? '' : 's'} to review</small>`;
     if (priority) h += `<small class="portfolio-attention">Needs Attention · ${esc(priority.cause)}</small>`;
     if (multi && sm.pressureOn() && sm.s.open) { const pulse = propertyPulse(sm); h += `<small class="portfolio-pulse ${pulse.status}">Today · ${esc(pulse.text)}</small>`; } // GP-08 U4
+    if (multi && sm.s.open) h += siteCoverHtml(sm);
     const ppl = policyLine(sm); if (ppl) h += `<small class="portfolio-pricing">${esc(ppl)}</small>`; // PX-02D3
     if (D) h += this.portfolioDetailHtml(C, f);
     h += `</div><div class="row wrap portfolio-actions">

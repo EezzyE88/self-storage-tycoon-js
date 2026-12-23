@@ -58,6 +58,7 @@ import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenar
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut, handoffMoveOut } from './moveout.js';
 import { recoverHub, hubClaimed, hubClaimMsg, startCartJob, leaveCartJob, finishCartJob, startLockJob, leaveLockJob, finishLockJob, startRetailJob, leaveRetailJob, finishRetailJob } from './hub.js';
 import { recoverYard, startYard, finishYard, settleYardStop, queueCurb } from './yardwork.js'; // The Art of Play: MG-18/19/20/21/25
+import { recoverPlan, planAct, planTick, planWorked, planCleared } from './ownerplan.js'; // The Art of Play: the Owner's plan
 import { drawLot, settleLot, closeAuction, hostAuction, openLot, askLot, hammerLot } from './auctionhost.js'; // The Art of Play: MG-11/12
 import { lostKeyAt, lockedOut, lostKeyTick, lostKeyDay, finishLockout, bookLostKey, declineLostKey, lostKeyRoleCan } from './lostkey.js'; // MG-HUB-3 Lost-Key Service
 import { MAINT, doorAt, jammedUnit, doorTick, doorDay, finishDoor, powerOnly, powerText, startMaintJob, leaveMaintJob, finishMaintJob } from './maint.js'; // MG-HUB-4 Maintenance Service (MG-07/08/09)
@@ -197,6 +198,7 @@ export class Sim {
     recoverMoveOut(this);
     recoverHub(this);
     recoverYard(this);
+    recoverPlan(this);
     recoverLeasing(this); // MG-HUB-5R3: a consultation never survives a reload
   }
   // deterministic rng (mulberry32) stored in state
@@ -2000,7 +2002,7 @@ export class Sim {
     if (!a.forceOwner && t.unreachable != null) return { ok: false, msg: 'Work is blocked by access. Fix the route before assigning it; the Owner was not sent.' };
     if (!this.roleCan('owner', t)) return { ok: false, msg: 'The Owner cannot do this work - it needs a Tech or vendor' };
     const need = this.taskHours(t), left = this.workRemaining(owner);
-    if (toMin(left) < toMin(need)) { this.emit('refuse'); return { ok: false, msg: `Owner has ${fmtHours(left)} available today; this needs ${need}h. Wait for tomorrow, hire staff, or use a vendor.` }; }
+    if (toMin(left) < toMin(need)) { this.emit('refuse'); return { ok: false, msg: `Owner has ${fmtHours(left)} available today; this needs ${need}h. Wait for tomorrow, hire staff, or use a vendor.${t.type === 'makeready' ? ' Or plan it: planned preparation can run over two days.' : ''}` }; }
     if (ag.task || (ag.queue && ag.queue.length) || this.ownerServing(owner)) {
       if (!this.reserveTaskWork(owner, t)) { this.emit('refuse'); return { ok: false, msg: `Owner has ${fmtHours(this.workRemaining(owner))} available today; this needs ${need}h.` }; }
       if (a.forceOwner) t.ownerOverride = true;
@@ -2072,6 +2074,7 @@ export class Sim {
   act_yardStart(a) { return startYard(this, a); }
   act_yardFinish(a) { return finishYard(this, a); } // also Leave: only the stops listed in `done` settle
   act_yardQueue() { return queueCurb(this); }
+  act_ownerPlan(a) { return planAct(this, a); }
   act_auctionHost(a) { return hostAuction(this, a); }
   act_auctionOpen(a) { return openLot(this, a); }
   act_auctionAsk(a) { return askLot(this, a); }
@@ -2904,7 +2907,7 @@ export class Sim {
   scheduleAuction(L) {
     const s = this.s, u = s.objects[L.unit]; L.status = 'auction'; this.dropConvo('lien' + L.id);
     if (!s.auction || s.auction.done) s.auction = { day: this.nextAuctionDay(this.day + 2), done: false };
-    L.auctionDay = s.auction.day; asActor(this, 'auto', () => adminRecord(this, `auction:${L.id}:${L.auctionDay}`, 'auction', 0, { subject: L.id })); this.emit('auction_scheduled', { unit: u.id, day: s.auction.day });
+    L.auctionDay = s.auction.live ? this.nextAuctionDay(this.day + 2) : s.auction.day; asActor(this, 'auto', () => adminRecord(this, `auction:${L.id}:${L.auctionDay}`, 'auction', 0, { subject: L.id })); this.emit('auction_scheduled', { unit: u.id, day: L.auctionDay });
   }
   auctionTick() { // runs every minute; cheap
     const s = this.s, A = s.auction; if (!A || A.done || this.day !== A.day) return;
@@ -4628,7 +4631,7 @@ export class Sim {
     this.syncStaffWork(owner);
     for (const t of s.tasks) {
       if (t.assigned === owner.id && t.mg01Claim) this.act_mg01Leave({ token: t.mg01Claim.token });
-      if (t.assigned === owner.id && t.hubClaim) (t.hubClaim.id === 'MG-02' ? this.act_hubLockLeave({ token: t.hubClaim.token }) : ['MG-07', 'MG-08', 'MG-09'].includes(t.hubClaim.id) ? this.act_hubMaintLeave({ token: t.hubClaim.token }) : this.act_hubCartLeave({ token: t.hubClaim.token })); // MG-HUB-4: maintenance claims leave through their own activity // MG-HUB-3: each claim leaves through its own activity
+      if (t.assigned === owner.id && t.hubClaim) (t.hubClaim.id === 'MG-02' ? this.act_hubLockLeave({ token: t.hubClaim.token }) : ['MG-07', 'MG-08', 'MG-09'].includes(t.hubClaim.id) ? this.act_hubMaintLeave({ token: t.hubClaim.token }) : t.hubClaim.yard ? this.act_yardFinish({ token: t.hubClaim.token, done: [] }) : t.hubClaim.id === 'MG-16' ? this.act_hubRetailLeave({ token: t.hubClaim.token }) : this.act_hubCartLeave({ token: t.hubClaim.token })); // MG-HUB-4: maintenance claims leave through their own activity // MG-HUB-3: each claim leaves through its own activity
       if (t.workBooked === owner.id) {
         if (t.workBookedDay === this.day) {
           const worked = Math.max(0, Math.round(((t.prog || 0) - (t.workBookedProg || 0)) * t.total));
@@ -4637,7 +4640,7 @@ export class Sim {
           if (worked && RETAIL_TASKS.includes(t.type)) recordRetailWork(this, 'owner', t.type === 'retail_receive' ? 'receive' : 'restock', worked);
           else if (worked) recordTaskMinutes(this, t, 'owner', worked);
         }
-        t.workBooked = null; t.workBookedDay = null; delete t.workBookedProg;
+        t.workBooked = null; t.workBookedDay = null; delete t.workBookedProg; delete t.planStop;
       }
       if (t.assigned === owner.id) {
         t.assigned = null; t.queued = false;
@@ -4685,6 +4688,8 @@ export class Sim {
     this.syncStaffWork(st);
     return fromMin(Math.max(0, toMin(cap) - toMin(st.workUsed))); // CAP-1: exact to the minute, never rounded up
   }
+  // The same figure for screens and readings: it never touches the saved day counters.
+  workLeft(st) { const cap = this.workCapacity(st); return cap ? fromMin(Math.max(0, toMin(cap) - (st.workDay === this.day ? toMin(st.workUsed) : 0))) : 0; }
   reserveTaskWork(st, t) {
     const cap = this.workCapacity(st); if (!cap) return true;
     this.syncStaffWork(st);
@@ -4817,13 +4822,17 @@ export class Sim {
     this.emit('task_start', { task: t.id });
     return true;
   }
-  releaseTask(ag) { const t = this.s.tasks.find((x) => x.id === ag.task); if (t) { if (!t.prog) this.refundTaskWork(this.staffOf(ag), t); t.assigned = null; t.queued = false; } ag.task = null; }
+  releaseTask(ag) { const t = this.s.tasks.find((x) => x.id === ag.task); if (t) { if (t.planStop != null) planCleared(this, t); if (!t.prog) this.refundTaskWork(this.staffOf(ag), t); t.assigned = null; t.queued = false; } ag.task = null; }
   // OCS-07B: degraded equipment and dirt are found by property walks, except in Creative and the tutorial
   walkDetection() { const s = this.s; return !s.creative && !(s.tut?.on && !s.tut.done); }
   onShift() { const h = this.hour; return h >= 7 && h < 20; } // staff day shift (GDD §29)
   ownerMayAutoWork() { // Owner handles chores on their own when the office is quiet (after the tutorial)
-    const s = this.s, h = this.hour;
+    const s = this.s;
     if (!s.policies.ownerChores || (s.tut && s.tut.on && !s.tut.done)) return false;
+    return this.ownerQuiet();
+  }
+  ownerQuiet() { // office hours, nobody queued, and nobody on site who may need the counter
+    const s = this.s, h = this.hour;
     if (h < OFFICE_HOURS[0] || h >= OFFICE_HOURS[1] - 0.5) return false;
     if (s.officeQ.length) return false;
     if (s.staff.some((x) => x.role === 'clerk') ) return true;
@@ -4959,6 +4968,7 @@ export class Sim {
         }
         if (ag.role !== 'owner' && ag.role !== 'clerk' && s.t % 5 === 0 && this.onShift() && this.pickTask(ag)) break;
         if (ag.role === 'clerk' && ag.st === 'office' && s.t % 5 === 0 && s.shop && this.clerkMayRetail() && !this.ownerServing(this.staffOf(ag)) && this.pickTask(ag, false, true)) break; // never while serving
+        if (ag.role === 'owner' && !serving && s.ownerPlan && s.t % 10 === 0 && !ag.queue?.length && planTick(this, ag)) break;
         if (ag.role === 'owner' && !serving && s.t % 10 === 0 && this.ownerMayAutoWork() && this.pickTask(ag, true)) break;
         if (ag.st === 'idle') {
           const landing=staffLanding(this.objs('office')[0],ag,this.frontage());
@@ -4990,6 +5000,7 @@ export class Sim {
         if (ag.role === 'owner') this.recordLocalOwnerWork(1);
         ag.wait--; t.prog = clamp(1 - ag.wait / t.total, 0, 1);
         if (s.t % 15 === 0) this.emit('work_tick', { kind: t.type, x: ag.x, y: ag.y, f: ag.f });
+        if (planWorked(this, ag, t)) break;
         if (ag.wait <= 0) { this.finishTask(t, ag); ag.st = 'idle'; }
         break;
       }
@@ -5007,7 +5018,7 @@ export class Sim {
     const s = this.s;
     const pending = s.tasks.includes(t);
     let completed = false;
-    s.tasks = s.tasks.filter((x) => x !== t);
+    s.tasks = s.tasks.filter((x) => x !== t); if (s.ownerPlan) planCleared(this, t);
     if (ag) {
       ag.task = null;
       if (aborted && (ag.st === 'walk' || ag.st === 'work')) ag.st = 'idle';

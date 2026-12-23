@@ -2329,3 +2329,7 @@ div.living-compare small,div.living-compare b{display:block;overflow-wrap:anywhe
 .auction-modal .auction-bid{padding:9px 12px 11px;border-radius:0 0 12px 12px;background:#294b57;color:#fff8e8;text-align:center}.auction-modal .auction-bid>*{display:block}.auction-modal .auction-bid>b{font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}.auction-modal .auction-bid>small{font-size:12px;opacity:.85}.auction-modal .auction-bid>span{margin-top:2px;font-size:14px}
 .auction-modal .auction-ask{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.auction-modal .auction-ask .btn,.auction-modal .auction-sold{min-height:52px;font-size:16px}.auction-modal .auction-sold{width:100%}
 @media (prefers-reduced-motion:no-preference){.supply-activity .supply-box{transition:transform .12s ease-out}.auction-modal .auction-room g.up path+circle{transition:none}}
+/* The Owner's plan, Cedar estimate and climate lines. */
+.owner-plan .plan-job .row{flex-wrap:nowrap}.owner-plan>.btn{min-height:44px;margin-top:8px}
+.cedar-estimate{margin-top:-6px}.cedar-tips{margin:6px 0 0;padding-left:18px}.cedar-tips li{margin:3px 0}
+.climate-lines p{margin:0 0 5px}.portfolio-cover{display:block;font-weight:600}

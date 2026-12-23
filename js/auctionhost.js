@@ -5,10 +5,12 @@
 // - Auctioneer: the Owner may call the sale during its real window. Opening a lot draws its result once, in the same way and order
 //   as an unattended sale, and stores it: leaving or reloading cannot redraw it, and an opened lot nobody hammers settles at the
 //   ordinary price. The room will go a little above that price and the caller can stop short of it, so hosting is judgment, not
-//   extra income for tapping. Each lot settles once through settleLot, the same function the unattended sale uses.
+//   extra income for tapping. Calling a lot takes 10 Owner minutes through the existing administrative ledger (the same as
+//   arranging a payment plan; past a full day it counts as after-hours work). A sale left alone still costs the Owner nothing. Each lot settles once through settleLot, the same function the unattended sale uses.
 import { MIN_PER_DAY } from './data.js';
+import { adminRecord } from './adminwork.js';
 
-export const CALL = Object.freeze({ patience: 6, small: 0.1, big: 0.3, room: 1.1, open: 0.5 });
+export const CALL = Object.freeze({ patience: 6, small: 0.1, big: 0.3, room: 1.1, open: 0.5, minutes: 10 });
 const five = (v) => Math.max(5, Math.round(v / 5) * 5);
 const ownerHere = (s) => { const o = s.staff.find((x) => x.role === 'owner'); return !!o && s.agents.some((a) => a.kind === 'staff' && a.sid === o.id); };
 const guided = (s) => !!(s.tut && s.tut.on && !s.tut.done) || !!s.lesson;
@@ -49,11 +51,13 @@ export function closeAuction(sim) {
 // ---------------------------------------------------------------- MG-12 preview (read only) and the choice to host
 export function auctionPreview(sim) {
   const s = sim.s, A = s.auction; if (!A || A.done || guided(s)) return null;
-  const lots = Object.values(s.leases).filter((L) => L.status === 'auction' && s.objects[L.unit]).map((L) => {
+  // Once the doors open, the sale is the lots it opened with. An account that arrives later belongs to the next sale.
+  const due = Object.values(s.leases).filter((L) => L.status === 'auction' && s.objects[L.unit]), later = A.live ? due.filter((L) => !A.live.lots.includes(L.id)).length : 0;
+  const lots = due.filter((L) => !A.live || A.live.lots.includes(L.id)).map((L) => {
     const u = s.objects[L.unit]; return { lease: L.id, unit: u.id, num: u.num, name: u.name, size: u.size, f: u.f || 0, x: u.x, y: u.y, rent: L.rent, owed: sim.owed(L), low: five(L.rent * 0.5), high: five(L.rent * 2.5), late: L.dueSince ? sim.day - L.dueSince : null, drawn: !!A.live?.drawn?.[L.id] };
   });
-  if (!lots.length) return null;
-  return { day: A.day, today: A.day === sim.day, live: !!A.live, host: !!A.host, sale: s.policies.resolution === 'auction', canHost: ownerHere(s), lots, sold: A.live?.sold || [], minutes: A.live ? A.live.until - s.t : (A.day - 1) * MIN_PER_DAY + 600 - s.t };
+  if (!lots.length && !later) return null;
+  return { day: A.day, today: A.day === sim.day, live: !!A.live, host: !!A.host, sale: s.policies.resolution === 'auction', canHost: ownerHere(s), lots, later, sold: A.live?.sold || [], minutes: A.live ? A.live.until - s.t : (A.day - 1) * MIN_PER_DAY + 600 - s.t };
 }
 export function hostAuction(sim, a) {
   const P = auctionPreview(sim); if (!P) return { ok: false, msg: 'There is no sale coming up.' };
@@ -73,6 +77,7 @@ export function openLot(sim, a) {
   const s = sim.s, live = s.auction.live, L = s.leases[a.lease];
   if (live.call) return live.call.lease === a.lease ? { ok: true, call: seen(sim, live.call) } : { ok: false, msg: 'Finish the open lot first.' };
   if (!L || L.status !== 'auction' || !live.lots.includes(L.id)) return { ok: false, msg: 'This lot is no longer in the sale.' };
+  if (!live.drawn?.[L.id]) adminRecord(sim, `auction:${L.id}:${s.auction.day}:host`, 'auction', CALL.minutes, { subject: L.id, op: 'host' }); // the Owner's own time, charged like any account work
   const d = ((live.drawn ||= {})[L.id] ||= drawLot(sim, L));
   live.call = { lease: L.id, what: d.what, tier: d.tier, top: Math.max(d.price, Math.floor(d.price * CALL.room / 5) * 5), bid: Math.min(d.price, five(d.price * CALL.open)), calls: CALL.patience, note: 'open' };
   return { ok: true, call: seen(sim, live.call) };

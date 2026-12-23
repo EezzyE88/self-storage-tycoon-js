@@ -84,9 +84,11 @@ export function dailyBrief(sim, { optional = true } = {}) { // the Manager's rou
     // GP-11 C: a unit customers cannot reach cannot rent however well it is prepared. Point at the access
     // problem instead of the preparation job (Cedar Creek's Damaged Driveway was listed as "Prepare ... first").
     if (u.blocked || u.missing?.length) { unreachable.push(u); continue; }
-    const t = taskFor(s, 'makeready', u.id); if (!openJob(t)) continue;
+    const t = taskFor(s, 'makeready', u.id); if (!openJob(t) || s.ownerPlan?.q.includes(t.id)) continue; // a planned unit is already dealt with
     prep.push({ u, t, want: asked[u.size] || 0, age: Math.max(0, sim.day - dayOf(t.created)) });
   }
+  // A job too long for what is left of today is planned instead of refused.
+  const own = s.staff.find((x) => x.role === 'owner'), fits = (t) => !own || sim.workLeft(own) >= sim.taskHours(t) || !!sim.staffForTask(t), prepAct = (t) => fits(t) ? { label: 'Assign', cmd: { type: 'ownerTask', task: t.id } } : { label: 'Plan for Owner', cmd: { type: 'ownerPlan', op: 'add', task: t.id } };
   prep.sort((a, b) => b.want - a.want || b.age - a.age);
   unreachable.sort((a, b) => (asked[b.size] || 0) - (asked[a.size] || 0));
   for (const u of unreachable.slice(0, 2)) {
@@ -97,7 +99,7 @@ export function dailyBrief(sim, { optional = true } = {}) { // the Manager's rou
   }
   for (const p of prep.filter((p) => p.want > 0).slice(0, 2)) add(3, { key: 'prep:' + p.u.id, kind: 'prep', obj: p.u.id, task: p.t.id,
     title: `Prepare ${p.u.name} (${p.u.size}) first`, why: `${plural(p.want, 'shopper')} wanted a ${p.u.size} in the last 7 days and found none ready. ${money(s.market.ask[`${p.u.size}|${p.u.env}`] || 0)}/mo asking rent waits on it.`,
-    act: { label: 'Assign', cmd: { type: 'ownerTask', task: p.t.id } } });
+    act: prepAct(p.t) });
   // Access equipment wearing toward failure with no job booked.
   for (const o of Object.values(s.objects)) {
     if (o.cstate !== 'operating' || !(o.type in ACCESS_EQUIP) || (o.type === 'door' && o.kind !== 'auto') || !(o.cond >= 0.2 && o.cond < SERVICE_WEAR)) continue;
@@ -136,7 +138,7 @@ export function dailyBrief(sim, { optional = true } = {}) { // the Manager's rou
   if (extra) add(7, { key: 'round:' + extra.kind, kind: 'round', title: extra.title, why: extra.why, act: { label: 'Plan it', a: 'yardPlan', v: extra.kind } });
   const sale = auctionPreview(sim);
   if (sale) add(sale.live ? 5 : 7, { key: 'auction', kind: 'auction', title: sale.live ? 'The auction is on now' : `Auction on Day ${sale.day}: ${plural(sale.lots.length, 'lot')}`, why: sale.host ? 'You are calling this one.' : 'Look over the lots, pull one, or call the sale yourself.', act: { label: sale.live ? 'Go to the sale' : 'View lots', a: 'auctionShow' } });
-  for (const p of prep.filter((p) => !p.want && p.age >= 1).slice(0, 1)) add(7, { key: 'prep:' + p.u.id, kind: 'prep', obj: p.u.id, task: p.t.id, title: `${p.u.name} has waited ${plural(p.age, 'day')} for preparation`, why: 'A prepared unit is ready the moment a shopper asks.', act: { label: 'Assign', cmd: { type: 'ownerTask', task: p.t.id } } });
+  for (const p of prep.filter((p) => !p.want && p.age >= 1).slice(0, 1)) add(7, { key: 'prep:' + p.u.id, kind: 'prep', obj: p.u.id, task: p.t.id, title: `${p.u.name} has waited ${plural(p.age, 'day')} for preparation`, why: 'A prepared unit is ready the moment a shopper asks.', act: prepAct(p.t) });
   for (const row of teamLoad(sim).rows) if (row.idle) add(8, { key: 'idle:' + row.role, kind: 'idle', title: `${row.name} averaged ${fmtHours(fromMin(row.perDay))} of work a day`, why: `${pctTxt(row.share)} of ${plural(row.n, 'paid shift')} over ${plural(row.days, 'day')} at ${money(row.wage)}/day. Standby capacity is a choice; letting go saves ${money(row.wage * 30)}/mo.`, act: { label: 'Team', view: 'Team' } });
   items.sort((a, b) => a.rank - b.rank);
   return { items, clear: !items.some((x) => x.rank <= 6), yesterday: yesterday(sim) };

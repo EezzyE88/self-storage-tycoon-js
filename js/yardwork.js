@@ -173,7 +173,7 @@ export function yardCheck(sim, kind) {
   if (s.tasks.some((t) => t.hubClaim || t.mg01Claim)) return { ok: false, why: 'claimed', stops: [] };
   const R = reach(sim); if (!R) return { ok: false, why: 'route', stops: [] };
   const found = FIND[kind](sim, R), total = found.length, stops = found.slice(0, kind === 'bags' ? 7 : kind === 'lights' ? YARD.lightStops : YARD.stops); if (!total) return { ok: false, why: 'none', stops };
-  const hours = stopWork(sim, kind, stops[0]), left = sim.workRemaining(owner), fit = Math.min(stops.length, kind === 'bags' ? YARD.bagRows - (stormAhead(sim)?.bags?.length || 0) : 9, Math.floor(toMin(left) / toMin(hours)));
+  const hours = stopWork(sim, kind, stops[0]), left = sim.workLeft(owner), fit = Math.min(stops.length, kind === 'bags' ? YARD.bagRows - (stormAhead(sim)?.bags?.length || 0) : 9, Math.floor(toMin(left) / toMin(hours)));
   if (kind === 'drains' && fit < stops.length) return { ok: false, why: 'hours', stops, total, hours, left, fit, need: hours * stops.length };
   return fit ? { ok: true, stops, total, hours, left, fit } : { ok: false, why: 'hours', stops, total, hours, left, fit, need: hours };
 }

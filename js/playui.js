@@ -1,7 +1,9 @@
 // SST The Art of Play: the screens for property rounds (js/yardwork.js) and the hosted auction (js/auctionhost.js).
 // Markup and small flows only; every change goes through sim.dispatch and every number shown is read from the simulation.
 import { YARD, LEAKS, yardOffers, yardCheck, yardToday, yardWhy, lightDays, visitorDirt } from './yardwork.js';
-import { auctionPreview } from './auctionhost.js';
+import { auctionPreview, CALL } from './auctionhost.js';
+import { planned, planForecast, planCheck, inPlan, prepWaiting } from './ownerplan.js';
+import { cedarOutlook, climateOutlook, climateLines, siteCover } from './outlook.js';
 import { hubSettings } from './hubprefs.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (v) => '$' + Math.round(v).toLocaleString('en-US');
@@ -78,7 +80,7 @@ export function todayByHand(sim) {
 export function roundsHubHtml(sim) {
   const all = offersNow(sim), A = auctionPreview(sim);
   const row = (t, sub, btn = '') => `<div class="item"><div class="grow"><b>${esc(t)}</b><small>${esc(sub)}</small></div>${btn}</div>`;
-  return (A ? row(A.live ? 'The auction is on' : 'Auction preview', `${plural(A.lots.length, 'lot')} · ${A.live ? 'in progress now' : `Day ${A.day}, 10 AM`}`, `<button class="btn sm${A.live ? ' pri' : ''}" data-a="auctionShow">${A.live ? 'Go to the sale' : 'View lots'}</button>`) : '') +
+  return (A ? row(A.live ? 'The auction is on' : 'Auction preview', `${plural(A.lots.length, 'lot')}${A.later ? `, ${A.later} more for the next sale` : ''} · ${A.live ? 'in progress now' : `Day ${A.day}, 10 AM`}`, `<button class="btn sm${A.live ? ' pri' : ''}" data-a="auctionShow">${A.live ? 'Go to the sale' : 'View lots'}</button>`) : '') +
     all.map((x) => row(x.title, x.ok ? x.why : yardWhy(x.c), `<button class="btn sm${x.timed ? ' pri' : ''}" data-a="yardPlan" data-v="${x.kind}" ${x.ok ? '' : 'disabled'}>Plan it</button>`)).join('') +
     (all.length || A ? '' : row('Property rounds', 'Lights, curb appeal, storm work and auctions appear here when the property needs them. Nothing does right now.'));
 }
@@ -113,10 +115,10 @@ function renderAuction(ui) {
     const sold = sim.s.auction?.result?.sold || sim.s.auction?.prev?.sold || []; title = 'Sale closed';
     body = `<div class="play-list">${sold.map((x) => `<div class="play-lot"><span><b>Unit ${x.num}</b><small>${esc(x.what || 'Cleared out')}${x.tier === 'junk' ? ' · $80 haul-away' : ''} · owed ${money(x.owed || 0)}</small></span><b>${money(x.price)}</b></div>`).join('')}</div><div class="play-sum"><b>${money(R.last?.total || 0)} raised</b><small>Each unit needs a clean-out before it rents again.</small></div><button class="btn pri" data-a="modalClose">Done</button>`;
   } else {
-    const live = P.live && P.sale && P.canHost; title = P.live ? 'The sale is on' : 'Auction preview';
+    const live = P.live && P.sale && P.canHost, late = P.later ? `<p class="note">${plural(P.later, 'more account')} came in after the doors opened. ${P.later === 1 ? 'It goes' : 'They go'} to the next sale.</p>` : ''; title = P.live ? 'The sale is on' : 'Auction preview';
     body = `${R.last ? `<div class="play-sum"><b>Unit ${R.last.sale.num} sold for ${money(R.last.sale.price)}</b><small>${esc(R.last.sale.what)}</small></div>` : ''}<p>${P.live ? (live ? 'Open each door when you are ready. The clock is held.' : 'The sale is running on its own.') : `${plural(P.lots.length, 'locked unit')} up for sale on <b>Day ${P.day} at 10 AM</b>. Nobody knows what is inside until the door opens.`}</p>
       <div class="play-list">${P.lots.map((x) => `<div class="play-lot"><span><b>${esc(x.name)} · ${esc(x.size)}</b><small>Owes ${money(x.owed)} · most lots bring ${money(x.low)} to ${money(x.high)}</small></span>${live ? `<button class="btn sm pri" data-a="auctionLot" data-v="${x.lease}">Open door</button>` : P.live ? '' : `<button class="btn sm" data-a="auctionPull" data-v="${x.lease}" aria-label="Pull ${esc(x.name)} for 14 days">Pull 14 days</button>`}</div>`).join('')}</div>
-      ${P.live ? '<p class="note">Leave any time. Lots you have not sold finish at the ordinary price.</p>' : `<p class="note">Now and then a lot is junk and costs $80 to haul away, or starts a bidding war. Pulling a lot gives the tenant 14 more days to pay.</p>${P.sale && P.canHost ? `<div class="play-choice"><button class="${P.host ? '' : 'on'}" data-a="auctionHost" data-v="0" aria-pressed="${!P.host}"><b>Let it run</b><small>Settles on its own</small></button><button class="${P.host ? 'on' : ''}" data-a="auctionHost" data-v="1" aria-pressed="${P.host}"><b>I’ll call it</b><small>Opens for you at 10 AM</small></button></div>` : ''}`}`;
+      ${late}${P.live ? `<p class="note">Each lot you open takes ${CALL.minutes} minutes of Owner time. Leave any time: lots you have not sold finish at the ordinary price.</p>` : `<p class="note">Now and then a lot is junk and costs $80 to haul away, or starts a bidding war. Pulling a lot gives the tenant 14 more days to pay.</p>${P.sale && P.canHost ? `<div class="play-choice"><button class="${P.host ? '' : 'on'}" data-a="auctionHost" data-v="0" aria-pressed="${!P.host}"><b>Let it run</b><small>Settles on its own</small></button><button class="${P.host ? 'on' : ''}" data-a="auctionHost" data-v="1" aria-pressed="${P.host}"><b>I’ll call it</b><small>10 AM · ${CALL.minutes} Owner min a lot</small></button></div>` : ''}`}`;
   }
   paint(ui, 'auction-modal', frame('play-modal auction-modal', title, (head) => head + body));
 }
@@ -127,3 +129,35 @@ export function auctionStarted(ui) {
   return showAuction(ui);
 }
 export const auctionLive = (sim) => !!(hubSettings().offers && sim.s.auction?.live && sim.s.policies.resolution === 'auction');
+
+// ---------------------------------------------------------------- the Owner's plan
+const jobName = (sim, t) => { const u = sim.s.objects[t.obj]; return t.type === 'makeready' && u ? `Prepare ${u.name}` : t.label; };
+export function planButton(ui, t, cls = '') {
+  const sim = ui.sim; if (inPlan(sim, t)) return ui.cmdBtn('In the plan · remove', { type: 'ownerPlan', op: 'drop', task: t.id });
+  return planCheck(sim, t).ok ? ui.cmdBtn('Plan for Owner', { type: 'ownerPlan', op: 'add', task: t.id }, cls) : '';
+}
+export function planCardHtml(ui) {
+  const sim = ui.sim, rows = planForecast(sim), wait = prepWaiting(sim), here = sim.s.staff.some((x) => x.role === 'owner');
+  if (!rows.length && wait.length < (here ? 1 : 2)) return '';
+  const when = (r) => r.staff ? 'With your staff' : r.blocked ? 'Waiting for access' : r.t.assigned ? 'Working on it now' : !here ? 'When you work here' : r.day === sim.day ? 'Today' : r.day === sim.day + 1 ? 'Tomorrow' : `About Day ${r.day}`;
+  const list = rows.map((r, i) => `<div class="item plan-job"><div class="grow"><b>${esc(jobName(sim, r.t))}</b><small>${when(r)} · ${r.t.prog ? `${pc(r.t.prog)} done, ` : ''}${fmtH(sim.taskHours(r.t))}${r.t.prog ? ' left' : ''}</small></div><div class="row">${i ? ui.cmdBtn('First', { type: 'ownerPlan', op: 'first', task: r.t.id }) : ''}${ui.cmdBtn('Remove', { type: 'ownerPlan', op: 'drop', task: r.t.id })}</div></div>`).join('');
+  return `<h3>Owner’s plan</h3><section class="owner-plan">${rows.length ? `<div class="list">${list}</div>` : ''}${wait.length ? ui.cmdBtn(`Plan ${wait.length === 1 ? 'the waiting unit' : `all ${wait.length} waiting units`}`, { type: 'ownerPlan', op: 'prep' }, 'pri') : ''}
+    <p class="note">${here ? 'The Owner works through this in order whenever the office is quiet, stops for customers, and picks up where they left off tomorrow. Free staff take planned jobs first.' : 'These start when you choose Work Here for this property. Local staff can take them before then.'}</p></section>`;
+}
+export function cedarEstimateHtml(sim) {
+  const o = cedarOutlook(sim); if (!o) return '';
+  const tips = [o.ready ? `${plural(o.ready, 'unit')} ready and empty: a new rental brings its first month’s rent straight away.` : '', o.wages && !o.prep ? `Nothing is waiting for preparation. Without the $${o.wages.toFixed(2)} a day in wages${o.dayNoWages && o.day && o.dayNoWages < o.day ? ` this estimate becomes Day ${o.dayNoWages}` : ' you keep a little more'}.` : '', o.next ? `Next rent due: ${money(o.next.amt)} on Day ${o.next.day}.` : ''].filter(Boolean);
+  return `<div class="cedar-recovery cedar-estimate"><p><b>${o.day ? `If nobody else rents, about Day ${o.day}.` : 'Rent already agreed won’t get there on its own.'}</b> Running costs are about $${o.cost.toFixed(2)} a day.</p>${tips.length ? `<ul class="cedar-tips">${tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+export function climateHtml(sim, unit, size = null) { return `<div class="note climate-lines">${climateLines(climateOutlook(sim, unit, size)).map((x) => `<p>${esc(x)}</p>`).join('')}</div>`; }
+export function siteCoverHtml(sim) {
+  const c = siteCover(sim), role = { porter: 'Porter', tech: 'Tech' }, out = [];
+  if (c.n) out.push(`Nobody here can take ${plural(c.n, 'job')}. ${c.gaps.map((g) => `A ${role[g.role]} ($${g.wage.toFixed(2)} a day) would cover ${g.n === c.n ? (g.n === 1 ? 'it' : 'them') : g.n}.`).join(' ')}`);
+  if (c.waits) out.push(`${plural(c.waits, 'planned job')} ${c.waits === 1 ? 'starts' : 'start'} when the Owner works here.`);
+  return out.length ? `<small class="portfolio-cover">${esc(out.join(' '))}</small>` : '';
+}
+export function securityParts(sim, u) { // the exact parts of sim.unitSecurity, in words
+  const f = u.f || 0, c = sim.unitFront(u)[0], i = c ? sim.idx(c.x, c.y) : sim.idx(u.x, u.y), light = Math.round(Math.min(1, sim.unitLit(u)) * 12), cam = !!sim.D.cam[f][i], sh = u.access === 'interior' ? sim.D.shellAt[sim.idx(u.x, u.y)] : null;
+  const pad = !!sh && sim.objs('door').some((d) => d.keypad && sim.D.shellAt[sim.idx(d.x, d.y)] === sh), gate = Math.round(sim.unitSecurity(u) * 100) - 35 - (cam ? 30 : 0) - light - (pad ? 10 : 0) >= 14;
+  return `Starts at 35%. ${gate ? 'Secured gate +15.' : 'No working secured gate (+15).'} ${cam ? 'Camera on the door +30.' : 'No camera on the door (+30).'} Light ${light ? '+' + light : 'none'} of 12.${sh ? (pad ? ' Building keypad +10.' : ' No building keypad (+10).') : ''}`;
+}

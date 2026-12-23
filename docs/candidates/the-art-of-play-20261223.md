@@ -1,10 +1,20 @@
 # The Art of Play: A Day Worth Playing (candidate, December 23, 2026)
-Branch `work/the-art-of-play`. Built on `999d47e` (parent `6b32e42`, released master). Isolated candidate: not pushed, merged, deployed or accepted. Every HOLD, exclusion and open item in [DECISIONS-AND-HOLDS](../DECISIONS-AND-HOLDS.md) is unchanged. SST RT v5 governs.
+Branch `work/the-art-of-play`. Built on `1a6ace1`, `999d47e` and released master `6b32e42`. Isolated candidate: not pushed, merged, deployed or accepted. Every HOLD, exclusion and open item in [DECISIONS-AND-HOLDS](../DECISIONS-AND-HOLDS.md) is unchanged. SST RT v5 governs.
 
 ## What the player gets
 - **Stock the shop (MG-16, reworked).** Pick up a carton and put it on the displays that have room for it. `999d47e` was a checklist whose backdrop faded out and in on every tap (measured: opacity 0 after each tap); it now updates in place. A waiting delivery no longer counts as a priority.
 - **Property rounds (MG-18, 19, 20, 21, 25).** Plan a round, walk a short route in first person, work at each stop by touch, and see the result. Finished stops count if you leave early (storm drains excepted).
 - **The auction (MG-11, MG-12).** Look over the lots, pull one, or choose to call the sale. The room's visible paddles are a true reading of how far bidding can still go.
+
+- **The Owner's plan (second pass).** An ordered list of jobs that carries over between days. The Owner starts planned work when the office is quiet, puts it down for a waiting customer, stops at 8 PM or when the day's hours run out, and picks it up again with progress kept. Free staff take planned jobs first. Send Owner is unchanged.
+- **Cedar Creek (second pass).** One tap plans all six units. The final wait shows a dated estimate from rent already agreed, the daily running cost and what would shorten it.
+- **Plain readings (second pass).** Climate demand on the unit and in customer feedback, what makes up a unit's security score, and, in the portfolio, jobs nobody at a property can take.
+
+## Defects corrected in the second pass
+- Accounts that reached auction after the doors opened were listed as lots to open. They are now counted separately and dated to the next sale.
+- **Cedar Creek could not be finished by the Owner alone.** The last unit is an 8-hour job; the Owner has always spent at least a minute by 8 AM, so it was refused every working hour. Scripted Owner-only runs: 0 of 8 finished in 150 days before, 8 of 8 after, average Day 20 (Porter route: Day 24). Goals and values are untouched.
+- The Cedar panel said a Porter costs $100 a day. Payroll charges $12.50.
+- Moving the Owner to another property now releases a property round or shop job correctly.
 
 ## Activity disposition
 | ID | Disposition | Real condition used | Effect |
@@ -23,11 +33,33 @@ Branch `work/the-art-of-play`. Built on `999d47e` (parent `6b32e42`, released ma
 
 ## Decisions for the owner to see
 - The $60 lamp kit reaches 95%. It applies only before a light dims, so the existing rule (Owner quick fix 72%, Tech or vendor 100%) still governs repairs.
-- Hosting an auction carries no Owner hours, matching the existing automatic sale.
+- Hosting now costs 10 Owner minutes per lot opened, charged through the existing administrative ledger (the same time as arranging a payment plan; after-hours rules apply). The existing rule is that anything the Owner does personally uses Owner time. A sale left alone still costs none. The 10-minute figure is a design judgment.
+- Without a Clerk, the plan leaves two counter services (50 minutes) free each day.
 - Weather work exists only in Storm Season. Ordinary careers have rain but no flooding or roof damage, and no new hazard was added.
 
+## Inherited findings
+| Finding | Outcome |
+|---|---|
+| Owner preparation queue | Root cause fixed (the plan). The 8-hour day and job eligibility are unchanged |
+| Quick repairs failing after a week | Light choices show how long each lasts. Existing repair rules unchanged |
+| Climate request without a lease | Explained from real outcomes and the counter's own score; no lease promised |
+| Cedar Creek one-sided renovation, final wait | Both routes now work and take similar time; the wait is explained. Length of the wait still varies widely by start |
+| Security-score explanation | Exact parts shown on the unit |
+| Equipment-review tab coverage | Inspected at 375x667 and 390x844. Not reproduced; nothing is under the tab bar |
+
 ## Compatibility
-No migration. New optional state: `yard`, `auction.host`, `auction.live.drawn/call/sold`, `storms[].drains/bags/held`, `damage[].tarp`. An unattended game creates none of it.
+No migration. New optional state: `yard`, `auction.host`, `auction.live.drawn/call/sold`, `storms[].drains/bags/held`, `damage[].tarp`, `ownerPlan`, `tasks[].planStop`. An unattended game creates none of it.
 
 ## Checks
-`tests/headless/tartofplay_supply.mjs` (5), `tartofplay_rounds.mjs` (7), `tartofplay_auction.mjs` (4). Six older suites changed only in their list of live IDs. Results, measurements and limits are in the handoff that accompanies this commit.
+`tests/headless/tartofplay_supply.mjs` (5), `tartofplay_rounds.mjs` (7), `tartofplay_auction.mjs` (4), `tartofplay_operations.mjs` (8). Six older suites changed only in their list of live IDs. Results, measurements and limits are in the handoff that accompanies this commit.
+
+## Found by the first full gate run on this pass
+
+The first committed version of this pass (`2df89a3`, never delivered) failed three existing suites. Each was a defect in the
+new code. The code was corrected; no existing expectation was changed.
+
+- `tacquisition_affordability`: opening Operate could roll the Owner's saved day counters at the start of a day. Screens and
+  readings now use `workLeft`, which never writes.
+- `tcedar_recovery`: the cash estimate had been placed inside the recovery block and broke its structure. It is now its own block.
+- `tfeedback35`: the climate explanation made a feedback card too long to read at a glance. It now sits behind
+  "Climate demand here now".

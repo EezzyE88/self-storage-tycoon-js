@@ -34,6 +34,9 @@ export function recordTaskMinutes(sim, task, role, minutes) {
   const category = task.type === 'makeready' ? 'make-ready' : ['repair', 'pm'].includes(task.type) ? 'repairs' : 'property work';
   recordWorkCategory(sim, role, category, minutes);
 }
+export function recordPartHours(sim, role, minutes) { // work put down before the job is finished
+  const x = bucket(sim.s).roles[role] ||= { jobs: 0, hours: 0 }; x.hours = Math.round((x.hours + minutes / 60) * 2) / 2;
+}
 export function recordWork(sim, task, actor) {
   let role = actor && Object.hasOwn(ROLES, actor.role) ? actor.role : task.vendor ? 'vendor' : 'unattributed';
   const hours = role === 'vendor' || role === 'unattributed' ? 0 : task.resumeRemainder ? task.workHours : sim.taskHours(task);

@@ -38,6 +38,17 @@
         "evidence": "Read-only preview, opt-in hosting, no reroll by leaving, reloading or pulling, bounded bidding, once-only settlement and clean-out policy. Overdue accounts are a controlled setup."
       },
       {
+        "id": "tartofplay_operations",
+        "command": [
+          "@node",
+          "tests/headless/tartofplay_operations.mjs"
+        ],
+        "completion": "ALL 8 ART OF PLAY OPERATIONS CHECKS PASSED",
+        "minimum_pass_lines": 8,
+        "timeout": 180,
+        "evidence": "Owner's plan across days inside real capacity, conservation of worked minutes, customers and staff first, reload mid-job, Cedar Creek finished by the Owner alone with unchanged goals, ledger-matched estimate, pure climate, security and cover readings, and hosted-sale lots and minutes."
+      },
+      {
         "id": "tlivingspatial",
         "command": [
           "@node",
