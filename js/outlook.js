@@ -6,7 +6,8 @@ import { ROLES, BILLING_CYCLE_DAYS } from './data.js';
 import { cedarCash } from './comeback.js';
 import { planned } from './ownerplan.js';
 
-export function cedarOutlook(sim, horizon = 60) {
+export const CEDAR_HORIZON = 60; // days the cautious estimate looks ahead
+export function cedarOutlook(sim, horizon = CEDAR_HORIZON) {
   const s = sim.s, c = s.scenario, goal = c?.liquidGoal; if (goal == null) return null;
   const now = cedarCash(sim), wages = s.staff.reduce((a, x) => a + (x.wage || 0) * 1, 0), cost = sim.dailyOpex().total + wages;
   const run = (daily) => { let cash = now; for (let d = 1; d <= horizon; d++) { const day = sim.day + d; cash -= daily; for (const L of Object.values(s.leases)) if (L.status === 'current' && L.nextBill <= day && (day - L.nextBill) % BILLING_CYCLE_DAYS === 0) cash += L.rent; if (cash >= goal) return day; } return null; };

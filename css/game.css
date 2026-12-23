@@ -2331,5 +2331,5 @@ div.living-compare small,div.living-compare b{display:block;overflow-wrap:anywhe
 @media (prefers-reduced-motion:no-preference){.supply-activity .supply-box{transition:transform .12s ease-out}.auction-modal .auction-room g.up path+circle{transition:none}}
 /* The Owner's plan, Cedar estimate and climate lines. */
 .owner-plan .plan-job .row{flex-wrap:nowrap}.owner-plan>.btn{min-height:44px;margin-top:8px}
-.cedar-estimate{margin-top:-6px}.cedar-tips{margin:6px 0 0;padding-left:18px}.cedar-tips li{margin:3px 0}
+.plan-long{display:block;margin-top:4px;line-height:1.35}.cedar-estimate{margin-top:-6px}.cedar-estimate p+p{margin-top:4px}.cedar-tips{margin:6px 0 0;padding-left:18px}.cedar-tips li{margin:3px 0}
 .climate-lines p{margin:0 0 5px}.portfolio-cover{display:block;font-weight:600}

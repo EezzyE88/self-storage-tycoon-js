@@ -4,12 +4,14 @@ import { makeScenario, makeSandbox } from '../../js/scenarios.js';
 import { Sim } from '../../js/sim.js';
 import { CEDAR_TARGETS } from '../../js/cedarcreek.js';
 import { cedarCash, comebackProgress } from '../../js/comeback.js';
-import { PLAN, planned, planForecast, prepWaiting, inPlan, recoverPlan } from '../../js/ownerplan.js';
+import { PLAN, planned, planForecast, prepWaiting, inPlan, recoverPlan, planTooLong } from '../../js/ownerplan.js';
 import { cedarOutlook, climateOutlook, climateLines, siteCover } from '../../js/outlook.js';
 import { securityParts } from '../../js/playui.js';
 import { auctionPreview, CALL } from '../../js/auctionhost.js';
 import { dailyBrief } from '../../js/dailyops.js';
 import { yardOffers } from '../../js/yardwork.js';
+import { planCardHtml, planButton, cedarEstimateHtml } from '../../js/playui.js';
+import { backordered } from '../../js/retail.js';
 import { toMin } from '../../js/worktime.js';
 const step = (sim, n = 1) => { for (let i = 0; i < n; i++) { sim.step(); sim.events.length = 0; } }, clone = (sim) => new Sim(JSON.parse(JSON.stringify(sim.s)));
 const cedar = (seed = 4401) => { const sim = makeScenario('comeback', seed); sim.s.speed = 1; return sim; }, own = (sim) => sim.s.staff.find((x) => x.role === 'owner'), ag = (sim) => sim.s.agents.find((x) => x.role === 'owner');
@@ -75,4 +77,40 @@ const plan = (sim, op, task) => sim.dispatch({ type: 'ownerPlan', op, task });
   const b = makeSandbox({ kind: 'business', start: 'starter', seed: 777 }); b.s.open = true; b.s.speed = 1; step(b, 5 * 1440); assert.equal(b.s.ownerPlan, undefined);
   console.log('PASS Today plans what does not fit and goes quiet about planned units');
 }
-console.log('ALL 8 ART OF PLAY OPERATIONS CHECKS PASSED');
+// A real shop delivery whose length is then set by hand (SYNTHETIC length; the order, arrival, job and settlement are the game's own).
+function bigDelivery(minutes, { clerk = false, ownerOnly = true } = {}) {
+  const sim = makeScenario('ratereset', 12); const go = (n = 1) => { for (let i = 0; i < n; i++) { sim.step(); sim.events.length = 0; sim.s.convos = []; } }; go(2880);
+  assert.ok(sim.dispatch({ type: 'shop', op: 'setup' }).ok); sim.s.shop.auto.on = false; sim.s.cash += 30000; sim.s.policies.ownerChores = false; if (clerk) assert.ok(sim.dispatch({ type: 'hire', role: 'clerk' }).ok);
+  const ids = ['tape', 'lock', 'cover', 'wrap'].filter((id) => !backordered(sim, id)).slice(0, 2); assert.ok(sim.dispatch({ type: 'shop', op: 'order', lines: Object.fromEntries(ids.map((id) => [id, 1])) }).ok);
+  const due = sim.s.shop.orders[0].due; while (sim.s.t < due) go(); const t = sim.s.tasks.find((x) => x.type === 'retail_receive'); assert.ok(t); t.work = t.total = minutes;
+  if (ownerOnly) { const can = sim.roleCan.bind(sim); sim.roleCan = (r, x) => (x === t && r !== 'owner' ? false : can(r, x)); }
+  return { sim, t, go };
+}
+const cards = (sim) => ({ sim, cmdBtn: (label, cmd) => `[${label}|${cmd.op}]` });
+{ // a whole job longer than any Owner day: refused honestly, never dated, never loops, never blocks the queue
+  const { sim, t, go } = bigDelivery(480), r = plan(sim, 'add', t.id); assert.equal(r.ok, false); assert.match(r.msg, /takes 8h in one go.*at most 7h 10m a day.*Clerk/); assert.equal(inPlan(sim, t), false); assert.equal(planTooLong(sim, t), true); assert.match(planButton(cards(sim), t), /takes 8h in one go/);
+  sim.addTask({ type: 'clean', need: 'clean', obj: null, f: 0, x: ag(sim).x | 0, y: ag(sim).y | 0, label: 'Clean loading area', work: 45 }); const small = sim.s.tasks.at(-1);
+  sim.s.ownerPlan = { v: 1, q: [t.id, small.id] }; // as a save from f15f103 could hold it, long job first
+  const used = JSON.stringify(sim.s), f = planForecast(sim); assert.equal(JSON.stringify(sim.s), used); assert.equal(f[0].long, true); assert.equal(f[0].day, undefined); assert.ok(f[1].day >= sim.day);
+  const html = planCardHtml(cards(sim)); assert.match(html, /Too long for one Owner day/); assert.doesNotMatch(html, /undefined|NaN/); assert.match(html, /\[Remove\|drop\]/);
+  for (let m = 0; m < 3 * 1440 && sim.s.tasks.includes(small); m++) { go(); assert.notEqual(ag(sim)?.task, t.id); } assert.equal(sim.s.tasks.includes(small), false, 'the job behind it was done'); assert.ok(inPlan(sim, t), 'the long job stays listed for the player to decide'); assert.ok(toMin(own(sim).workUsed) <= 480);
+  const back = clone(sim); assert.equal(planForecast(back)[0].long, true, 'reload keeps the same honest reading'); assert.ok(plan(sim, 'drop', t.id).ok);
+  // the limit follows existing rules only: a Clerk covers the counter, so the same job then fits, on the day the card says
+  const k = bigDelivery(480, { clerk: true }); assert.ok(plan(k.sim, 'add', k.t.id).ok); const said = planForecast(k.sim)[0].day; let ran = null; for (let m = 0; m < 4 * 1440 && ran === null; m++) { k.go(); if (k.t.assigned === own(k.sim).id) ran = k.sim.day; } assert.equal(ran, said);
+  k.sim.s.staff = k.sim.s.staff.filter((x) => x.role !== 'clerk'); const u = bigDelivery(480, { clerk: true }); assert.ok(plan(u.sim, 'add', u.t.id).ok); u.sim.s.staff = u.sim.s.staff.filter((x) => x.role !== 'clerk'); assert.equal(planForecast(u.sim)[0].long, true, 'losing the Clerk after planning is shown, not looped on');
+  assert.equal(plan(bigDelivery(510, { clerk: true }).sim, 'add', 0).ok, false); const over = bigDelivery(510, { clerk: true }), o = plan(over.sim, 'add', over.t.id); assert.equal(o.ok, false); assert.doesNotMatch(o.msg, /Clerk/);
+  // a free Porter still takes a long job straight from the plan
+  const p = bigDelivery(480, { ownerOnly: false }); p.sim.s.ownerPlan = { v: 1, q: [p.t.id] }; p.sim.s.shop.leasingFirst = false; assert.ok(p.sim.dispatch({ type: 'hire', role: 'porter' }).ok); const porter = p.sim.s.staff.find((x) => x.role === 'porter'); let took = false; for (let m = 0; m < 3 * 1440 && !took; m++) { p.go(); took = p.t.assigned === porter.id; } assert.ok(took); assert.equal(planForecast(p.sim)[0].staff, porter.id);
+  console.log('PASS a job too long for any Owner day is refused, never dated and never holds up the queue');
+}
+{ // a long job that fits only a fresh day waits for it, and today's leftover hours go to the job behind; every forecast ends
+  const { sim, t, go } = bigDelivery(420); assert.ok(plan(sim, 'add', t.id).ok); sim.addTask({ type: 'clean', need: 'clean', obj: null, f: 0, x: ag(sim).x | 0, y: ag(sim).y | 0, label: 'Clean loading area', work: 30 }); const small = sim.s.tasks.at(-1); assert.ok(plan(sim, 'add', small.id).ok);
+  const F = planForecast(sim); assert.equal(F[0].day, sim.day + 1); assert.equal(F[1].day, sim.day); const d = sim.day; let first = null, next = null; for (let m = 0; m < 3 * 1440 && (first === null || next === null); m++) { go(); if (next === null && !sim.s.tasks.includes(small)) next = sim.day; if (first === null && t.assigned === own(sim).id) first = sim.day; } assert.equal(first, d + 1); assert.equal(next, d);
+  for (const clerk of [false, true]) for (const min of [1, 30, 31, 360, 420, 430, 431, 480, 481, 5000]) for (const type of ['retail_receive', 'makeready']) { const x = bigDelivery(min, { clerk }); x.t.type = type; x.sim.s.ownerPlan = { v: 1, q: [x.t.id] }; const [r] = planForecast(x.sim); assert.ok(r.long || Number.isInteger(r.day) || r.blocked, `${type} ${min}`); assert.equal(!!r.long, type === 'retail_receive' && toMin(x.sim.taskHours(x.t)) > (clerk ? 480 : 430)); }
+  console.log('PASS a job needing a fresh day waits without idling the Owner, and every forecast ends');
+}
+{ // the Cedar estimate says what it counts and what it leaves out; one date, no range, and the date itself is unchanged
+  const { sim } = { sim: cedar() }; sim.s.tasks = sim.s.tasks.filter((t) => t.type !== 'makeready'); const html = cedarEstimateHtml(sim), o = cedarOutlook(sim); assert.match(html, /A cautious estimate, not a deadline/); assert.match(html, /today’s leases paid on time/); assert.match(html, /leaves out new rentals.*repairs, move-outs or late rent/); assert.doesNotMatch(html, /Day \d+ (to|-|–)/); assert.equal(html.includes(`about Day ${o.day}.`), !!o.day);
+  console.log('PASS the Cedar estimate states its assumptions and gives one date');
+}
+console.log('ALL 11 ART OF PLAY OPERATIONS CHECKS PASSED');

@@ -33,7 +33,7 @@ Branch `work/the-art-of-play`. Built on `1a6ace1`, `999d47e` and released master
 
 ## Decisions for the owner to see
 - The $60 lamp kit reaches 95%. It applies only before a light dims, so the existing rule (Owner quick fix 72%, Tech or vendor 100%) still governs repairs.
-- Hosting now costs 10 Owner minutes per lot opened, charged through the existing administrative ledger (the same time as arranging a payment plan; after-hours rules apply). The existing rule is that anything the Owner does personally uses Owner time. A sale left alone still costs none. The 10-minute figure is a design judgment.
+- **Approved by lead oversight, December 23, 2026.** Hosting costs 10 Owner minutes per lot opened, charged through the existing administrative ledger (the same time as arranging a payment plan; after-hours rules apply). The existing rule is that anything the Owner does personally uses Owner time. A sale left alone still costs none. 
 - Without a Clerk, the plan leaves two counter services (50 minutes) free each day.
 - Weather work exists only in Storm Season. Ordinary careers have rain but no flooding or roof damage, and no new hazard was added.
 
@@ -51,7 +51,7 @@ Branch `work/the-art-of-play`. Built on `1a6ace1`, `999d47e` and released master
 No migration. New optional state: `yard`, `auction.host`, `auction.live.drawn/call/sold`, `storms[].drains/bags/held`, `damage[].tarp`, `ownerPlan`, `tasks[].planStop`. An unattended game creates none of it.
 
 ## Checks
-`tests/headless/tartofplay_supply.mjs` (5), `tartofplay_rounds.mjs` (7), `tartofplay_auction.mjs` (4), `tartofplay_operations.mjs` (8). Six older suites changed only in their list of live IDs. Results, measurements and limits are in the handoff that accompanies this commit.
+`tests/headless/tartofplay_supply.mjs` (5), `tartofplay_rounds.mjs` (7), `tartofplay_auction.mjs` (4), `tartofplay_operations.mjs` (11). Six older suites changed only in their list of live IDs. Results, measurements and limits are in the handoff that accompanies this commit.
 
 ## Found by the first full gate run on this pass
 
@@ -63,3 +63,20 @@ new code. The code was corrected; no existing expectation was changed.
 - `tcedar_recovery`: the cash estimate had been placed inside the recovery block and broke its structure. It is now its own block.
 - `tfeedback35`: the climate explanation made a feedback card too long to read at a glance. It now sits behind
   "Climate demand here now".
+
+## Third pass: jobs too long for an Owner day (from f15f103)
+
+Lead oversight reproduced a hang in `f15f103`: an eight-hour delivery, which is done in one go, could be planned, and the plan's
+forecast then looked for a long enough day for ever. Such a job also held up everything behind it.
+
+- The most the plan can give one job in a day is worked out from existing rules only: Owner hours, less the 50 minutes kept for
+  the counter when there is no Clerk. Neither figure changed. Without a Clerk that is 7 h 10 min; with one, 8 h.
+- A longer whole job is refused, with the reason, and with "a Clerk would free enough time" only when that is true.
+- One already in a saved plan, or stranded when a Clerk leaves, is labelled "Too long for one Owner day", gets no date and is
+  passed over. It stays listed until the player removes it. Free staff may still take it.
+- A whole job that needs a fresh day is tried first each morning. Today's leftover hours go to the job behind it. Before, the
+  Owner waited. Unit preparation still keeps its place in the order.
+- The forecast walks a bounded number of days, so it always returns.
+
+The Cedar Creek estimate keeps its single cautious date, approved by lead oversight. It now says what it counts (today's leases
+paid on time, today's running costs) and what it leaves out (new rentals; repairs, move-outs and late rent).

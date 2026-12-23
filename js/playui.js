@@ -2,8 +2,8 @@
 // Markup and small flows only; every change goes through sim.dispatch and every number shown is read from the simulation.
 import { YARD, LEAKS, yardOffers, yardCheck, yardToday, yardWhy, lightDays, visitorDirt } from './yardwork.js';
 import { auctionPreview, CALL } from './auctionhost.js';
-import { planned, planForecast, planCheck, inPlan, prepWaiting } from './ownerplan.js';
-import { cedarOutlook, climateOutlook, climateLines, siteCover } from './outlook.js';
+import { planned, planForecast, planCheck, inPlan, prepWaiting, longText } from './ownerplan.js';
+import { cedarOutlook, CEDAR_HORIZON, climateOutlook, climateLines, siteCover } from './outlook.js';
 import { hubSettings } from './hubprefs.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (v) => '$' + Math.round(v).toLocaleString('en-US');
@@ -134,20 +134,20 @@ export const auctionLive = (sim) => !!(hubSettings().offers && sim.s.auction?.li
 const jobName = (sim, t) => { const u = sim.s.objects[t.obj]; return t.type === 'makeready' && u ? `Prepare ${u.name}` : t.label; };
 export function planButton(ui, t, cls = '') {
   const sim = ui.sim; if (inPlan(sim, t)) return ui.cmdBtn('In the plan · remove', { type: 'ownerPlan', op: 'drop', task: t.id });
-  return planCheck(sim, t).ok ? ui.cmdBtn('Plan for Owner', { type: 'ownerPlan', op: 'add', task: t.id }, cls) : '';
+  const c = planCheck(sim, t); return c.ok ? ui.cmdBtn('Plan for Owner', { type: 'ownerPlan', op: 'add', task: t.id }, cls) : c.long ? `<small class="plan-long">${esc(c.msg)}</small>` : '';
 }
 export function planCardHtml(ui) {
   const sim = ui.sim, rows = planForecast(sim), wait = prepWaiting(sim), here = sim.s.staff.some((x) => x.role === 'owner');
   if (!rows.length && wait.length < (here ? 1 : 2)) return '';
-  const when = (r) => r.staff ? 'With your staff' : r.blocked ? 'Waiting for access' : r.t.assigned ? 'Working on it now' : !here ? 'When you work here' : r.day === sim.day ? 'Today' : r.day === sim.day + 1 ? 'Tomorrow' : `About Day ${r.day}`;
-  const list = rows.map((r, i) => `<div class="item plan-job"><div class="grow"><b>${esc(jobName(sim, r.t))}</b><small>${when(r)} · ${r.t.prog ? `${pc(r.t.prog)} done, ` : ''}${fmtH(sim.taskHours(r.t))}${r.t.prog ? ' left' : ''}</small></div><div class="row">${i ? ui.cmdBtn('First', { type: 'ownerPlan', op: 'first', task: r.t.id }) : ''}${ui.cmdBtn('Remove', { type: 'ownerPlan', op: 'drop', task: r.t.id })}</div></div>`).join('');
+  const when = (r) => r.staff ? 'With your staff' : r.blocked ? 'Waiting for access' : r.t.assigned ? 'Working on it now' : !here ? 'When you work here' : r.long ? 'Too long for one Owner day' : r.day == null ? 'No day yet' : r.day === sim.day ? 'Today' : r.day === sim.day + 1 ? 'Tomorrow' : `About Day ${r.day}`;
+  const list = rows.map((r, i) => `<div class="item plan-job"><div class="grow"><b>${esc(jobName(sim, r.t))}</b><small>${when(r)} · ${r.t.prog ? `${pc(r.t.prog)} done, ` : ''}${fmtH(sim.taskHours(r.t))}${r.t.prog ? ' left' : ''}</small>${r.long ? `<small class="plan-long">${esc(longText(sim, r.t))} The jobs behind it carry on.</small>` : ''}</div><div class="row">${i ? ui.cmdBtn('First', { type: 'ownerPlan', op: 'first', task: r.t.id }) : ''}${ui.cmdBtn('Remove', { type: 'ownerPlan', op: 'drop', task: r.t.id })}</div></div>`).join('');
   return `<h3>Owner’s plan</h3><section class="owner-plan">${rows.length ? `<div class="list">${list}</div>` : ''}${wait.length ? ui.cmdBtn(`Plan ${wait.length === 1 ? 'the waiting unit' : `all ${wait.length} waiting units`}`, { type: 'ownerPlan', op: 'prep' }, 'pri') : ''}
     <p class="note">${here ? 'The Owner works through this in order whenever the office is quiet, stops for customers, and picks up where they left off tomorrow. Free staff take planned jobs first.' : 'These start when you choose Work Here for this property. Local staff can take them before then.'}</p></section>`;
 }
 export function cedarEstimateHtml(sim) {
   const o = cedarOutlook(sim); if (!o) return '';
   const tips = [o.ready ? `${plural(o.ready, 'unit')} ready and empty: a new rental brings its first month’s rent straight away.` : '', o.wages && !o.prep ? `Nothing is waiting for preparation. Without the $${o.wages.toFixed(2)} a day in wages${o.dayNoWages && o.day && o.dayNoWages < o.day ? ` this estimate becomes Day ${o.dayNoWages}` : ' you keep a little more'}.` : '', o.next ? `Next rent due: ${money(o.next.amt)} on Day ${o.next.day}.` : ''].filter(Boolean);
-  return `<div class="cedar-recovery cedar-estimate"><p><b>${o.day ? `If nobody else rents, about Day ${o.day}.` : 'Rent already agreed won’t get there on its own.'}</b> Running costs are about $${o.cost.toFixed(2)} a day.</p>${tips.length ? `<ul class="cedar-tips">${tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+  return `<div class="cedar-recovery cedar-estimate"><p><b>${o.day ? `On rent already signed: about Day ${o.day}.` : `Rent already signed won’t reach the goal within ${CEDAR_HORIZON} days.`}</b> A cautious estimate, not a deadline.</p><p>It counts today’s leases paid on time and today’s running costs of about $${o.cost.toFixed(2)} a day. It leaves out new rentals, which bring it forward, and repairs, move-outs or late rent, which push it back.</p>${tips.length ? `<ul class="cedar-tips">${tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 export function climateHtml(sim, unit, size = null) { return `<div class="note climate-lines">${climateLines(climateOutlook(sim, unit, size)).map((x) => `<p>${esc(x)}</p>`).join('')}</div>`; }
 export function siteCoverHtml(sim) {

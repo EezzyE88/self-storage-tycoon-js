@@ -6,7 +6,7 @@
 // - only real hours are ever booked. Without a Clerk, two counter services stay free each day.
 // Nothing here adds Owner capacity, pays for work, or changes who may do a job. No RNG. State exists only once a plan is made.
 import { OFFICE_HOURS } from './data.js';
-import { OFFICE_SERVE_MIN, toMin, fromMin } from './worktime.js';
+import { OFFICE_SERVE_MIN, toMin, fromMin, fmtHours } from './worktime.js';
 import { recordTaskMinutes, recordPartHours } from './workreport.js';
 import { turnedAway } from './dailyops.js';
 
@@ -23,12 +23,22 @@ export function recoverPlan(sim) {
 }
 export function planned(sim) { const s = sim.s, q = plan(s)?.q || []; return q.map((id) => s.tasks.find((t) => t.id === id)).filter(Boolean); }
 export const inPlan = (sim, t) => !!plan(sim.s)?.q.includes(t.id);
+const keepFree = (sim) => (sim.s.staff.some((x) => x.role === 'clerk') ? 0 : 2 * OFFICE_SERVE_MIN);
+// The most the plan can ever give one job in a day, from the existing hours and the counter time that stays free.
+const dayMost = (sim, owner = ownerOf(sim.s)) => (owner ? Math.max(0, Math.min(toMin(sim.workCapacity(owner)) - keepFree(sim), (PLAN.lastHour - OFFICE_HOURS[0]) * 60)) : 0);
+// A job done in one go that is longer than any whole Owner day here. It is never started, never dated and never holds up the jobs behind it.
+export const planTooLong = (sim, t, owner = ownerOf(sim.s)) => !!owner && (splits(t) ? dayMost(sim, owner) < Math.min(PLAN.minPart, toMin(sim.taskHours(t))) : dayMost(sim, owner) < toMin(sim.taskHours(t)));
+export function longText(sim, t) {
+  const need = toMin(sim.taskHours(t)), most = dayMost(sim), clerk = !sim.s.staff.some((x) => x.role === 'clerk') && need <= most + keepFree(sim);
+  return `This job takes ${fmtHours(sim.taskHours(t))} in one go. The Owner’s plan has at most ${fmtHours(fromMin(most))} a day${keepFree(sim) ? ' while also covering the counter' : ''}.${clerk ? ' A Clerk at the counter would free enough time.' : ''}`;
+}
 export function planCheck(sim, t) {
   if (!t || !sim.s.tasks.includes(t)) return { ok: false, msg: 'That job is gone.' };
   if (guided(sim.s)) return { ok: false, msg: 'Planning opens after the guided lesson.' };
   if (inPlan(sim, t)) return { ok: false, msg: 'Already in the plan.' };
   if (t.vendor || t.hubClaim || t.mg01Claim || t.assigned) return { ok: false, msg: 'Someone already has this job.' };
   if (t.type === 'carts' || t.yardStop || !sim.roleCan('owner', t)) return { ok: false, msg: 'This is not a job the Owner plans.' };
+  if (planTooLong(sim, t)) return { ok: false, long: true, msg: longText(sim, t) };
   if ((plan(sim.s)?.q.length || 0) >= PLAN.max) return { ok: false, msg: `The plan holds ${PLAN.max} jobs.` };
   return { ok: true };
 }
@@ -53,7 +63,6 @@ export function planAct(sim, a) {
 }
 
 // ---------------------------------------------------------------- the working day
-const keepFree = (sim) => (sim.s.staff.some((x) => x.role === 'clerk') ? 0 : 2 * OFFICE_SERVE_MIN);
 // Minutes the plan may book now for this job: all of it, a part of a preparation job, or none.
 export function planMinutes(sim, t, owner = ownerOf(sim.s)) {
   if (!owner) return 0;
@@ -69,7 +78,8 @@ export function planTick(sim, ag) {
   for (const id of [...p.q]) {
     const t = s.tasks.find((x) => x.id === id); if (t.assigned || t.vendor || t.hubClaim || t.mg01Claim || blocked(sim, t)) continue;
     if (sim.assignStaffFirst(t)) continue; // staff shoulder it; it leaves the plan when done
-    const min = planMinutes(sim, t, owner); if (!min) return false; // keep the player's order: wait for tomorrow rather than skip ahead
+    const min = planMinutes(sim, t, owner);
+    if (!min) { if (splits(t)) return false; continue; } // a part-done unit waits its turn; a job that needs one long stretch is tried first again each day, and today's leftover hours go to the next one
     if (splits(t)) {
       sim.syncStaffWork(owner); owner.workUsed = fromMin(toMin(owner.workUsed) + min);
       Object.assign(t, { workHours: fromMin(min), workBooked: owner.id, workBookedDay: sim.day, workBookedProg: t.prog || 0, planStop: min });
@@ -102,14 +112,22 @@ function putDown(sim, ag, t) {
 export function planCleared(sim, t) { delete t.planStop; const p = plan(sim.s); if (p && !sim.s.tasks.includes(t)) p.q = p.q.filter((id) => id !== t.id); }
 
 // Rough day for each planned job, assuming the Owner does them all with the hours that are really free. An estimate, not a promise.
+// Each job takes the earliest hours it can use, in the player's order. The walk over days is bounded, so this always returns.
+const HORIZON = 60;
 export function planForecast(sim) {
-  const owner = ownerOf(sim.s), cap = owner ? toMin(sim.workCapacity(owner)) - keepFree(sim) : 0; if (!cap) return planned(sim).map((t) => (t.assigned ? { t, staff: t.assigned } : { t }));
-  let day = sim.day, left = sim.hour >= OFFICE_HOURS[1] - 0.5 ? 0 : Math.max(0, Math.min(toMin(sim.workLeft(owner)) - keepFree(sim), (PLAN.lastHour - sim.hour) * 60));
+  const owner = ownerOf(sim.s), cap = dayMost(sim, owner); if (!owner) return planned(sim).map((t) => (t.assigned ? { t, staff: t.assigned } : { t }));
+  const free = [sim.hour >= OFFICE_HOURS[1] - 0.5 ? 0 : Math.max(0, Math.min(toMin(sim.workLeft(owner)) - keepFree(sim), (PLAN.lastHour - sim.hour) * 60))];
   return planned(sim).map((t) => {
     if (t.assigned && t.assigned !== owner.id) return { t, staff: t.assigned };
+    if (t.assigned === owner.id) return { t, day: sim.day };
     if (blocked(sim, t)) return { t, blocked: true };
-    let need = t.assigned === owner.id ? 0 : toMin(sim.taskHours(t));
-    while (need > 0) { if (!splits(t) ? left < need : left < PLAN.minPart && left < need) { day++; left = cap; continue; } const use = splits(t) ? Math.min(left, need) : need; need -= use; left -= use; }
-    return { t, day };
+    if (planTooLong(sim, t, owner)) return { t, long: true };
+    let need = toMin(sim.taskHours(t));
+    for (let d = 0; d < HORIZON; d++) {
+      const left = free[d] ?? (free[d] = cap);
+      if (left >= need) { free[d] -= need; return { t, day: sim.day + d }; }
+      if (splits(t) && left >= PLAN.minPart) { need -= left; free[d] = 0; }
+    }
+    return { t }; // beyond the horizon: no date is claimed
   });
 }
