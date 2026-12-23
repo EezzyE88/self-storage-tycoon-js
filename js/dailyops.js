@@ -15,6 +15,8 @@ import { toMin, fmtHours, fromMin } from './worktime.js';
 import { chargeStaffMinutes, availableDelegate } from './delegation.js';
 import { recordWorkCategory, ensureWorkReport } from './workreport.js';
 import { staffWorkCategories } from './economics.js';
+import { yardOffers, yardRested } from './yardwork.js';
+import { auctionPreview } from './auctionhost.js';
 import { activeStrategy, bandsOn } from './pricingpolicy.js';
 
 const dayOf = (t) => Math.floor(t / MIN_PER_DAY) + 1;
@@ -56,7 +58,7 @@ const ownerDecisions = (sim) => sim.s.convos.filter((c) => !c.staffHandling && !
 // Ranked: access failures, waiting owner decisions, legal collection deadlines, preparation that shoppers
 // are already asking for, equipment close to failing, sold-out sizes priced under market, other late accounts, idle paid staff.
 const UNDER_MARKET = 0.9; // sold-out sizes asking under 90% of market rent (GP-08 follow-up probes: raising from 7% under was mixed, from 10-15% under it paid)
-export function dailyBrief(sim) {
+export function dailyBrief(sim, { optional = true } = {}) { // the Manager's round skips the optional work: it never acts on it
   const s = sim.s, items = [];
   const add = (rank, it) => items.push({ rank, ...it });
   const asked = turnedAway(sim, 7);
@@ -123,9 +125,17 @@ export function dailyBrief(sim) {
   if (other.length) add(6, { key: 'late', kind: 'collections', title: `${plural(other.length, 'account')} behind on rent`, why: `${money(other.reduce((a, L) => a + sim.owed(L), 0))} owed. Reminders and late fees run automatically.`, act: { label: 'Collections', section: ['business', 'Collections'] } });
   // A single real supply opportunity (not a manufactured daily chore). Staff assignments stay authoritative.
   const supply = s.tasks.find(t => (t.type === 'retail_receive' || t.type === 'retail_restock') && !t.assigned && !t.vendor && !t.unreachable && !t.prog);
-  if (supply) add(6, { key: 'supply:' + supply.id, kind: 'retail', task: supply.id, title: supply.label,
+  if (supply) add(7, { key: 'supply:' + supply.id, kind: 'retail', task: supply.id, title: supply.label,
     why: supply.type === 'retail_receive' ? 'Paid stock is waiting at the office counter. Receive it yourself or let the usual team put it away.' : 'Backroom supplies can refill the shop displays. Staff can handle this as usual.',
     act: { label: 'Supply work', a: 'hubRetail' } });
+  // The Art of Play: at most one optional round, plus storm work that has a deadline. Optional rounds never count as a priority, so
+  // a well-kept property still reads as clear; one round a day is enough of a suggestion.
+  const rounds = optional ? yardOffers(sim).filter((x) => x.ok) : [], rested = yardRested(sim);
+  for (const x of rounds.filter((x) => x.timed)) add(5, { key: 'round:' + x.kind, kind: 'round', title: x.title, why: x.why, act: { label: 'Plan it', a: 'yardPlan', v: x.kind } });
+  const extra = rounds.find((x) => !x.timed && (x.kind === 'leaks' || x.kind === 'debris' || rested));
+  if (extra) add(7, { key: 'round:' + extra.kind, kind: 'round', title: extra.title, why: extra.why, act: { label: 'Plan it', a: 'yardPlan', v: extra.kind } });
+  const sale = auctionPreview(sim);
+  if (sale) add(sale.live ? 5 : 7, { key: 'auction', kind: 'auction', title: sale.live ? 'The auction is on now' : `Auction on Day ${sale.day}: ${plural(sale.lots.length, 'lot')}`, why: sale.host ? 'You are calling this one.' : 'Look over the lots, pull one, or call the sale yourself.', act: { label: sale.live ? 'Go to the sale' : 'View lots', a: 'auctionShow' } });
   for (const p of prep.filter((p) => !p.want && p.age >= 1).slice(0, 1)) add(7, { key: 'prep:' + p.u.id, kind: 'prep', obj: p.u.id, task: p.t.id, title: `${p.u.name} has waited ${plural(p.age, 'day')} for preparation`, why: 'A prepared unit is ready the moment a shopper asks.', act: { label: 'Assign', cmd: { type: 'ownerTask', task: p.t.id } } });
   for (const row of teamLoad(sim).rows) if (row.idle) add(8, { key: 'idle:' + row.role, kind: 'idle', title: `${row.name} averaged ${fmtHours(fromMin(row.perDay))} of work a day`, why: `${pctTxt(row.share)} of ${plural(row.n, 'paid shift')} over ${plural(row.days, 'day')} at ${money(row.wage)}/day. Standby capacity is a choice; letting go saves ${money(row.wage * 30)}/mo.`, act: { label: 'Team', view: 'Team' } });
   items.sort((a, b) => a.rank - b.rank);
@@ -164,7 +174,7 @@ export function managerRound(sim) {
   if (O.rounds.some((r) => r.key === key)) return;
   const did = [], left = [];
   const charge = (min, what) => { const w = availableDelegate(sim, 'manager', min); if (!w) return false; chargeStaffMinutes(sim, w, min); recordWorkCategory(sim, 'manager', 'round', min); did.push(what); return true; };
-  const B = dailyBrief(sim);
+  const B = dailyBrief(sim, { optional: false });
   for (const it of B.items) {
     if (it.kind === 'prep' && it.rank === 3) {
       const t = s.tasks.find((x) => x.id === it.task); if (!t || t.pri >= 2) continue;

@@ -27,7 +27,8 @@ import { officePanelState } from './officepanel.js';
 import { suppliesSummary } from './supplies.js';
 import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
 import { shopSummary, fmtC, RETAIL_TASKS } from './retail.js';
-import { retailActivityHtml } from './retailactivityui.js';
+import { retailActivityHtml, retailActivityBody, supplyPick, supplyPlace } from './retailactivityui.js';
+import { openPlan, planAct, roundsHubHtml, showAuction, auctionAct, auctionStarted, auctionLive, timedOffers, todayByHand } from './playui.js'; // The Art of Play
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
 import { EVIDENCE_MIN, demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
 import {rentalSummary,profile,priorities,explain,present,detail} from './connection.js';
@@ -916,7 +917,12 @@ export class UI {
       case 'mg01c': this.openMoveOutClassic(+v); break;
       case 'hubWalk': this.openHub('explore'); break;
       case 'hubRetail': this.openRetailActivity(+v); break;
-      case 'hubRetailCheck': if (this.retailActivity?.rows.some(r => r.id === v)) { const checked = this.retailActivity.checked; if (checked.has(v)) checked.delete(v); else checked.add(v); this.renderRetailActivity(); } break;
+      case 'hubRetailCheck': if (this.retailActivity && supplyPick(this.retailActivity, v)) { this.sfx('click'); this.renderRetailActivity(); } break;
+      case 'hubRetailPlace': if (this.retailActivity && supplyPlace(this.retailActivity, v)) { this.sfx('confirm'); this.renderRetailActivity(); } break;
+      case 'yardPlan': openPlan(this, v); break;
+      case 'yardPick': case 'yardKit': case 'yardGo': case 'yardQueue': planAct(this, a, v); break;
+      case 'auctionShow': showAuction(this); break;
+      case 'auctionHost': case 'auctionPull': case 'auctionLot': case 'auctionAsk': case 'auctionSold': auctionAct(this, a, v); break;
       case 'hubRetailFinish': this.finishRetailActivity(); break;
       case 'hubCart': this.openHub('cart', +v); break;
       case 'hubLock': this.openLock(+v); break;
@@ -3434,6 +3440,8 @@ export class UI {
       return (office ? `<button class="btn sm" data-a="focus" data-x="${office.x}" data-y="${office.y}" data-f="0">View office</button>` : '') +
         (t ? this.retailActivityButton(t) : '') + (t && !t.assigned ? this.cmdBtn('Assign', { type:'ownerTask', task:t.id }, '') : '');
     }
+    if (A.a === 'yardPlan') return `<button class="btn sm pri" data-a="yardPlan" data-v="${esc(A.v)}">${esc(A.label)}</button>`;
+    if (A.a === 'auctionShow') return `<button class="btn sm pri" data-a="auctionShow">${esc(A.label)}</button>`;
     if (A.a === 'requests') return `<button class="btn sm pri" data-a="requests">${esc(A.label)}</button>`;
     if (A.section) return `<button class="btn sm pri" data-a="officeSection" data-v="${A.section[0]}" data-section="${esc(A.section[1])}">${esc(A.label)}</button>`;
     if (A.view) return `<button class="btn sm pri" data-a="panelView" data-v="${esc(A.view)}">${esc(A.label)}</button>`;
@@ -3452,7 +3460,7 @@ export class UI {
       sim.s.tasks.length?'<p class="note">All queued work has an assignment.</p>':'';
     const mgr = sim.hasManager() && roundOn(sim) ? `<p class="note">Your Manager runs a daily round at ${ROUND_HOURS.map((h) => h <= 12 ? `${h} AM` : `${h - 12} PM`).join(' and ')}: preparation that shoppers want goes first and worn gates, doors, elevators and HVAC get booked for service. Everything else stays with you.</p>` : '';
     const LV = leavingSummary(sim), left = LV.n ? `<p class="note brief-leaving">Move-outs in the last 30 days: ${esc(LV.text)}.</p>` : '';
-    return `<h3>Today's priorities</h3><section class="daily-brief" aria-label="Today's priorities">${ylin}${left}${queue}${top.length ? `<div class="list">${top.map(row).join('')}</div>` : '<p class="note brief-clear">No additional alerts.</p>'}${rest.length ? `<details class="explanation" data-yard-detail="brief-more"><summary>${rest.length} more</summary><div class="list">${rest.map(row).join('')}</div></details>` : ''}${mgr}</section>`;
+    return `<h3>Today's priorities</h3><section class="daily-brief" aria-label="Today's priorities">${ylin}${todayByHand(sim)}${left}${queue}${top.length ? `<div class="list">${top.map(row).join('')}</div>` : '<p class="note brief-clear">No additional alerts.</p>'}${rest.length ? `<details class="explanation" data-yard-detail="brief-more"><summary>${rest.length} more</summary><div class="list">${rest.map(row).join('')}</div></details>` : ''}${mgr}</section>`;
   }
   // GP-08 U2: measured work against paid hours, per role, from the existing work report.
   teamLoadHtml() {
@@ -4203,7 +4211,7 @@ export class UI {
     if (rows.length) h += `<div class="list tenant-list">${(this.accountListAll ? rows : rows.slice(0, Math.max(cap, late.length))).join('')}</div>`;
     if (totalRows > Math.max(cap, late.length)) h += `<button class="btn sm" data-a="accountList">${this.accountListAll ? 'Show fewer' : `Show all ${totalRows} tenants and accounts`}</button>`;
     const A = s.auction; const res = A && (A.result || A.prev);
-    if (A && !A.done) h += `<p class="note"><b>Next auction:</b> Day ${A.day}, 10 AM at the office · ${late.filter((L) => L.status === 'auction').length} lot(s)</p>`;
+    if (A && !A.done) h += `<p class="note"><b>Next auction:</b> Day ${A.day}, 10 AM at the office · ${late.filter((L) => L.status === 'auction').length} lot(s)</p><button class="btn sm" data-a="auctionShow">View the lots</button>`;
     if (res && res.sold && res.sold.length) h += `<p class="note">Last ${res.mode === 'auction' ? 'auction' : 'clean-out'}: ${res.sold.map((x) => `Unit ${x.num}${res.mode === 'auction' ? ' ' + money(x.price) : ''}`).join(', ')}${res.mode === 'auction' ? ` · total ${money(res.total)}` : ''}</p>`;
     h += this.rentNoticesHtml();
     h += `<h3>Collections policies</h3><div class="list">
@@ -4778,7 +4786,7 @@ export class UI {
       case 'lock_service': { const u = s.objects[e.unit]; if (e.by !== 'owner' || !this.hub) this.toast(`${(e.who || 'The tenant').split(' ')[0]} is back into ${u ? u.name : 'their unit'} with a new lock`, 'good'); break; }
       case 'lien_notice': { const u = s.objects[e.unit]; this.toast(`Lien notice sent - ${u ? u.name : 'unit'}`); break; }
       case 'auction_scheduled': { const u = s.objects[e.unit]; this.toast(`${u ? u.name : 'A unit'} goes to auction on Day ${e.day} at 10 AM`, 'bad'); this.sfx('attention'); break; }
-      case 'auction_start': this.toast(`Auction day: ${e.units.length} unit${e.units.length > 1 ? 's' : ''} up for bid`, 'good'); this.sfx('attention'); break;
+      case 'auction_start': this.toast(`Auction day: ${e.units.length} unit${e.units.length > 1 ? 's' : ''} up for bid`, 'good'); this.sfx('attention'); auctionStarted(this); break;
       case 'auction_sold': { const u = s.objects[e.unit]; this.toast(`${u ? u.name : 'Unit'}: ${e.what || 'contents'} sold for ${money(e.price)}${e.war ? ' after a bidding war' : ''}${e.tier === 'junk' ? ' ($80 haul-away)' : ''}`, e.tier === 'junk' ? '' : 'good'); this.sfx('rent'); break; }
       case 'drama': if (!this.g.showcase) this.toast(e.title + (e.sub ? ' - ' + e.sub : ''), 'bad'); this.sfx('attention'); break;
       case 'auction_end': if (e.mode !== 'auction') this.toast(`${e.n} unpaid unit${e.n > 1 ? 's' : ''} cleared out and donated`); break;
@@ -6652,11 +6660,13 @@ export class UI {
     this.pauseForPopup('modal');
     const r = sim.dispatch({type:'hubRetailStart',task:id});
     if (!r.ok) { this.closeModal(); this.toast(r.msg,'bad'); return false; }
-    this.retailActivity = { ...r, sim, checked: new Set() };
+    this.retailActivity = { ...r, sim, checked: new Set(), placed: new Set(), sel: null };
     this.renderRetailActivity(); return true;
   }
   renderRetailActivity() {
-    if (this.retailActivity) this.$('modal').innerHTML = retailActivityHtml(this.retailActivity, I.x);
+    if (!this.retailActivity) return;
+    const open = this.$('modal').querySelector('.supply-activity'); // update in place: rebuilding the backdrop replayed its fade on every tap
+    if (open) open.innerHTML = retailActivityBody(this.retailActivity, I.x); else this.$('modal').innerHTML = retailActivityHtml(this.retailActivity, I.x);
   }
   leaveRetailActivity() {
     const R = this.retailActivity; if (!R) return;
@@ -6726,7 +6736,7 @@ export class UI {
       [offers && this.moveQuiet !== sim.day && movingOffers(sim).length, 'moving options'],
       [offers && this.welcomeQuiet !== sim.day && nextWelcome(sim) ? 1 : 0, 'welcome'],
       [offers && this.leaseQuietDay !== sim.day && leaseConsults(sim).length, 'counter'],
-      [carts, 'carts'], [lockJobs(sim).length, 'lockouts'], [offers && retailJobs(sim).length, 'shop supplies'],
+      [carts, 'carts'], [lockJobs(sim).length, 'lockouts'], [offers && retailJobs(sim).length, 'shop supplies'], [offers && timedOffers(sim).length, 'storm work'], [auctionLive(sim) ? 1 : 0, 'auction'],
       [sim.s.tasks.filter(t => t.type === 'makeready' && moveOutCheck(sim,t).ok).length, 'turnovers'],
       [maintJobs(sim).length + elevatorJobs(sim).length, 'maintenance']
     ].filter(([count]) => count) : [];
@@ -6894,6 +6904,7 @@ export class UI {
         <div class="item"><div class="grow"><b>Maintenance Service</b><small>${fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} you can do: ${esc(fixes.slice(0, 3).map((t) => t.label.replace(/^Repair /, '')).join(', '))}. First person: diagnose, fix, test. Uses the job's Owner hours, like Send Owner; your quick fix lasts less than a Tech or vendor's full repair.` : 'Jammed roll-up doors, worn or failed gate keypads and hallway lights appear here when they really break. Power problems are not repairs.'}${lifts.length ? ` Elevator: ${lifts.length} job${lifts.length === 1 ? '' : 's'} to diagnose and send to a Tech or vendor.` : ''}</small></div>${fixes.length ? `<button class="btn sm" data-a="hubMaint" data-v="${fixes[0].id}">Fix ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : lifts.length ? `<button class="btn sm" data-a="hubMaint" data-v="${lifts[0].id}">Diagnose</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Leasing Consultation &amp; Tour</b><small>${leasing.length ? `${leasing.length} customer${leasing.length === 1 ? ' is' : 's are'} at the counter. Learn what they store, show a suitable unit, quote it and ask them to sign. Uses the Owner's counter time, like serving the counter.` : 'Appears when a customer is waiting at the office counter and a suitable unit is ready.'}</small></div>${leasing.length ? `<button class="btn sm" data-a="leaseOpen" data-v="${leasing[0].id}">Start</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Supply delivery &amp; restocking</b><small>${supplies.length ? esc(supplies[0].label) + ' · Review actual stock and put it away.' : 'Available when a real delivery or restock job is waiting.'}</small></div>${supplies.length ? `<button class="btn sm" data-a="hubRetail" data-v="${supplies[0].id}">Start</button>` : ''}</div>
+        ${roundsHubHtml(sim)}
         <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
       </div>
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
@@ -6904,8 +6915,8 @@ export class UI {
     </div></div>`;
     // Keep real customer decisions ahead of practice and unavailable activities.
     const list = this.$('modal').querySelector('.hub-modal .list');
-    const live = ['careOpen','leaseOpen','moving','welcome','hubLock','hubMaint','hubRetail','mg01','hubCart']
-      .map(action => list.querySelector('[data-a="' + action + '"]')?.closest('.item')).filter(Boolean);
+    const live = ['careOpen','leaseOpen','moving','welcome','hubLock','hubMaint','auctionShow','yardPlan','hubRetail','mg01','hubCart']
+      .flatMap(action => [...list.querySelectorAll('[data-a="' + action + '"]:not([disabled])')].map(b => b.closest('.item'))).filter((x, i, all) => x && all.indexOf(x) === i);
     if (live.length) list.prepend(...live);
   }
   openHub(mode, taskId = null) {
@@ -7010,7 +7021,7 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { cancelWelcome(this); cancelMoving(this); this.leaveCare(); this.leaveRetailActivity(); if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { this.yardPlan = null; this.auctionRoom = null; cancelWelcome(this); cancelMoving(this); this.leaveCare(); this.leaveRetailActivity(); if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     if (this.g.designer?.active) { this.g.designer.panel(); return; }
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null; this.developmentFundingReview = null;

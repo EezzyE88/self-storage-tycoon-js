@@ -1,3 +1,4 @@
+import { drainFactor, baggedUnits, bagChance, tarped } from './yardwork.js'; // The Art of Play: Storm Season prepared by hand
 import { installOpening, finishOpening } from './fo1openings.js';
 // Three SK-01 scenarios built on the scenario kit (scenariokit.js):
 //   grandopening  Grand Opening: lease up a brand-new facility before the construction lender loses patience
@@ -336,6 +337,7 @@ function ssStorm(sim, st) {
   const debris = 0.45 * sev * (dr ? 0.3 : 1);
   for (let i = 0; i < s.ground.length; i++) if ([G.ASPHALT, G.CONCRETE, G.LOADING, G.PARKING].includes(s.ground[i])) s.dirt[0][i] = Math.min(1, s.dirt[0][i] + debris * (0.6 + 0.8 * kitRand(k)));
   // roof and door damage: patched units fail first
+  for (const d of k.damage) delete d.tarp; // MG-18: a storm tears off whatever tarps are up
   const pool = sim.objs('unit').filter((u) => u.cstate === 'operating' && !k.damage.some((d) => d.unit === u.id && d.state !== 'fixed'));
   const want = Math.round(sev * fx * 5 + kitRand(k) * 2);
   const hit = [];
@@ -348,13 +350,14 @@ function ssStorm(sim, st) {
   const claims = { n: 0, amt: 0, tenants: [] };
   if (!dr) {
     const occ = sim.objs('unit').filter((u) => u.lease && s.leases[u.lease] && s.tenants[s.leases[u.lease].tenant]);
-    const n = Math.min(occ.length, Math.round(sev * 2.6 + kitRand(k) * 1.5));
-    for (let m = 0; m < n; m++) { const u = occ.splice(Math.floor(kitRand(k) * occ.length), 1)[0]; const tn = s.tenants[s.leases[u.lease].tenant]; tn.sat = clamp(tn.sat - 0.2, 0, 1); claims.n++; claims.tenants.push(tn.id); claims.amt += Math.round((180 + kitRand(k) * 420) / 10) * 10; }
+    const n = Math.min(occ.length, Math.round((sev * 2.6 + kitRand(k) * 1.5) * drainFactor(st)));
+    const bagged = baggedUnits(sim, st); // MG-19/20: only a storm the Owner prepared by hand differs from the established draw
+    for (let m = 0; m < n; m++) { const u = occ.splice(Math.floor(kitRand(k) * occ.length), 1)[0]; if (bagged?.has(u.id) && kitRand(k) < bagChance(st)) { st.held = (st.held || 0) + 1; continue; } const tn = s.tenants[s.leases[u.lease].tenant]; tn.sat = clamp(tn.sat - 0.2, 0, 1); claims.n++; claims.tenants.push(tn.id); claims.amt += Math.round((180 + kitRand(k) * 420) / 10) * 10; }
   }
   st.hit = true; st.broken = broken; st.claims = claims.n; st.units = hit.length;
   sim.markDirty(); sim.generateTasks();
   sim.emit('drama', { k: 'storm', title: st.sev > 1.2 ? 'Severe storm' : 'Storm', sub: `${plural(hit.length, 'unit')} damaged, ${broken} ${broken === 1 ? 'light, camera or gate' : 'lights, cameras or gate'} knocked out${claims.n ? `, ${plural(claims.n, 'unit')} flooded` : ''}.` });
-  kitLog(sim, `${st.sev > 1.2 ? 'Severe storm' : 'Storm'}: ${plural(hit.length, 'unit')} damaged, ${broken} equipment out, ${claims.n} flooded${prep < 1 ? ' (prepared)' : ''}`, 'bad');
+  kitLog(sim, `${st.sev > 1.2 ? 'Severe storm' : 'Storm'}: ${plural(hit.length, 'unit')} damaged, ${broken} equipment out, ${claims.n} flooded${prep < 1 ? ' (prepared)' : ''}${st.drains ? ' (drains cleared)' : ''}${st.held ? `; sandbags kept ${plural(st.held, 'unit')} dry` : ''}`, 'bad');
   if (hit.length) k.events.push({ id: 'repair' + st.n, day, fired: false, choice: null, units: hit.map((u) => u.id) });
   if (claims.n) k.events.push({ id: 'claims' + st.n, day, fired: false, choice: null, claims });
 }
@@ -369,6 +372,7 @@ function ssOnDay(sim, day) {
   if (day % 2 === 0) { const q = k.patchQ.shift(); if (q != null) { const d = k.damage.find((x) => x.unit === q && x.state === 'patch'); if (d) done(d, true); } }
   // living with damage: tenants in damaged units sour every day; damaged vacancies stay off the market
   for (const d of openDamage(k)) { const u = s.objects[d.unit]; if (!u) { d.state = 'fixed'; continue; }
+    if (u.lease && tarped(d, day)) continue; // MG-18: covered, still damaged
     if (u.lease && s.leases[u.lease]) { const tn = s.tenants[s.leases[u.lease].tenant]; if (tn) { tn.sat = clamp(tn.sat - 0.015, 0, 1); if (day - d.day >= 3 && kitRand(k) < 0.035) scheduleMoveOut(sim, tn); } }
     else if (u.commercial === 'ready') { u.commercial = 'unready'; s.tasks = s.tasks.filter((t) => !(t.type === 'makeready' && t.obj === u.id)); } }
   for (const st of k.storms) if (!st.hit && day >= st.day) ssStorm(sim, st);

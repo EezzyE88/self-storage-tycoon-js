@@ -565,8 +565,8 @@ export function enterFirstPerson(opts) {
     if (closed || busy) return;
     if(!confirming && act?.unsaved?.()){
       confirming=true;
-      pause('Discard this work?', 'Leaving clears your progress and returns the unfinished job to the queue. Resume to keep working.');
-      ui.vleave.textContent='Discard and leave';
+      { const own = act.leaving?.(); pause(own ? own.title : 'Discard this work?', own ? own.text : 'Leaving clears your progress and returns the unfinished job to the queue. Resume to keep working.'); }
+      ui.vleave.textContent=act.leaving?.()?.button||'Discard and leave';
       return;
     }
     busy = true;

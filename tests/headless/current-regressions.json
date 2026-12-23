@@ -16,6 +16,28 @@
         "evidence": "Genuine delivery and bounded restock, exact stock equivalence to ordinary settlement, owner time, exclusive claim, incomplete confirmation, cancellation, stale stock and current-state recovery."
       },
       {
+        "id": "tartofplay_rounds",
+        "command": [
+          "@node",
+          "tests/headless/tartofplay_rounds.mjs"
+        ],
+        "completion": "ALL 7 ART OF PLAY ROUND CHECKS PASSED",
+        "minimum_pass_lines": 7,
+        "timeout": 180,
+        "evidence": "Six property rounds on conditions from ordinary seeded play: exact Owner hours, exclusive claim, refund, reload, once-only settlement, partial rounds, storm effect limits, tarps, lamp cost, delegation and quiet days."
+      },
+      {
+        "id": "tartofplay_auction",
+        "command": [
+          "@node",
+          "tests/headless/tartofplay_auction.mjs"
+        ],
+        "completion": "ALL 4 ART OF PLAY AUCTION CHECKS PASSED",
+        "minimum_pass_lines": 4,
+        "timeout": 60,
+        "evidence": "Read-only preview, opt-in hosting, no reroll by leaving, reloading or pulling, bounded bidding, once-only settlement and clean-out policy. Overdue accounts are a controlled setup."
+      },
+      {
         "id": "tlivingspatial",
         "command": [
           "@node",

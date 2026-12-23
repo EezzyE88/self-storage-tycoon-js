@@ -34,6 +34,7 @@ import { createDurableSave, checkpointRecord, recoverCheckpoints, recoverExitJou
 import { savearchive } from './savearchive.js';
 import { BUILD } from './version.js';
 import { installShowcase } from './showcase.js';
+import { installYardView } from './yardview.js';
 import { createStartupRenderer } from './startup.js';
 import { createReleaseGuard } from './releaseguard.js';
 
@@ -569,6 +570,7 @@ game.goalOffer = () => companyGoalLevelOffer(game.company);
 game.ui = new UI(game);
 game.attach(game.sim, 'maple');
 installShowcase(game);
+installYardView(game);
 installStreet(game); // street-level follow (js/streetcam.js)
 game.foley = new Foley(game.audio, game.rend, () => game.sim); // sound follows the drawn motion (js/foley.js)
 game.designer = new Designer(game);

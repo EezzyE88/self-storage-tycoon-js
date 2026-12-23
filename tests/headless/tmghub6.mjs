@@ -31,7 +31,7 @@ test('natural notice questions, relocation and price departure from real starter
   assert.deepEqual(Object.keys(pick(snapshots[11]).choices),['exit']);
   assert.equal(pick(snapshots[49]).rent,137);
   assert.ok(pick(snapshots[49]).choices.save);
-  assert.equal(HUB_CATALOGUE.filter(x=>x.status==='live').length,15);
+  assert.equal(HUB_CATALOGUE.filter(x=>x.status==='live').length,22);
 });
 const at = d=>copy(snapshots[d]);
 for (const yes of [true,false]) test('price retention '+(yes?'accept':'decline')+' once',()=>{

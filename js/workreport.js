@@ -41,7 +41,7 @@ export function recordWork(sim, task, actor) {
   if (hours && task.need !== 'retail') recordTaskMinutes(sim, task, role, toMin(hours));
   // Keep property work in its existing daily bucket. A unit number alone
   // cannot identify a customer, especially after turnover.
-  if(sim.s.tenantExperience===2 && ['makeready','pm','repair','clean','cleanroom','lockout','carts'].includes(task.type)){
+  if(sim.s.tenantExperience===2 && ['makeready','pm','repair','clean','cleanroom','lockout','carts','yard'].includes(task.type)){
     const worker=sim.s.staff.find(w=>w.id===actor?.sid),unit=sim.s.objects[task.obj];
     const by=actor?.handsOn?'You':role==='owner'?'Owner':worker?.name||(role==='vendor'?'Vendor':'Team');
     const work=d.completed ||= [];

@@ -1,8 +1,9 @@
 // SST Activity Hub (MG-HUB-1), simulation side. No DOM.
-// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Live: MG-01, MG-02, MG-03, MG-04, MG-06–MG-10, MG-13, MG-14, MG-15, MG-16, MG-17, MG-22.
+// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Live: MG-01–MG-04, MG-06–MG-22 and MG-25.
 //   MG-03 and MG-04 are the Owner's leasing consultation and unit tour at the office counter (js/leasingconsult.js, MG-HUB-5R3),
 //   a sheet rather than a first-person walk; an unattended game is unchanged until the Owner takes over a customer.
-//   The rest stay registered as planned so no ID is ever reused or dropped.
+//   MG-11/12 are the auction preview and auctioneer (js/auctionhost.js); MG-18/19/20/21/25 are property rounds (js/yardwork.js).
+//   MG-05, MG-23 and MG-24 stay registered as planned so no ID is ever reused or dropped.
 // - Shared contract, as MG-01 established it: only a genuine, available SST job qualifies; the Owner claims it
 //   exclusively; its standard hours are booked against today's Owner capacity exactly as Send Owner; leaving returns
 //   the job unchanged and refunds the hours; a claim never survives a reload; completion runs once through the
@@ -24,14 +25,14 @@ export const HUB_CATALOGUE = [
   ['MG-05', 5, 'Blocked drive aisle', 'planned'], ['MG-06', 6, 'Cart loading assistance', 'live'],
   ['MG-07', 7, 'Jammed roll-up door', 'live'], ['MG-08', 8, 'Gate and keypad fault', 'live'],
   ['MG-09', 9, 'Dark hallway and elevator quick fixes', 'live'], ['MG-10', 10, 'Cart roundup', 'live'],
-  ['MG-11', 11, 'Lien auction auctioneer', 'planned'], ['MG-12', 12, 'Auction preview', 'planned'],
+  ['MG-11', 11, 'Lien auction auctioneer', 'live'], ['MG-12', 12, 'Auction preview', 'live'],
   ['MG-13', 13, 'Rent negotiation', 'live'], ['MG-14', 14, 'Retention call', 'live'],
   ['MG-15', 15, 'New rental preparation', 'live'], ['MG-16', 16, 'Supply delivery and restocking', 'live'],
-  ['MG-17', 17, 'Tenant unit transfer', 'live'], ['MG-18', 18, 'Leak hunt and rainy day containment', 'planned'],
-  ['MG-19', 19, 'Drainage clearing', 'planned'], ['MG-20', 20, 'Flood preparation with sandbags', 'planned'],
-  ['MG-21', 21, 'Sign and light refurbishment', 'planned'], ['MG-22', 22, 'Unit organization service', 'live'],
+  ['MG-17', 17, 'Tenant unit transfer', 'live'], ['MG-18', 18, 'Leak hunt and rainy day containment', 'live'],
+  ['MG-19', 19, 'Drainage clearing', 'live'], ['MG-20', 20, 'Flood preparation with sandbags', 'live'],
+  ['MG-21', 21, 'Sign and light refurbishment', 'live'], ['MG-22', 22, 'Unit organization service', 'live'],
   ['MG-23', 23, 'Community event setup', 'planned'], ['MG-24', 24, 'Pest hunt', 'planned'],
-  ['MG-25', 25, 'Curb appeal and open house preparation', 'planned'],
+  ['MG-25', 25, 'Curb appeal and open house preparation', 'live'],
 ].map(([id, n, title, status]) => Object.freeze({ id, n, title, status }));
 
 // Which genuine SST job each live activity plays, and how its availability is checked.
@@ -71,7 +72,7 @@ export function recoverHub(sim) {
   for (const t of Array.isArray(s.tasks) ? s.tasks : []) if (t && t.hubClaim !== undefined) releaseClaim(sim, t);
 }
 export function hubClaimed(t) { return !!(t && t.hubClaim); }
-export function hubClaimMsg(t) { const id = t && t.hubClaim && t.hubClaim.id; return id === 'MG-16' ? 'The Owner is putting away shop supplies now' : id === 'MG-02' ? 'The Owner is doing this lock service now' : id === 'MG-07' ? 'The Owner is fixing this roll-up door now' : id === 'MG-08' ? 'The Owner is repairing this gate keypad now' : id === 'MG-09' ? 'The Owner is repairing this light now' : 'The Owner is returning this cart now'; }
+export function hubClaimMsg(t) { const id = t && t.hubClaim && t.hubClaim.id; return t?.hubClaim?.yard ? 'The Owner is on a property round here now' : id === 'MG-16' ? 'The Owner is putting away shop supplies now' : id === 'MG-02' ? 'The Owner is doing this lock service now' : id === 'MG-07' ? 'The Owner is fixing this roll-up door now' : id === 'MG-08' ? 'The Owner is repairing this gate keypad now' : id === 'MG-09' ? 'The Owner is repairing this light now' : 'The Owner is returning this cart now'; }
 
 // The cart a recovery job is about, when it can be pushed by hand: lying loose (stranded or damaged), not in a corral
 // and not already on someone's hands.

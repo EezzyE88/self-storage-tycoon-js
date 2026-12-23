@@ -57,6 +57,8 @@ import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFul
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut, handoffMoveOut } from './moveout.js';
 import { recoverHub, hubClaimed, hubClaimMsg, startCartJob, leaveCartJob, finishCartJob, startLockJob, leaveLockJob, finishLockJob, startRetailJob, leaveRetailJob, finishRetailJob } from './hub.js';
+import { recoverYard, startYard, finishYard, settleYardStop, queueCurb } from './yardwork.js'; // The Art of Play: MG-18/19/20/21/25
+import { drawLot, settleLot, closeAuction, hostAuction, openLot, askLot, hammerLot } from './auctionhost.js'; // The Art of Play: MG-11/12
 import { lostKeyAt, lockedOut, lostKeyTick, lostKeyDay, finishLockout, bookLostKey, declineLostKey, lostKeyRoleCan } from './lostkey.js'; // MG-HUB-3 Lost-Key Service
 import { MAINT, doorAt, jammedUnit, doorTick, doorDay, finishDoor, powerOnly, powerText, startMaintJob, leaveMaintJob, finishMaintJob } from './maint.js'; // MG-HUB-4 Maintenance Service (MG-07/08/09)
 import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay, pendingAdmin, closePendingAdmin } from './adminwork.js';
@@ -194,6 +196,7 @@ export class Sim {
     this.rebuild();
     recoverMoveOut(this);
     recoverHub(this);
+    recoverYard(this);
     recoverLeasing(this); // MG-HUB-5R3: a consultation never survives a reload
   }
   // deterministic rng (mulberry32) stored in state
@@ -2065,6 +2068,14 @@ export class Sim {
   act_hubRetailStart(a) { return startRetailJob(this, a); }
   act_hubRetailLeave(a) { return leaveRetailJob(this, a); }
   act_hubRetailFinish(a) { return finishRetailJob(this, a); }
+  // The Art of Play: property rounds (js/yardwork.js) and the hosted auction (js/auctionhost.js)
+  act_yardStart(a) { return startYard(this, a); }
+  act_yardFinish(a) { return finishYard(this, a); } // also Leave: only the stops listed in `done` settle
+  act_yardQueue() { return queueCurb(this); }
+  act_auctionHost(a) { return hostAuction(this, a); }
+  act_auctionOpen(a) { return openLot(this, a); }
+  act_auctionAsk(a) { return askLot(this, a); }
+  act_auctionHammer(a) { return hammerLot(this, a); }
   act_hubCartStart(a) { return startCartJob(this, a); }
   // MG-HUB-5R3 The Art of Leasing (MG-03 consultation, MG-04 tour and sales conversation): Owner takeover of one counter service
   act_leaseStart(a) { return startLeaseConsult(this, a); }
@@ -2905,31 +2916,12 @@ export class Sim {
       if (s.policies.resolution === 'auction') this.emit('auction_start', { units: lots.map((L) => L.unit) });
     }
     if (A.live && s.t >= A.live.until) {
-      let total = 0; const sold = [];
+      // A lot the Owner opened but did not sell keeps the result it was opened with, so leaving never redraws it.
       for (const id of A.live.lots) {
-        const L = s.leases[id]; if (!L || L.status !== 'auction') continue; const u = s.objects[L.unit];
-        if (s.policies.resolution === 'auction') {
-          // what's inside is a surprise: most lots are ordinary, some are junk, a few start a bidding war
-          const roll = this.rnd(); const tier = roll < 0.08 ? 'treasure' : roll < 0.22 ? 'junk' : 'normal'; const war = tier === 'treasure';
-          const what = tier === 'treasure' ? this.pick(['a restored 1968 motorcycle', 'a vintage arcade cabinet', 'sealed comic book boxes', 'a coin collection', 'a classic guitar and amp', 'antique oak furniture'])
-            : tier === 'junk' ? this.pick(['old mattresses and broken chairs', 'boxes of tax papers', 'a sofa nobody wants', 'mystery bags of clothes']) : this.pick(['household furniture', 'tools and a lawn mower', 'boxed kitchenware', 'sports gear and bikes', 'holiday decorations']);
-          const price = Math.round(L.rent * (war ? 4 + this.rnd() * 5 : tier === 'junk' ? 0.15 + this.rnd() * 0.3 : 0.5 + this.rnd() * 2) / 5) * 5;
-          if (tier === 'junk') this.money(-80, 'service', `Haul-away after auction - Unit ${u.num}`);
-          const credit = Math.min(price, this.owed(L)); total += price;
-          this.money(price, 'anc', `Lien auction - Unit ${u.num}${war ? ' (bidding war)' : ''}`);
-          sold.push({ unit: u.id, num: u.num, price, war, what, tier, owed: this.owed(L), credit });
-          this.emit('auction_sold', { unit: u.id, price, war, what, tier, x: u.x, y: u.y, f: u.f || 0 });
-        } else {
-          this.money(-120, 'service', `Clean-out and donation - Unit ${u.num}`);
-          sold.push({ unit: u.id, num: u.num, price: 0 });
-        }
-        this.endLease(L, 'auction');
+        const L = s.leases[id]; if (!L || L.status !== 'auction') continue;
+        settleLot(this, L, A.live.drawn?.[id] || (s.policies.resolution === 'auction' ? drawLot(this, L) : null));
       }
-      A.done = true; A.live = null; A.result = { total, sold, mode: s.policies.resolution };
-      const left = Object.values(s.leases).filter((L) => L.status === 'auction'); // lots that arrived during the sale roll to the next one
-      if (left.length) { const nx = { day: this.nextAuctionDay(this.day + 2), done: false, prev: A.result }; s.auction = nx; for (const L of left) L.auctionDay = nx.day; }
-      this.milestone('first_auction');
-      this.emit('auction_end', { total, n: sold.length, mode: s.policies.resolution });
+      closeAuction(this);
     }
   }
   act_collect(a) { // OCS-07A: a collections step is charged only when it changed the account (R-6)
@@ -2966,7 +2958,7 @@ export class Sim {
       }
       case 'waive': L.fees = 0; L.dueSince += 14; if (L.status === 'lien') L.status = 'delinquent'; return { ok: true, msg: `Fees waived for Unit ${u.num}. Lien clock pushed back 14 days.` };
       case 'unlock': u.overlock = false; return { ok: true, msg: `Unit ${u.num} unlocked` };
-      case 'hold': if (L.status !== 'auction') return { ok: false }; L.status = 'notice'; L.noticeUntil = this.day + 14; return { ok: true, msg: `Unit ${u.num} pulled from the auction for 14 days` };
+      case 'hold': if (L.status !== 'auction') return { ok: false }; if (s.auction?.live?.drawn?.[L.id]) return { ok: false, msg: `Unit ${u.num} is already open to bidders` }; L.status = 'notice'; L.noticeUntil = this.day + 14; return { ok: true, msg: `Unit ${u.num} pulled from the auction for 14 days` };
     }
     return { ok: false };
   }
@@ -5053,6 +5045,7 @@ export class Sim {
       const r = 2.6;
       for (let y = Math.floor(t.y - r); y <= t.y + r; y++) for (let x = Math.floor(t.x - r); x <= t.x + r; x++) if (this.inb(x, y) && Math.hypot(x - t.x, y - t.y) <= r) s.dirt[t.f][this.idx(x, y)] = 0;
       this.emit('cleaned', { x: t.x, y: t.y, f: t.f });
+    } else if (t.type === 'yard') { completed = settleYardStop(this, t); // The Art of Play rounds
     } else if (t.type === 'carts') {
       const c = this.cartById(t.cart);
       if (c) {
