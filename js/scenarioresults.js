@@ -8,6 +8,7 @@
 // Presentation and record-keeping only: no goal, deadline, fail rule, reward or economy changes.
 import { isKit, runSeed } from './scenariokit.js';
 import { isComeback, comebackProgress } from './comeback.js';
+import { deviceStore } from './devicestore.js';
 
 export const RESULT_VERSION = 1;
 const money = (v) => (v < 0 ? '-' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US');
@@ -81,9 +82,9 @@ export function ensureScenarioResult(sim, was) {
 // ---------------------------------------------------------------- per-device records (classic + Cedar), never required
 export const CLASSIC_REC_KEY = 'sst.scenarioRecords.classic.v1';
 const SEEN_MAX = 50;
-export function readClassicRecords(store = globalThis.localStorage) { try { const o = JSON.parse(store.getItem(CLASSIC_REC_KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } }
+export function readClassicRecords(store = deviceStore()) { try { const o = JSON.parse(store.getItem(CLASSIC_REC_KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } }
 export function resultKey(r) { return `${r.id}:${r.run ?? 'x'}:${r.t}`; }
-export function recordScenarioResult(r, store = globalThis.localStorage) {
+export function recordScenarioResult(r, store = deviceStore()) {
   if (!validScenarioResult(r)) return false;
   try {
     const all = readClassicRecords(store), cur = all[r.id] || { plays: 0, wins: 0, best: 0, bestDay: null, seen: [] };

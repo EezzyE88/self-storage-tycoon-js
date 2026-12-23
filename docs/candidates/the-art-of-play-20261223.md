@@ -80,3 +80,15 @@ forecast then looked for a long enough day for ever. Such a job also held up eve
 
 The Cedar Creek estimate keeps its single cautious date, approved by lead oversight. It now says what it counts (today's leases
 paid on time, today's running costs) and what it leaves out (new rentals; repairs, move-outs and late rent).
+
+## Fourth pass: starting where browser storage is refused (from 038b6f9)
+
+Where a browser refuses site storage, even reading the `localStorage` property throws. Seven functions read it in a default
+argument, before their own error handling, so the game stopped before the title screen. The same is true of released master.
+
+- `js/devicestore.js` reads it once per call, safely, and gives `null` when it is refused. The seven defaults use it. Nothing else in the
+  four files changed: same keys, same contents, and an explicit store is still respected.
+- The save layer was already guarded and was not touched. With nothing available it says "Save not confirmed" and asks for a save
+  code or file. With only one store available it uses that one, as before.
+- `tests/headless/tstorage_blocked.mjs` (6) covers refused, missing, full and working storage, the save-code round trip through
+  the production load path, and stops the pattern returning.

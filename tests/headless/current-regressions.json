@@ -38,6 +38,17 @@
         "evidence": "Read-only preview, opt-in hosting, no reroll by leaving, reloading or pulling, bounded bidding, once-only settlement and clean-out policy. Overdue accounts are a controlled setup."
       },
       {
+        "id": "tstorage_blocked",
+        "command": [
+          "@node",
+          "tests/headless/tstorage_blocked.mjs"
+        ],
+        "completion": "ALL 6 STORAGE BLOCKED CHECKS PASSED",
+        "minimum_pass_lines": 6,
+        "timeout": 60,
+        "evidence": "A browser that refuses site storage: settings, sound and records start on defaults, saving is reported unavailable, save codes round-trip through the production load path; missing, full and working storage behave as before, with the same keys."
+      },
+      {
         "id": "tartofplay_operations",
         "command": [
           "@node",

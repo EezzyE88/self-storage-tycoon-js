@@ -7,6 +7,7 @@ import { PLAYABLE_SCENARIOS } from './scenarios.js';
 import { readKitRecords, kitRecordLine } from './kitui.js';
 import { readClassicRecords, recordLine } from './scenarioresults.js';
 import { CATALOG, GROUPS, LEVELS, LEVEL_NOTE, eachRunLine, maxStars, nextChallenge, warmUp, suggestedNext } from './scenariocatalog.js';
+import { deviceStore } from './devicestore.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (v) => (v < 0 ? '-' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US');
@@ -15,7 +16,7 @@ const stars = (n, of) => `<span class="kit-stars" aria-label="${n} of ${of} star
 const FAIL = /^Fail:?\s*/;
 
 // One merged, read-only view of both record stores: { id: { plays, wins, best, bestDay } }.
-export function allRecords(store = globalThis.localStorage) {
+export function allRecords(store = deviceStore()) {
   const out = {}, kit = (() => { try { return readKitRecords(); } catch { return {}; } })(), classic = readClassicRecords(store);
   for (const id of Object.keys(PLAYABLE_SCENARIOS)) { const r = (PLAYABLE_SCENARIOS[id].kit ? kit : classic)[id]; if (r && r.plays) out[id] = { plays: +r.plays || 0, wins: +r.wins || 0, best: +r.best || 0, bestDay: r.bestDay ?? null }; }
   return out;

@@ -1,5 +1,6 @@
 // House rules: optional handicaps for replaying a scenario you already know. They only make a run harder, they are
 // chosen before it starts, and the scenario's own start, goals, deadline and stars never change.
+import { deviceStore } from './devicestore.js';
 export const HOUSE_RULES = {
   shoestring: { name: 'Shoestring', text: 'Start with 30% less cash.', not: ['comeback'] },
   solo: { name: 'Owner-operated', text: 'No hiring. Whoever is here on day one is the whole team.', not: ['comeback'] },
@@ -22,7 +23,7 @@ export function houseBlocks(sim, a) {
   return null;
 }
 const KEY = 'sst-house-rules-v1';
-export function readHouse(store = globalThis.localStorage) { try { const o = JSON.parse(store.getItem(KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } }
-export function recordHouse(s, won, store = globalThis.localStorage) {
+export function readHouse(store = deviceStore()) { try { const o = JSON.parse(store.getItem(KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } }
+export function recordHouse(s, won, store = deviceStore()) {
   const c = s.scenario; if (!c?.house || !won) return false; try { const o = readHouse(store); (o[c.id] ||= {})[c.house] = true; store.setItem(KEY, JSON.stringify(o)); return true; } catch { return false; }
 }
