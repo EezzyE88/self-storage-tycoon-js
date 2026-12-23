@@ -1,5 +1,5 @@
 // SST Activity Hub (MG-HUB-1), simulation side. No DOM.
-// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Live: MG-01, MG-02, MG-03, MG-04, MG-06–MG-10, MG-13, MG-14, MG-15, MG-17, MG-22.
+// - Registry: all 25 catalogue IDs (D-03 "25 Minigame Activity Catalog"). Live: MG-01, MG-02, MG-03, MG-04, MG-06–MG-10, MG-13, MG-14, MG-15, MG-16, MG-17, MG-22.
 //   MG-03 and MG-04 are the Owner's leasing consultation and unit tour at the office counter (js/leasingconsult.js, MG-HUB-5R3),
 //   a sheet rather than a first-person walk; an unattended game is unchanged until the Owner takes over a customer.
 //   The rest stay registered as planned so no ID is ever reused or dropped.
@@ -14,6 +14,7 @@ import { toMin, fmtHours } from './worktime.js';
 import { ROLES } from './data.js';
 import { moveOutCheck } from './moveout.js';
 import { lostKeyValid, lostKeyPlan } from './lostkey.js';
+import { LINES, RETAIL, RETAIL_TASKS } from './retail.js';
 import { maintKind, maintJobCheck } from './maint.js'; // MG-HUB-4 Maintenance Service
 
 // id, catalogue number, title, status. 'live' entries are playable in this build.
@@ -25,7 +26,7 @@ export const HUB_CATALOGUE = [
   ['MG-09', 9, 'Dark hallway and elevator quick fixes', 'live'], ['MG-10', 10, 'Cart roundup', 'live'],
   ['MG-11', 11, 'Lien auction auctioneer', 'planned'], ['MG-12', 12, 'Auction preview', 'planned'],
   ['MG-13', 13, 'Rent negotiation', 'live'], ['MG-14', 14, 'Retention call', 'live'],
-  ['MG-15', 15, 'New rental preparation', 'live'], ['MG-16', 16, 'Supply delivery and restocking', 'planned'],
+  ['MG-15', 15, 'New rental preparation', 'live'], ['MG-16', 16, 'Supply delivery and restocking', 'live'],
   ['MG-17', 17, 'Tenant unit transfer', 'live'], ['MG-18', 18, 'Leak hunt and rainy day containment', 'planned'],
   ['MG-19', 19, 'Drainage clearing', 'planned'], ['MG-20', 20, 'Flood preparation with sandbags', 'planned'],
   ['MG-21', 21, 'Sign and light refurbishment', 'planned'], ['MG-22', 22, 'Unit organization service', 'live'],
@@ -37,6 +38,7 @@ export const HUB_CATALOGUE = [
 export const HUB_ACTIVITIES = Object.freeze({
   'MG-01': Object.freeze({ id: 'MG-01', task: 'makeready', check: (sim, t) => moveOutCheck(sim, t), start: 'mg01Start', leave: 'mg01Leave', finish: 'mg01Finish' }),
   'MG-02': Object.freeze({ id: 'MG-02', task: 'lockout', check: (sim, t) => lockJobCheck(sim, t), start: 'hubLockStart', leave: 'hubLockLeave', finish: 'hubLockFinish' }),
+  'MG-16': Object.freeze({ id: 'MG-16', task: 'retail_receive', alternateTask: 'retail_restock', check: retailJobCheck, start: 'hubRetailStart', leave: 'hubRetailLeave', finish: 'hubRetailFinish' }),
   'MG-10': Object.freeze({ id: 'MG-10', task: 'carts', check: (sim, t) => cartJobCheck(sim, t), start: 'hubCartStart', leave: 'hubCartLeave', finish: 'hubCartFinish' }),
   // MG-HUB-4: one shared Maintenance Service registered under three catalogue IDs. All three play 'repair' jobs, so each is matched
   // by the exact faulty object (and, for MG-07, the unit's roll-up door fault), never by the task type alone. MG-09's elevator
@@ -46,7 +48,7 @@ export const HUB_ACTIVITIES = Object.freeze({
   'MG-09': Object.freeze({ id: 'MG-09', task: 'repair', match: (sim, t) => ['light', 'elevator'].includes(maintKind(sim, t)), check: (sim, t) => maintJobCheck(sim, t), start: 'hubMaintStart', leave: 'hubMaintLeave', finish: 'hubMaintFinish' }),
 });
 // A job's activity: by task type, and for the shared 'repair' activities by the exact object (which needs the sim).
-export function hubActivityFor(t, sim = null) { return t && Object.values(HUB_ACTIVITIES).find((a) => a.task === t.type && (!a.match || (sim && a.match(sim, t)))) || null; }
+export function hubActivityFor(t, sim = null) { return t && Object.values(HUB_ACTIVITIES).find((a) => (a.task === t.type || (a.alternateTask && a.alternateTask === t.type)) && (!a.match || (sim && a.match(sim, t)))) || null; }
 
 const nat = (n) => Number.isInteger(n) && n >= 0;
 function state(s) { return (s.hub ||= { v: 1, sessions: 0, done: 0 }); }
@@ -69,7 +71,7 @@ export function recoverHub(sim) {
   for (const t of Array.isArray(s.tasks) ? s.tasks : []) if (t && t.hubClaim !== undefined) releaseClaim(sim, t);
 }
 export function hubClaimed(t) { return !!(t && t.hubClaim); }
-export function hubClaimMsg(t) { const id = t && t.hubClaim && t.hubClaim.id; return id === 'MG-02' ? 'The Owner is doing this lock service now' : id === 'MG-07' ? 'The Owner is fixing this roll-up door now' : id === 'MG-08' ? 'The Owner is repairing this gate keypad now' : id === 'MG-09' ? 'The Owner is repairing this light now' : 'The Owner is returning this cart now'; }
+export function hubClaimMsg(t) { const id = t && t.hubClaim && t.hubClaim.id; return id === 'MG-16' ? 'The Owner is putting away shop supplies now' : id === 'MG-02' ? 'The Owner is doing this lock service now' : id === 'MG-07' ? 'The Owner is fixing this roll-up door now' : id === 'MG-08' ? 'The Owner is repairing this gate keypad now' : id === 'MG-09' ? 'The Owner is repairing this light now' : 'The Owner is returning this cart now'; }
 
 // The cart a recovery job is about, when it can be pushed by hand: lying loose (stranded or damaged), not in a corral
 // and not already on someone's hands.
@@ -209,4 +211,103 @@ export function finishLockJob(sim, a) {
   state(s).done++;
   sim.emit('hub_done', { id: 'MG-02', unit: plan.unit });
   return { ok: true, unit: plan.unit, msg: plan.tenant.split(' ')[0] + ' is back into ' + plan.name + ' with a new lock.' };
+}
+
+// MG-16: inspect the actual paid delivery or existing bounded restock plan.
+// The player sees the real display/backroom destinations before settling through
+// finishTask. Nothing is moved or charged by a partial inspection.
+export function retailJobPlan(sim, t) {
+  const sh = sim.s.shop;
+  if (!sh || !t || !RETAIL_TASKS.includes(t.type)) return null;
+  const rows = [];
+  const room = new Map(sh.fx.flatMap(f => Object.keys(f.alloc).map(id =>
+    [f.id + ':' + id, Math.max(0, f.alloc[id] - (f.stock[id] || 0))])));
+  const back = { ...sh.back };
+  const destination = (f) => RETAIL.fixtures[f.kind]?.name || 'Display';
+  const add = (id, n, places) => rows.push({ id, name: LINES[id].name, n, places });
+  if (t.type === 'retail_receive') {
+    const d = sh.dock.find(x => x.order === t.order);
+    if (!d) return null;
+    for (const [id, n] of Object.entries(d.lines)) {
+      if (!LINES[id] || !Number.isInteger(n) || n <= 0) return null;
+      let left = n; const places = [];
+      for (const f of sh.fx) {
+        const k = f.id + ':' + id, move = Math.min(left, room.get(k) || 0);
+        if (move) { places.push({ fx: f.id, where: destination(f), n: move }); room.set(k, room.get(k) - move); left -= move; }
+      }
+      if (left) places.push({ fx: null, where: 'Backroom', n: left });
+      add(id, n, places);
+    }
+  } else {
+    if (!Array.isArray(t.plan)) return null;
+    for (const m of t.plan) {
+      const f = sh.fx.find(x => x.id === m.fx);
+      if (!f || !LINES[m.id] || !Number.isInteger(m.n) || m.n <= 0) continue;
+      const k = f.id + ':' + m.id, n = Math.min(m.n, back[m.id] || 0, room.get(k) || 0);
+      if (n <= 0) continue;
+      const old = rows.find(x => x.id === m.id), place = { fx: f.id, where: destination(f), n };
+      if (old) { old.n += n; old.places.push(place); } else add(m.id, n, [place]);
+      back[m.id] -= n; room.set(k, room.get(k) - n);
+    }
+  }
+  return rows.length ? rows : null;
+}
+export function retailJobCheck(sim, t) {
+  const s = sim.s;
+  if (!t || !s.tasks.includes(t) || !RETAIL_TASKS.includes(t.type) || t.need !== 'retail') return { ok: false, why: 'job' };
+  const rows = retailJobPlan(sim, t);
+  if (!rows) return { ok: false, why: 'stock' };
+  const owner = ownerOf(s), ag = owner && s.agents.find(g => g.kind === 'staff' && g.sid === owner.id), mine = ownerPending(s, t, owner, ag);
+  if (t.prog || t.vendor || t.hubClaim || t.mg01Claim || (!mine && (t.assigned || t.queued || s.agents.some(g => g.task === t.id || (g.queue || []).includes(t.id))))) return { ok: false, why: 'claimed' };
+  if (guided(s)) return { ok: false, why: 'guided' };
+  if (s.tasks.some(x => x !== t && (x.hubClaim || x.mg01Claim))) return { ok: false, why: 'claimed' };
+  if (!owner || !ag || !sim.roleCan('owner', t)) return { ok: false, why: 'owner' };
+  if (t.unreachable != null || !sim.taskCell(t) || !sim.objs('office').some(o => o.cstate === 'operating')) return { ok: false, why: 'route' };
+  const need = sim.taskHours(t), left = sim.workRemaining(owner) + (mine && bookedToday(sim, owner, t) ? need : 0);
+  if (toMin(left) < toMin(need)) return { ok: false, why: 'hours', need, left };
+  return { ok: true, need, left, rows, takeover: mine };
+}
+export function retailJobs(sim) {
+  return sim.s.tasks.filter(t => RETAIL_TASKS.includes(t.type) && retailJobCheck(sim, t).ok);
+}
+export function startRetailJob(sim, a) {
+  const s = sim.s, t = s.tasks.find(x => x.id === a.task), c = retailJobCheck(sim, t);
+  if (!c.ok) return { ok: false, msg: c.why === 'hours' ? 'Not enough Owner work hours today.' : 'This supply job is no longer available to do yourself.' };
+  const owner = ownerOf(s);
+  if (c.takeover) {
+    const ag = s.agents.find(g => g.kind === 'staff' && g.sid === owner.id);
+    if (ag.task === t.id) sim.releaseTask(ag);
+    else { ag.queue = (ag.queue || []).filter(x => x !== t.id); sim.refundTaskWork(owner, t); t.assigned = null; t.queued = false; }
+  }
+  if (!sim.reserveTaskWork(owner, t)) return { ok: false, msg: 'No Owner work hours available.' };
+  const h = state(s), token = ++h.sessions;
+  t.assigned = owner.id; t.queued = false;
+  t.hubClaim = { id: 'MG-16', token, day: sim.day, plan: JSON.stringify(c.rows) };
+  return { ok: true, token, rows: c.rows, hours: c.need, receive: t.type === 'retail_receive', label: t.label };
+}
+export function leaveRetailJob(sim, a) {
+  const t = sim.s.tasks.find(x => x.hubClaim?.id === 'MG-16' && x.hubClaim.token === a.token);
+  if (!t) return { ok: false, msg: 'This job is no longer held.' };
+  releaseClaim(sim, t);
+  return { ok: true, msg: 'Supplies returned to the work queue. No Owner hours used.' };
+}
+export function finishRetailJob(sim, a) {
+  const t = sim.s.tasks.find(x => x.hubClaim?.id === 'MG-16' && x.hubClaim.token === a.token);
+  if (!t) return { ok: false, msg: 'This job is no longer held.' };
+  const owner = ownerOf(sim.s), rows = retailJobPlan(sim, t);
+  if (!owner || !sim.s.agents.some(g => g.kind === 'staff' && g.sid === owner.id) || t.assigned !== owner.id ||
+      !rows || JSON.stringify(rows) !== t.hubClaim.plan || !sim.taskCell(t) || t.unreachable != null || t.hubClaim.day !== sim.day ||
+      !bookedToday(sim, owner, t) || !sim.objs('office').some(o => o.cstate === 'operating')) {
+    releaseClaim(sim, t);
+    return { ok: false, msg: 'The supplies or assignment changed. The job is back in the queue.' };
+  }
+  const checked = Array.isArray(a.checked) ? new Set(a.checked) : new Set();
+  if (checked.size !== rows.length || rows.some(x => !checked.has(x.id))) return { ok: false, msg: 'Finish checking each supply line first.' };
+  delete t.hubClaim;
+  sim.recordLocalOwnerWork(toMin(t.workHours));
+  sim.finishTask(t, { kind: 'staff', role: 'owner', sid: owner.id, task: t.id });
+  state(sim.s).done++;
+  sim.emit('hub_done', { id: 'MG-16' });
+  const count = rows.reduce((n, x) => n + x.n, 0);
+  return { ok: true, msg: count + ' items put away. Displays and backroom stock updated.', count };
 }

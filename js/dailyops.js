@@ -121,6 +121,11 @@ export function dailyBrief(sim) {
   }
   const other = late.filter((L) => !legal.includes(L));
   if (other.length) add(6, { key: 'late', kind: 'collections', title: `${plural(other.length, 'account')} behind on rent`, why: `${money(other.reduce((a, L) => a + sim.owed(L), 0))} owed. Reminders and late fees run automatically.`, act: { label: 'Collections', section: ['business', 'Collections'] } });
+  // A single real supply opportunity (not a manufactured daily chore). Staff assignments stay authoritative.
+  const supply = s.tasks.find(t => (t.type === 'retail_receive' || t.type === 'retail_restock') && !t.assigned && !t.vendor && !t.unreachable && !t.prog);
+  if (supply) add(6, { key: 'supply:' + supply.id, kind: 'retail', task: supply.id, title: supply.label,
+    why: supply.type === 'retail_receive' ? 'Paid stock is waiting at the office counter. Receive it yourself or let the usual team put it away.' : 'Backroom supplies can refill the shop displays. Staff can handle this as usual.',
+    act: { label: 'Supply work', a: 'hubRetail' } });
   for (const p of prep.filter((p) => !p.want && p.age >= 1).slice(0, 1)) add(7, { key: 'prep:' + p.u.id, kind: 'prep', obj: p.u.id, task: p.t.id, title: `${p.u.name} has waited ${plural(p.age, 'day')} for preparation`, why: 'A prepared unit is ready the moment a shopper asks.', act: { label: 'Assign', cmd: { type: 'ownerTask', task: p.t.id } } });
   for (const row of teamLoad(sim).rows) if (row.idle) add(8, { key: 'idle:' + row.role, kind: 'idle', title: `${row.name} averaged ${fmtHours(fromMin(row.perDay))} of work a day`, why: `${pctTxt(row.share)} of ${plural(row.n, 'paid shift')} over ${plural(row.days, 'day')} at ${money(row.wage)}/day. Standby capacity is a choice; letting go saves ${money(row.wage * 30)}/mo.`, act: { label: 'Team', view: 'Team' } });
   items.sort((a, b) => a.rank - b.rank);

@@ -26,7 +26,8 @@ import { hvacRepairOutlook, hvacRepairOutlookText } from './hvacdecision.js';
 import { officePanelState } from './officepanel.js';
 import { suppliesSummary } from './supplies.js';
 import { shopRowHtml, shopModalHtml, shopClick } from './shopui.js';
-import { shopSummary, fmtC } from './retail.js';
+import { shopSummary, fmtC, RETAIL_TASKS } from './retail.js';
+import { retailActivityHtml } from './retailactivityui.js';
 import { upgradesEnabled, retrofitEligible, upgradeEligible, unitOccupied, mountedOn, UPGRADE } from './unitupgrades.js';
 import { EVIDENCE_MIN, demandEvidenceText, paybackText, paybackEvidenceNote, staffLedger, staffWorkCategories } from './economics.js';
 import {rentalSummary,profile,priorities,explain,present,detail} from './connection.js';
@@ -84,7 +85,7 @@ import { expansionEvidence, cancellationBreakdown, served } from './vertical.js'
 import { moveOutCheck, moveOutPlan, moveOutHandoffCheck } from './moveout.js';
 import { assetTypeName, idleCorralCarts } from './removal.js';
 import { playMoveOut } from './moveoutplay.js';
-import { cartJobCheck, cartJobs, lockJobCheck, lockJobs, lockJobPlan } from './hub.js'; // MG-HUB-1 Activity Hub (MG-HUB-3: MG-02 Lost-Key Service)
+import { cartJobCheck, cartJobs, lockJobCheck, lockJobs, lockJobPlan, retailJobCheck, retailJobs } from './hub.js'; // MG-HUB-1 Activity Hub (MG-HUB-3: MG-02 Lost-Key Service)
 import { lockedOut } from './lostkey.js';
 import { maintJobCheck, maintJobs, maintPlan, maintKind, maintWhyText, elevatorJobs, elevatorCheck, elevatorOptions, doorJam, doorState } from './maint.js'; // MG-HUB-4 Maintenance Service
 import { hubSettings, saveHubSettings, hubRecords } from './hubprefs.js'; // the first-person layer (three.js) loads on demand
@@ -914,6 +915,9 @@ export class UI {
       case 'mg01': this.openMoveOut(+v); break;
       case 'mg01c': this.openMoveOutClassic(+v); break;
       case 'hubWalk': this.openHub('explore'); break;
+      case 'hubRetail': this.openRetailActivity(+v); break;
+      case 'hubRetailCheck': if (this.retailActivity?.rows.some(r => r.id === v)) { const checked = this.retailActivity.checked; if (checked.has(v)) checked.delete(v); else checked.add(v); this.renderRetailActivity(); } break;
+      case 'hubRetailFinish': this.finishRetailActivity(); break;
       case 'hubCart': this.openHub('cart', +v); break;
       case 'hubLock': this.openLock(+v); break;
       case 'hubMaint': this.openMaint(+v); break; // MG-HUB-4
@@ -1261,6 +1265,7 @@ export class UI {
     this.peopleMode='recent';this.peoplePage=0;this.passedVisit=null;
     this.moveQuiet = null; this.hWalkKey = null; this.leaseOQ = null;
     this.leaveCare();
+    this.leaveRetailActivity();
     this.developmentFundingReview = null;
     this.inspectionPresentation?.reset(this.sim);
     const inspectionNotice = this.$('inspectionNotice');
@@ -3423,6 +3428,12 @@ export class UI {
   briefActHtml(it) {
     const A = it.act; if (!A) return '';
     if (A.cmd) return this.cmdBtn(esc(A.label), A.cmd, 'pri');
+    if (A.a === 'hubRetail') {
+      const t = this.sim.s.tasks.find(x => x.id === it.task);
+      const office = t && (this.sim.s.objects[t.office] || this.sim.objs('office').find(o => o.cstate === 'operating'));
+      return (office ? `<button class="btn sm" data-a="focus" data-x="${office.x}" data-y="${office.y}" data-f="0">View office</button>` : '') +
+        (t ? this.retailActivityButton(t) : '') + (t && !t.assigned ? this.cmdBtn('Assign', { type:'ownerTask', task:t.id }, '') : '');
+    }
     if (A.a === 'requests') return `<button class="btn sm pri" data-a="requests">${esc(A.label)}</button>`;
     if (A.section) return `<button class="btn sm pri" data-a="officeSection" data-v="${A.section[0]}" data-section="${esc(A.section[1])}">${esc(A.label)}</button>`;
     if (A.view) return `<button class="btn sm pri" data-a="panelView" data-v="${esc(A.view)}">${esc(A.label)}</button>`;
@@ -3841,13 +3852,14 @@ export class UI {
       const delegate = !t.assigned ? sim.staffForTask(t) : null;
       const delegateSt = delegate && delegate.st;
       const who = t.assigned === 'vendor' ? 'Vendor booked' : t.assigned ? staffName(t.assigned) + (t.queued ? ' (queued)' : '') : t.unreachable ? 'Unreachable - check routes' : 'Unassigned';
-      const loc = t.obj && s.objects[t.obj] ? s.objects[t.obj] : t.x != null ? t : null;
+      const loc = t.obj && s.objects[t.obj] ? s.objects[t.obj] : RETAIL_TASKS.includes(t.type) ? (s.objects[t.office] || sim.objs('office').find(o => o.cstate === 'operating')) : t.x != null ? t : null;
       h += `<div class="item job"><div class="grow"><b>${t.pri >= 2 ? '<span class="pill r">Urgent</span> ' : ''}${t.mg01Featured && !t.assigned ? '<span class="pill g">Featured</span> ' : ''}${esc(t.label)}</b><small>${who}${t.prog ? ' · ' + pct(t.prog) : ''} · ${hrs}h work</small>${t.mg01Featured && !t.assigned && moveOutCheck(sim, t).ok ? '<p class="note">Optional: turn it over yourself in first person (inspect, haul, sweep, mop). The unit is rent-ready the moment it passes.</p>' : ''}${t.assigned ? `<p class="note">${esc(this.jobWait(t))}</p>` : ''}${!t.assigned ? this.delegationHtml(t) : ''}${!t.assigned && (t.need === 'repair_complex' || t.need === 'repair_simple') ? this.spendingHtml(t.need === 'repair_complex' ? 650 : 250, 0, 'after vendor') : ''}</div><div class="row wrap">
         ${loc ? `<button class="btn sm" data-a="focus" data-x="${loc.x}" data-y="${loc.y}">View</button>` : ''}
         ${!t.assigned && delegateSt && sim.taskDelegation(t)?.status !== 'available' ? `<button class="btn sm pri" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id })}'>Queue ${ROLES[delegateSt.role].name} · ${hrs}h</button>` : ''}
         ${!t.assigned && ownerCan ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'ownerTask', task: t.id, forceOwner: true })}' ${hrs > ownerLeft ? 'disabled' : ''}>Send Owner · ${hrs}h</button>` : ''}
         ${t.type === 'makeready' ? this.moveOutButton(t) : ''}
         ${t.type === 'carts' ? this.cartButton(t) : ''}
+        ${RETAIL_TASKS.includes(t.type) ? this.retailActivityButton(t) : ''}
         ${t.type === 'lockout' ? this.lockButton(t) : ''}
         ${t.type === 'repair' ? this.maintButton(t) : ''}
         ${!t.assigned && (t.need === 'repair_complex' || t.need === 'repair_simple') ? `<button class="btn sm" data-a="cmd" data-cmd='${JSON.stringify({ type: 'callVendor', task: t.id })}'>Vendor</button>` : ''}
@@ -6629,6 +6641,37 @@ export class UI {
     return true;
   }
   // ---------------------------------------------------------------- MG-HUB-1 Activity Hub
+  retailActivityButton(t) {
+    if (!hubSettings().offers) return '';
+    const c = retailJobCheck(this.sim, t); if (!c.ok && c.why !== 'hours') return '';
+    return `<button class="btn sm" data-a="hubRetail" data-v="${t.id}" ${c.ok?'':'disabled'}>${t.type==='retail_receive'?'Receive yourself':'Restock yourself'} · ${this.sim.taskHours(t)}h</button>`;
+  }
+  openRetailActivity(id) {
+    if (this.retailActivity || this.hub || this.mg01 || this.lease || this.care || this.title) return false;
+    const sim = this.sim;
+    this.pauseForPopup('modal');
+    const r = sim.dispatch({type:'hubRetailStart',task:id});
+    if (!r.ok) { this.closeModal(); this.toast(r.msg,'bad'); return false; }
+    this.retailActivity = { ...r, sim, checked: new Set() };
+    this.renderRetailActivity(); return true;
+  }
+  renderRetailActivity() {
+    if (this.retailActivity) this.$('modal').innerHTML = retailActivityHtml(this.retailActivity, I.x);
+  }
+  leaveRetailActivity() {
+    const R = this.retailActivity; if (!R) return;
+    this.retailActivity = null;
+    R.sim.dispatch({type:'hubRetailLeave',token:R.token});
+  }
+  finishRetailActivity() {
+    const R = this.retailActivity; if (!R || R.sim !== this.sim || R.checked.size !== R.rows.length) return;
+    const r = R.sim.dispatch({type:'hubRetailFinish',token:R.token,checked:[...R.checked]});
+    this.retailActivity = null;
+    this.g.autosavePaused?.();
+    this.renderSheet(true);
+    this.$('modal').innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-label="Supply work result"><h2>${r.ok?'Supplies put away':'Supplies changed'}</h2><p>${esc(r.msg)}</p><button class="btn pri" data-a="modalClose">Done</button></div></div>`;
+    this.sfx(r.ok?'click':'refuse');
+  }
   cartButton(t) {
     if (!hubSettings().offers) return '';
     const c = cartJobCheck(this.sim, t); if (!c.ok && c.why !== 'hours') return '';
@@ -6670,6 +6713,7 @@ export class UI {
   // dot linking to the Hub when work is available; the first stray cart of a session (before any cart is returned by hand)
   // gets one short tip pointing at it. Presentation only.
   syncHubWalk() {
+    if (this.retailActivity && !this.$('modal').querySelector('.supply-activity')) this.leaveRetailActivity();
     if (this.lease && !this.$('modal').querySelector('.lease-modal')) this.leaseRelease(); // MG-HUB-5R3: never leave a customer held
     if (!this.leaseTipShown && !this.lease && !this.title && !this.hub && !this.mg01 && this.hubEligible() && hubSettings().offers && leaseConsults(this.sim).length) { this.leaseTipShown = true; this.toast('A customer is at the counter. Help them choose a unit yourself from Operate → Activity Hub.'); }
     const b = this.$('hubWalkBtn'); if (!b) return;
@@ -6682,7 +6726,7 @@ export class UI {
       [offers && this.moveQuiet !== sim.day && movingOffers(sim).length, 'moving options'],
       [offers && this.welcomeQuiet !== sim.day && nextWelcome(sim) ? 1 : 0, 'welcome'],
       [offers && this.leaseQuietDay !== sim.day && leaseConsults(sim).length, 'counter'],
-      [carts, 'carts'], [lockJobs(sim).length, 'lockouts'],
+      [carts, 'carts'], [lockJobs(sim).length, 'lockouts'], [offers && retailJobs(sim).length, 'shop supplies'],
       [sim.s.tasks.filter(t => t.type === 'makeready' && moveOutCheck(sim,t).ok).length, 'turnovers'],
       [maintJobs(sim).length + elevatorJobs(sim).length, 'maintenance']
     ].filter(([count]) => count) : [];
@@ -6826,15 +6870,15 @@ export class UI {
   hubCardHtml() {
     const sim = this.sim, s = sim.s;
     if (!this.hubEligible()) return '';
-    const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim), fixes = maintJobs(sim), leasing = leaseConsults(sim);
-    const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : '', fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} to fix` : '', leasing.length ? `${leasing.length} customer${leasing.length === 1 ? '' : 's'} at the counter` : ''].filter(Boolean).join(' · ');
+    const carts = cartJobs(sim).length, clean = s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).length, locks = lockJobs(sim), fixes = maintJobs(sim), leasing = leaseConsults(sim), supplies = retailJobs(sim);
+    const jobs = [carts ? `${carts} stray cart${carts === 1 ? '' : 's'} to return` : '', clean ? `${clean} unit${clean === 1 ? '' : 's'} to clean` : '', locks.length ? `${locks.length} lockout${locks.length === 1 ? '' : 's'} to help with` : '', fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} to fix` : '', supplies.length ? `${supplies.length} shop supply job${supplies.length===1?'':'s'}` : '', leasing.length ? `${leasing.length} customer${leasing.length === 1 ? '' : 's'} at the counter` : ''].filter(Boolean).join(' · ');
     return `<h3>Activity Hub</h3><section class="hub-card">${welcomeEntry(this.sim)}${movingEntry(movingOffers(this.sim))}${this.careButton()}<p class="note">Step into your facility at eye level. ${jobs ? 'Hands-on jobs now: ' + jobs + '.' : 'You can also walk around without taking a job.'} The clock is held while you walk.</p>
-      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}${fixes.length ? `<button class="btn" data-a="hubMaint" data-v="${fixes[0].id}">Fix it yourself: ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : ''}${leasing.length ? `<button class="btn" data-a="leaseOpen" data-v="${leasing[0].id}">Help a customer choose a unit</button>` : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
+      <div class="row wrap"><button class="btn pri" data-a="hubWalk">Walk the facility</button>${carts ? `<button class="btn" data-a="hubCart" data-v="${cartJobs(sim)[0].id}">Return a cart</button>` : ''}${clean ? `<button class="btn" data-a="mg01" data-v="${s.tasks.find((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok).id}">Turn over a unit</button>` : ''}${locks.length ? `<button class="btn" data-a="hubLock" data-v="${locks[0].id}">Help a locked-out tenant</button>` : ''}${fixes.length ? `<button class="btn" data-a="hubMaint" data-v="${fixes[0].id}">Fix it yourself: ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : ''}${leasing.length ? `<button class="btn" data-a="leaseOpen" data-v="${leasing[0].id}">Help a customer choose a unit</button>` : ''}${supplies.length ? this.retailActivityButton(supplies[0]) : ''}<button class="btn" data-a="hubSheet">Hub</button></div></section>`;
   }
   showHub() {
     if (!this.hubEligible()) return;
     this.pauseForPopup('modal');
-    const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok), locks = lockJobs(sim), fixes = maintJobs(sim), lifts = elevatorJobs(sim), leasing = leaseConsults(sim);
+    const sim = this.sim, st = hubSettings(), r = hubRecords(), carts = cartJobs(sim), clean = sim.s.tasks.filter((t) => t.type === 'makeready' && moveOutCheck(sim, t).ok), locks = lockJobs(sim), fixes = maintJobs(sim), lifts = elevatorJobs(sim), leasing = leaseConsults(sim), supplies = retailJobs(sim);
     const tog = (k, on, label) => `<button class="btn sm ${on ? 'pri' : ''}" data-a="hubSet" data-k="${k}" aria-pressed="${on}">${label}: ${on ? 'On' : 'Off'}</button>`;
     const pick = (k, val, cur, label) => `<button class="btn sm ${cur === val ? 'pri' : ''}" data-a="hubSet" data-k="${k}" data-v="${val}" aria-pressed="${cur === val}">${label}</button>`;
     const secs = (x) => x == null ? 'none yet' : x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${x.toFixed(1)} s`;
@@ -6849,6 +6893,7 @@ export class UI {
         <div class="item"><div class="grow"><b>Lost-Key Service</b><small>${locks.length ? `${locks.length} tenant${locks.length === 1 ? ' is' : 's are'} locked out. First person: check ID against the lease, remove the old lock, hand over. Uses the job's Owner hours, like Send Owner.` : 'Appears when a tenant loses their key and you book a lock service. The Owner or a Tech can also do it.'}</small></div>${locks.length ? `<button class="btn sm" data-a="hubLock" data-v="${locks[0].id}">Start</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Maintenance Service</b><small>${fixes.length ? `${fixes.length} repair${fixes.length === 1 ? '' : 's'} you can do: ${esc(fixes.slice(0, 3).map((t) => t.label.replace(/^Repair /, '')).join(', '))}. First person: diagnose, fix, test. Uses the job's Owner hours, like Send Owner; your quick fix lasts less than a Tech or vendor's full repair.` : 'Jammed roll-up doors, worn or failed gate keypads and hallway lights appear here when they really break. Power problems are not repairs.'}${lifts.length ? ` Elevator: ${lifts.length} job${lifts.length === 1 ? '' : 's'} to diagnose and send to a Tech or vendor.` : ''}</small></div>${fixes.length ? `<button class="btn sm" data-a="hubMaint" data-v="${fixes[0].id}">Fix ${esc(fixes[0].label.replace(/^Repair /, ''))}</button>` : lifts.length ? `<button class="btn sm" data-a="hubMaint" data-v="${lifts[0].id}">Diagnose</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Leasing Consultation &amp; Tour</b><small>${leasing.length ? `${leasing.length} customer${leasing.length === 1 ? ' is' : 's are'} at the counter. Learn what they store, show a suitable unit, quote it and ask them to sign. Uses the Owner's counter time, like serving the counter.` : 'Appears when a customer is waiting at the office counter and a suitable unit is ready.'}</small></div>${leasing.length ? `<button class="btn sm" data-a="leaseOpen" data-v="${leasing[0].id}">Start</button>` : ''}</div>
+        <div class="item"><div class="grow"><b>Supply delivery &amp; restocking</b><small>${supplies.length ? esc(supplies[0].label) + ' · Review actual stock and put it away.' : 'Available when a real delivery or restock job is waiting.'}</small></div>${supplies.length ? `<button class="btn sm" data-a="hubRetail" data-v="${supplies[0].id}">Start</button>` : ''}</div>
         <div class="item"><div class="grow"><b>Practice cart push</b><small>A practice cart on your own lot. Never changes the property, hours or jobs.</small></div><button class="btn sm" data-a="hubPractice">Practice</button></div>
       </div>
       <h3>Controls</h3><div class="row wrap">${tog('stick', st.stick, 'Stick')}${pick('turn', 'steer', st.turn, 'Stick turns')}${pick('turn', 'strafe', st.turn, 'Stick strafes')}</div>
@@ -6859,7 +6904,7 @@ export class UI {
     </div></div>`;
     // Keep real customer decisions ahead of practice and unavailable activities.
     const list = this.$('modal').querySelector('.hub-modal .list');
-    const live = ['careOpen','leaseOpen','moving','welcome','hubLock','hubMaint','mg01','hubCart']
+    const live = ['careOpen','leaseOpen','moving','welcome','hubLock','hubMaint','hubRetail','mg01','hubCart']
       .map(action => list.querySelector('[data-a="' + action + '"]')?.closest('.item')).filter(Boolean);
     if (live.length) list.prepend(...live);
   }
@@ -6965,7 +7010,7 @@ export class UI {
     return true;
   }
   modalOpen() { return !!this.$('modal').firstChild; }
-  closeModal() { cancelWelcome(this); cancelMoving(this); this.leaveCare(); if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
+  closeModal() { cancelWelcome(this); cancelMoving(this); this.leaveCare(); this.leaveRetailActivity(); if (this.lease) this.leaseRelease(); if(this.removalReview){this.removalReview=null;this.rend.setPreview(null);} this.gateRemovalReview=null; this.acquisitionReview=null; this.creditReview=null; this.termLoanReview=null; this.transferReview=null; this.developmentFundingReview=null; this.transferInput=null; this.propertySaleReview=null; this.ppReview=null; this.renovationReview=null; this.floorsOpen=false; if(this.verticalReview)this.endVerticalReview(); this.requestPanel=false; this.$('modal').innerHTML = ''; this.title = false; this.resumePopup('modal'); this.renderTut(true); }
   showMenu() {
     if (this.g.designer?.active) { this.g.designer.panel(); return; }
     this.acquisitionReview = null; this.creditReview = null; this.termLoanReview = null; this.transferReview = null; this.developmentFundingReview = null;

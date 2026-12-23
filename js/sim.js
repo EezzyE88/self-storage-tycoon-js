@@ -56,7 +56,7 @@ import { normalizeShop, retailTick, retailTaskCell, finishRetailTask, recordReta
 import { isRetailKind, officeBound, retailTenantEvent, shopTripStart, parkingFull, planShopper, planSigner, commitCheckout, shopperLeaveWithNothing, shopperGaveUp, VISITS } from './retailvisits.js';
 import { scenarioRules, demandFactor, turnoverWork, hourlyTick, closeDay, scenarioMetric, extraFail, holdStep, cashText } from './scenariorules.js';
 import { recoverMoveOut, noteMoveOutJob, moveOutClaimed, startMoveOut, leaveMoveOut, finishMoveOut, handoffMoveOut } from './moveout.js';
-import { recoverHub, hubClaimed, hubClaimMsg, startCartJob, leaveCartJob, finishCartJob, startLockJob, leaveLockJob, finishLockJob } from './hub.js';
+import { recoverHub, hubClaimed, hubClaimMsg, startCartJob, leaveCartJob, finishCartJob, startLockJob, leaveLockJob, finishLockJob, startRetailJob, leaveRetailJob, finishRetailJob } from './hub.js';
 import { lostKeyAt, lockedOut, lostKeyTick, lostKeyDay, finishLockout, bookLostKey, declineLostKey, lostKeyRoleCan } from './lostkey.js'; // MG-HUB-3 Lost-Key Service
 import { MAINT, doorAt, jammedUnit, doorTick, doorDay, finishDoor, powerOnly, powerText, startMaintJob, leaveMaintJob, finishMaintJob } from './maint.js'; // MG-HUB-4 Maintenance Service (MG-07/08/09)
 import { ADMIN_MINUTES, CONVO_WORK_OPS, adminRecord, adminSeq, asActor, applyAdminCharges, adminNewDay, pendingAdmin, closePendingAdmin } from './adminwork.js';
@@ -2062,6 +2062,9 @@ export class Sim {
   act_mg01Finish(a) { return finishMoveOut(this, a); }
   act_mg01Handoff(a) { return handoffMoveOut(this, a); } // MG-HUB-2: hand the claimed job to staff
   // MG-10 Cart Roundup (Activity Hub): claim, leave and finish one stray-cart job personally (js/hub.js).
+  act_hubRetailStart(a) { return startRetailJob(this, a); }
+  act_hubRetailLeave(a) { return leaveRetailJob(this, a); }
+  act_hubRetailFinish(a) { return finishRetailJob(this, a); }
   act_hubCartStart(a) { return startCartJob(this, a); }
   // MG-HUB-5R3 The Art of Leasing (MG-03 consultation, MG-04 tour and sales conversation): Owner takeover of one counter service
   act_leaseStart(a) { return startLeaseConsult(this, a); }

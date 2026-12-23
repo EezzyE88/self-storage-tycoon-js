@@ -25,7 +25,7 @@ function step(g){
 
 test('catalogue continuity and real Starter lease, reschedule, daily unattended equivalence',()=>{
   assert.equal(HUB_CATALOGUE.length,25);
-  assert.deepEqual(HUB_CATALOGUE.filter(x=>x.status==='live').map(x=>x.n),[1,2,3,4,6,7,8,9,10,13,14,15,17,22]);
+  assert.deepEqual(HUB_CATALOGUE.filter(x=>x.status==='live').map(x=>x.n),[1,2,3,4,6,7,8,9,10,13,14,15,16,17,22]);
   const g=catalogueStarter(options),old=base.catalogueStarter(options);
   const ids=new Set();
   for(let i=0;i<14*1440;i++){

@@ -34,7 +34,7 @@ function answer(sim) { for (const c of [...sim.s.convos]) if (!c.staffHandling) 
 test('registry: 25 catalogue IDs unchanged and in order; MG-01, MG-02, MG-07, MG-08, MG-09 and MG-10 live; MG-07/08/09 matched by exact object, not by task type', () => {
   assert.equal(HUB_CATALOGUE.length, 25);
   assert.deepEqual(HUB_CATALOGUE.map((x) => x.id), Array.from({ length: 25 }, (_, i) => 'MG-' + String(i + 1).padStart(2, '0')));
-  assert.deepEqual(HUB_CATALOGUE.filter((x) => x.status === 'live').map((x) => x.id), ['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-13', 'MG-14', 'MG-15', 'MG-17', 'MG-22']); // MG-HUB-5R3: MG-03/MG-04 live as the leasing consultation and tour;
+  assert.deepEqual(HUB_CATALOGUE.filter((x) => x.status === 'live').map((x) => x.id), ['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-22']); // MG-HUB-5R3: MG-03/MG-04 live as the leasing consultation and tour;
   assert.deepEqual(HUB_CATALOGUE.slice(6, 9).map((x) => x.title), ['Jammed roll-up door', 'Gate and keypad fault', 'Dark hallway and elevator quick fixes']);
   assert.equal(hubActivityFor({ type: 'repair' }), null, 'a repair job without its object matches nothing');
   const sim = setup(), g = fault(sim, 'gate'), l = fault(sim, 'light'), d = jam(sim, 0);

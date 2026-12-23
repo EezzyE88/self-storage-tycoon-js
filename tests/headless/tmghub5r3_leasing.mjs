@@ -42,7 +42,7 @@ const signAs = (sim, val, fn) => { const keep = sim.rnd; sim.rnd = () => val; tr
 test('registry: 25 catalogue IDs unchanged; MG-03 and MG-04 live as the leasing consultation and tour', () => {
   assert.equal(HUB_CATALOGUE.length, 25);
   assert.deepEqual(HUB_CATALOGUE.map((x) => x.id), Array.from({ length: 25 }, (_, i) => 'MG-' + String(i + 1).padStart(2, '0')));
-  assert.deepEqual(HUB_CATALOGUE.filter((x) => x.status === 'live').map((x) => x.id), ['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-13', 'MG-14', 'MG-15', 'MG-17', 'MG-22']);
+  assert.deepEqual(HUB_CATALOGUE.filter((x) => x.status === 'live').map((x) => x.id), ['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-22']);
   assert.equal(HUB_CATALOGUE[2].title, 'Unit size consultation'); assert.equal(HUB_CATALOGUE[3].title, 'Unit tour and sales conversation');
 });
 test('(a) quoted price: a changed asking rent between quote and signing is refused, nothing settles; a fresh quote signs at exactly that price', () => {

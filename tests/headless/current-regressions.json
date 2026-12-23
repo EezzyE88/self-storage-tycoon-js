@@ -5,6 +5,17 @@
   "profiles": {
     "current": [
       {
+        "id": "tartofplay_supply",
+        "command": [
+          "@node",
+          "tests/headless/tartofplay_supply.mjs"
+        ],
+        "completion": "ALL 5 ART OF PLAY SUPPLY CHECKS PASSED",
+        "minimum_pass_lines": 5,
+        "timeout": 60,
+        "evidence": "Genuine delivery and bounded restock, exact stock equivalence to ordinary settlement, owner time, exclusive claim, incomplete confirmation, cancellation, stale stock and current-state recovery."
+      },
+      {
         "id": "tlivingspatial",
         "command": [
           "@node",
